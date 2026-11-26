@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://play.nightcamp.app https://fonts.googleapis.com; img-src 'self' data: https://play.nightcamp.app; font-src 'self' data: https://fonts.gstatic.com; frame-src 'self'; connect-src 'none'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>NightCamp Item Lookup</title>
+    <link rel="stylesheet" href="wiki.css" />
+  </head>
+  <body>
+    <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <defs>
+        <symbol id="w-search" viewBox="0 0 24 24">
+          <circle cx="11" cy="11" r="7" />
+          <line x1="20" y1="20" x2="16.65" y2="16.65" />
+        </symbol>
+        <symbol id="w-pin" viewBox="0 0 24 24">
+          <line x1="12" y1="17" x2="12" y2="22" />
+          <path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z" />
+        </symbol>
+        <symbol id="w-x" viewBox="0 0 24 24">
+          <line x1="18" y1="6" x2="6" y2="18" />
+          <line x1="6" y1="6" x2="18" y2="18" />
+        </symbol>
+        <symbol id="w-external" viewBox="0 0 24 24">
+          <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+          <polyline points="15 3 21 3 21 9" />
+          <line x1="10" y1="14" x2="21" y2="3" />
+        </symbol>
+        <symbol id="w-alert" viewBox="0 0 24 24">
+          <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+          <line x1="12" y1="9" x2="12" y2="13" />
+          <line x1="12" y1="17" x2="12.01" y2="17" />
+        </symbol>
+        <symbol id="w-refresh" viewBox="0 0 24 24">
+          <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+          <path d="M21 3v5h-5" />
+        </symbol>
+        <symbol id="w-book" viewBox="0 0 24 24">
+          <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+          <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+        </symbol>
+        <symbol id="w-chev" viewBox="0 0 24 24">
+          <polyline points="9 18 15 12 9 6" />
+        </symbol>
+      </defs>
+    </svg>
+
+    <div class="pop">
+      <header class="pop-head">
+        <div class="pop-brand">
+          <span class="pop-mark">
+            <svg class="icon"><use href="#w-book" /></svg>
+          </span>
+          <div class="pop-titles">
+            <strong>ITEM LOOKUP</strong>
+            <span>Night Camp Wiki</span>
+          </div>
+        </div>
+        <div class="pop-actions">
+          <button class="icon-btn" id="btn-pin" title="ปักหมุดให้อยู่หน้าสุดเสมอ (Always on Top)">
+            <svg class="icon"><use href="#w-pin" /></svg>
+          </button>
+          <button class="icon-btn" id="btn-close" title="ปิด (Esc)">
+            <svg class="icon"><use href="#w-x" /></svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="pop-search">
+        <svg class="icon search-ic"><use href="#w-search" /></svg>
+        <input
+          id="q"
+          type="text"
+          placeholder="ค้นหาไอเทม (ไทย/อังกฤษ)…"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <button class="clear-btn" id="btn-clear" title="ล้างคำค้นหา" hidden>
+          <svg class="icon"><use href="#w-x" /></svg>
+        </button>
+      </div>
+
+      <div class="source">
+        <span class="src-dot"></span>
+        <span id="source-text">พิมพ์ชื่อไอเทมเพื่อค้นหา</span>
+      </div>
+
+      <main class="pop-body">
+        <section class="state" id="loading" hidden>
+          <div class="spinner"></div>
+          <strong>กำลังโหลดข้อมูลวิกิ…</strong>
+        </section>
+
+        <section class="state" id="error" hidden>
+          <div class="state-ic danger">
+            <svg class="icon"><use href="#w-alert" /></svg>
+          </div>
+          <strong>ค้นหาข้อมูลวิกิไม่สำเร็จ</strong>
+          <p id="error-msg"></p>
+          <div class="state-actions">
+            <button class="open-btn" id="btn-retry">
+              <svg class="icon"><use href="#w-refresh" /></svg>
+              <span>ลองใหม่</span>
+            </button>
+            <button class="link-btn" id="btn-open-wiki">เปิดวิกิในหน้าต่างใหม่</button>
+          </div>
+        </section>
+
+        <section class="state" id="empty" hidden>
+          <div class="state-ic">
+            <svg class="icon"><use href="#w-search" /></svg>
+          </div>
+          <strong id="empty-title">ค้นหาไอเทมจากวิกิ</strong>
+          <p id="empty-text">พิมพ์ชื่อไอเทมไทยหรืออังกฤษ แล้วผลลัพธ์จะขึ้นทันที</p>
+        </section>
+
+        <article class="item-card" id="card" hidden>
+          <div class="item-head">
+            <div class="item-icon" id="card-icon" hidden></div>
+            <div class="item-title">
+              <div class="item-name" id="card-name"></div>
+              <div class="item-sub" id="card-sub"></div>
+            </div>
+          </div>
+          <div class="wiki-panel-wrap" id="wiki-panel-wrap" hidden>
+            <iframe
+              id="wiki-panel"
+              title="ข้อมูลไอเทมจากวิกิ"
+              sandbox="allow-same-origin"
+              referrerpolicy="no-referrer"
+            ></iframe>
+          </div>
+          <div class="card-rule"></div>
+          <div class="item-stats" id="card-stats"></div>
+          <div class="item-desc" id="card-desc"></div>
+          <ul class="item-notes" id="card-notes"></ul>
+          <button class="open-btn full" id="btn-open-page">
+            <span>เปิดหน้าเต็มในวิกิ</span>
+            <svg class="icon"><use href="#w-external" /></svg>
+          </button>
+        </article>
+
+        <section class="results" id="results-wrap" hidden>
+          <h3 id="results-title">ผลลัพธ์ใกล้เคียง</h3>
+          <ul id="results"></ul>
+        </section>
+      </main>
+
+      <footer class="pop-foot">
+        <span><kbd>Ctrl</kbd>+<kbd>D</kbd> เปิด/โฟกัส</span>
+        <span><kbd>Esc</kbd> ปิด</span>
+        <span class="cache-note" id="cache-note"></span>
+      </footer>
+    </div>
+
+    <script src="wiki.js" defer></script>
+  </body>
+</html>
