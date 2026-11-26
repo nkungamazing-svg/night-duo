@@ -383,6 +383,53 @@ body {
   display: none;
 }
 
+.game-extra {
+  margin: 10px 0 2px;
+  padding: 8px 9px;
+  border: 1px solid rgba(224, 184, 106, 0.22);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.game-extra[hidden] {
+  display: none;
+}
+
+.ge-title {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  color: #ffc978;
+  margin-bottom: 4px;
+}
+
+.ge-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.ge-label {
+  flex: none;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #ffd79a;
+  background: rgba(255, 190, 110, 0.1);
+  border: 1px solid rgba(255, 190, 110, 0.26);
+  border-radius: 6px;
+  padding: 2px 6px;
+}
+
+.ge-text {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: #e9dfcd;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 .wiki-panel-wrap {
   margin: 0 0 10px;
 }
@@ -397,7 +444,8 @@ body {
   height: 420px;
   border: 0;
   border-radius: 8px;
-  background: #f7f4ff;
+  background: transparent;
+  color-scheme: dark;
 }
 
 .item-card.is-wiki {

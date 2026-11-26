@@ -985,6 +985,24 @@ function readGameTextInPage() {
   const TH_LABELS = ['สกิล', 'พาสซีฟ', 'ระดับ', 'ดาเมจ', 'คูลดาวน์', 'น้ำหนัก', 'ดูดวง', 'ความสามารถ'];
   const candidates = [];
   const seen = new Set();
+  let bestDetails = null;
+  let bestScore = 0;
+
+  const sectionStop = /^(สกิล|พาสซีฟ|เกี่ยวกับ|รายละเอียด|ดรอป|ผล|ระดับ|ความสามารถ|skill|passive|about|drops?)\b/i;
+  const readSection = (lines, startRe) => {
+    const start = lines.findIndex((line) => startRe.test(line));
+    if (start < 0) return '';
+    const out = [];
+    const first = lines[start].replace(startRe, '').replace(/^[:\s·-]+/, '');
+    if (first) out.push(first);
+    for (let i = start + 1; i < lines.length; i += 1) {
+      const line = lines[i];
+      if (sectionStop.test(line) && line.length <= 24) break;
+      if (line.length > 120) continue;
+      out.push(line);
+    }
+    return out.join(' ').slice(0, 320).trim();
+  };
 
   for (const doc of docs) {
     let els = [];
@@ -1027,10 +1045,31 @@ function readGameTextInPage() {
       if (seen.has(title)) continue;
       seen.add(title);
       candidates.push(title);
+
+      if (score >= bestScore) {
+        const details = {
+          skills: readSection(lines, /^(?:สกิล|skill)\s*[:：]?/i),
+          passives: readSection(lines, /^(?:พาสซีฟ|passive)\s*[:：]?/i)
+        };
+        if (details.skills || details.passives) {
+          bestScore = score;
+          bestDetails = { title, details };
+        }
+      }
     }
   }
 
-  return { text: '', source: 'none', candidates: candidates.slice(0, 6) };
+  const ordered =
+    bestDetails && candidates.includes(bestDetails.title)
+      ? [bestDetails.title, ...candidates.filter((name) => name !== bestDetails.title)]
+      : candidates;
+
+  return {
+    text: '',
+    source: 'none',
+    candidates: ordered.slice(0, 6),
+    details: bestDetails ? bestDetails.details : null
+  };
 }
 async function readGameText(slot) {
   if (!slot || !slot.wc || slot.wc.isDestroyed() || slot.error) {
@@ -1042,20 +1081,22 @@ async function readGameText(slot) {
 
   try {
     const result = await withTimeout(slot.wc.executeJavaScript(script, false), 2600, null);
+    const details = result && result.details ? result.details : null;
     if (result && result.text) {
       return {
         text: String(result.text).slice(0, 80),
-        source: result.source === 'selection' ? 'selection' : 'hover'
+        source: result.source === 'selection' ? 'selection' : 'hover',
+        details
       };
     }
     if (result && Array.isArray(result.candidates)) {
       for (const candidate of result.candidates.slice(0, 6)) {
         if (await isKnownItemName(candidate)) {
-          return { text: String(candidate).slice(0, 80), source: 'hover' };
+          return { text: String(candidate).slice(0, 80), source: 'hover', details };
         }
       }
       if (result.candidates.length) {
-        return { text: String(result.candidates[0]).slice(0, 80), source: 'hover' };
+        return { text: String(result.candidates[0]).slice(0, 80), source: 'hover', details };
       }
     }
   } catch {
@@ -1121,6 +1162,7 @@ async function openWikiLookup(slotIndex) {
     token,
     query: found.text,
     source: found.source,
+    details: found.details || null,
     clipboardIgnored: Boolean(found.clipboardIgnored)
   });
 

@@ -19,6 +19,7 @@ const state = {
   clipboardIgnored: false,
   panelKey: '',
   panelSeq: 0,
+  game: null,
   seq: 0
 };
 
@@ -41,6 +42,7 @@ const els = {
   card: document.getElementById('card'),
   wikiPanelWrap: document.getElementById('wiki-panel-wrap'),
   wikiPanel: document.getElementById('wiki-panel'),
+  gameExtra: document.getElementById('game-extra'),
   cardIcon: document.getElementById('card-icon'),
   cardName: document.getElementById('card-name'),
   cardSub: document.getElementById('card-sub'),
@@ -134,8 +136,22 @@ function buildPanelDoc(result) {
     '<base href="https://play.nightcamp.app/wiki/">' +
     '<meta name="viewport" content="width=device-width, initial-scale=1">' +
     links +
-    '<style>html,body{margin:0;padding:0;background:transparent}body{padding:8px}' +
-    '#panel{margin:0!important;box-shadow:none!important}' +
+    '<style>' +
+    'html,body{margin:0;padding:0;background:#100d13!important;color:#efe4d0!important}' +
+    'body{padding:0!important;font-family:"Mitr","Segoe UI",sans-serif!important}' +
+    'body{background:linear-gradient(180deg,rgba(38,33,24,.55),rgba(16,13,19,.9))!important}' +
+    ':root{--ink:#f3e7d2;--f-ui:"Mitr",sans-serif}' +
+    '#panel,#info,#mat,#set{background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important;margin:0!important}' +
+    '#panel .box,#info .box,#info .tryon__box{background:rgba(255,255,255,.04)!important;border:1px solid rgba(224,184,106,.22)!important;border-radius:9px!important;margin:6px 0!important;overflow:hidden}' +
+    '#panel .box__h,#info .box__h{background:rgba(255,190,110,.09)!important;color:#ffc978!important;font-size:11.5px!important;font-weight:600!important;padding:5px 9px!important;border-bottom:1px solid rgba(255,190,110,.14)!important}' +
+    '#panel .box__b,#info .box__b{background:transparent!important;color:#e9dfcd!important;font-size:12px!important;padding:7px 9px!important}' +
+    '#panel .muted,#info .muted{color:#b7a992!important}' +
+    '#panel a,#info a{color:#ffc978!important}' +
+    '#panel .drop1,#info .drop1{background:rgba(255,255,255,.03)!important;border:1px solid rgba(224,184,106,.18)!important;border-radius:8px!important;color:#e9dfcd!important}' +
+    '#panel .drop1 b,#info .drop1 b{color:#ffe3b5!important}' +
+    '#panel .tags2,#info .tags2{margin:4px 0 6px!important;display:flex;flex-wrap:wrap;gap:4px}' +
+    '#panel img,#info img{border-radius:7px}' +
+    '#info [class*="tryon"]{background:transparent!important}' +
     '#panel h2.panel__t,#info h2.tryon__t,#info .tryon__kind,#info .tryon__go{display:none!important}' +
     '.w-big{display:none!important}' +
     '</style>' +
@@ -287,9 +303,43 @@ function renderCard(entry) {
     els.cardNotes.append(item);
   }
 
+  renderGameExtra(state.game);
   els.openPage.dataset.url = entry.url || '';
   els.card.hidden = false;
   loadPanel(entry);
+}
+
+function renderGameExtra(details) {
+  const el = els.gameExtra;
+  if (!el) return;
+  const skills = details && details.skills ? String(details.skills) : '';
+  const passives = details && details.passives ? String(details.passives) : '';
+  if (!skills && !passives) {
+    el.hidden = true;
+    el.innerHTML = '';
+    return;
+  }
+  el.innerHTML = '';
+  const title = document.createElement('div');
+  title.className = 'ge-title';
+  title.textContent = 'จากการ์ดในเกม';
+  el.append(title);
+  const addRow = (label, text) => {
+    if (!text) return;
+    const row = document.createElement('div');
+    row.className = 'ge-row';
+    const tag = document.createElement('span');
+    tag.className = 'ge-label';
+    tag.textContent = label;
+    const value = document.createElement('p');
+    value.className = 'ge-text';
+    value.textContent = text;
+    row.append(tag, value);
+    el.append(row);
+  };
+  addRow('สกิล', skills);
+  addRow('พาสซีฟ', passives);
+  el.hidden = false;
 }
 
 function renderResults(list) {
@@ -348,6 +398,7 @@ function render() {
     els.card.hidden = true;
     els.card.classList.remove('is-wiki');
     els.wikiPanelWrap.hidden = true;
+    if (els.gameExtra) els.gameExtra.hidden = true;
     state.panelSeq += 1;
   }
 
@@ -437,6 +488,7 @@ async function runSearch(query, options = {}) {
 function showEntry(entry) {
   if (!entry) return;
   state.exact = entry;
+  state.game = null;
   els.body.scrollTop = 0;
   render();
 }
@@ -448,6 +500,7 @@ function showEntry(entry) {
 els.q.addEventListener('input', () => {
   updateClear();
   state.source = 'typed';
+  state.game = null;
   clearTimeout(debounceTimer);
 
   if (!els.q.value.trim()) {
@@ -529,6 +582,7 @@ function applyLookup(payload) {
   if (payload.stage === 'reading') {
     state.loading = true;
     state.error = '';
+    state.game = null;
     state.clipboardIgnored = false;
     state.exact = null;
     state.results = [];
@@ -542,6 +596,7 @@ function applyLookup(payload) {
   }
 
   state.source = payload.source || 'none';
+  state.game = payload.details || null;
   state.clipboardIgnored = Boolean(payload.clipboardIgnored);
   els.q.value = payload.query || '';
   updateClear();
