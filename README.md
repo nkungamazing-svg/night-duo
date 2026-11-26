@@ -244,6 +244,32 @@ npm run publish:release
 
 ---
 
+## ดาวน์โหลดสำหรับเพื่อน
+
+ลิงก์ Releases: https://github.com/nkungamazing-svg/night-duo/releases
+
+ในหน้า Releases ให้โหลด **ไฟล์เดียวเท่านั้น**:
+
+> `NightCamp-Dual-Setup-x.y.z.exe` (เช่น `NightCamp-Dual-Setup-1.2.0.exe`)
+
+ไม่ต้องโหลด `latest.yml`, `.blockmap` หรือ Source code — ไฟล์เหล่านั้นมีไว้ให้แอปตรวจ/โหลดอัปเดตเอง
+
+### วิธีติดตั้ง
+1. เปิดลิงก์ Releases ด้านบน แล้วกดไฟล์ `NightCamp-Dual-Setup-x.y.z.exe`
+2. รอไฟล์ดาวน์โหลดเสร็จ แล้วดับเบิลคลิกไฟล์ `.exe`
+3. เลือกโฟลเดอร์ติดตั้ง (หรือใช้ค่าเริ่มต้น) แล้วกด Install
+4. เปิดแอปจากไอคอนบน Desktop หรือ Start Menu
+
+### ผ่าน SmartScreen (ครั้งแรก)
+แอปยังไม่ได้เซ็นโค้ด Windows จึงอาจขึ้นหน้าต่างน้ำเงิน “Windows protected your PC”
+1. กด **More info**
+2. กด **Run anyway**
+3. ติดตั้งต่อได้ตามปกติ
+
+เมื่อมีเวอร์ชันใหม่ขึ้น Releases แอปที่ติดตั้งแล้วจะขึ้น “อัปเดต v…” บนปุ่มตรวจสอบอัปเดตเอง
+
+---
+
 ## ติดตั้ง / รัน / อัปเดต (ฉบับย่น)
 
 ### รันโหมดพัฒนา
