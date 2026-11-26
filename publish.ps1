@@ -4,24 +4,30 @@ Write-Host ''
 Write-Host ' NightCamp Dual - publish to GitHub Releases' -ForegroundColor Yellow
 Write-Host ' repo: nkungamazing-svg/night-duo'
 Write-Host ''
-Write-Host ' เปิดหน้า token: https://github.com/settings/tokens/new?scopes=repo&description=nightcamp-dual' -ForegroundColor Cyan
-Write-Host ' ต้องติ๊ก scope: repo' -ForegroundColor Cyan
-Write-Host ''
 
-$secure = Read-Host ' วาง GitHub token (จะไม่ถูกบันทึกและไม่แสดงบนจอ)' -AsSecureString
-if (-not $secure) { Write-Host ' ยกเลิก'; exit 1 }
-
-$bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+# ใช้ credential ที่ Git Credential Manager เก็บไว้แล้วก่อน (ปกติมีอยู่เพราะเคย push)
+$token = $null
 try {
-  $token = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
-} finally {
-  [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+  $cred = "protocol=https`nhost=github.com`n`n" | git credential fill 2>$null
+  $passwordLine = $cred | Where-Object { $_ -like 'password=*' } | Select-Object -First 1
+  if ($passwordLine) { $token = $passwordLine.Substring(9) }
+} catch {
+  $token = $null
+}
+
+if (-not $token) {
+  Write-Host ' ไม่พบ credential ของ GitHub ในเครื่อง' -ForegroundColor Yellow
+  Write-Host ' เปิดหน้า token: https://github.com/settings/tokens/new?scopes=repo&description=nightcamp-dual' -ForegroundColor Cyan
+  $secure = Read-Host ' วาง GitHub token (จะไม่ถูกบันทึกและไม่แสดงบนจอ)' -AsSecureString
+  if (-not $secure) { Write-Host ' ยกเลิก'; exit 1 }
+  $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+  try { $token = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr) }
+  finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
 }
 
 if (-not $token) { Write-Host ' token ว่าง'; exit 1 }
 
 $env:GH_TOKEN = $token
-Write-Host ''
 Write-Host ' กำลัง build + อัปโหลด release...' -ForegroundColor Green
 
 npm run publish:release
@@ -36,7 +42,6 @@ if ($code -ne 0) {
 }
 
 Write-Host ''
-Write-Host ' อัปโหลดเสร็จแล้ว!' -ForegroundColor Green
-Write-Host ' ไปที่ https://github.com/nkungamazing-svg/night-duo/releases'
-Write-Host ' แก้ Draft release แล้วกด Publish release (สำคัญ)'
+Write-Host ' อัปโหลดเสร็จแล้ว! ตรวจ draft release ได้ที่:' -ForegroundColor Green
+Write-Host ' https://github.com/nkungamazing-svg/night-duo/releases'
 Start-Process 'https://github.com/nkungamazing-svg/night-duo/releases'
