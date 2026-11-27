@@ -114,67 +114,96 @@
     </svg>
 
     <header class="topbar">
-      <div class="brand">
-        <div class="brand-mark">
-          <img src="build/icon.png" alt="NightCamp Dual" />
+      <div class="brand-layout">
+        <div class="brand">
+          <div class="brand-mark">
+            <img src="build/icon.png" alt="NightCamp Dual" />
+          </div>
+          <div class="brand-text">
+            <h1>NightCamp <span>Dual</span></h1>
+          </div>
         </div>
-        <div class="brand-text">
-          <h1>NightCamp <span>Dual</span></h1>
+        <div class="segmented" role="group" aria-label="รูปแบบการแบ่งจอ">
+          <button data-mode="split" class="active" title="แบ่งครึ่ง 50/50" aria-label="แบ่งครึ่ง 50/50">
+            <svg class="icon"><use href="#i-layout-split" /></svg>
+          </button>
+          <button data-mode="left" title="ขยายจอ #1 เต็มพื้นที่" aria-label="เต็มจอ #1">
+            <svg class="icon"><use href="#i-layout-left" /></svg>
+          </button>
+          <button data-mode="right" title="ขยายจอ #2 เต็มพื้นที่" aria-label="เต็มจอ #2">
+            <svg class="icon"><use href="#i-layout-right" /></svg>
+          </button>
         </div>
-      </div>
-
-      <div class="segmented" role="group" aria-label="รูปแบบการแบ่งจอ">
-        <button data-mode="split" class="active" title="แบ่งครึ่ง 50/50" aria-label="แบ่งครึ่ง 50/50">
-          <svg class="icon"><use href="#i-layout-split" /></svg>
-        </button>
-        <button data-mode="left" title="ขยายจอ #1 เต็มพื้นที่" aria-label="เต็มจอ #1">
-          <svg class="icon"><use href="#i-layout-left" /></svg>
-        </button>
-        <button data-mode="right" title="ขยายจอ #2 เต็มพื้นที่" aria-label="เต็มจอ #2">
-          <svg class="icon"><use href="#i-layout-right" /></svg>
-        </button>
-      </div>
-
-      <div class="top-meta">
-        <div class="ram-pill" title="หน่วยความจำรวมของทั้งโปรแกรม">
-          <span class="dot"></span>
-          <span>RAM รวม</span>
-          <strong id="ram-total">–</strong>
-          <span>MB</span>
-        </div>
-        <span class="version-chip" id="version-chip">v1.0.0</span>
-      </div>
-
-      <div class="top-actions">
         <div class="screen-toggles" role="group" aria-label="เปิด/ปิดจอ">
           <button class="screen-chip active" data-screen="0" title="เปิด/ปิดจอ #1">1</button>
           <button class="screen-chip active" data-screen="1" title="เปิด/ปิดจอ #2">2</button>
         </div>
-        <button class="btn ghost" id="btn-wiki" title="เปิดวิกิเกม NightCamp">
-          <svg class="icon"><use href="#i-book" /></svg>
-          <span>วิกิเกม</span>
-        </button>
-        <button class="btn ghost" id="btn-planner" title="เปิดเว็บจำลองบิ้ว">
-          <svg class="icon"><use href="#i-sliders" /></svg>
-          <span>จำลองบิ้ว</span>
-        </button>
         <button class="btn ghost icon-only" id="btn-swap" title="สลับจอซ้าย-ขวา">
           <svg class="icon"><use href="#i-swap" /></svg>
         </button>
-        <button class="btn ghost" id="btn-sleep-all" title="หลับ / ปลุกทั้งสองจอ">
-          <svg class="icon" data-role="sleep-all-icon"><use href="#i-moon" /></svg>
-          <span id="sleep-all-label">หลับทั้งหมด</span>
-        </button>
-        <button class="btn ghost update-btn" id="btn-check-update" title="ตรวจสอบอัปเดต">
-          <svg class="icon"><use href="#i-refresh" /></svg>
-          <span id="update-label">ตรวจสอบอัปเดต</span>
-        </button>
+        <div class="top-meta">
+          <div class="ram-pill" title="หน่วยความจำรวมของทั้งโปรแกรม">
+            <span class="dot"></span>
+            <span>RAM รวม</span>
+            <strong id="ram-total">–</strong>
+            <span>MB</span>
+          </div>
+          <span class="version-chip" id="version-chip">v1.0.0</span>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <div class="top-action-group" aria-label="เครื่องมือ">
+          <button class="btn ghost" id="btn-wiki" title="เปิดวิกิเกม NightCamp">
+            <svg class="icon"><use href="#i-book" /></svg>
+            <span>วิกิเกม</span>
+          </button>
+          <button class="btn ghost" id="btn-planner" title="เปิดเว็บจำลองบิ้ว">
+            <svg class="icon"><use href="#i-sliders" /></svg>
+            <span>จำลองบิ้ว</span>
+          </button>
+        </div>
+        <div class="top-action-group" aria-label="พลังงานและอัปเดต">
+          <button class="btn ghost night-toggle" id="btn-night-mode" title="Night Mode: หลับทั้งสองจอ + ปิดเสียง แต่เกม เซสชัน และบอทในเกมยังทำงาน (ไม่รีโหลด)">
+            <svg class="icon" data-role="night-icon"><use href="#i-moon" /></svg>
+            <span id="night-mode-label">Night Mode</span>
+          </button>
+          <button class="btn ghost update-btn" id="btn-check-update" title="ตรวจสอบอัปเดต">
+            <svg class="icon"><use href="#i-refresh" /></svg>
+            <span id="update-label">ตรวจสอบอัปเดต</span>
+          </button>
+        </div>
       </div>
     </header>
 
+    <div class="tool-host" id="tool-host" hidden>
+      <section class="tool-window" data-tool-window="wiki" hidden>
+        <header class="tool-window-head" data-tool-drag="wiki">
+          <strong>วิกิเกม NightCamp</strong>
+          <div class="tool-window-actions">
+            <button class="btn small" data-tool-hide="wiki" title="ซ่อนหน้าต่าง">—</button>
+            <button class="btn small" data-tool-close="wiki" title="ปิดหน้าต่าง">×</button>
+          </div>
+        </header>
+        <div class="tool-window-content" data-tool-content="wiki"></div>
+        <div class="tool-resize-handle" data-tool-resize="wiki" title="ลากเพื่อปรับขนาด"></div>
+      </section>
+      <section class="tool-window planner-window" data-tool-window="planner" hidden>
+        <header class="tool-window-head" data-tool-drag="planner">
+          <strong>จำลองบิ้ว</strong>
+          <div class="tool-window-actions">
+            <button class="btn small" data-tool-hide="planner" title="ซ่อนหน้าต่าง">—</button>
+            <button class="btn small" data-tool-close="planner" title="ปิดหน้าต่าง">×</button>
+          </div>
+        </header>
+        <div class="tool-window-content" data-tool-content="planner"></div>
+        <div class="tool-resize-handle" data-tool-resize="planner" title="ลากเพื่อปรับขนาด"></div>
+      </section>
+    </div>
+
     <main class="slots mode-split" id="slots">
       <section class="slot" data-slot="0">
-        <header class="slot-head">
+        <header class="slot-head" title="ลากบริเวณว่างบนแถบหัวเพื่อย้ายหน้าต่าง · ดับเบิลคลิกเพื่อขยาย/คืนขนาด · ปล่อยชิดขอบเพื่อจัดเรียง">
           <div class="slot-title">
             <span class="slot-badge">1</span>
             <div class="slot-title-text">
@@ -206,6 +235,29 @@
             </button>
           </div>
         </header>
+        <div class="bot-window-bar" data-bot-window-bar>
+          <span class="bot-drag-handle" title="ลากเพื่อย้ายแผง">⠿</span><img src="build/helper-slime.png" alt="" /><strong>NightCamp Helper</strong><span data-bot-status>หยุด</span><span class="bot-version">v1</span>
+          <button class="bot-window-close" data-bot-window-close="0" title="ซ่อนแผง" aria-label="ซ่อนแผง">×</button>
+        </div>
+        <details class="bot-panel" data-bot-panel="0">
+          <summary><strong>NightCamp Helper</strong><span data-bot-status>หยุด</span><span class="bot-version">v1</span><span class="bot-summary-hint">แตะเพื่อเปิดแผง</span></summary>
+          <div class="bot-controls">
+            <label>โหมด<select data-bot-prop="mode"><option value="monster-farm">ฟาร์มมอนสเตอร์</option></select></label>
+            <label class="bot-map-search">ค้นหาแมพ<input type="search" placeholder="ชื่อแมพ" data-bot-map-search /></label>
+            <label class="bot-map-select">แมพที่เราอยู่<select data-bot-map-select data-bot-prop="currentMapId"><option value="">ยังไม่มีข้อมูลแมพ</option></select></label>
+            <label class="bot-map-select">แมพที่จะไป<select data-bot-map-select data-bot-prop="targetMapId"><option value="">ยังไม่มีข้อมูลแมพ</option></select></label>
+            <button class="btn small" data-bot-load-maps><img src="build/helper-map.png" alt="" />โหลดรายชื่อแมพจากวิกิ</button>
+            <button class="btn small" data-bot-read-weight>อ่านน้ำหนัก</button>
+            <div class="bot-options">
+              <label><input type="checkbox" data-bot-prop="sellMaterials" /> ขายวัสดุทั้งหมดเมื่อน้ำหนักถึง <input type="number" min="1" max="100" data-bot-prop="weightPercent" />%</label>
+              <label><input type="checkbox" data-bot-prop="autoRepair" /> ซ่อมอัตโนมัติเมื่ออายุของเหลือ <input type="number" min="1" max="100" data-bot-prop="durabilityPercent" />%</label>
+              <label><input type="checkbox" data-bot-prop="usePotion" /> ใช้ยาแดงระหว่างเดินทางเมื่อเลือดเหลือ <input type="number" min="1" max="100" data-bot-prop="healthPercent" />%</label>
+            </div>
+            <label class="bot-dry-run"><input type="checkbox" data-bot-dry-run checked /> โหมดทดลอง (dry-run): บันทึกแผน แต่ไม่สั่งเกม</label>
+            <div class="bot-actions"><button class="btn primary" data-bot-toggle>เริ่ม</button><button class="btn small" data-bot-inspect>ตรวจรูปแบบเกม</button><button class="btn small" data-bot-log><img src="build/helper-log.png" alt="" />ดูล็อก</button></div>
+            <span class="bot-message" data-bot-message>ตัวช่วยปิดอยู่</span>
+          </div>
+        </details>
         <div class="slot-body">
           <div class="stage-host" data-role="host"></div>
 
@@ -245,12 +297,11 @@
             </div>
           </div>
         </div>
+        <div class="slot-resize-handle" data-resize-slot="0" title="ลากเพื่อปรับขนาดหน้าต่าง"></div>
       </section>
 
-      <div class="splitter" id="splitter" title="ลากเพื่อปรับขนาดจอ"></div>
-
       <section class="slot" data-slot="1">
-        <header class="slot-head">
+        <header class="slot-head" title="ลากบริเวณว่างบนแถบหัวเพื่อย้ายหน้าต่าง · ดับเบิลคลิกเพื่อขยาย/คืนขนาด · ปล่อยชิดขอบเพื่อจัดเรียง">
           <div class="slot-title">
             <span class="slot-badge">2</span>
             <div class="slot-title-text">
@@ -282,6 +333,29 @@
             </button>
           </div>
         </header>
+        <div class="bot-window-bar" data-bot-window-bar>
+          <span class="bot-drag-handle" title="ลากเพื่อย้ายแผง">⠿</span><img src="build/helper-slime.png" alt="" /><strong>NightCamp Helper</strong><span data-bot-status>หยุด</span><span class="bot-version">v1</span>
+          <button class="bot-window-close" data-bot-window-close="1" title="ซ่อนแผง" aria-label="ซ่อนแผง">×</button>
+        </div>
+        <details class="bot-panel" data-bot-panel="1">
+          <summary><strong>NightCamp Helper</strong><span data-bot-status>หยุด</span><span class="bot-version">v1</span><span class="bot-summary-hint">แตะเพื่อเปิดแผง</span></summary>
+          <div class="bot-controls">
+            <label>โหมด<select data-bot-prop="mode"><option value="monster-farm">ฟาร์มมอนสเตอร์</option></select></label>
+            <label class="bot-map-search">ค้นหาแมพ<input type="search" placeholder="ชื่อแมพ" data-bot-map-search /></label>
+            <label class="bot-map-select">แมพที่เราอยู่<select data-bot-map-select data-bot-prop="currentMapId"><option value="">ยังไม่มีข้อมูลแมพ</option></select></label>
+            <label class="bot-map-select">แมพที่จะไป<select data-bot-map-select data-bot-prop="targetMapId"><option value="">ยังไม่มีข้อมูลแมพ</option></select></label>
+            <button class="btn small" data-bot-load-maps><img src="build/helper-map.png" alt="" />โหลดรายชื่อแมพจากวิกิ</button>
+            <button class="btn small" data-bot-read-weight>อ่านน้ำหนัก</button>
+            <div class="bot-options">
+              <label><input type="checkbox" data-bot-prop="sellMaterials" /> ขายวัสดุทั้งหมดเมื่อน้ำหนักถึง <input type="number" min="1" max="100" data-bot-prop="weightPercent" />%</label>
+              <label><input type="checkbox" data-bot-prop="autoRepair" /> ซ่อมอัตโนมัติเมื่ออายุของเหลือ <input type="number" min="1" max="100" data-bot-prop="durabilityPercent" />%</label>
+              <label><input type="checkbox" data-bot-prop="usePotion" /> ใช้ยาแดงระหว่างเดินทางเมื่อเลือดเหลือ <input type="number" min="1" max="100" data-bot-prop="healthPercent" />%</label>
+            </div>
+            <label class="bot-dry-run"><input type="checkbox" data-bot-dry-run checked /> โหมดทดลอง (dry-run): บันทึกแผน แต่ไม่สั่งเกม</label>
+            <div class="bot-actions"><button class="btn primary" data-bot-toggle>เริ่ม</button><button class="btn small" data-bot-inspect>ตรวจรูปแบบเกม</button><button class="btn small" data-bot-log><img src="build/helper-log.png" alt="" />ดูล็อก</button></div>
+            <span class="bot-message" data-bot-message>ตัวช่วยปิดอยู่</span>
+          </div>
+        </details>
         <div class="slot-body">
           <div class="stage-host" data-role="host"></div>
 
@@ -321,8 +395,49 @@
             </div>
           </div>
         </div>
+        <div class="slot-resize-handle" data-resize-slot="1" title="ลากเพื่อปรับขนาดหน้าต่าง"></div>
       </section>
     </main>
+
+    <section class="night-panel" id="night-panel" hidden>
+      <div class="night-card">
+        <header class="night-head">
+          <svg class="icon big"><use href="#i-moon" /></svg>
+          <div>
+            <h2>Night Mode เปิดอยู่</h2>
+            <p>หลับทั้งสองจอ + ปิดเสียงอัตโนมัติ แต่ WebContents / Session / การเชื่อมต่อเดิมยังทำงาน ไม่มีการรีโหลด — ออกจากโหมดแล้วคืนค่าเสียงเดิมให้</p>
+          </div>
+          <button class="btn ghost" id="btn-night-exit" title="กลับไปดูจอเกม">
+            <svg class="icon"><use href="#i-sun" /></svg>
+            <span>ออกจาก Night Mode</span>
+          </button>
+        </header>
+        <div class="night-slots">
+          <article class="night-slot" data-night-slot="0">
+            <strong data-night-name>จอ #1</strong>
+            <span class="night-status" data-night-status>—</span>
+            <span class="night-ram" data-night-ram>RAM – MB</span>
+            <span class="night-bot" data-night-game>ในเกม: ไม่ถูกแตะ</span>
+          </article>
+          <article class="night-slot" data-night-slot="1">
+            <strong data-night-name>จอ #2</strong>
+            <span class="night-status" data-night-status>—</span>
+            <span class="night-ram" data-night-ram>RAM – MB</span>
+            <span class="night-bot" data-night-game>ในเกม: ไม่ถูกแตะ</span>
+          </article>
+        </div>
+        <div class="night-options">
+          <label class="night-switch">
+            <input type="checkbox" id="night-throttle" />
+            <span>ทดลอง Background Throttling <em>(ปิดไว้เป็นค่าเริ่มต้น — อาจทำให้ timer ในเกมช้าลง)</em></span>
+          </label>
+          <button class="btn small" id="btn-night-throttle-off">ปิด Throttling ทันที (Ctrl+Alt+T)</button>
+        </div>
+        <p class="night-note" id="night-note">บอทในเกมเป็นของหน้าเกมเอง — Night Mode ไม่รีโหลด ไม่ปิด WebContents และไม่ส่งคำสั่งใด ๆ เข้าเกม จึงทำงานต่อได้ปกติ · ค่าเริ่มต้นไม่แตะ Throttling · RAM monitor ทุก 10 วินาที</p>
+      </div>
+    </section>
+
+    <dialog class="bot-log-dialog" id="bot-log-dialog"><form method="dialog"><strong>บันทึกตัวช่วยฟาร์ม</strong><button class="btn small">ปิด</button></form><pre id="bot-log-content"></pre></dialog>
 
     <script src="renderer.js" defer></script>
   </body>

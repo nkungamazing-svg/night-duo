@@ -1,7 +1,7 @@
 {
   "name": "nightcamp-dual",
   "productName": "NightCamp Dual",
-  "version": "1.2.1",
+  "version": "1.2.4",
   "description": "เปิดเกม NightCamp สองจอพร้อมกัน แต่ละจอแยก Session, โหมดหลับประหยัดพลังงาน และเครื่องมือช่วยเล่น",
   "main": "main.js",
   "author": "NightCamp Dual",
@@ -25,6 +25,12 @@
     },
     "files": [
       "main.js",
+      "slot-header.html",
+      "slot-header-preload.js",
+      "tool-header.html",
+      "tool-header-preload.js",
+      "bot.js",
+      "bot-config.json",
       "preload.js",
       "index.html",
       "styles.css",
@@ -35,7 +41,21 @@
       "wiki.css",
       "wiki.js",
       "build/icon.png",
+      "build/helper-gear.webp",
+      "build/helper-log.png",
+      "build/helper-map.png",
+      "build/helper-slime.png",
       "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "build/ocr",
+        "to": "ocr",
+        "filter": [
+          "**/*",
+          "!SHA256SUMS"
+        ]
+      }
     ],
     "win": {
       "icon": "build/icon.png",

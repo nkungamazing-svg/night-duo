@@ -1,0 +1,37 @@
+{
+  "strategy": "dom",
+  "dryRun": true,
+  "maxSellRunsPerHour": 6,
+  "pollIntervalMs": 1500,
+  "stepTimeoutMs": 30000,
+  "repairHook": "",
+  "image": {
+    "weightBar": null
+  },
+  "slots": [
+    {
+      "enabled": false,
+      "mode": "monster-farm",
+      "currentMapId": "",
+      "targetMapId": "",
+      "sellMaterials": true,
+      "weightPercent": 70,
+      "autoRepair": false,
+      "durabilityPercent": 20,
+      "usePotion": false,
+      "healthPercent": 50
+    },
+    {
+      "enabled": false,
+      "mode": "monster-farm",
+      "currentMapId": "",
+      "targetMapId": "",
+      "sellMaterials": true,
+      "weightPercent": 70,
+      "autoRepair": false,
+      "durabilityPercent": 20,
+      "usePotion": false,
+      "healthPercent": 50
+    }
+  ]
+}

@@ -7,3 +7,7 @@ release-upload/
 *.log
 .tmp-*
 dist-121/
+
+__pycache__/
+*.pyc
+.t/

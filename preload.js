@@ -14,18 +14,49 @@ contextBridge.exposeInMainWorld('api', {
   initial: () => ipcRenderer.invoke('app:initial'),
 
   setLayout: (rects) => ipcRenderer.send('layout:update', rects),
+  showSnapPreview: (payload) => ipcRenderer.send('window:snap-preview', payload),
+  hideSnapPreview: () => ipcRenderer.send('window:snap-preview-hide'),
   slotAction: (index, action) => ipcRenderer.send('slot:action', { index, action }),
-  sleepAll: (sleeping) => ipcRenderer.send('slots:sleep-all', sleeping),
+  focusSlot: (index) => ipcRenderer.send('slot:focus', index),
 
   openTool: (tool) => ipcRenderer.send('tool:open', tool),
+  setToolVisible: (tool, visible) => ipcRenderer.send('tool:visible', { tool, visible }),
+  focusTool: (tool) => ipcRenderer.send('tool:focus', tool),
+  activateWorkspace: (workspace) => ipcRenderer.send('workspace:activate', workspace),
+
+  setNightMode: (active) => ipcRenderer.send('night:set', active),
+  setNightThrottle: (enabled) => ipcRenderer.send('night:throttle', enabled),
+  nightEmergencyOff: () => ipcRenderer.send('night:emergency'),
   setPlannerPin: (pinned) => ipcRenderer.send('tool:pin', pinned),
   openExternal: (url) => ipcRenderer.send('external:open', url),
 
   checkForUpdates: () => ipcRenderer.send('update:check'),
   installUpdate: () => ipcRenderer.send('update:install'),
 
+  botConfig: (index, config) => ipcRenderer.invoke('bot:config', { index, config }),
+  botSetDryRun: (enabled) => ipcRenderer.invoke('bot:dry-run', enabled),
+  botToggle: (index) => ipcRenderer.invoke('bot:toggle', index),
+  botInspect: (index) => ipcRenderer.invoke('bot:inspect', index),
+  botLoadMaps: (index) => ipcRenderer.invoke('bot:load-maps', index),
+  botReadWeight: (index) => ipcRenderer.invoke('bot:read-weight', index),
+  botTogglePanel: (index) => ipcRenderer.send('bot:panel-toggle', index),
+  botClosePanel: (index) => ipcRenderer.send('bot:panel-close', index),
+  botLog: () => ipcRenderer.invoke('bot:log'),
+
   onSlots: (callback) => subscribe('slots:state', callback),
+  onSlotFocus: (callback) => subscribe('slot:focus-state', callback),
+  onSlotOverlayPointer: (callback) => subscribe('slot:overlay-pointer', callback),
+  onSlotOverlayAction: (callback) => subscribe('slot:overlay-action', callback),
+  onToolOverlayPointer: (callback) => subscribe('tool:overlay-pointer', callback),
+  onToolOverlayAction: (callback) => subscribe('tool:overlay-action', callback),
+  onToolFocus: (callback) => subscribe('tool:focus-state', callback),
   onMetrics: (callback) => subscribe('metrics:state', callback),
   onUpdate: (callback) => subscribe('update:state', callback),
-  onPin: (callback) => subscribe('tool:pin-state', callback)
+  onPin: (callback) => subscribe('tool:pin-state', callback),
+  onWorkspace: (callback) => subscribe('workspace:state', callback),
+  onNight: (callback) => subscribe('night:state', callback),
+  onNightEmergency: (callback) => subscribe('night:emergency', callback),
+  onTools: (callback) => subscribe('tools:state', callback),
+  onWikiItemOpen: (callback) => subscribe('wiki:item-open', callback),
+  onBot: (callback) => subscribe('bot:state', callback)
 });

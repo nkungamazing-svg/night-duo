@@ -13,15 +13,17 @@ const QUERY_TTL_MS = 10 * 60 * 1000; // แคชผลการค้นหา 
 const MAX_RESULTS = 10;
 
 const TYPE_LABELS = {
-  weapon: 'Weapon',
-  hat: 'Hat',
-  top: 'Top',
-  pants: 'Pants + Shoes',
-  robe: 'Costume',
-  cape: 'Cape',
-  acc: 'Accessory',
-  glasses: 'Glasses',
-  shield: 'Shield'
+  weapon: 'อาวุธ',
+  hat: 'หมวก',
+  top: 'เสื้อ',
+  pants: 'กางเกง/รองเท้า',
+  robe: 'ชุดคลุม',
+  cape: 'ผ้าคลุม',
+  acc: 'เครื่องประดับ',
+  glasses: 'แว่น',
+  shield: 'โล่',
+  card: 'การ์ด',
+  material: 'วัตถุดิบ'
 };
 
 const RARITY = {
@@ -310,12 +312,18 @@ function buildIndex(data) {
   const itemSource = (item) => {
     const src = item.src;
     if (!Array.isArray(src) || !src.length) return '';
-    if (src[0] === 'g') return 'ได้จาก: Fashion box';
-    if (src[0] === 'w') return `ได้จาก: World drop · ${dropPct(src[2])}`;
+    if (src[0] === 'g') return 'ได้จาก: กล่องแฟชั่น';
+    if (src[0] === 'w') return `ได้จาก: ดรอปทั่วไป · ${dropPct(src[2])}`;
     const monster = monstersById.get(src[1]);
     return `ได้จาก: ${monster ? monster.n : src[1]}${src[2] != null ? ` · ${dropPct(src[2])}` : ''}`;
   };
-  const itemHref = (item) => {
+  const isCardData = (item) => /(?:\bcard\b|การ์ด|art\s+card)/i.test(`${item && item.n || ''} ${item && item.d || ''}`)
+    || Boolean(item && item.s === 'card');
+  const cardSourceId = (item) => String(
+    item.cardId ?? item.loreId ?? (typeof item.card === 'string' || typeof item.card === 'number' ? item.card : item.id)
+  );
+  const itemHref = (item, isCard = false) => {
+    if (isCard) return `lorebook.html#${cardSourceId(item)}`;
     if (item.s === 'weapon') return `weapons.html#${item.id}`;
     if (item.s === 'hat' || item.s === 'glasses') return `hats.html#${item.id}`;
     return `outfits.html#${item.id}`;
@@ -323,16 +331,17 @@ function buildIndex(data) {
 
   /* ---------- equipment items ---------- */
   for (const item of data.items || []) {
-    const typeLabel = TYPE_LABELS[item.s] || 'Item';
+    const card = isCardData(item);
+    const typeLabel = card ? 'การ์ด' : TYPE_LABELS[item.s] || 'ไอเทม';
     const fields = [];
 
     if (item.s === 'weapon') {
       if (item.atk != null) fields.push({ label: 'ATK', value: niceNumber(item.atk) });
       if (item.wt && data.wtypes && data.wtypes[item.wt]) {
-        fields.push({ label: 'Weapon', value: data.wtypes[item.wt] });
+        fields.push({ label: 'ประเภทอาวุธ', value: data.wtypes[item.wt] });
       }
       if (item.el && data.elements && data.elements[item.el]) {
-        fields.push({ label: 'Element', value: data.elements[item.el] });
+        fields.push({ label: 'ธาตุ', value: data.elements[item.el] });
       }
     }
 
@@ -342,17 +351,17 @@ function buildIndex(data) {
 
     entries.push(
       makeEntry({
-        id: `item:${item.id}`,
+        id: `${card ? 'card' : 'item'}:${cardSourceId(item)}`,
         name: item.n,
-        kind: 'item',
+        kind: card ? 'card' : 'item',
         typeLabel,
         category: typeLabel,
-        href: itemHref(item),
+        href: itemHref(item, card),
         rarity: item.r,
         level: item.lv,
         description: item.d,
-        subtype: item.s,
-        sourceId: item.id,
+        sourceId: card ? cardSourceId(item) : item.id,
+        subtype: card ? 'material-card' : item.s,
         notes: [itemSource(item)].filter(Boolean),
         fields
       })
@@ -364,19 +373,19 @@ function buildIndex(data) {
     for (const skill of job.sk || []) {
       const fields = [];
       if (skill.el && data.elements && data.elements[skill.el]) {
-        fields.push({ label: 'Element', value: data.elements[skill.el] });
+        fields.push({ label: 'ธาตุ', value: data.elements[skill.el] });
       }
-      if (skill.sp) fields.push({ label: 'SP Cost', value: String(skill.sp) });
-      if (skill.cd != null) fields.push({ label: 'Cooldown', value: `${skill.cd}s` });
-      if (skill.max != null) fields.push({ label: 'Max Level', value: String(skill.max) });
+      if (skill.sp) fields.push({ label: 'ใช้มานา', value: String(skill.sp) });
+      if (skill.cd != null) fields.push({ label: 'คูลดาวน์', value: `${skill.cd}s` });
+      if (skill.max != null) fields.push({ label: 'เลเวลสูงสุด', value: String(skill.max) });
 
       entries.push(
         makeEntry({
           id: `skill:${job.id}:${skill.id}`,
           name: skill.n,
           kind: 'skill',
-          typeLabel: `Skill · ${job.n}`,
-          category: 'Skills',
+          typeLabel: `สกิล · ${job.n}`,
+          category: 'สกิล',
           href: `skills.html#${skill.id}`,
           description: skill.d,
           sourceId: skill.id,
@@ -453,19 +462,21 @@ function buildIndex(data) {
 
   /* ---------- materials ---------- */
   for (const material of data.materials || []) {
+    const card = isCardData(material);
     const from = Array.isArray(material.from)
       ? material.from.filter(Boolean).join(', ')
       : material.from;
     entries.push(
       makeEntry({
-        id: `material:${material.id}`,
+        id: `${card ? 'card' : 'material'}:${card ? cardSourceId(material) : material.id}`,
         name: material.n,
-        kind: 'material',
-        typeLabel: 'Material',
-        category: 'Materials',
-        href: `drops.html#mat=${material.id}`,
+        kind: card ? 'card' : 'material',
+        typeLabel: card ? 'การ์ด' : 'วัตถุดิบ',
+        category: card ? 'การ์ด' : 'วัตถุดิบ',
+        href: card ? `lorebook.html#${cardSourceId(material)}` : `drops.html#mat=${material.id}`,
         description: material.d,
-        sourceId: material.id,
+        sourceId: card ? cardSourceId(material) : material.id,
+        subtype: card ? 'material-card' : '',
         fields:
           material.p != null
             ? [{ label: 'ราคาขาย', value: niceNumber(material.p) }]
@@ -498,9 +509,9 @@ function buildIndex(data) {
         id: `set:${set.id}`,
         name: set.n,
         kind: 'set',
-        typeLabel: 'Equipment Set',
-        category: 'Outfits',
-        href: 'outfits.html',
+        typeLabel: 'เซ็ตอุปกรณ์',
+        category: 'ชุดสวมใส่',
+        href: `outfits.html#${set.id}`,
         level: set.lv,
         notes: [set.b2, set.b3, set.pas].filter(Boolean)
       })
@@ -580,6 +591,7 @@ function buildIndex(data) {
     entry.nameThai = nameThai;
     entry.normThai = nameThai ? normText(nameThai) : '';
     entry.typeLabelThai = typeThai;
+    entry.descriptionThai = thaiDict.enToTh.get(entry.description) || '';
     entry.rarityLabelThai = rarityThai;
     entry.sublineThai = [
       typeThai || entry.typeLabel,
@@ -588,11 +600,12 @@ function buildIndex(data) {
     ]
       .filter(Boolean)
       .join(' · ');
-    entry.searchText = normText(`${entry.searchText} ${nameThai} ${typeThai}`);
+    entry.searchText = normText(`${entry.searchText} ${nameThai} ${typeThai} ${entry.descriptionThai}`);
 
-    if (entry.kind === 'item') {
+    if (entry.kind === 'item' || entry.kind === 'card') {
       const hat = entry.subtype === 'hat' || entry.subtype === 'glasses';
-      entry.icon = (hat ? hatIcon(entry.sourceId) : null) || spriteIcon('items', entry.sourceId, 'wiki_items.webp');
+      const cardIcon = entry.subtype === 'material-card' ? spriteIcon('mats', entry.sourceId, 'wiki_mats.webp') : null;
+      entry.icon = cardIcon || (hat ? hatIcon(entry.sourceId) : null) || spriteIcon('items', entry.sourceId, 'wiki_items.webp');
     } else if (entry.kind === 'skill') {
       entry.icon = spriteIcon('skills', entry.skillIcon, 'wiki_skills.webp');
     } else if (entry.kind === 'material') {
@@ -709,25 +722,34 @@ function buildQueryVariants(normalized) {
   const direct = thaiDict.thToEn.get(normalized);
   if (direct) add(direct);
 
-  // คำต่อท้ายจาก tooltip ในเกม เช่น "สวมอยู่" (ตัดเฉพาะคำต่อท้ายที่รู้จัก ไม่ตัดชื่อไอเทมทิ้ง)
-  for (const suffix of [
-    'สวมอยู่',
-    'ใส่อยู่',
-    'ถืออยู่',
-    'ใช้งานอยู่',
-    'ติดตั้งอยู่',
-    'อยู่ในช่อง',
-    'equipped'
-  ]) {
-    if (normalized.endsWith(` ${suffix}`) || normalized.endsWith(suffix)) {
-      const trimmed = normalized.slice(0, normalized.lastIndexOf(suffix)).trim();
-      add(trimmed);
-      const translated = thaiDict.thToEn.get(trimmed);
-      if (translated) add(translated);
-    }
+  const cleaned = cleanLookupText(normalized);
+  if (cleaned && cleaned !== normalized) {
+    add(cleaned);
+    const translated = thaiDict.thToEn.get(cleaned);
+    if (translated) add(translated);
   }
 
   return [...variants];
+}
+
+// ตัดสถานะที่เกมต่อท้ายชื่ออุปกรณ์ เช่น "สวมอยู่ ทน 92%" ก่อนค้นหา
+function cleanLookupText(value) {
+  let text = String(value || '').trim();
+  // ในเกมการ์ด/สมุดวิชามอนจะมีคำว่า "การ์ด" นำหน้าชื่อ — ค้นวิกิโดยไม่ต้องใส่คำนี้
+  text = text.replace(/^(?:การ์ด|card)\s*/i, '').trim();
+  for (let pass = 0; pass < 3; pass += 1) {
+    const previous = text;
+    text = text
+      .replace(/\s*[\[(](?:ไม่ถูกขาย|ไม่สามารถขาย|ไม่ถูกทิ้ง|ไม่สามารถทิ้ง|แลกเปลี่ยนไม่ได้|ไม่สามารถแลกเปลี่ยน|locked|bound)[^\])]*[\])]?\s*$/i, '')
+      .replace(/\s*[|·,;:]\s*(?:ของแจก|ผูกตัว(?:\s+\d+)?|เจาะเกราะ\s+[\d.,%\s()–-]+|(?:ATK|DEF|HP|SP|MATK)\s*[+：:]?\s*[\d.,%\s()–-]+)\s*$/i, '')
+      .replace(/\s+(?:ล็อก(?:ไว้)?|ผูกตัว|bound|locked)(?:\s+.*)?$/i, '')
+      .replace(/(?:\s*[|·,;:]\s*)?(?:ทน(?:ทาน)?(?:เหลือ)?|ความทนทาน|durability|dur)\s*[:：]?\s*\d+(?:\.\d+)?\s*%?\s*$/i, '')
+      .replace(/\s*\(?\s*\d+(?:\.\d+)?\s*%\s*\)?\s*$/, '');
+    text = text.replace(/\s*(?:สวมอยู่|ใส่อยู่|ถืออยู่|ใช้งานอยู่|ติดตั้งอยู่|อยู่ในช่อง|equipped)\s*$/i, '');
+    text = text.replace(/\s+\d{1,4}\s*$/, '');
+    if (text === previous) break;
+  }
+  return text.trim();
 }
 
 function publicEntry(entry) {
@@ -737,7 +759,7 @@ function publicEntry(entry) {
 
 async function searchWiki(rawQuery) {
   const query = String(rawQuery == null ? '' : rawQuery).slice(0, 120);
-  const normalized = normText(query);
+  const normalized = normText(cleanLookupText(query));
 
   const base = {
     query,
@@ -797,7 +819,7 @@ async function searchWiki(rawQuery) {
 }
 
 async function isKnownItemName(rawText) {
-  const normalized = normText(String(rawText || '').slice(0, 120));
+  const normalized = normText(cleanLookupText(String(rawText || '').slice(0, 120)));
   if (!normalized) return false;
   try {
     await loadWikiData();
@@ -823,10 +845,23 @@ function getWikiStatus() {
   };
 }
 
+function getWikiMaps() {
+  if (!wiki || !Array.isArray(wiki.maps)) return [];
+  return wiki.maps
+    .filter((map) => map && map.id != null && String(map.n || '').trim())
+    .map((map) => ({
+      id: String(map.id),
+      name: String(map.n).trim(),
+      kind: map.kind === 'dungeon' ? 'dungeon' : 'map',
+      level: map.lv == null ? '' : String(map.lv)
+    }));
+}
+
 module.exports = {
   WIKI_BASE,
   searchWiki,
   loadWikiData,
+  getWikiMaps,
   isKnownItemName,
   getWikiStatus
 };

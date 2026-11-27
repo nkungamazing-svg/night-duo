@@ -125,8 +125,12 @@ function paintIcon(el, icon, size) {
   el.style.backgroundSize = `${icon.cols * icon.cell * scale}px ${rows * icon.cell * scale}px`;
 }
 
+const PANEL_FONT_LINK =
+  '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;500;600;700&display=swap">';
+
 function buildPanelDoc(result) {
-  const links = [...(result.styles || []), ...(result.fonts || [])]
+  // ใช้ฟอนต์เดียวกับโปรแกรม (Mitr) ไม่ใช้ฟอนต์ของวิกิ
+  const links = [...(result.styles || [])]
     .filter(Boolean)
     .map((href) => `<link rel="stylesheet" href="${String(href).replace(/"/g, '&quot;')}">`)
     .join('');
@@ -136,23 +140,48 @@ function buildPanelDoc(result) {
     '<base href="https://play.nightcamp.app/wiki/">' +
     '<meta name="viewport" content="width=device-width, initial-scale=1">' +
     links +
+    PANEL_FONT_LINK +
     '<style>' +
     'html,body{margin:0;padding:0;background:#100d13!important;color:#efe4d0!important}' +
-    'body{padding:0!important;font-family:"Mitr","Segoe UI",sans-serif!important}' +
+    'body,body *{font-family:"Mitr","Segoe UI",system-ui,sans-serif!important}' +
+    'body{padding:0!important}' +
     'body{background:linear-gradient(180deg,rgba(38,33,24,.55),rgba(16,13,19,.9))!important}' +
     ':root{--ink:#f3e7d2;--f-ui:"Mitr",sans-serif}' +
-    '#panel,#info,#mat,#set{background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important;margin:0!important}' +
-    '#panel .box,#info .box,#info .tryon__box{background:rgba(255,255,255,.04)!important;border:1px solid rgba(224,184,106,.22)!important;border-radius:9px!important;margin:6px 0!important;overflow:hidden}' +
-    '#panel .box__h,#info .box__h{background:rgba(255,190,110,.09)!important;color:#ffc978!important;font-size:11.5px!important;font-weight:600!important;padding:5px 9px!important;border-bottom:1px solid rgba(255,190,110,.14)!important}' +
-    '#panel .box__b,#info .box__b{background:transparent!important;color:#e9dfcd!important;font-size:12px!important;padding:7px 9px!important}' +
-    '#panel .muted,#info .muted{color:#b7a992!important}' +
-    '#panel a,#info a{color:#ffc978!important}' +
-    '#panel .drop1,#info .drop1{background:rgba(255,255,255,.03)!important;border:1px solid rgba(224,184,106,.18)!important;border-radius:8px!important;color:#e9dfcd!important}' +
-    '#panel .drop1 b,#info .drop1 b{color:#ffe3b5!important}' +
-    '#panel .tags2,#info .tags2{margin:4px 0 6px!important;display:flex;flex-wrap:wrap;gap:4px}' +
-    '#panel img,#info img{border-radius:7px}' +
+    '#panel,#info,#mat,#set,#piece{background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important;margin:0!important}' +
+    ':is(#panel,#info,#piece) .box,:is(#panel,#info,#piece) .tryon__box{background:rgba(255,255,255,.04)!important;border:1px solid rgba(224,184,106,.22)!important;border-radius:9px!important;margin:6px 0!important;overflow:hidden}' +
+    ':is(#panel,#info,#piece) .box__h{background:rgba(255,190,110,.09)!important;color:#ffc978!important;font-size:11.5px!important;font-weight:600!important;padding:5px 9px!important;border-bottom:1px solid rgba(255,190,110,.14)!important}' +
+    ':is(#panel,#info,#piece) .box__b{background:transparent!important;color:#e9dfcd!important;font-size:12px!important;padding:7px 9px!important}' +
+    ':is(#panel,#info,#piece) .muted{color:#b7a992!important}' +
+    /* หน้าวิกิใช้ตัวหนังสือกรมท่าบนพื้นสว่าง — บังคับเป็นโทนสว่างบนพื้นดำของแอป */ +
+    ':is(#panel,#info) :is(dl,dt,dd,p,li,span,div,small,td,th){color:#e9dfcd!important}' +
+    ':is(#panel,#info) dt,:is(#panel,#info) small{color:#b7a992!important}' +
+    ':is(#panel,#info) dd,:is(#panel,#info) b,:is(#panel,#info) strong{color:#ffe3b5!important}' +
+    ':is(#panel,#info,#piece) .pl{background:var(--c,rgba(255,255,255,.14))!important;color:#fff!important}' +
+    '#panel .m-big{display:none!important}' +
+    ':is(#panel,#info,#piece) a{color:#ffc978!important}' +
+    ':is(#panel,#info,#piece) .drop1{background:rgba(255,255,255,.03)!important;border:1px solid rgba(224,184,106,.18)!important;border-radius:8px!important;color:#e9dfcd!important}' +
+    ':is(#panel,#info,#piece) .drop1 b{color:#ffe3b5!important}' +
+    ':is(#panel,#info,#piece) .tags2{margin:4px 0 6px!important;display:flex;flex-wrap:wrap;gap:4px}' +
+    ':is(#panel,#info,#piece) img{border-radius:7px}' +
     '#info [class*="tryon"]{background:transparent!important}' +
-    '#panel h2.panel__t,#info h2.tryon__t,#info .tryon__kind,#info .tryon__go{display:none!important}' +
+    '#panel h2.panel__t,#info h2.tryon__t,#info .tryon__kind,#info .tryon__go,#piece h2,#piece h3,#piece .opc__t{display:none!important}' +
+    /* ---- ชุด/เครื่องประดับ: หน้าวิกิใช้ธีมสว่าง ต้องแปลงเป็นธีมมืดของแอป ---- */ +
+    '#piece *{color:#e9dfcd!important}' +
+    '#piece a{color:#ffc978!important}' +
+    '#piece b{color:#ffe3b5!important}' +
+    '#piece small,#piece em,#piece .muted{color:#b7a992!important}' +
+    '#piece h4{color:#ffc978!important;font-size:11.5px!important;font-weight:600!important;margin:8px 0 5px!important;letter-spacing:.02em}' +
+    '#piece .pl{color:#fff!important;background:var(--c,rgba(255,255,255,.14))!important;border:0!important;border-radius:999px!important;padding:2px 8px!important;font-size:10.5px!important;font-weight:500!important}' +
+    '#piece .chip{background:rgba(255,190,110,.12)!important;border:1px solid rgba(224,184,106,.38)!important;color:#ffd9a0!important;border-radius:999px!important;padding:3px 9px!important;font-size:11px!important}' +
+    '#piece .opc__one{display:flex!important;gap:10px!important;align-items:flex-start!important;padding:2px 0 4px!important}' +
+    '#piece .opc__one>i.ai{display:none!important}' +
+    '#piece .opc__d{color:#e9dfcd!important;font-size:12px!important;line-height:1.55!important;margin:0!important}' +
+    '#piece .opc__st{margin:7px 0 0!important;padding:0!important;list-style:none!important;display:flex!important;flex-wrap:wrap!important;gap:6px!important}' +
+    '#piece .opc__st li{background:rgba(255,255,255,.05)!important;border:1px solid rgba(224,184,106,.22)!important;border-radius:7px!important;padding:3px 8px!important;font-size:11.5px!important;display:inline-flex!important;gap:6px!important;align-items:baseline!important}' +
+    '#piece .opc__drops{margin:0!important;padding:0!important;list-style:none!important;display:grid!important;gap:6px!important}' +
+    '#piece .opc__drops li{display:flex!important;align-items:center!important;gap:8px!important;background:rgba(255,255,255,.04)!important;border:1px solid rgba(224,184,106,.18)!important;border-radius:8px!important;padding:6px 8px!important}' +
+    '#piece .opc__mon img{border-radius:6px!important}' +
+    '#piece .opc__tags{display:flex!important;flex-wrap:wrap!important;gap:5px!important;margin:0 0 4px!important}' +
     '.w-big{display:none!important}' +
     '</style>' +
     '</head><body>' +
@@ -204,9 +233,42 @@ function fitPanel() {
   }
 }
 
+// ลิงก์ในแผง (เช่น รูปมอนในแถวดรอป) ต้องไม่พา iframe ไปหน้าอื่นจนจอขาว — ใช้ค้นต่อในป๊อปอัปแทน
+function panelLinkQuery(anchor) {
+  const img = anchor.querySelector('img');
+  // ปุ่มรูปมอนในแถวดรอปมีแต่รูป — ชื่ออยู่ใน <b> ของแถวเดียวกัน
+  const row = anchor.closest('li, tr, .opc__one, .box') || anchor.parentElement;
+  const rowName = row ? row.querySelector('b, strong') : null;
+  const raw = [anchor.innerText, anchor.getAttribute('title'), img && img.alt, rowName && rowName.innerText]
+    .map((value) => String(value || '').replace(/\s+/g, ' ').trim())
+    .find(Boolean) || '';
+  return raw.split(' · ')[0].trim();
+}
+
+function onPanelLinkClick(event) {
+  const anchor = event.target && event.target.closest ? event.target.closest('a[href]') : null;
+  if (!anchor) return;
+  if (!/^(?:[^:]+|https?:\/\/play\.nightcamp\.app\/wiki\/)/.test(anchor.getAttribute('href') || '')) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const query = panelLinkQuery(anchor);
+  if (query) {
+    els.q.value = query;
+    updateClear();
+    runSearch(query);
+  }
+  keepTop();
+}
+
 els.wikiPanel.addEventListener('load', () => {
   fitPanel();
   keepTop();
+  try {
+    const doc = els.wikiPanel.contentDocument;
+    if (doc) doc.addEventListener('click', onPanelLinkClick, true);
+  } catch {
+    /* ignore */
+  }
   [150, 400, 900, 1600].forEach((ms) => {
     setTimeout(fitPanel, ms);
     setTimeout(keepTop, ms);
@@ -247,10 +309,19 @@ async function loadPanel(entry) {
       id: entry.sourceId,
       icon: entry.icon,
       name: entry.name,
-      nameThai: entry.nameThai
+      nameThai: entry.nameThai,
+      kind: entry.kind,
+      card: entry.kind === 'card'
     });
     if (token !== state.panelSeq || state.exact !== entry) return;
-    if (!result || result.error || !result.html) return;
+    if (!result || result.error || !result.html) {
+      // ห้ามค้างแผงของรายการก่อนหน้าไว้ให้เข้าใจผิด
+      state.panelKey = '';
+      els.wikiPanel.srcdoc = '';
+      els.wikiPanelWrap.hidden = true;
+      els.card.classList.remove('is-wiki');
+      return;
+    }
     state.panelKey = key;
     els.wikiPanel.srcdoc = buildPanelDoc(result);
     els.wikiPanelWrap.hidden = false;
@@ -261,6 +332,12 @@ async function loadPanel(entry) {
     setTimeout(keepTop, 700);
   } catch {
     /* ใช้การ์ดสำรอง */
+    if (token === state.panelSeq) {
+      state.panelKey = '';
+      els.wikiPanel.srcdoc = '';
+      els.wikiPanelWrap.hidden = true;
+      els.card.classList.remove('is-wiki');
+    }
   }
 }
 
@@ -293,7 +370,7 @@ function renderCard(entry) {
   }
   els.cardStats.hidden = fields.length === 0;
 
-  els.cardDesc.textContent = entry.description || '';
+  els.cardDesc.textContent = entry.descriptionThai || entry.description || '';
 
   els.cardNotes.innerHTML = '';
   const notes = Array.isArray(entry.notes) ? entry.notes : [];

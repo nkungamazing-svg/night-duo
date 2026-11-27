@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: transparent; color: #eef2fb; font: 600 12px "Segoe UI", sans-serif; user-select: none; }
+    .bar { height: 100%; display: flex; align-items: center; gap: 7px; padding: 3px 6px; border: 1px solid #303a52; border-radius: 9px 9px 0 0; background: linear-gradient(180deg, rgba(28,34,49,.99), rgba(18,22,33,.99)); box-shadow: 0 3px 10px #0008; }
+    .badge { flex: 0 0 auto; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 6px; background: #4659bd; color: white; }
+    .title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .session { color: #8390aa; font-size: 9px; font-weight: 400; }
+    .status { margin-left: auto; color: #75e7b6; white-space: nowrap; font-size: 10px; }
+    .status::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; background: currentColor; }
+    .status.sleep { color: #c4a9ff; }
+    .status.loading { color: #ffcb73; }
+    .ram { flex: 0 0 auto; padding: 4px 7px; border: 1px solid #28344a; border-radius: 7px; background: #080c14; font-size: 10px; white-space: nowrap; }
+    .actions { display: flex; gap: 4px; flex: 0 0 auto; }
+    button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 26px; min-width: 28px; padding: 0 6px; border: 1px solid #2b354b; border-radius: 7px; background: #1b2231; color: #e8edf8; font: inherit; font-size: 11px; cursor: pointer; }
+    button:hover { border-color: #8267ef; background: #292943; }
+    button:active { transform: translateY(1px); }
+    button:disabled { opacity: .45; cursor: default; transform: none; }
+    button.sleep { color: #ddd6fe; padding: 0 8px; }
+    button.close:hover { border-color: #fb7185; background: #512632; }
+    .icon { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .bar.dragging { border-color: #ffbe5c; box-shadow: 0 0 0 2px #ffbe5c88, 0 3px 10px #0008; }
+  </style>
+</head>
+<body>
+  <svg class="svg-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden">
+    <defs>
+      <symbol id="i-refresh" viewBox="0 0 24 24">
+        <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+        <path d="M21 3v5h-5" />
+      </symbol>
+      <symbol id="i-volume" viewBox="0 0 24 24">
+        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+        <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+        <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+      </symbol>
+      <symbol id="i-volume-x" viewBox="0 0 24 24">
+        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+        <line x1="22" y1="9" x2="16" y2="15" />
+        <line x1="16" y1="9" x2="22" y2="15" />
+      </symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24">
+        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+      </symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="4" />
+        <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+      </symbol>
+      <symbol id="i-x" viewBox="0 0 24 24">
+        <line x1="18" y1="6" x2="6" y2="18" />
+        <line x1="6" y1="6" x2="18" y2="18" />
+      </symbol>
+    </defs>
+  </svg>
+  <header class="bar" id="bar">
+    <span class="badge" id="badge">1</span>
+    <span class="title"><span id="title">จอ #1</span><span class="session" id="session"> · persist:slot1</span></span>
+    <span class="status loading" id="status">กำลังโหลด</span>
+    <span class="ram" id="ram">RAM – MB</span>
+    <div class="actions">
+      <button data-action="reload" title="รีเฟรชจอนี้">
+        <svg class="icon"><use href="#i-refresh" /></svg>
+      </button>
+      <button data-action="mute" title="ปิด/เปิดเสียง">
+        <svg class="icon" data-role="mute-icon"><use href="#i-volume" /></svg>
+      </button>
+      <button class="sleep" data-action="sleep" title="โหมดหลับ (เกมยังทำงาน)">
+        <svg class="icon" data-role="sleep-icon"><use href="#i-moon" /></svg>
+        <span data-role="sleep-label">หลับ</span>
+      </button>
+      <button class="close" data-action="close" title="ปิดจอนี้ (คืนแรม)" aria-label="ปิดจอนี้">
+        <svg class="icon"><use href="#i-x" /></svg>
+      </button>
+    </div>
+  </header>
+  <script>
+    const params = new URLSearchParams(location.search);
+    const index = Number(params.get('slot') || 0);
+    const api = window.slotHeader;
+    const bar = document.getElementById('bar');
+    const useHref = (selector, id) => {
+      const use = document.querySelector(`${selector} use`);
+      if (use) use.setAttribute('href', `#${id}`);
+    };
+    document.getElementById('badge').textContent = String(index + 1);
+    document.getElementById('title').textContent = `จอ #${index + 1}`;
+    document.getElementById('session').textContent = ` · persist:slot${index + 1}`;
+    let dragging = false;
+    document.addEventListener('pointerdown', (event) => {
+      if (event.target.closest('button')) return;
+      dragging = true;
+      bar.classList.add('dragging');
+      bar.setPointerCapture(event.pointerId);
+      api.pointer(index, 'start');
+    }, true);
+    document.addEventListener('pointermove', () => {
+      if (dragging) api.pointer(index, 'move');
+    }, true);
+    const finish = () => {
+      if (!dragging) return;
+      dragging = false;
+      bar.classList.remove('dragging');
+      api.pointer(index, 'stop');
+    };
+    document.addEventListener('pointerup', finish, true);
+    document.addEventListener('pointercancel', finish, true);
+    document.querySelectorAll('[data-action]').forEach((button) => {
+      button.addEventListener('click', () => api.action(index, button.dataset.action));
+    });
+    api.onState((state) => {
+      if (!state || state.index !== index) return;
+      document.getElementById('title').textContent = state.name || `จอ #${index + 1}`;
+      document.getElementById('ram').textContent = `RAM ${state.ram || '–'} MB`;
+      const status = document.getElementById('status');
+      status.textContent = state.sleeping ? 'หลับอยู่' : state.error ? 'มีปัญหา' : state.loading ? 'กำลังโหลด' : 'ออนไลน์';
+      status.className = `status${state.sleeping ? ' sleep' : state.loading ? ' loading' : ''}`;
+      const mute = document.querySelector('[data-action="mute"]');
+      useHref('[data-action="mute"]', state.muted ? 'i-volume-x' : 'i-volume');
+      mute.title = state.muted ? 'เปิดเสียง' : 'ปิดเสียง';
+      const sleep = document.querySelector('[data-action="sleep"]');
+      useHref('[data-action="sleep"]', state.sleeping ? 'i-sun' : 'i-moon');
+      sleep.title = state.sleeping ? 'ปลุก' : 'โหมดหลับ (เกมยังทำงาน)';
+      sleep.querySelector('[data-role="sleep-label"]').textContent = state.sleeping ? 'ตื่น' : 'หลับ';
+      document.querySelector('[data-action="reload"]').disabled = Boolean(state.sleeping);
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: transparent; color: #ffd184; font: 600 12px "Segoe UI", sans-serif; user-select: none; }
+    .bar { height: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 7px 4px 11px; border: 1px solid rgba(255,179,71,.55); border-radius: 9px 9px 0 0; background: linear-gradient(120deg, rgba(50,37,22,.99), rgba(22,26,37,.99) 75%); box-shadow: 0 3px 10px #0008; }
+    .title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .actions { display: flex; gap: 4px; flex: 0 0 auto; }
+    button { width: 27px; height: 26px; border: 1px solid #384158; border-radius: 7px; background: #1b2231; color: #edf0f8; font: inherit; cursor: pointer; }
+    button:hover { border-color: #e4aa4c; background: #34291b; }
+    .bar.dragging { border-color: #ffbe5c; box-shadow: 0 0 0 2px #ffbe5c88, 0 3px 10px #0008; }
+  </style>
+</head>
+<body>
+  <header class="bar" id="bar">
+    <strong class="title" id="title">วิกิเกม NightCamp</strong>
+    <div class="actions">
+      <button data-action="hide" title="ซ่อนหน้าต่าง">—</button>
+      <button data-action="close" title="ปิดหน้าต่าง">×</button>
+    </div>
+  </header>
+  <script>
+    const tool = new URLSearchParams(location.search).get('tool') === 'planner' ? 'planner' : 'wiki';
+    const api = window.toolHeader;
+    const bar = document.getElementById('bar');
+    document.getElementById('title').textContent = tool === 'wiki' ? 'วิกิเกม NightCamp' : 'จำลองบิ้ว';
+    let dragging = false;
+    document.addEventListener('pointerdown', (event) => {
+      if (event.target.closest('button')) return;
+      dragging = true;
+      bar.classList.add('dragging');
+      bar.setPointerCapture(event.pointerId);
+      api.pointer(tool, 'start');
+    }, true);
+    document.addEventListener('pointermove', () => {
+      if (dragging) api.pointer(tool, 'move');
+    }, true);
+    const finish = () => {
+      if (!dragging) return;
+      dragging = false;
+      bar.classList.remove('dragging');
+      api.pointer(tool, 'stop');
+    };
+    document.addEventListener('pointerup', finish, true);
+    document.addEventListener('pointercancel', finish, true);
+    document.querySelectorAll('[data-action]').forEach((button) => {
+      button.addEventListener('click', () => api.action(tool, button.dataset.action));
+    });
+  </script>
+</body>
+</html>
