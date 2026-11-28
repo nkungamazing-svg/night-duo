@@ -1,7 +1,7 @@
 {
   "name": "nightcamp-dual",
   "productName": "NightCamp Dual",
-  "version": "1.3.1",
+  "version": "1.3.2",
   "description": "เปิดเกม NightCamp สองจอพร้อมกัน แต่ละจอแยก Session, โหมดหลับประหยัดพลังงาน และเครื่องมือช่วยเล่น",
   "main": "main.js",
   "author": "NightCamp Dual",
@@ -19,6 +19,9 @@
     "appId": "com.nightcamp.dual",
     "productName": "NightCamp Dual",
     "copyright": "Copyright © 2026 NightCamp Dual",
+    "releaseInfo": {
+      "releaseNotes": "NightCamp Dual 1.3.2\n\n- ปรับ Rich Presence ใน Discord ให้แสดงสถานะ Playing / Sleep / Night Mode พร้อมไอคอน small image\n- แสดงจำนวนจอเกมที่กำลังทำงาน และเครื่องมือที่เปิดอยู่ เช่น คู่มือ, Wiki และ Build\n- แยกข้อมูลผู้ใช้ของ npm start ออกจากตัวติดตั้ง เพื่อให้เปิดตัวทดสอบคู่กับแอปหลักได้\n- เพิ่ม log สำหรับตรวจสอบการเชื่อมต่อ Discord RPC"
+    },
     "directories": {
       "output": "dist",
       "buildResources": "build"

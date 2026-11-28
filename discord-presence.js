@@ -2,11 +2,13 @@
 
 const net = require('node:net');
 
-const APPLICATION_ID = '1576243950690242802';
+// App ID หลัก Play NC; สามารถระบุ NIGHTCAMP_DISCORD_APP_ID เพื่อทดสอบกับแอปอื่นได้
+const APPLICATION_ID = String(process.env.NIGHTCAMP_DISCORD_APP_ID || '1576243950690242802').trim();
 const RETRY_MS = 15000;
 
 class DiscordPresence {
-  constructor() {
+  constructor({ onStatus = () => {} } = {}) {
+    this.onStatus = onStatus;
     this.pipe = null;
     this.buffer = Buffer.alloc(0);
     this.retryTimer = null;
@@ -25,6 +27,7 @@ class DiscordPresence {
 
   connectNextPipe(index) {
     if (this.stopped || index >= 10) {
+      this.onStatus('Discord IPC not found; retrying in 15s');
       this.scheduleRetry();
       return;
     }
@@ -36,11 +39,14 @@ class DiscordPresence {
     this.ready = false;
 
     pipe.on('connect', () => {
+      this.onStatus(`connected to Discord IPC ${index}`);
       this.writeFrame(0, { v: 1, client_id: APPLICATION_ID });
+      this.onStatus(`sent handshake for application ${APPLICATION_ID}`);
     });
     pipe.on('data', (chunk) => this.readFrames(chunk));
-    pipe.on('error', () => {
+    pipe.on('error', (error) => {
       if (this.pipe !== pipe || this.ready) return;
+      this.onStatus(`Discord IPC ${index} failed: ${String(error && error.code || error || 'unknown')}`);
       this.pipe = null;
       this.ready = false;
       pipe.destroy();
@@ -48,6 +54,7 @@ class DiscordPresence {
     });
     pipe.on('close', () => {
       if (this.pipe !== pipe) return;
+      this.onStatus(`Discord IPC ${index} closed`);
       this.pipe = null;
       this.ready = false;
       this.scheduleRetry();
@@ -77,7 +84,11 @@ class DiscordPresence {
       }
       if (message.evt === 'READY' && !this.ready) {
         this.ready = true;
+        this.onStatus(`Discord RPC READY for application ${APPLICATION_ID}`);
         this.publish();
+      } else if (message.evt === 'ERROR') {
+        const error = message.data || {};
+        this.onStatus(`Discord RPC error code=${error.code || 'unknown'} message=${String(error.message || '').slice(0, 300)}`);
       }
     }
   }
@@ -85,10 +96,14 @@ class DiscordPresence {
   publish() {
     if (!this.pipe || !this.ready) return;
     const { nightMode, awakeScreens, activeScreens, openTools } = this.activityState;
-    const status = nightMode ? 'Night Mode' : awakeScreens > 0 ? 'Playing' : 'Sleep';
-    const toolNames = openTools.map((tool) => tool === 'wiki' ? 'Wiki' : tool === 'planner' ? 'Build' : tool === 'manual' ? 'JAMESMER' : '').filter(Boolean);
-    const toolText = toolNames.length ? ` · 🌐 ${toolNames.join(', ')}` : '';
-    const activityText = JSON.stringify([status, activeScreens, toolNames, openTools.includes('manual')]);
+    const mode = nightMode ? 'nightmode' : awakeScreens > 0 ? 'playing' : 'sleep';
+    const modeLabel = mode === 'nightmode' ? 'Night Mode' : mode === 'playing' ? 'Playing' : 'Sleep';
+    const toolLabels = openTools.map((tool) =>
+      tool === 'manual' ? '🔎 คู่มือ' : tool === 'wiki' ? '🌐 Wiki' : tool === 'planner' ? '⚙️ Build' : ''
+    ).filter(Boolean);
+    const details = [`🖥️ ${activeScreens}/2`, ...toolLabels].join(' · ').slice(0, 128);
+    const activityState = modeLabel;
+    const activityText = JSON.stringify([activeScreens, awakeScreens, mode, toolLabels]);
     if (activityText === this.publishedState) return;
     this.publishedState = activityText;
     this.writeFrame(1, {
@@ -97,13 +112,20 @@ class DiscordPresence {
         pid: process.pid,
         activity: {
           name: 'Play NC',
-          details: `🖥️ ${activeScreens}/2${toolText}`,
-          state: status,
+          details,
+          state: activityState,
+          assets: {
+            large_image: 'nc_test_logo',
+            large_text: 'Play NC',
+            small_image: `status_${mode}`,
+            small_text: modeLabel
+          },
           timestamps: { start: this.startedAt }
         }
       },
       nonce: `${Date.now()}-${process.pid}`
     });
+    this.onStatus(`published Play NC activity (${details}, ${modeLabel})`);
   }
 
   setState(state = {}) {

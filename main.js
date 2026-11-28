@@ -25,6 +25,13 @@ const { searchWiki, loadWikiData, isKnownItemName, getWikiStatus, getWikiMaps } 
 const { BotManager } = require('./bot');
 const { DiscordPresence } = require('./discord-presence');
 
+// Keep the npm-start test build separate from the installed app. Electron scopes its
+// single-instance lock and session data to userData, so sharing it would focus the
+// installed window instead of starting this test build.
+if (!app.isPackaged) {
+  app.setPath('userData', path.join(app.getPath('appData'), 'NightCamp Dual Test'));
+}
+
 /* ------------------------------------------------------------------ */
 /* ค่าคงที่                                                            */
 /* ------------------------------------------------------------------ */
@@ -212,10 +219,11 @@ function broadcastSlots() {
   const snapshots = slots.filter(Boolean).map(slotSnapshot);
   if (discordPresence) {
     const active = slots.filter((slot) => slot && slot.wc && !slot.wc.isDestroyed());
+    const runningScreens = active.filter((slot) => !slot.sleeping && !slot.error).length;
     discordPresence.setState({
       nightMode: nightState.active,
-      awakeScreens: active.filter((slot) => !slot.sleeping).length,
-      activeScreens: active.length,
+      awakeScreens: runningScreens,
+      activeScreens: runningScreens,
       openTools: Object.keys(visibleTools).filter((name) => visibleTools[name])
     });
   }
@@ -3244,7 +3252,9 @@ function registerIpc() {
 function onReady() {
   app.setAppUserModelId('com.nightcamp.dual');
   appendLog('session.log', `start v${app.getVersion()} packaged=${app.isPackaged}`);
-  discordPresence = new DiscordPresence();
+  discordPresence = new DiscordPresence({
+    onStatus: (message) => appendLog('discord.log', message)
+  });
   discordPresence.start();
   app.on('child-process-gone', (_event, details) => {
     const type = String((details && details.type) || 'unknown');
