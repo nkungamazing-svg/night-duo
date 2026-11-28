@@ -38,13 +38,14 @@ function loadUi() {
     return {
       names: Array.from({ length: 2 }, (_, i) => String(raw.names?.[i] || `จอ #${i + 1}`)),
       closed: Array.from({ length: 2 }, (_, i) => Boolean(raw.closed?.[i])),
+      hidden: Array.from({ length: 2 }, (_, i) => Boolean(raw.hidden?.[i])),
       swapped: Boolean(raw.swapped),
       split: Number(raw.split) >= 20 && Number(raw.split) <= 80 ? Number(raw.split) : 50,
       windows,
       toolWindows: raw.toolWindows && typeof raw.toolWindows === 'object' ? raw.toolWindows : null
     };
   } catch {
-    return { names: ['จอ #1', 'จอ #2'], closed: [false, false], swapped: false, split: 50, windows: null, toolWindows: null };
+    return { names: ['จอ #1', 'จอ #2'], closed: [false, false], hidden: [false, false], swapped: false, split: 50, windows: null, toolWindows: null };
   }
 }
 
@@ -56,6 +57,7 @@ const state = {
   totalRam: 0,
   version: '',
   closed: savedUi.closed,
+  hidden: savedUi.hidden,
   swapped: savedUi.swapped,
   split: savedUi.split,
   names: savedUi.names,
@@ -170,6 +172,8 @@ function renderSlot(index) {
   if (!slot || !dom) return;
 
   dom.root.classList.toggle('is-sleeping', Boolean(slot.sleeping));
+  const isHidden = Boolean(state.hidden[index]);
+  dom.root.classList.toggle('is-hidden', isHidden);
   dom.root.classList.toggle('is-error', Boolean(slot.error));
   dom.root.classList.toggle('is-loading', Boolean(slot.loading) && !slot.sleeping && !slot.error);
   dom.root.classList.toggle('is-ready', !slot.loading && !slot.error && !slot.sleeping);
@@ -185,10 +189,10 @@ function renderSlot(index) {
 
   const chip = els.screenChips[index];
   if (chip) {
-    chip.classList.toggle('active', !slot.sleeping);
-    chip.title = slot.sleeping ? `แสดงจอ #${index + 1}` : `ซ่อนจอ #${index + 1} (โหมดหลับ) — เปิดกลับได้`;
+    chip.classList.toggle('active', !isHidden);
+    chip.title = isHidden ? `แสดงจอ #${index + 1}` : `ซ่อนจอ #${index + 1} (เกมยังทำงาน)`;
     const chipIcon = chip.querySelector('use');
-    if (chipIcon) chipIcon.setAttribute('href', slot.sleeping ? '#i-sun' : '#i-moon');
+    if (chipIcon) chipIcon.setAttribute('href', isHidden ? '#i-sun' : '#i-moon');
   }
 
   const effectivelyMuted = Boolean(slot.sleeping || slot.muted);
@@ -511,6 +515,7 @@ function saveUi() {
       JSON.stringify({
         names: state.names,
         closed: state.closed,
+        hidden: state.hidden,
         swapped: state.swapped,
         split: state.split,
         windows: state.windows,
@@ -564,7 +569,9 @@ function setToolOpen(name, open, focus = true) {
 }
 
 function applySplit() {
-  const open = state.closed.map((closed, index) => closed ? -1 : index).filter((index) => index >= 0);
+  const open = state.closed
+    .map((closed, index) => (closed || state.hidden[index]) ? -1 : index)
+    .filter((index) => index >= 0);
   if (state.mode === 'split' && open.length >= 2) {
     const ratio = Math.max(0.3, Math.min(0.7, state.split / 100));
     open.slice(0, 2).forEach((index, position) => {
@@ -578,7 +585,10 @@ function applySplit() {
     state.windows[selected] = { x: 0, y: 0, w: 1, h: 1 };
   }
   els.slots.forEach((dom, index) => {
-    const box = state.windows[index];
+    // เหลือจอเดียว = ขยายเต็มพื้นที่ชั่วคราว (ไม่ทับตำแหน่งที่จำไว้)
+    const box = open.length === 1 && open[0] === index
+      ? { x: 0, y: 0, w: 1, h: 1 }
+      : state.windows[index];
     if (!box) return;
     dom.root.style.left = `${box.x * 100}%`;
     dom.root.style.top = `${box.y * 100}%`;
@@ -594,7 +604,7 @@ function syncScreens() {
     dom.root.classList.toggle('closed', Boolean(state.closed[index]));
   });
   els.screenChips.forEach((chip, index) => {
-    chip.classList.toggle('active', !state.closed[index]);
+    chip.classList.toggle('active', !state.closed[index] && !state.hidden[index]);
   });
   els.slotsRoot.classList.toggle('single', state.closed.filter(Boolean).length === state.closed.length - 1);
   applySplit();
@@ -1040,6 +1050,11 @@ els.slots.forEach((dom, index) => {
     const action = button.dataset.action;
     if (action === 'sleep') {
       bridge.slotAction(index, state.slots[index].sleeping ? 'wake' : 'sleep');
+    } else if (action === 'wake') {
+      state.hidden[index] = false;
+      bridge.slotAction(index, 'wake');
+      applySplit();
+      scheduleLayout();
     } else if (action === 'close') {
       if (state.closed.filter(Boolean).length >= state.closed.length - 1) return;
       state.closed[index] = true;
@@ -1048,6 +1063,9 @@ els.slots.forEach((dom, index) => {
     } else if (action === 'maximize') {
       toggleMaximize(index);
     } else if (action === 'hide') {
+      state.hidden[index] = true;
+      applySplit();
+      scheduleLayout();
       bridge.slotAction(index, 'hide');
     } else {
       bridge.slotAction(index, action);
@@ -1080,9 +1098,13 @@ if (els.swap) {
 els.screenChips.forEach((chip, index) => {
   chip.addEventListener('click', () => {
     // ปุ่ม 1/2 = ซ่อน (โหมดหลับ) / แสดง ไม่ทำลาย WebContents จึงกดพลาดได้โดยไม่ปิดจอถาวร
-    const sleeping = Boolean(state.slots[index].sleeping);
-    bridge.slotAction(index, sleeping ? 'wake' : 'hide');
-    if (sleeping) {
+    const wasHidden = Boolean(state.hidden[index]);
+    state.hidden[index] = !wasHidden;
+    bridge.slotAction(index, wasHidden ? 'wake' : 'hide');
+    renderSlot(index);
+    applySplit();
+    scheduleLayout();
+    if (wasHidden) {
       state.closed[index] = false;
       syncScreens();
       focusGameWindow(index);
@@ -1204,6 +1226,9 @@ bridge.onSlotOverlayAction((payload) => {
     return;
   }
   if (action === 'hide') {
+    state.hidden[index] = true;
+    applySplit();
+    scheduleLayout();
     bridge.slotAction(index, 'hide');
     return;
   }
@@ -1351,6 +1376,9 @@ setupToolWindowControls();
   });
   applyMode();
   syncScreens();
+  state.hidden.forEach((hidden, index) => {
+    if (hidden) bridge.slotAction(index, 'hide');
+  });
   renderAll();
   renderNight();
   scheduleLayout();
