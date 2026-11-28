@@ -2241,9 +2241,10 @@ function describeUpdateError(err) {
 
 const UPDATES_CONFIGURED = (() => {
   try {
-    const pkg = require('./package.json');
-    const publish = (pkg.build && pkg.build.publish && pkg.build.publish[0]) || {};
-    return Boolean(publish.owner && publish.owner !== 'YOUR_GITHUB_USERNAME' && publish.repo);
+    // electron-builder ตัดส่วน "build" ออกจาก package.json ใน app.asar
+    // จึงอ่านไฟล์ app-update.yml ที่ตัว build สร้างไว้ให้แทน
+    return Boolean(process.resourcesPath)
+      && fs.existsSync(path.join(process.resourcesPath, 'app-update.yml'));
   } catch {
     return false;
   }
@@ -2280,6 +2281,14 @@ function initUpdater() {
   try {
     autoUpdater.autoDownload = true;
     autoUpdater.autoInstallOnAppQuit = true;
+    autoUpdater.allowDowngrade = false;
+    autoUpdater.allowPrerelease = false;
+    autoUpdater.logger = {
+      info: (message) => appendLog('update.log', `info ${message}`),
+      warn: (message) => appendLog('update.log', `warn ${message}`),
+      error: (message) => appendLog('update.log', `error ${message}`),
+      debug: (message) => appendLog('update.log', `debug ${message}`)
+    };
   } catch {
     /* ignore */
   }
@@ -2299,6 +2308,7 @@ function initUpdater() {
   });
 
   autoUpdater.on('update-available', (info) => {
+    appendLog('update.log', `available ${(info && info.version) || '?'}`);
     setUpdate({
       status: 'available',
       availableVersion: (info && info.version) || '',
@@ -2308,6 +2318,7 @@ function initUpdater() {
   });
 
   autoUpdater.on('update-not-available', () => {
+    appendLog('update.log', `not-available (current ${app.getVersion()})`);
     setUpdate({
       status: 'not-available',
       availableVersion: '',
@@ -2326,6 +2337,7 @@ function initUpdater() {
   });
 
   autoUpdater.on('update-downloaded', (info) => {
+    appendLog('update.log', `downloaded ${(info && info.version) || '?'}`);
     setUpdate({
       status: 'downloaded',
       availableVersion: (info && info.version) || updateState.availableVersion,
@@ -2335,6 +2347,7 @@ function initUpdater() {
   });
 
   autoUpdater.on('error', (err) => {
+    appendLog('update.log', `error ${(err && err.message) || err}`);
     setUpdate({ status: 'error', message: describeUpdateError(err) });
   });
 
@@ -2343,6 +2356,8 @@ function initUpdater() {
     setTimeout(() => {
       checkForUpdates();
     }, 8000);
+  } else if (app.isPackaged) {
+    appendLog('update.log', 'updater disabled: ไม่พบ app-update.yml ใน resources');
   }
 }
 
