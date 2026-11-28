@@ -119,6 +119,9 @@
         <symbol id="i-minimize" viewBox="0 0 24 24">
           <line x1="5" y1="12" x2="19" y2="12" />
         </symbol>
+        <symbol id="i-activity" viewBox="0 0 24 24">
+          <path d="M3 12h4l3-8 4 16 3-8h4" />
+        </symbol>
       </defs>
     </svg>
 
@@ -156,13 +159,14 @@
 
       <div class="top-actions">
         <div class="top-action-group" aria-label="เครื่องมือ">
-          <button class="btn ghost" id="btn-wiki" title="เปิดวิกิเกม NightCamp">
+          <button class="btn ghost" id="btn-tools" title="เปิดวิกิเกม จำลองบิ้ว หรือคู่มือ">
             <svg class="icon"><use href="#i-book" /></svg>
-            <span>วิกิเกม</span>
+            <span>วิกิ / บิ้ว / คู่มือ</span>
           </button>
-          <button class="btn ghost" id="btn-planner" title="เปิดเว็บจำลองบิ้ว">
-            <svg class="icon"><use href="#i-sliders" /></svg>
-            <span>จำลองบิ้ว</span>
+        </div>
+        <div class="top-action-group" aria-label="ช่วยเหลือ">
+          <button class="btn ghost help-launcher" id="btn-help" title="คู่มือปุ่มและคีย์ลัด" aria-label="เปิดคู่มือปุ่มและคีย์ลัด">
+            <span class="help-mark">?</span>
           </button>
         </div>
         <div class="top-action-group" aria-label="พลังงานและอัปเดต">
@@ -188,7 +192,10 @@
           </div>
         </header>
         <div class="tool-window-content" data-tool-content="wiki"></div>
-        <div class="tool-resize-handle" data-tool-resize="wiki" title="ลากเพื่อปรับขนาด"></div>
+        <div class="tool-resize-handle edge-n" data-tool-resize="wiki" data-edge="n"></div><div class="tool-resize-handle edge-e" data-tool-resize="wiki" data-edge="e"></div>
+        <div class="tool-resize-handle edge-s" data-tool-resize="wiki" data-edge="s"></div><div class="tool-resize-handle edge-w" data-tool-resize="wiki" data-edge="w"></div>
+        <div class="tool-resize-handle edge-ne" data-tool-resize="wiki" data-edge="ne"></div><div class="tool-resize-handle edge-se" data-tool-resize="wiki" data-edge="se"></div>
+        <div class="tool-resize-handle edge-sw" data-tool-resize="wiki" data-edge="sw"></div><div class="tool-resize-handle edge-nw" data-tool-resize="wiki" data-edge="nw"></div>
       </section>
       <section class="tool-window planner-window" data-tool-window="planner" hidden>
         <header class="tool-window-head" data-tool-drag="planner">
@@ -199,7 +206,24 @@
           </div>
         </header>
         <div class="tool-window-content" data-tool-content="planner"></div>
-        <div class="tool-resize-handle" data-tool-resize="planner" title="ลากเพื่อปรับขนาด"></div>
+        <div class="tool-resize-handle edge-n" data-tool-resize="planner" data-edge="n"></div><div class="tool-resize-handle edge-e" data-tool-resize="planner" data-edge="e"></div>
+        <div class="tool-resize-handle edge-s" data-tool-resize="planner" data-edge="s"></div><div class="tool-resize-handle edge-w" data-tool-resize="planner" data-edge="w"></div>
+        <div class="tool-resize-handle edge-ne" data-tool-resize="planner" data-edge="ne"></div><div class="tool-resize-handle edge-se" data-tool-resize="planner" data-edge="se"></div>
+        <div class="tool-resize-handle edge-sw" data-tool-resize="planner" data-edge="sw"></div><div class="tool-resize-handle edge-nw" data-tool-resize="planner" data-edge="nw"></div>
+      </section>
+      <section class="tool-window" data-tool-window="manual" hidden>
+        <header class="tool-window-head" data-tool-drag="manual">
+          <strong>คู่มือ NightCamp by JAMESMER</strong>
+          <div class="tool-window-actions">
+            <button class="btn small" data-tool-hide="manual" title="ซ่อนหน้าต่าง">—</button>
+            <button class="btn small" data-tool-close="manual" title="ปิดหน้าต่าง">×</button>
+          </div>
+        </header>
+        <div class="tool-window-content" data-tool-content="manual"></div>
+        <div class="tool-resize-handle edge-n" data-tool-resize="manual" data-edge="n"></div><div class="tool-resize-handle edge-e" data-tool-resize="manual" data-edge="e"></div>
+        <div class="tool-resize-handle edge-s" data-tool-resize="manual" data-edge="s"></div><div class="tool-resize-handle edge-w" data-tool-resize="manual" data-edge="w"></div>
+        <div class="tool-resize-handle edge-ne" data-tool-resize="manual" data-edge="ne"></div><div class="tool-resize-handle edge-se" data-tool-resize="manual" data-edge="se"></div>
+        <div class="tool-resize-handle edge-sw" data-tool-resize="manual" data-edge="sw"></div><div class="tool-resize-handle edge-nw" data-tool-resize="manual" data-edge="nw"></div>
       </section>
     </div>
 
@@ -209,7 +233,7 @@
           <div class="slot-title">
             <span class="slot-badge">1</span>
             <div class="slot-title-text">
-              <strong class="slot-name" data-role="name" title="ดับเบิลคลิกเพื่อเปลี่ยนชื่อจอ">จอ #1</strong>
+              <strong class="slot-name" data-role="name" title="คลิกเพื่อเปลี่ยนชื่อจอ (Enter หรือคลิกที่อื่น = บันทึก)">จอ #1</strong>
               <span class="slot-session">persist:slot1</span>
             </div>
           </div>
@@ -305,7 +329,14 @@
             </div>
           </div>
         </div>
-        <div class="slot-resize-handle" data-resize-slot="0" title="ลากเพื่อปรับขนาดหน้าต่าง"></div>
+        <div class="slot-resize-handle edge-n" data-resize-slot="0" data-edge="n" title="ลากขอบเพื่อปรับขนาด"></div>
+        <div class="slot-resize-handle edge-e" data-resize-slot="0" data-edge="e" title="ลากขอบเพื่อปรับขนาด"></div>
+        <div class="slot-resize-handle edge-s" data-resize-slot="0" data-edge="s" title="ลากขอบเพื่อปรับขนาด"></div>
+        <div class="slot-resize-handle edge-w" data-resize-slot="0" data-edge="w" title="ลากขอบเพื่อปรับขนาด"></div>
+        <div class="slot-resize-handle edge-ne" data-resize-slot="0" data-edge="ne" title="ลากมุมเพื่อปรับขนาด"></div>
+        <div class="slot-resize-handle edge-se" data-resize-slot="0" data-edge="se" title="ลากมุมเพื่อปรับขนาด"></div>
+        <div class="slot-resize-handle edge-sw" data-resize-slot="0" data-edge="sw" title="ลากมุมเพื่อปรับขนาด"></div>
+        <div class="slot-resize-handle edge-nw" data-resize-slot="0" data-edge="nw" title="ลากมุมเพื่อปรับขนาด"></div>
       </section>
 
       <section class="slot" data-slot="1">
@@ -313,7 +344,7 @@
           <div class="slot-title">
             <span class="slot-badge">2</span>
             <div class="slot-title-text">
-              <strong class="slot-name" data-role="name" title="ดับเบิลคลิกเพื่อเปลี่ยนชื่อจอ">จอ #2</strong>
+              <strong class="slot-name" data-role="name" title="คลิกเพื่อเปลี่ยนชื่อจอ (Enter หรือคลิกที่อื่น = บันทึก)">จอ #2</strong>
               <span class="slot-session">persist:slot2</span>
             </div>
           </div>
@@ -409,7 +440,14 @@
             </div>
           </div>
         </div>
-        <div class="slot-resize-handle" data-resize-slot="1" title="ลากเพื่อปรับขนาดหน้าต่าง"></div>
+        <div class="slot-resize-handle edge-n" data-resize-slot="1" data-edge="n" title="ลากขอบเพื่อปรับขนาด"></div>
+        <div class="slot-resize-handle edge-e" data-resize-slot="1" data-edge="e" title="ลากขอบเพื่อปรับขนาด"></div>
+        <div class="slot-resize-handle edge-s" data-resize-slot="1" data-edge="s" title="ลากขอบเพื่อปรับขนาด"></div>
+        <div class="slot-resize-handle edge-w" data-resize-slot="1" data-edge="w" title="ลากขอบเพื่อปรับขนาด"></div>
+        <div class="slot-resize-handle edge-ne" data-resize-slot="1" data-edge="ne" title="ลากมุมเพื่อปรับขนาด"></div>
+        <div class="slot-resize-handle edge-se" data-resize-slot="1" data-edge="se" title="ลากมุมเพื่อปรับขนาด"></div>
+        <div class="slot-resize-handle edge-sw" data-resize-slot="1" data-edge="sw" title="ลากมุมเพื่อปรับขนาด"></div>
+        <div class="slot-resize-handle edge-nw" data-resize-slot="1" data-edge="nw" title="ลากมุมเพื่อปรับขนาด"></div>
       </section>
     </main>
 
@@ -450,6 +488,54 @@
         <p class="night-note" id="night-note">บอทในเกมเป็นของหน้าเกมเอง — Night Mode ไม่รีโหลด ไม่ปิด WebContents และไม่ส่งคำสั่งใด ๆ เข้าเกม จึงทำงานต่อได้ปกติ · ค่าเริ่มต้นไม่แตะ Throttling · RAM monitor ทุก 10 วินาที</p>
       </div>
     </section>
+
+    <dialog class="bot-log-dialog log-dialog" id="log-dialog">
+      <form method="dialog">
+        <strong>ไทม์ไลน์เหตุการณ์ (log จริง)</strong>
+        <div class="log-dialog-actions">
+          <button class="btn small" type="button" id="btn-open-log-folder">เปิดโฟลเดอร์ log</button>
+          <button class="btn small">ปิด</button>
+        </div>
+      </form>
+      <pre id="log-timeline"></pre>
+    </dialog>
+
+    <dialog class="bot-log-dialog help-dialog" id="help-dialog">
+      <form method="dialog" class="help-dialog-head">
+        <strong>คู่มือ NightCamp Dual</strong>
+        <button class="btn small">ปิด</button>
+      </form>
+      <div class="help-topics">
+        <details class="help-topic" open><summary>ปุ่มบนหน้าจอ</summary>
+          <div class="help-button-grid">
+            <div><span class="help-button-face"><svg class="icon"><use href="#i-refresh" /></svg></span><span>รีเฟรชเกม</span></div>
+            <div><span class="help-button-face"><svg class="icon"><use href="#i-volume" /></svg></span><span>เสียงเปิด / ปิด</span></div>
+            <div><span class="help-button-face"><svg class="icon"><use href="#i-moon" /></svg></span><span>หลับ แต่เกมยังทำงาน</span></div>
+            <div><span class="help-button-face"><svg class="icon"><use href="#i-minimize" /></svg></span><span>ซ่อนจอชั่วคราว</span></div>
+            <div><span class="help-button-face"><svg class="icon"><use href="#i-expand" /></svg></span><span>ขยาย / คืนขนาด</span></div>
+            <div><span class="help-button-face"><svg class="icon"><use href="#i-x" /></svg></span><span>ปิดจอและคืน RAM</span></div>
+            <div><span class="help-button-face"><svg class="icon"><use href="#i-power" /></svg></span><span>จอปิด กดเพื่อเปิด</span></div>
+            <div><span class="help-button-face">1 / 2</span><span>ซ่อนหรือปลุกจอ</span></div>
+            <div><span class="help-button-face"><svg class="icon"><use href="#i-swap" /></svg></span><span>สลับตำแหน่งจอ</span></div>
+            <div><span class="help-button-face"><svg class="icon"><use href="#i-book" /></svg></span><span>เปิดวิกิ / บิ้ว</span></div>
+          </div>
+          <p>แถบหัวจอเกมยังแสดง RAM ของจอนั้น</p>
+        </details>
+        <details class="help-topic"><summary>ปุ่มควบคุมในเกม</summary><div class="game-key-grid">
+          <div><kbd>W A S D</kbd><span>เดิน</span></div><div><kbd>คลิกซ้าย</kbd><span>โจมตี</span></div><div><kbd>คลิกขวา</kbd><span>เปลี่ยนข้อมูลที่คลิก</span></div>
+          <div><kbd>Q E R F</kbd><span>ใช้สกิล</span></div><div><kbd>G</kbd><span>สลับอาวุธ</span></div><div><kbd>I</kbd><span>กระเป๋า</span></div>
+          <div><kbd>B</kbd><span>ร้านลุงโกโก้</span></div><div><kbd>C</kbd><span>สถานะ</span></div><div><kbd>K</kbd><span>หน้าสกิล</span></div>
+          <div><kbd>J</kbd><span>สมุดนักเดินทาง</span></div><div><kbd>M</kbd><span>แผนที่</span></div><div><kbd>P</kbd><span>ปาร์ตี้</span></div>
+          <div><kbd>O</kbd><span>กิลด์</span></div><div><kbd>N</kbd><span>ตารางอันดับ</span></div><div><kbd>H</kbd><span>อาชีพเสริม</span></div>
+          <div><kbd>Y</kbd><span>คนมีชื่อ</span></div><div><kbd>V</kbd><span>ตั้งร้าน</span></div><div><kbd>1</kbd><span>ยาแดง</span></div>
+          <div><kbd>2</kbd><span>ยาฟ้า</span></div><div><kbd>Z</kbd><span>ออโต้ฟาร์ม</span></div><div><kbd>X</kbd><span>บัฟพัก</span></div>
+          <div><kbd>Enter</kbd><span>แชต</span></div><div><kbd>Esc</kbd><span>เมนู</span></div>
+        </div><p>อ้างอิงจากแผงปุ่มเกมที่ส่งมา ปุ่มอาจเปลี่ยนตามการตั้งค่าเกม</p></details>
+        <details class="help-topic"><summary>คีย์ลัดของ NightCamp Dual</summary><div id="app-hotkey-list" class="app-hotkey-list"></div><p><kbd id="wiki-lookup-current">Ctrl + D</kbd> เปิดค้นหาไอเทมวิกิ · <kbd>Ctrl + Alt + T</kbd> ปิด Background Throttling · ใช้ปุ่ม “เปลี่ยน” เพื่อกำหนดคีย์ลัดใหม่ ระบบตรวจการซ้ำกับคีย์ลัดอื่นและตรวจคีย์ลัดทั่วระบบก่อนบันทึก</p></details>
+        <details class="help-topic"><summary>ย้ายและปรับขนาด</summary><p>ลากแถบหัวเพื่อย้าย ลากขอบหรือมุมเพื่อปรับขนาด วางชิดขอบเพื่อจัดตำแหน่ง วิกิและบิ้วสลับแท็บได้จากแถบหัว</p></details>
+        <details class="help-topic"><summary>ปุ่มหลักและถาดระบบ</summary><p>RAM รวมแสดงหน่วยความจำ Night Mode พักทั้งสองจอ คลิกขวาไอคอนโปรแกรมใกล้นาฬิกาเพื่อเปิดไทม์ไลน์หรือ log</p></details>
+      </div>
+    </dialog>
 
     <dialog class="bot-log-dialog" id="bot-log-dialog"><form method="dialog"><strong>บันทึกตัวช่วยฟาร์ม</strong><button class="btn small">ปิด</button></form><pre id="bot-log-content"></pre></dialog>
 

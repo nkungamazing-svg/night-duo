@@ -24,6 +24,20 @@
     button.close:hover { border-color: #fb7185; background: #512632; }
     .icon { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
     .bar.dragging { border-color: #ffbe5c; box-shadow: 0 0 0 2px #ffbe5c88, 0 3px 10px #0008; }
+    .title { cursor: text; }
+    .title:hover #title { color: #ffd8a6; text-decoration: underline dotted; }
+    .rename { width: 96px; height: 20px; padding: 0 4px; border: 1px solid #ffbe5c; border-radius: 5px; background: #0a0e16; color: #eef2fb; font: inherit; font-size: 11px; outline: none; user-select: text; }
+    @media (max-width: 520px) {
+      .bar { gap: 4px; padding-right: 3px; padding-left: 3px; }
+      .session, .status { display: none; }
+      .title { max-width: 62px; }
+      .ram { padding: 3px 4px; font-size: 9px; }
+      .actions { gap: 2px; }
+      button { min-width: 24px; height: 24px; padding: 0 3px; }
+      button.sleep { padding: 0 4px; }
+      button.sleep span { display: none; }
+      .icon { width: 14px; height: 14px; }
+    }
   </style>
 </head>
 <body>
@@ -104,13 +118,67 @@
     document.getElementById('badge').textContent = String(index + 1);
     document.getElementById('title').textContent = `จอ #${index + 1}`;
     document.getElementById('session').textContent = ` · persist:slot${index + 1}`;
+    let renaming = false;
+    let suppressTitleClick = false;
+    const startRename = () => {
+      if (renaming) return;
+      renaming = true;
+      const titleEl = document.getElementById('title');
+      const input = document.createElement('input');
+      input.className = 'rename';
+      input.maxLength = 24;
+      input.value = titleEl.textContent || '';
+      titleEl.hidden = true;
+      titleEl.after(input);
+      input.focus();
+      input.select();
+      const finish = (commit) => {
+        if (!renaming) return;
+        renaming = false;
+        if (commit) api.rename(index, input.value);
+        input.remove();
+        titleEl.hidden = false;
+      };
+      input.addEventListener('pointerdown', (event) => event.stopPropagation(), true);
+      input.addEventListener('click', (event) => event.stopPropagation(), true);
+      input.addEventListener('keydown', (event) => {
+        event.stopPropagation();
+        if (event.key === 'Enter') finish(true);
+        if (event.key === 'Escape') finish(false);
+      });
+      input.addEventListener('blur', () => finish(true));
+    };
+    // คลิกชื่อจอครั้งเดียว = พิมพ์แก้ได้ทันที (Enter หรือคลิกที่อื่น = บันทึก)
+    document.getElementById('title').addEventListener('click', (event) => {
+      event.stopPropagation();
+      if (suppressTitleClick) {
+        suppressTitleClick = false;
+        event.preventDefault();
+        return;
+      }
+      startRename();
+    });
     let dragging = false;
+    let pointerKind = 'move';
+    let resizeEdge = '';
     document.addEventListener('pointerdown', (event) => {
-      if (event.target.closest('button')) return;
+      const bounds = bar.getBoundingClientRect();
+      const nearTop = event.clientY - bounds.top <= 7;
+      const nearLeft = event.clientX - bounds.left <= 7;
+      const nearRight = bounds.right - event.clientX <= 7;
+      if (event.target.closest('button') || event.target.closest('.rename')) return;
+      if (event.target.closest('.title') && !nearTop) return;
       dragging = true;
-      bar.classList.add('dragging');
+      resizeEdge = `${nearTop ? 'n' : ''}${nearLeft ? 'w' : nearRight ? 'e' : ''}`;
+      pointerKind = resizeEdge ? 'resize' : 'move';
+      suppressTitleClick = pointerKind === 'resize' && Boolean(event.target.closest('.title'));
+      if (pointerKind === 'resize') event.preventDefault();
+      bar.classList.toggle('dragging', pointerKind === 'move');
+      bar.style.cursor = pointerKind === 'resize'
+        ? ({ n: 'ns-resize', ne: 'nesw-resize', nw: 'nwse-resize', e: 'ew-resize', w: 'ew-resize' }[resizeEdge] || 'ns-resize')
+        : 'grabbing';
       bar.setPointerCapture(event.pointerId);
-      api.pointer(index, 'start');
+      api.pointer(index, 'start', pointerKind, resizeEdge);
     }, true);
     document.addEventListener('pointermove', () => {
       if (dragging) api.pointer(index, 'move');
@@ -119,7 +187,9 @@
       if (!dragging) return;
       dragging = false;
       bar.classList.remove('dragging');
-      api.pointer(index, 'stop');
+      bar.style.cursor = '';
+      api.pointer(index, 'stop', pointerKind, resizeEdge);
+      setTimeout(() => { suppressTitleClick = false; }, 0);
     };
     document.addEventListener('pointerup', finish, true);
     document.addEventListener('pointercancel', finish, true);
@@ -128,7 +198,9 @@
     });
     api.onState((state) => {
       if (!state || state.index !== index) return;
-      document.getElementById('title').textContent = state.name || `จอ #${index + 1}`;
+      // ระหว่างแก้ชื่ออยู่: ห้ามเขียนทับช่องที่กำลังพิมพ์
+      if (!renaming) document.getElementById('title').textContent = state.name || `จอ #${index + 1}`;
+
       document.getElementById('ram').textContent = `RAM ${state.ram || '–'} MB`;
       const status = document.getElementById('status');
       status.textContent = state.sleeping ? 'หลับอยู่' : state.error ? 'มีปัญหา' : state.unresponsive ? 'ตอบสนองช้า' : state.loading ? 'กำลังโหลด' : 'ออนไลน์';

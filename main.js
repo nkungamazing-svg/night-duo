@@ -11,11 +11,19 @@ const {
   shell,
   clipboard,
   screen,
-  globalShortcut
+  globalShortcut,
+  powerSaveBlocker,
+  powerMonitor,
+  Notification,
+  Tray,
+  Menu,
+  nativeImage,
+  webContents
 } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const { searchWiki, loadWikiData, isKnownItemName, getWikiStatus, getWikiMaps } = require('./wiki-data');
 const { BotManager } = require('./bot');
+const { DiscordPresence } = require('./discord-presence');
 
 /* ------------------------------------------------------------------ */
 /* ค่าคงที่                                                            */
@@ -25,6 +33,8 @@ const GAME_URL = 'https://play.nightcamp.app/';
 const WIKI_URL = 'https://play.nightcamp.app/wiki/index.html';
 const WIKI_LOREBOOK_URL = 'https://play.nightcamp.app/wiki/lorebook.html';
 const PLANNER_URL = 'https://zynnlolgaming.github.io/nightcamp-planner/';
+const MANUAL_URL = 'https://wikimer.pages.dev/';
+const TOOL_NAMES = ['wiki', 'planner', 'manual'];
 
 const SLOT_COUNT = 2;
 
@@ -67,16 +77,17 @@ const SLEEP_STATUS_POLL_MS = 2 * 60 * 1000;
 const slots = [];
 const slotRects = Array(SLOT_COUNT).fill(null);
 const slotHeaderRects = Array(SLOT_COUNT).fill(null);
-const toolViews = { wiki: null, planner: null };
+const toolViews = { wiki: null, planner: null, manual: null };
 let activeWorkspace = 'games';
-const toolRects = { wiki: null, planner: null };
-const toolHeaderRects = { wiki: null, planner: null };
-const visibleTools = { wiki: false, planner: false };
+const toolRects = { wiki: null, planner: null, manual: null };
+const toolHeaderRects = { wiki: null, planner: null, manual: null };
+const visibleTools = { wiki: false, planner: false, manual: false };
 let frontToolView = 'wiki';
 let frontOverlay = { type: 'game', index: 0 };
 const viewZOrder = [];
 let plannerPinned = false;
 let botManager = null;
+let discordPresence = null;
 const botPanelWindows = Array(SLOT_COUNT).fill(null);
 
 // Wiki lookup popup (Ctrl+D)
@@ -121,7 +132,7 @@ function appendLog(file, message) {
   }
 }
 const TOOL_IDLE_CLOSE_MS = 10 * 60 * 1000;
-const toolIdleTimers = { wiki: null, planner: null };
+const toolIdleTimers = { wiki: null, planner: null, manual: null };
 
 const updateState = {
   status: 'idle',
@@ -187,6 +198,7 @@ function slotSnapshot(slot) {
     sleeping: Boolean(slot.sleeping),
     unresponsive: Boolean(slot.unresponsive),
     ramHigh: Boolean(slot.ramHigh),
+    ramTier: slot.ramTier || '',
     sleepingSince: slot.sleepingSince || 0,
     ram: slot.ram || 0,
     sleepStatus: slot.sleepStatus || null,
@@ -198,6 +210,15 @@ function slotSnapshot(slot) {
 
 function broadcastSlots() {
   const snapshots = slots.filter(Boolean).map(slotSnapshot);
+  if (discordPresence) {
+    const active = slots.filter((slot) => slot && slot.wc && !slot.wc.isDestroyed());
+    discordPresence.setState({
+      nightMode: nightState.active,
+      awakeScreens: active.filter((slot) => !slot.sleeping).length,
+      activeScreens: active.length,
+      openTools: Object.keys(visibleTools).filter((name) => visibleTools[name])
+    });
+  }
   sendToMain('slots:state', snapshots);
   for (const slot of slots) {
     if (slot?.headerView && !slot.headerView.webContents.isDestroyed() && !slot.headerView.webContents.isLoading()) {
@@ -269,6 +290,7 @@ function createSlot(index, options = {}) {
   const slot = {
     index,
     partition,
+    session: slotSession,
     view,
     headerView,
     headerAttached: false,
@@ -458,11 +480,13 @@ function wireSlotEvents(slot) {
   wc.on('unresponsive', () => {
     // ห้ามถอด View เพราะจะทำให้จอดำค้าง: แค่รายงานว่าตอบสนองช้า
     slot.unresponsive = true;
+    slot.unresponsiveSince = Date.now();
     appendLog('slots.log', `slot${slot.index + 1} unresponsive`);
     broadcastSlots();
   });
 
   wc.on('responsive', () => {
+    slot.unresponsiveSince = 0;
     if (slot.unresponsive) {
       slot.unresponsive = false;
       appendLog('slots.log', `slot${slot.index + 1} responsive again`);
@@ -514,17 +538,33 @@ function scheduleSlotRecovery(slot, reason) {
   const now = Date.now();
   if (!Array.isArray(slot.recoveryAt)) slot.recoveryAt = [];
   slot.recoveryAt = slot.recoveryAt.filter((at) => now - at < RECOVERY_WINDOW_MS);
-  if (slot.recoveryAt.length >= RECOVERY_MAX_PER_WINDOW) {
-    appendLog('slots.log', `slot${slot.index + 1} auto-recovery skipped (${reason}) — ครบโควตาใน 10 นาที`);
+  const attempts = slot.recoveryAt.length;
+  if (attempts >= RECOVERY_MAX_PER_WINDOW) {
+    // เดิมหยุดเงียบ ๆ → ตอนนี้แจ้งเตือน + ตั้งเวลาลองใหม่หลังพ้นโควตา 10 นาที
+    appendLog('slots.log', `slot${slot.index + 1} auto-recovery quota reached (${reason}) — retry in 10 min`);
+    notifyOnce(
+      `recovery-quota-${slot.index}`,
+      `กู้จอ #${slot.index + 1} หยุดชั่วคราว`,
+      `กู้ครบ ${RECOVERY_MAX_PER_WINDOW} ครั้งใน 10 นาที — ระบบจะลองใหม่ให้อัตโนมัติใน 10 นาที หรือกดรีเฟรชเองได้`
+    );
+    clearTimeout(slot.recoveryBlockedTimer);
+    slot.recoveryBlockedTimer = setTimeout(() => {
+      slot.recoveryBlockedTimer = null;
+      slot.recoveryAt = [];
+      scheduleSlotRecovery(slot, 'quota-reset');
+    }, RECOVERY_WINDOW_MS);
     return;
   }
   slot.recoveryAt.push(now);
+  // backoff: 1.5s → 3s → 6s (สูงสุด 30s) ลดการกู้รัวที่แย่งทรัพยากรกันเอง
+  const delay = Math.min(30000, 1500 * (2 ** attempts));
   clearTimeout(slot.recoveryTimer);
   slot.recoveryTimer = setTimeout(() => {
     slot.recoveryTimer = null;
     recoverSlot(slot.index, reason);
-  }, 1500);
+  }, delay);
 }
+
 
 // สร้าง WebContents ใหม่ใน Session เดิม (cookie/login ยังอยู่) เมื่อโปรเซสของจอตาย
 function recoverSlot(index, reason) {
@@ -648,6 +688,11 @@ function setSlotSleep(slot, sleeping) {
   slot.sleeping = Boolean(sleeping);
   slot.sleepingSince = slot.sleeping ? Date.now() : 0;
   if (!slot.sleeping && slot.sleepStatus) slot.sleepStatus.levelUp = false;
+  if (!slot.sleeping) {
+    slot.sleepStableCount = 0;
+    slot.sleepStableKey = '';
+    slot.lastSoftRefreshAt = Date.now();
+  }
 
   clearTimeout(sleepStatusTimers[index]);
   sleepStatusTimers[index] = null;
@@ -669,8 +714,11 @@ function setSlotSleep(slot, sleeping) {
   applySlotAudio(slot);
   setSlotThrottling(slot, Boolean(slot.sleeping || (activeWorkspace !== 'games' && activeWorkspace !== `game${index + 1}`)));
   applySlotBounds(slot);
+  syncPowerSave();
+  refreshTray(true);
   broadcastSlots();
 }
+
 
 function scheduleSleepStatusScan(slot, delay = SLEEP_STATUS_POLL_MS) {
   if (!slot || !slot.sleeping || !slot.wc || slot.wc.isDestroyed()) return;
@@ -702,9 +750,20 @@ function scheduleSleepStatusScan(slot, delay = SLEEP_STATUS_POLL_MS) {
     } catch {
       slot.sleepStatus = { ...(slot.sleepStatus || {}), message: 'อ่านสถานะไม่ได้', checkedAt: Date.now() };
     }
+    // OCR แบบปรับตัว: อ่านได้ค่าเดิมซ้ำ ๆ = ลดความถี่ลง (สูงสุด 15 นาที) ประหยัด GPU/CPU
+    const stableKey = slot.sleepStatus
+      ? `${slot.sleepStatus.life || ''}|${slot.sleepStatus.level || ''}|${slot.sleepStatus.inventory || ''}`
+      : '';
+    if (stableKey && stableKey === slot.sleepStableKey) {
+      slot.sleepStableCount = Math.min(4, Number(slot.sleepStableCount || 0) + 1);
+    } else {
+      slot.sleepStableKey = stableKey;
+      slot.sleepStableCount = 0;
+    }
     broadcastSlots();
-    scheduleSleepStatusScan(slot);
+    scheduleSleepStatusScan(slot, nextSleepScanDelay(slot));
   }, delay);
+
 }
 
 function measureSleepHealthBar(image, previous = {}) {
@@ -825,6 +884,8 @@ function closeSlot(slot) {
   applySlotAudio(slot);
   setSlotThrottling(slot, true);
   releaseSlotView(slot);
+  syncPowerSave();
+  refreshTray(true);
   broadcastSlots();
 }
 
@@ -917,6 +978,396 @@ function destroySlots() {
 /* หน้าต่างหลัก                                                        */
 /* ------------------------------------------------------------------ */
 
+/* ------------------------------------------------------------------ */
+/* ความทนทานระยะยาว: ถาดระบบ / กันจอดับ / watchdog / แจ้งเตือน         */
+/* ------------------------------------------------------------------ */
+
+const WATCHDOG_INTERVAL_MS = 30 * 1000;
+const HEALTH_PING_TIMEOUT_MS = 10 * 1000;
+const HEALTH_FAIL_MAX = 2;
+const HUNG_RECOVER_AFTER_MS = 3 * 60 * 1000;
+const VIEW_SOFT_REFRESH_MS = 6 * 60 * 60 * 1000;
+const NOTIFY_THROTTLE_MS = 60 * 1000;
+const RAM_TIER_HIGH_MB = 3400;
+const RAM_TIER_CRITICAL_MB = 4200;
+
+let tray = null;
+let powerSaveId = null;
+let watchdogTimer = null;
+let trayRefreshAt = 0;
+let closeToTray = true;
+const notifyLog = new Map();
+
+function notifyUser(title, body) {
+  appendLog('session.log', `notify: ${title} — ${body}`);
+  try {
+    if (!Notification.isSupported()) return;
+    const item = new Notification({
+      title,
+      body,
+      icon: path.join(__dirname, 'build', 'icon.png')
+    });
+    item.on('click', () => showMainWindow());
+    item.show();
+  } catch {
+    /* แจ้งเตือนไม่สำเร็จ: ไม่กระทบเกม */
+  }
+}
+
+// กันการแจ้งเตือนซ้ำถี่ ๆ (เช่น RAM วิกฤตทุก 10 วินาที)
+function notifyOnce(key, title, body) {
+  const now = Date.now();
+  const last = notifyLog.get(key) || 0;
+  if (now - last < NOTIFY_THROTTLE_MS) return;
+  notifyLog.set(key, now);
+  notifyUser(title, body);
+}
+
+function showMainWindow() {
+  if (app.isQuitting) return;
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    createMainWindow();
+    return;
+  }
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
+function hideMainWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  mainWindow.hide();
+  notifyOnce('tray-hint', 'NightCamp Dual ยังทำงานอยู่', 'ซ่อนหน้าต่างลงถาดระบบแล้ว — เกม เซสชัน และบอทในเกมยังทำงานต่อ คลิกไอคอนถาดเพื่อเปิดกลับ');
+}
+
+function buildTrayMenu() {
+  const slotItems = [];
+  for (let index = 0; index < SLOT_COUNT; index += 1) {
+    const slot = slots[index];
+    const name = (slot && slot.headerName) || `จอ #${index + 1}`;
+    const stateLabel = !slot ? 'ปิดอยู่' : slot.sleeping ? 'หลับ — คลิกเพื่อปลุก' : 'ตื่น — คลิกเพื่อหลับ';
+    slotItems.push({
+      label: `${name} · ${stateLabel}`,
+      click: () => toggleSlotFromTray(index)
+    });
+  }
+  return Menu.buildFromTemplate([
+    { label: 'เปิดหน้าต่าง NightCamp Dual', click: () => showMainWindow() },
+    { label: 'ซ่อนหน้าต่างลงถาด (Alt+Ctrl+H)', click: () => hideMainWindow() },
+    { type: 'separator' },
+    ...slotItems,
+    { type: 'separator' },
+    {
+      label: nightState.active ? 'ออกจาก Night Mode' : 'Night Mode (หลับทั้งสองจอ)',
+      click: () => setNightMode(!nightState.active)
+    },
+    { label: 'ตรวจสอบอัปเดต', click: () => checkForUpdates() },
+    { type: 'separator' },
+    { label: 'ไทม์ไลน์เหตุการณ์', click: () => openTimelineFromTray() },
+    { label: 'เปิดโฟลเดอร์ log', click: () => { shell.openPath(LOG_DIRECTORY).catch(() => {}); } },
+    {
+      label: 'ออกจากโปรแกรม',
+      click: () => {
+        app.isQuitting = true;
+        closeToTray = false;
+        app.quit();
+      }
+    }
+  ]);
+}
+
+function openTimelineFromTray() {
+  showMainWindow();
+  const sendOpen = () => sendToMain('timeline:open');
+  if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents.isLoading()) {
+    mainWindow.webContents.once('did-finish-load', sendOpen);
+  } else {
+    setTimeout(sendOpen, 60);
+  }
+}
+
+function refreshTray(force = false) {
+  if (!tray || tray.isDestroyed()) return;
+  const now = Date.now();
+  if (!force && now - trayRefreshAt < 1000) return;
+  trayRefreshAt = now;
+  try {
+    tray.setContextMenu(buildTrayMenu());
+  } catch {
+    /* ignore */
+  }
+  const awake = slots.filter((slot) => slot && !slot.sleeping).length;
+  const ram = slots.reduce((sum, slot) => sum + (slot && slot.ram ? slot.ram : 0), 0);
+  try {
+    tray.setToolTip(`NightCamp Dual · จอตื่น ${awake}/${SLOT_COUNT} · RAM จอรวม ${ram ? ram.toLocaleString('en-US') : '–'} MB`);
+  } catch {
+    /* ignore */
+  }
+}
+
+function initTray() {
+  if (tray && !tray.isDestroyed()) return;
+  try {
+    let icon = nativeImage.createFromPath(path.join(__dirname, 'build', 'icon.png'));
+    if (icon.isEmpty()) icon = nativeImage.createEmpty();
+    else icon = icon.resize({ width: 16, height: 16 });
+    tray = new Tray(icon);
+  } catch (error) {
+    appendLog('session.log', `tray failed: ${(error && error.message) || error}`);
+    tray = null;
+    return;
+  }
+  tray.setToolTip('NightCamp Dual');
+  tray.on('click', () => {
+    if (mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible() && mainWindow.isFocused()) hideMainWindow();
+    else showMainWindow();
+  });
+  refreshTray(true);
+}
+
+function toggleSlotFromTray(index) {
+  const slot = slots[index];
+  if (!slot) return;
+  const nextSleeping = !slot.sleeping;
+  setSlotSleep(slot, nextSleeping);
+  sendToMain('slot:visibility', { index, hidden: Boolean(nextSleeping) });
+  if (!nextSleeping) showMainWindow();
+  refreshTray(true);
+}
+
+// กันไม่ให้จอ 1/จอ 2 ดับระหว่างเปิดทิ้งไว้ (เฉพาะเมื่อมีจอตื่นอยู่จริง)
+function syncPowerSave() {
+  const anyAwake = slots.some((slot) => slot && slot.wc && !slot.wc.isDestroyed() && !slot.sleeping);
+  if (anyAwake && powerSaveId === null) {
+    try {
+      powerSaveId = powerSaveBlocker.start('prevent-display-sleep');
+      appendLog('session.log', 'powerSaveBlocker ON (prevent-display-sleep)');
+    } catch {
+      powerSaveId = null;
+    }
+  } else if (!anyAwake && powerSaveId !== null) {
+    try {
+      powerSaveBlocker.stop(powerSaveId);
+    } catch {
+      /* ignore */
+    }
+    powerSaveId = null;
+    appendLog('session.log', 'powerSaveBlocker OFF');
+  }
+}
+
+function healthCheckSlot(slot) {
+  if (!slot || app.isQuitting || slot.sleeping) return;
+  if (!slot.wc || slot.wc.isDestroyed()) {
+    scheduleSlotRecovery(slot, 'watchdog:dead');
+    return;
+  }
+  if (slot.wc.isCrashed()) {
+    scheduleSlotRecovery(slot, 'watchdog:crashed');
+    return;
+  }
+  if (slot.healthBusy) return;
+  slot.healthBusy = true;
+  const startedAt = Date.now();
+  const fail = (label) => {
+    if (!slot.healthBusy) return;
+    slot.healthBusy = false;
+    slot.healthFails = (slot.healthFails || 0) + 1;
+    appendLog('slots.log', `slot${slot.index + 1} watchdog ${label} (${slot.healthFails}/${HEALTH_FAIL_MAX})`);
+    if (slot.healthFails >= HEALTH_FAIL_MAX) {
+      slot.healthFails = 0;
+      notifyOnce(`hung-${slot.index}`, `จอ #${slot.index + 1} ไม่ตอบสนอง`, 'ระบบจะกู้จอใหม่ใน Session เดิม (ล็อกอินยังอยู่)');
+      scheduleSlotRecovery(slot, `watchdog:${label}`);
+    }
+    broadcastSlots();
+  };
+  const timer = setTimeout(() => fail('timeout'), HEALTH_PING_TIMEOUT_MS);
+  slot.wc.executeJavaScript('1', true).then(() => {
+    clearTimeout(timer);
+    if (!slot.healthBusy) return;
+    slot.healthBusy = false;
+    slot.healthFails = 0;
+    slot.lastHealthyAt = Date.now();
+    slot.healthLatencyMs = Date.now() - startedAt;
+  }).catch(() => {
+    clearTimeout(timer);
+    fail('error');
+  });
+}
+
+function runWatchdog() {
+  if (app.isQuitting) return;
+  syncPowerSave();
+  refreshTray();
+  const now = Date.now();
+  for (const slot of slots) {
+    if (!slot) continue;
+    if (!slot.sleeping && !slot.healthBusy) healthCheckSlot(slot);
+    if (slot.unresponsive && slot.unresponsiveSince && now - slot.unresponsiveSince > HUNG_RECOVER_AFTER_MS) {
+      appendLog('slots.log', `slot${slot.index + 1} unresponsive ${Math.round((now - slot.unresponsiveSince) / 1000)}s — recovering`);
+      slot.unresponsiveSince = 0;
+      scheduleSlotRecovery(slot, 'watchdog:unresponsive');
+    }
+    // เปิดข้ามคืน: วาดใหม่เป็นระยะ กันภาพค้าง/ดำ โดยไม่รีโหลดหน้าเกม
+    if (!slot.sleeping && now - (slot.lastSoftRefreshAt || now) >= VIEW_SOFT_REFRESH_MS) {
+      slot.lastSoftRefreshAt = now;
+      try {
+        if (slot.wc && !slot.wc.isDestroyed()) slot.wc.invalidate();
+      } catch {
+        /* ignore */
+      }
+      applySlotBounds(slot);
+      appendLog('slots.log', `slot${slot.index + 1} soft refresh (invalidate)`);
+    }
+  }
+}
+
+function startWatchdog() {
+  clearInterval(watchdogTimer);
+  watchdogTimer = setInterval(runWatchdog, WATCHDOG_INTERVAL_MS);
+  setTimeout(runWatchdog, 5000);
+}
+
+function initPowerMonitoring() {
+  syncPowerSave();
+  powerMonitor.on('suspend', () => appendLog('session.log', 'OS suspend'));
+  powerMonitor.on('resume', () => {
+    appendLog('session.log', 'OS resume');
+    setTimeout(() => recoverAfterResume('resume'), 4000);
+  });
+  powerMonitor.on('unlock-screen', () => {
+    setTimeout(() => recoverAfterResume('unlock'), 2000);
+  });
+}
+
+// หลังเครื่องตื่น/ปลดล็อก: ตรวจทุกจอและกู้จอที่ตายระหว่างพัก (Session เดิม ล็อกอินยังอยู่)
+function recoverAfterResume(tag) {
+  if (app.isQuitting) return;
+  let recovered = 0;
+  for (const slot of slots) {
+    if (!slot) continue;
+    slot.recoveryAt = [];
+    slot.healthFails = 0;
+    slot.unresponsiveSince = 0;
+    const dead = !slot.wc || slot.wc.isDestroyed() || slot.wc.isCrashed();
+    if (dead) {
+      if (!slot.sleeping) {
+        recoverSlot(slot.index, `${tag}:dead`);
+        recovered += 1;
+      }
+      continue;
+    }
+    try {
+      slot.wc.invalidate();
+    } catch {
+      /* ignore */
+    }
+    applySlotBounds(slot);
+    healthCheckSlot(slot);
+  }
+  broadcastSlots();
+  refreshTray(true);
+  if (recovered) {
+    notifyOnce(`${tag}-recovered`, 'ตรวจจอหลังเครื่องตื่น', `พบจอที่ต้องเริ่มใหม่ ${recovered} จอ — ระบบกู้ให้แล้วใน Session เดิม`);
+  }
+  appendLog('session.log', `post-${tag} check: recovered=${recovered}`);
+}
+
+// ไทม์ไลน์จาก log จริง (session/slots/process/memory/update) เรียงตามเวลา
+function readTimeline(limit = 250) {
+  const files = ['session.log', 'slots.log', 'process.log', 'memory.log', 'update.log'];
+  const rows = [];
+  for (const file of files) {
+    try {
+      const target = path.join(LOG_DIRECTORY, file);
+      const size = fs.statSync(target).size;
+      const start = Math.max(0, size - 256 * 1024);
+      const length = size - start;
+      if (length <= 0) continue;
+      const fd = fs.openSync(target, 'r');
+      const buffer = Buffer.alloc(length);
+      fs.readSync(fd, buffer, 0, length, start);
+      fs.closeSync(fd);
+      for (const line of buffer.toString('utf8').split('\n')) {
+        const text = line.trim();
+        if (!text) continue;
+        const match = text.match(/^(\d{4}-\d{2}-\d{2}T\S+)\s+(.*)$/);
+        rows.push({
+          at: match ? Date.parse(match[1]) || 0 : 0,
+          file,
+          text: match ? match[2] : text
+        });
+      }
+    } catch {
+      /* ยังไม่มีไฟล์นี้ */
+    }
+  }
+  rows.sort((a, b) => a.at - b.at);
+  return rows.slice(-limit);
+}
+
+const appHotkeyDefinitions = {
+  wikiLookup: { label: 'ค้นหาไอเทมวิกิ (ใช้ในจอเกม)', accelerator: 'CommandOrControl+D', defaultAccelerator: 'CommandOrControl+D', localOnly: true },
+  slot1: { label: 'ซ่อน/ปลุกจอ 1', accelerator: 'CommandOrControl+Alt+1', defaultAccelerator: 'CommandOrControl+Alt+1', run: () => toggleSlotFromTray(0) },
+  slot2: { label: 'ซ่อน/ปลุกจอ 2', accelerator: 'CommandOrControl+Alt+2', defaultAccelerator: 'CommandOrControl+Alt+2', run: () => toggleSlotFromTray(1) },
+  night: { label: 'เปิด/ปิด Night Mode', accelerator: 'CommandOrControl+Alt+N', defaultAccelerator: 'CommandOrControl+Alt+N', run: () => setNightMode(!nightState.active) },
+  show: { label: 'แสดงหน้าต่างโปรแกรม', accelerator: 'CommandOrControl+Alt+W', defaultAccelerator: 'CommandOrControl+Alt+W', run: () => showMainWindow() },
+  hide: { label: 'ซ่อนโปรแกรมลงถาด', accelerator: 'CommandOrControl+Alt+H', defaultAccelerator: 'CommandOrControl+Alt+H', run: () => hideMainWindow() }
+};
+const appHotkeyFile = () => path.join(app.getPath('userData'), 'app-hotkeys.json');
+function validAppAccelerator(value) {
+  return /^(CommandOrControl\+[A-Z0-9]|CommandOrControl\+Alt\+[A-Z0-9]|CommandOrControl\+Shift\+[A-Z0-9]|CommandOrControl\+Alt\+Shift\+[A-Z0-9]|Alt\+Shift\+[A-Z0-9])$/.test(String(value || ''));
+}
+function registerExtraShortcuts() {
+  try {
+    const saved = JSON.parse(fs.readFileSync(appHotkeyFile(), 'utf8'));
+    for (const [id, value] of Object.entries(saved || {})) {
+      if (appHotkeyDefinitions[id] && validAppAccelerator(value)) appHotkeyDefinitions[id].accelerator = value;
+    }
+  } catch { /* ใช้ค่าเริ่มต้นเมื่อยังไม่มีไฟล์ตั้งค่า */ }
+  const claimed = new Set();
+  for (const definition of Object.values(appHotkeyDefinitions)) {
+    if (definition.localOnly) continue;
+    let accelerator = definition.accelerator;
+    if (claimed.has(accelerator) || !globalShortcut.register(accelerator, definition.run)) {
+      accelerator = definition.defaultAccelerator;
+      if (claimed.has(accelerator) || !globalShortcut.register(accelerator, definition.run)) continue;
+    }
+    definition.accelerator = accelerator;
+    claimed.add(accelerator);
+  }
+}
+function updateAppHotkey(id, accelerator) {
+  const definition = appHotkeyDefinitions[id];
+  if (!definition || !validAppAccelerator(accelerator)) return { ok: false, reason: 'รูปแบบปุ่มไม่รองรับ' };
+  if (Object.entries(appHotkeyDefinitions).some(([otherId, item]) => otherId !== id && item.accelerator === accelerator)) {
+    return { ok: false, reason: 'ปุ่มนี้ซ้ำกับคีย์ลัดของโปรแกรมรายการอื่น' };
+  }
+  const previous = definition.accelerator;
+  if (previous === accelerator) return { ok: true, accelerator };
+  if (!definition.localOnly && !globalShortcut.register(accelerator, definition.run)) {
+    return { ok: false, reason: 'Windows หรือโปรแกรมอื่นกำลังใช้คีย์ลัดนี้อยู่' };
+  }
+  if (!definition.localOnly) globalShortcut.unregister(previous);
+  definition.accelerator = accelerator;
+  try {
+    fs.mkdirSync(path.dirname(appHotkeyFile()), { recursive: true });
+    fs.writeFileSync(appHotkeyFile(), JSON.stringify(Object.fromEntries(Object.entries(appHotkeyDefinitions).map(([key, item]) => [key, item.accelerator])), null, 2), 'utf8');
+  } catch (error) {
+    if (!definition.localOnly) globalShortcut.unregister(accelerator);
+    definition.accelerator = previous;
+    if (!definition.localOnly) globalShortcut.register(previous, definition.run);
+    return { ok: false, reason: `บันทึกค่าไม่สำเร็จ: ${error.message}` };
+  }
+  return { ok: true, accelerator };
+}
+
+function nextSleepScanDelay(slot) {
+  const stable = Number((slot && slot.sleepStableCount) || 0);
+  const factor = 2 ** Math.min(3, stable);
+  return Math.min(15 * 60 * 1000, SLEEP_STATUS_POLL_MS * factor);
+}
+
 function createMainWindow() {
   mainWindow = new BrowserWindow({
     width: 1500,
@@ -939,6 +1390,25 @@ function createMainWindow() {
 
   mainWindow.setMenuBarVisibility(false);
   mainWindow.loadFile(path.join(__dirname, 'index.html'));
+
+  // ปิดหน้าต่าง = ซ่อนลงถาดระบบ (เกม/บอทไม่ถูกฆ่า) — ออกจากโปรแกรมจริงผ่านเมนูถาด
+  closeToTray = true;
+  mainWindow.on('close', (event) => {
+    if (app.isQuitting || !closeToTray) return;
+    event.preventDefault();
+    mainWindow.hide();
+    notifyOnce('tray-hint', 'NightCamp Dual ยังทำงานอยู่', 'ซ่อนหน้าต่างลงถาดระบบแล้ว — เกม เซสชัน และบอทในเกมยังทำงานต่อ คลิกไอคอนถาดเพื่อเปิดกลับ');
+  });
+  // เปิดหน้าต่างกลับมา: จัด View เข้าที่และตรวจจอที่อาจหลุดระหว่างซ่อน
+  mainWindow.on('show', () => {
+    if (app.isQuitting) return;
+    setTimeout(() => {
+      for (const slot of slots) {
+        if (slot) applySlotBounds(slot);
+      }
+      applyToolBounds();
+    }, 300);
+  });
 
   mainWindow.once('ready-to-show', () => {
     // เปิดโปรแกรมมาให้เต็มจอทันที (ผู้ใช้ยังกดปุ่มคืนขนาดได้ตามปกติ)
@@ -1161,23 +1631,76 @@ function sendMetrics() {
     totalKb += (entry.memory && entry.memory.workingSetSize) || 0;
   }
 
-  const perSlot = slots.map((slot) => {
-    if (!slot || !slot.wc || slot.wc.isDestroyed()) return 0;
-    try {
-      const pid = slot.wc.getOSProcessId();
-      const entry = byPid.get(pid);
-      const kb = (entry && entry.memory && entry.memory.workingSetSize) || 0;
-      slot.ram = Math.round(kb / 1024);
-      const wasHigh = Boolean(slot.ramHigh);
-      slot.ramHigh = slot.ram >= RAM_WARN_MB;
-      if (slot.ramHigh && !wasHigh) {
-        appendLog('memory.log', `slot${slot.index + 1} RAM ${slot.ram} MB`);
+  // RAM ต่อจอ: รวมทุก WebContents ที่อยู่ใน Session ของจอนั้น (เดิมนับแค่ process เดียว)
+  const sessionPids = new Map();
+  for (const slot of slots) {
+    if (slot) sessionPids.set(slot.index, new Set());
+  }
+  try {
+    for (const contents of webContents.getAllWebContents()) {
+      if (!contents || contents.isDestroyed()) continue;
+      let pid = 0;
+      try {
+        pid = contents.getOSProcessId();
+      } catch {
+        pid = 0;
       }
-      return slot.ram;
-    } catch {
-      return 0;
+      if (!pid) continue;
+      let contentsSession = null;
+      try {
+        contentsSession = contents.session;
+      } catch {
+        contentsSession = null;
+      }
+      if (!contentsSession) continue;
+      for (const slot of slots) {
+        if (!slot || !slot.session) continue;
+        if (contentsSession === slot.session) sessionPids.get(slot.index).add(pid);
+      }
     }
+  } catch {
+    /* อ่านรายการ WebContents ไม่ได้: ใช้ค่ารายโปรเซสของ renderer แทน */
+  }
+
+  const perSlot = slots.map((slot) => {
+    if (!slot) return 0;
+    const pids = sessionPids.get(slot.index) || new Set();
+    if (!pids.size && slot.wc && !slot.wc.isDestroyed()) {
+      try {
+        pids.add(slot.wc.getOSProcessId());
+      } catch {
+        /* ignore */
+      }
+    }
+    let kb = 0;
+    for (const pid of pids) {
+      const entry = byPid.get(pid);
+      kb += (entry && entry.memory && entry.memory.workingSetSize) || 0;
+    }
+    slot.ram = Math.round(kb / 1024);
+    slot.ramProcesses = pids.size;
+    const previousTier = slot.ramTier || '';
+    slot.ramHigh = slot.ram >= RAM_WARN_MB;
+    slot.ramTier = slot.ram >= RAM_TIER_CRITICAL_MB
+      ? 'critical'
+      : slot.ram >= RAM_TIER_HIGH_MB
+        ? 'high'
+        : slot.ram >= RAM_WARN_MB
+          ? 'warn'
+          : '';
+    if (slot.ramTier && slot.ramTier !== previousTier) {
+      appendLog('memory.log', `slot${slot.index + 1} RAM ${slot.ram} MB tier=${slot.ramTier} processes=${pids.size}`);
+      if (slot.ramTier === 'critical') {
+        notifyOnce(
+          `ram-${slot.index}`,
+          `จอ #${slot.index + 1} ใช้ RAM สูงมาก`,
+          `${slot.ram.toLocaleString('en-US')} MB — แนะนำกดหลับจอนี้หรือปิดแล้วเปิดใหม่เพื่อคืนแรม`
+        );
+      }
+    }
+    return slot.ram;
   });
+
 
   sendToMain('metrics:state', {
     slots: perSlot,
@@ -1241,12 +1764,14 @@ function applyToolBounds() {
 }
 
 function sendToolsState() {
-  sendToMain('tools:state', { open: Object.keys(visibleTools).filter((name) => visibleTools[name]) });
+  const open = Object.keys(visibleTools).filter((name) => visibleTools[name]);
+  if (discordPresence) discordPresence.setState({ openTools: open });
+  sendToMain('tools:state', { open });
 }
 
 // ปิดหน้าต่างเครื่องมือ (วิกิ/บิ้ว) ที่ไม่ใช้งาน — เป็น WebContents ของแอป ไม่ใช่ของเกม
 function closeToolView(tool) {
-  if (tool !== 'wiki' && tool !== 'planner') return;
+  if (!TOOL_NAMES.includes(tool)) return;
   clearTimeout(toolIdleTimers[tool]);
   toolIdleTimers[tool] = null;
   const entry = toolViews[tool];
@@ -1284,7 +1809,7 @@ function closeToolView(tool) {
 }
 
 function scheduleToolIdleClose(tool, hidden) {
-  if (!['wiki', 'planner'].includes(tool)) return;
+  if (!TOOL_NAMES.includes(tool)) return;
   clearTimeout(toolIdleTimers[tool]);
   toolIdleTimers[tool] = null;
   if (!hidden) return;
@@ -1296,7 +1821,7 @@ function scheduleToolIdleClose(tool, hidden) {
 }
 
 function setToolVisible(tool, visible) {
-  if (!['wiki', 'planner'].includes(tool)) return;
+  if (!TOOL_NAMES.includes(tool)) return;
   // เปิดเครื่องมือระหว่างเปิด Night Mode = ผู้ใช้ต้องการดูจอจริง: ออกจาก Night Mode ก่อน
   if (visible && nightState.active) setNightMode(false);
   const wasFront = frontOverlay.type === 'tool' && frontOverlay.name === tool;
@@ -1306,8 +1831,8 @@ function setToolVisible(tool, visible) {
     frontOverlay = { type: 'tool', name: tool };
     bringWindowToFront(`tool:${tool}`);
   } else if (wasFront) {
-    const other = tool === 'wiki' ? 'planner' : 'wiki';
-    frontOverlay = visibleTools[other] ? { type: 'tool', name: other } : { type: 'game', index: lastSlotFocus };
+    const other = TOOL_NAMES.find((name) => name !== tool && visibleTools[name]);
+    frontOverlay = other ? { type: 'tool', name: other } : { type: 'game', index: lastSlotFocus };
   }
   visibleTools[tool] = Boolean(visible);
   applyToolBounds();
@@ -1322,7 +1847,7 @@ function setToolVisible(tool, visible) {
 }
 
 function focusToolView(tool) {
-  if (!['wiki', 'planner'].includes(tool)) return;
+  if (!TOOL_NAMES.includes(tool)) return;
   const wasFront = viewZOrder[viewZOrder.length - 1] === `tool:${tool}`;
   frontToolView = tool;
   frontOverlay = { type: 'tool', name: tool };
@@ -1418,8 +1943,8 @@ function reorderContentViews() {
 }
 
 function activateWorkspace(workspace) {
-  if (!['games', 'game1', 'game2', 'game3', 'game4', 'wiki', 'planner'].includes(workspace)) return;
-  if ((workspace === 'wiki' || workspace === 'planner') && !toolViews[workspace]) createToolView(workspace);
+  if (!['games', 'game1', 'game2', 'game3', 'game4', ...TOOL_NAMES].includes(workspace)) return;
+  if (TOOL_NAMES.includes(workspace) && !toolViews[workspace]) createToolView(workspace);
   activeWorkspace = workspace;
   for (const slot of slots) {
     if (!slot) continue;
@@ -1436,12 +1961,19 @@ function activateWorkspace(workspace) {
 }
 
 function createToolView(tool, targetUrl) {
-  if (tool !== 'wiki' && tool !== 'planner') return null;
+  if (!TOOL_NAMES.includes(tool)) return null;
   if (toolViews[tool]) return toolViews[tool];
   const destination = tool === 'planner'
     ? PLANNER_URL
-    : isWikiPageUrl(targetUrl) ? targetUrl : WIKI_URL;
-  const view = new WebContentsView({ webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } });
+    : tool === 'manual'
+      ? MANUAL_URL
+      : isWikiPageUrl(targetUrl) ? targetUrl : WIKI_URL;
+  const view = new WebContentsView({ webPreferences: {
+    preload: path.join(__dirname, 'tool-content-preload.js'),
+    contextIsolation: true,
+    nodeIntegration: false,
+    sandbox: true
+  } });
   const headerView = new WebContentsView({
     webPreferences: {
       preload: path.join(__dirname, 'tool-header-preload.js'),
@@ -1515,7 +2047,7 @@ async function scrollWikiToItem(webContents, url, itemName, sequence) {
 }
 
 function openTool(tool, targetUrl) {
-  if (tool !== 'wiki' && tool !== 'planner') return;
+  if (!TOOL_NAMES.includes(tool)) return;
   if (nightState.active) setNightMode(false);
   scheduleToolIdleClose(tool, false);
   const existing = toolViews[tool];
@@ -1583,17 +2115,20 @@ function isWikiPageUrl(url) {
   );
 }
 
+function matchesAppKey(input, accelerator) {
+  const parts = String(accelerator || '').split('+');
+  const key = String(parts.pop() || '').toLowerCase();
+  return String(input.key || '').toLowerCase() === key
+    && Boolean(input.control || input.meta) === parts.includes('CommandOrControl')
+    && Boolean(input.alt) === parts.includes('Alt')
+    && Boolean(input.shift) === parts.includes('Shift');
+}
+
 function attachWikiShortcut(wc, getSlotIndex) {
   if (!wc || wc.isDestroyed()) return;
   wc.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown' || input.isAutoRepeat) return;
-    const key = String(input.key || '').toLowerCase();
-    if (
-      (input.control || input.meta) &&
-      !input.alt &&
-      !input.shift &&
-      (key === 'd' || input.code === 'KeyD')
-    ) {
+    if (matchesAppKey(input, appHotkeyDefinitions.wikiLookup.accelerator)) {
       event.preventDefault();
       openWikiLookup(getSlotIndex ? getSlotIndex() : lastSlotFocus);
     }
@@ -1647,8 +2182,7 @@ function ensureWikiPopup() {
   });
 
   wikiPopup.webContents.on('before-input-event', (event, input) => {
-    const key = String(input.key || '').toLowerCase();
-    if (input.type === 'keyDown' && (input.control || input.meta) && !input.shift && !input.alt && key === 'd') {
+    if (input.type === 'keyDown' && matchesAppKey(input, appHotkeyDefinitions.wikiLookup.accelerator)) {
       event.preventDefault();
       openWikiLookup(lastSlotFocus, true);
       return;
@@ -2366,12 +2900,14 @@ function initUpdater() {
 /* ------------------------------------------------------------------ */
 
 function registerIpc() {
+  ipcMain.handle('app:hotkeys:get', () => Object.fromEntries(Object.entries(appHotkeyDefinitions).map(([id, item]) => [id, { label: item.label, accelerator: item.accelerator }])));
+  ipcMain.handle('app:hotkeys:set', (_event, payload) => updateAppHotkey(String(payload?.id || ''), String(payload?.accelerator || '')));
   ipcMain.handle('app:initial', () => ({
     version: app.getVersion(),
     slots: slots.filter(Boolean).map(slotSnapshot),
     update: { ...updateState },
     pin: plannerPinned,
-    urls: { game: GAME_URL, wiki: WIKI_URL, planner: PLANNER_URL },
+    urls: { game: GAME_URL, wiki: WIKI_URL, planner: PLANNER_URL, manual: MANUAL_URL },
     workspace: {
       active: activeWorkspace,
       opened: Object.keys(visibleTools).filter((key) => Boolean(visibleTools[key]))
@@ -2405,7 +2941,7 @@ function registerIpc() {
     const headerRectsInput = Array.isArray(rects) ? [] : rects.headers || [];
     const rawToolRects = Array.isArray(rects) ? {} : rects.tools || {};
     const rawToolHeaderRects = Array.isArray(rects) ? {} : rects.toolHeaders || {};
-    for (const name of ['wiki', 'planner']) {
+    for (const name of TOOL_NAMES) {
       const raw = rawToolRects[name];
       const valid = raw && Number.isFinite(raw.x) && Number.isFinite(raw.y)
         && Number.isFinite(raw.width) && Number.isFinite(raw.height)
@@ -2500,6 +3036,28 @@ function registerIpc() {
     focusSlot(index);
   });
 
+  // ไทม์ไลน์จาก log จริง (จอ/โปรเซส/แรม/อัปเดต) — ไม่แตะเกม
+  ipcMain.handle('logs:timeline', () => readTimeline());
+  ipcMain.on('logs:open-folder', () => {
+    shell.openPath(LOG_DIRECTORY).catch(() => {});
+  });
+  ipcMain.on('app:window-show', () => showMainWindow());
+  ipcMain.on('app:window-hide', () => hideMainWindow());
+
+  // เปลี่ยนชื่อจอจากแถบหัวของจอ (แถบหัวเป็น WebContents ของแอป ไม่ใช่ของเกม)
+  ipcMain.on('slot-header:rename', (event, payload) => {
+    const index = Number(payload && payload.index);
+    const slot = slots[index];
+    if (!slot || !slot.headerView || event.sender !== slot.headerView.webContents) return;
+    const name = String((payload && payload.name) || '').replace(/\s+/g, ' ').trim().slice(0, 24);
+    slot.headerName = name || `จอ #${index + 1}`;
+    appendLog('session.log', `slot${index + 1} renamed: ${slot.headerName}`);
+    sendToMain('slot:rename', { index, name: slot.headerName });
+    broadcastSlots();
+    refreshTray(true);
+  });
+
+
   ipcMain.on('slot-header:ready', (event, rawIndex) => {
     const index = Number(rawIndex);
     const slot = slots[index];
@@ -2519,6 +3077,8 @@ function registerIpc() {
     sendToMain('slot:overlay-pointer', {
       index,
       phase: String(payload.phase || ''),
+      kind: String(payload.kind || 'move'),
+      edge: String(payload.edge || ''),
       x: point.x - content.x,
       y: point.y - content.y
     });
@@ -2535,13 +3095,31 @@ function registerIpc() {
   ipcMain.on('tool-header:pointer', (event, payload) => {
     const tool = String(payload && payload.tool || '');
     const entry = toolViews[tool];
-    if (!['wiki', 'planner'].includes(tool) || !entry || !entry.headerView || event.sender !== entry.headerView.webContents) return;
+    if (!TOOL_NAMES.includes(tool) || !entry || !entry.headerView || event.sender !== entry.headerView.webContents) return;
     focusToolView(tool);
     const point = screen.getCursorScreenPoint();
     const content = mainWindow && !mainWindow.isDestroyed() ? mainWindow.getContentBounds() : { x: 0, y: 0 };
     sendToMain('tool:overlay-pointer', {
       tool,
       phase: String(payload.phase || ''),
+      kind: String(payload.kind || 'move'),
+      edge: String(payload.edge || ''),
+      x: point.x - content.x,
+      y: point.y - content.y
+    });
+  });
+
+  ipcMain.on('tool-content:pointer', (event, payload) => {
+    const tool = TOOL_NAMES.find((name) => toolViews[name]?.view?.webContents === event.sender);
+    if (!tool || !payload || !visibleTools[tool]) return;
+    focusToolView(tool);
+    const point = screen.getCursorScreenPoint();
+    const content = mainWindow && !mainWindow.isDestroyed() ? mainWindow.getContentBounds() : { x: 0, y: 0 };
+    sendToMain('tool:overlay-pointer', {
+      tool,
+      phase: String(payload.phase || ''),
+      kind: 'resize',
+      edge: String(payload.edge || ''),
       x: point.x - content.x,
       y: point.y - content.y
     });
@@ -2550,9 +3128,15 @@ function registerIpc() {
   ipcMain.on('tool-header:action', (event, payload) => {
     const tool = String(payload && payload.tool || '');
     const entry = toolViews[tool];
-    if (!['wiki', 'planner'].includes(tool) || !entry || !entry.headerView || event.sender !== entry.headerView.webContents) return;
+    if (!TOOL_NAMES.includes(tool) || !entry || !entry.headerView || event.sender !== entry.headerView.webContents) return;
+    const action = String(payload.action || '');
+    const tabMatch = action.match(/^tab:(wiki|planner|manual)$/);
+    if (tabMatch) {
+      sendToMain('tool:tab-select', tabMatch[1]);
+      return;
+    }
     focusToolView(tool);
-    sendToMain('tool:overlay-action', { tool, action: String(payload.action || '') });
+    sendToMain('tool:overlay-action', { tool, action });
   });
 
   ipcMain.on('tool:open', (_event, tool) => {
@@ -2635,6 +3219,13 @@ function registerIpc() {
 
   ipcMain.on('update:install', () => {
     if (updateState.status !== 'downloaded') return;
+    // ติดตั้งตอนปลอดภัย: หยุดบอทของแอปก่อน แล้วค่อยรีสตาร์ท (Session ยังอยู่หลังอัปเดต)
+    try {
+      if (botManager) botManager.emergencyStop();
+    } catch {
+      /* ignore */
+    }
+    appendLog('update.log', 'install requested — bots stopped, restarting');
     setImmediate(() => {
       try {
         autoUpdater.quitAndInstall(false, true);
@@ -2643,6 +3234,7 @@ function registerIpc() {
       }
     });
   });
+
 }
 
 /* ------------------------------------------------------------------ */
@@ -2652,6 +3244,8 @@ function registerIpc() {
 function onReady() {
   app.setAppUserModelId('com.nightcamp.dual');
   appendLog('session.log', `start v${app.getVersion()} packaged=${app.isPackaged}`);
+  discordPresence = new DiscordPresence();
+  discordPresence.start();
   app.on('child-process-gone', (_event, details) => {
     const type = String((details && details.type) || 'unknown');
     const reason = String((details && details.reason) || 'unknown');
@@ -2693,8 +3287,13 @@ function onReady() {
     setNightThrottle(false);
     sendToMain('night:emergency', { at: Date.now() });
   });
+  registerExtraShortcuts();
   initUpdater();
   createMainWindow();
+  initPowerMonitoring();
+  startWatchdog();
+  initTray();
+
 
   readClipboardText()
     .then((text) => {
@@ -2716,10 +3315,7 @@ if (!hasSingleInstanceLock) {
   app.quit();
 } else {
   app.on('second-instance', () => {
-    if (!mainWindow) return;
-    if (mainWindow.isMinimized()) mainWindow.restore();
-    mainWindow.show();
-    mainWindow.focus();
+    showMainWindow();
   });
 
   app.whenReady().then(onReady);
@@ -2729,11 +3325,41 @@ if (!hasSingleInstanceLock) {
   });
 
   app.on('window-all-closed', () => {
+    // ถ้าซ่อนลงถาดอยู่ ไม่ต้องออกจากโปรแกรม (เกมยังทำงาน)
+    if (closeToTray && tray && !app.isQuitting) return;
     globalShortcut.unregisterAll();
     if (process.platform !== 'darwin') app.quit();
   });
 
   app.on('before-quit', () => {
     app.isQuitting = true;
+    closeToTray = false;
+    if (discordPresence) {
+      discordPresence.stop();
+      discordPresence = null;
+    }
+    clearInterval(watchdogTimer);
+    watchdogTimer = null;
+    if (powerSaveId !== null) {
+      try {
+        powerSaveBlocker.stop(powerSaveId);
+      } catch {
+        /* ignore */
+      }
+      powerSaveId = null;
+    }
+    try {
+      globalShortcut.unregisterAll();
+    } catch {
+      /* ignore */
+    }
+    if (tray && !tray.isDestroyed()) {
+      try {
+        tray.destroy();
+      } catch {
+        /* ignore */
+      }
+      tray = null;
+    }
   });
 }

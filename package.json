@@ -1,7 +1,7 @@
 {
   "name": "nightcamp-dual",
   "productName": "NightCamp Dual",
-  "version": "1.2.7",
+  "version": "1.3.1",
   "description": "เปิดเกม NightCamp สองจอพร้อมกัน แต่ละจอแยก Session, โหมดหลับประหยัดพลังงาน และเครื่องมือช่วยเล่น",
   "main": "main.js",
   "author": "NightCamp Dual",
@@ -25,10 +25,12 @@
     },
     "files": [
       "main.js",
+      "discord-presence.js",
       "slot-header.html",
       "slot-header-preload.js",
       "tool-header.html",
       "tool-header-preload.js",
+      "tool-content-preload.js",
       "bot.js",
       "bot-config.json",
       "preload.js",

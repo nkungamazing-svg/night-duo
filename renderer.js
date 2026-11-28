@@ -4,6 +4,11 @@ const bridge = window.api;
 const helperQuery = new URLSearchParams(location.search);
 const helperPanelMode = helperQuery.get('helper') === '1';
 const helperPanelIndex = Math.max(0, Math.min(1, Number(helperQuery.get('slot')) || 0));
+const TOOL_KEYS = ['wiki', 'planner', 'manual'];
+
+function toolLabel(name) {
+  return name === 'wiki' ? 'วิกิ' : name === 'planner' ? 'จำลองบิ้ว' : 'คู่มือ';
+}
 
 /* ------------------------------------------------------------------ */
 /* สถานะฝั่งหน้าจอ                                                      */
@@ -42,17 +47,22 @@ function loadUi() {
       swapped: Boolean(raw.swapped),
       split: Number(raw.split) >= 20 && Number(raw.split) <= 80 ? Number(raw.split) : 50,
       windows,
-      toolWindows: raw.toolWindows && typeof raw.toolWindows === 'object' ? raw.toolWindows : null
+      mode: ['split', 'left', 'right', 'free'].includes(raw.mode) ? raw.mode : 'split',
+      muted: Array.from({ length: 2 }, (_, i) => Boolean(raw.muted?.[i])),
+      selectedTool: ['wiki', 'planner', 'manual'].includes(raw.selectedTool) ? raw.selectedTool : 'wiki',
+      detachedTools: { wiki: Boolean(raw.detachedTools?.wiki), planner: Boolean(raw.detachedTools?.planner), manual: Boolean(raw.detachedTools?.manual) },
+      toolWindows: raw.toolWindows && typeof raw.toolWindows === 'object' ? raw.toolWindows : null,
+      initialized: raw.initialized === true
     };
   } catch {
-    return { names: ['จอ #1', 'จอ #2'], closed: [false, false], hidden: [false, false], swapped: false, split: 50, windows: null, toolWindows: null };
+    return { names: ['จอ #1', 'จอ #2'], closed: [false, false], hidden: [false, false], swapped: false, split: 50, mode: 'split', muted: [false, false], windows: null, toolWindows: null };
   }
 }
 
 const savedUi = loadUi();
 
 const state = {
-  mode: 'split',
+  mode: savedUi.mode || 'split',
   slots: Array.from({ length: 2 }, (_, index) => createSlotState(index)),
   totalRam: 0,
   version: '',
@@ -61,14 +71,21 @@ const state = {
   swapped: savedUi.swapped,
   split: savedUi.split,
   names: savedUi.names,
+  muted: savedUi.muted,
   windows: savedUi.windows || [{ x: 0, y: 0, w: 0.5, h: 1 }, { x: 0.5, y: 0, w: 0.5, h: 1 }],
   restoreWindows: [null, null],
   frontWindow: 0,
+  timelineOpen: false,
+  helpOpen: false,
   overlayDrag: null,
-  tools: { wiki: false, planner: false },
-  toolWindows: savedUi.toolWindows || {
+  tools: { wiki: false, planner: false, manual: false },
+  selectedTool: savedUi.selectedTool || 'wiki',
+  detachedTools: { wiki: false, planner: false, manual: false, ...(savedUi.detachedTools || {}) },
+  toolWindows: {
     wiki: { x: 0.08, y: 0.08, w: 0.48, h: 0.72 },
-    planner: { x: 0.28, y: 0.13, w: 0.6, h: 0.7 }
+    planner: { x: 0.28, y: 0.13, w: 0.6, h: 0.7 },
+    manual: { x: 0.18, y: 0.08, w: 0.64, h: 0.82 },
+    ...(savedUi.toolWindows || {})
   },
   frontTool: 'wiki',
   toolOverlayDrag: null,
@@ -86,6 +103,12 @@ const state = {
   workspace: 'games',
   night: { active: false, throttle: false, metricsIntervalMs: 10000 }
 };
+// การเปิดครั้งแรกใช้สองจอเป็นค่าเริ่มต้น หลังจากนั้นจำตามครั้งล่าสุด
+if (!savedUi.initialized) {
+  state.closed = [false, false];
+  state.hidden = [false, false];
+  state.mode = 'split';
+}
 
 const els = {
   ramTotal: document.getElementById('ram-total'),
@@ -182,17 +205,21 @@ function renderSlot(index) {
   dom.statusText.textContent = statusInfo(slot);
   dom.ram.textContent = `RAM ${slot.ram ? formatMb(slot.ram) : '–'} MB`;
   const highRam = Number(slot.ram) >= 2600;
+  const ramTier = slot.ramTier
+    || (Number(slot.ram) >= 4200 ? 'critical' : Number(slot.ram) >= 3400 ? 'high' : highRam ? 'warn' : '');
   dom.ram.classList.toggle('is-high', highRam);
+  dom.ram.classList.toggle('is-critical', ramTier === 'critical');
   dom.ram.title = highRam
-    ? 'RAM ของจอนี้สูงมาก (เกิน 2.6 GB) — ถ้าเกมสะดุด ให้ปิดจอนี้แล้วเปิดใหม่เพื่อคืนแรม'
-    : 'หน่วยความจำของโปรเซสจอนี้';
+    ? 'RAM ของจอนี้สูงมาก (' + formatMb(slot.ram) + ' MB) — ถ้าเกมสะดุด ให้หลับหรือปิดจอนี้แล้วเปิดใหม่เพื่อคืนแรม'
+    : 'RAM รวมของ Session จอนี้ (' + (slot.ramProcesses || 1) + ' process)';
 
   const chip = els.screenChips[index];
   if (chip) {
-    chip.classList.toggle('active', !isHidden);
-    chip.title = isHidden ? `แสดงจอ #${index + 1}` : `ซ่อนจอ #${index + 1} (เกมยังทำงาน)`;
+    const isClosed = Boolean(state.closed[index]);
+    chip.classList.toggle('active', !isHidden && !isClosed);
+    chip.title = isClosed ? `เปิดจอ #${index + 1}` : isHidden ? `ปลุกจอ #${index + 1}` : `ซ่อนจอ #${index + 1} (เกมยังทำงาน)`;
     const chipIcon = chip.querySelector('use');
-    if (chipIcon) chipIcon.setAttribute('href', isHidden ? '#i-sun' : '#i-moon');
+    if (chipIcon) chipIcon.setAttribute('href', isClosed ? '#i-power' : isHidden ? '#i-sun' : '#i-moon');
   }
 
   const effectivelyMuted = Boolean(slot.sleeping || slot.muted);
@@ -458,14 +485,16 @@ let lastLayoutSignature = '';
 
 function pushLayout() {
   const rects = els.slots.map((dom, index) => {
+    if (state.timelineOpen || state.helpOpen) return null;
     const slot = state.slots[index];
-    if (state.workspace === 'wiki' || state.workspace === 'planner'
+    if (TOOL_KEYS.includes(state.workspace)
       || !dom || !slot || state.closed[index] || slot.sleeping || slot.error) return null;
     const rect = dom.host.getBoundingClientRect();
     if (rect.width < 40 || rect.height < 40) return null;
     return { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
   });
   const headers = els.slots.map((dom, index) => {
+    if (state.timelineOpen || state.helpOpen) return null;
     if (!dom || state.closed[index] || state.slots[index].sleeping) return null;
     const head = dom.root.querySelector('.slot-head');
     const rect = head && head.getBoundingClientRect();
@@ -474,6 +503,7 @@ function pushLayout() {
   });
   const toolRects = {};
   const toolHeaders = {};
+  if (!state.timelineOpen && !state.helpOpen) {
   for (const [name, content] of Object.entries(els.toolContents)) {
     if (!state.tools[name]) continue;
     const rect = content.getBoundingClientRect();
@@ -486,11 +516,12 @@ function pushLayout() {
       toolRects[name] = { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
     }
   }
+  }
   bridge.setLayout({ slots: rects, headers, tools: toolRects, toolHeaders });
 }
 
 function renderWorkspace(workspace) {
-  const active = workspace && ['games', 'game1', 'game2', 'game3', 'game4', 'wiki', 'planner'].includes(workspace.active) ? workspace.active : 'games';
+  const active = workspace && ['games', 'game1', 'game2', 'game3', 'game4', ...TOOL_KEYS].includes(workspace.active) ? workspace.active : 'games';
   state.workspace = active;
   const gameWorkspace = active === 'games' || /^game[1-4]$/.test(active);
   els.slotsRoot.hidden = !gameWorkspace;
@@ -514,12 +545,17 @@ function saveUi() {
       UI_KEY,
       JSON.stringify({
         names: state.names,
+        mode: state.mode,
+        muted: state.muted,
         closed: state.closed,
         hidden: state.hidden,
         swapped: state.swapped,
         split: state.split,
         windows: state.windows,
-        toolWindows: state.toolWindows
+        toolWindows: state.toolWindows,
+        selectedTool: state.selectedTool,
+        detachedTools: state.detachedTools,
+        initialized: true
       })
     );
   } catch {
@@ -530,8 +566,9 @@ function saveUi() {
 function applyToolWindowBox(name, box) {
   const element = els.toolWindows[name];
   if (!element) return;
-  const w = Math.max(0.25, Math.min(1, Number(box.w) || 0.5));
-  const h = Math.max(0.3, Math.min(1, Number(box.h) || 0.7));
+  const area = els.toolHost.getBoundingClientRect();
+  const w = Math.max(area.width ? Math.min(330 / area.width, 1) : 0.25, Math.min(1, Number(box.w) || 0.5));
+  const h = Math.max(area.height ? Math.min(180 / area.height, 1) : 0.3, Math.min(1, Number(box.h) || 0.7));
   state.toolWindows[name] = {
     x: Math.max(0, Math.min(1 - w, Number(box.x) || 0)),
     y: Math.max(0, Math.min(1 - h, Number(box.y) || 0)),
@@ -545,20 +582,74 @@ function applyToolWindowBox(name, box) {
   element.style.zIndex = name === state.frontTool ? '3' : '1';
 }
 
+function resizeToolWindowFromRect(name, operation, dx, dy) {
+  const { area, rect, edge } = operation;
+  const minWidth = Math.min(330, area.width);
+  const minHeight = Math.min(180, area.height);
+  const startLeft = rect.left - area.left;
+  const startTop = rect.top - area.top;
+  let left = startLeft;
+  let top = startTop;
+  let width = rect.width;
+  let height = rect.height;
+  if (edge.includes('e')) width = Math.max(minWidth, rect.width + dx);
+  if (edge.includes('s')) height = Math.max(minHeight, rect.height + dy);
+  if (edge.includes('w')) {
+    width = Math.max(minWidth, rect.width - dx);
+    left = startLeft + rect.width - width;
+  }
+  if (edge.includes('n')) {
+    height = Math.max(minHeight, rect.height - dy);
+    top = startTop + rect.height - height;
+  }
+  applyToolWindowBox(name, { ...state.toolWindows[name], x: left / area.width, y: top / area.height, w: width / area.width, h: height / area.height });
+}
+
 function renderToolWindows() {
-  const anyOpen = Object.values(state.tools).some(Boolean);
+  const anyOpen = Object.entries(state.tools).some(([name, open]) => open && (state.detachedTools[name] || name === state.selectedTool));
   els.toolHost.hidden = !anyOpen;
   for (const [name, element] of Object.entries(els.toolWindows)) {
-    element.hidden = !state.tools[name];
+    const visible = state.tools[name] && (state.detachedTools[name] || name === state.selectedTool);
+    element.hidden = !visible;
     element.classList.toggle('is-front', name === state.frontTool);
-    if (state.toolWindows[name]) applyToolWindowBox(name, state.toolWindows[name]);
+    if (visible && state.toolWindows[name]) applyToolWindowBox(name, state.toolWindows[name]);
   }
+  const toolsButton = document.getElementById('btn-tools');
+  if (toolsButton) toolsButton.classList.toggle('active', anyOpen);
   scheduleLayout();
+}
+
+function selectToolTab(name) {
+  if (!Object.hasOwn(state.tools, name)) return;
+  if (state.detachedTools[name] && state.tools[name]) {
+    state.frontTool = name;
+    bridge.focusTool(name);
+    return;
+  }
+  const previous = state.selectedTool;
+  if (state.tools[previous] && !state.detachedTools[previous] && state.toolWindows[previous]) {
+    state.toolWindows[name] = { ...state.toolWindows[previous] };
+  }
+  state.selectedTool = name;
+  state.tools[name] = true;
+  for (const other of TOOL_KEYS) {
+    if (other !== name && !state.detachedTools[other]) state.tools[other] = false;
+    bridge.setToolVisible(other, Boolean(state.tools[other]));
+  }
+  state.frontTool = name;
+  state.frontWindow = -1;
+  renderToolWindows();
+  saveUi();
 }
 
 function setToolOpen(name, open, focus = true) {
   if (!Object.hasOwn(state.tools, name)) return;
+  if (open && focus && !state.detachedTools[name]) {
+    selectToolTab(name);
+    return;
+  }
   state.tools[name] = Boolean(open);
+  if (!open) state.detachedTools[name] = false;
   if (open && focus) {
     state.frontTool = name;
     state.frontWindow = -1;
@@ -585,8 +676,8 @@ function applySplit() {
     state.windows[selected] = { x: 0, y: 0, w: 1, h: 1 };
   }
   els.slots.forEach((dom, index) => {
-    // เหลือจอเดียว = ขยายเต็มพื้นที่ชั่วคราว (ไม่ทับตำแหน่งที่จำไว้)
-    const box = open.length === 1 && open[0] === index
+    // เหลือจอเดียวในโหมดแบ่งจอ = เต็มพื้นที่; โหมดอิสระยังย่อ/ย้าย/ปรับขนาดได้
+    const box = open.length === 1 && open[0] === index && state.mode !== 'free'
       ? { x: 0, y: 0, w: 1, h: 1 }
       : state.windows[index];
     if (!box) return;
@@ -604,9 +695,14 @@ function syncScreens() {
     dom.root.classList.toggle('closed', Boolean(state.closed[index]));
   });
   els.screenChips.forEach((chip, index) => {
-    chip.classList.toggle('active', !state.closed[index] && !state.hidden[index]);
+    const isClosed = Boolean(state.closed[index]);
+    const isHidden = Boolean(state.hidden[index]);
+    chip.classList.toggle('active', !isClosed && !isHidden);
+    chip.title = isClosed ? `เปิดจอ #${index + 1}` : isHidden ? `ปลุกจอ #${index + 1}` : `ซ่อนจอ #${index + 1} (เกมยังทำงาน)`;
+    const icon = chip.querySelector('use');
+    if (icon) icon.setAttribute('href', isClosed ? '#i-power' : isHidden ? '#i-sun' : '#i-moon');
   });
-  els.slotsRoot.classList.toggle('single', state.closed.filter(Boolean).length === state.closed.length - 1);
+  els.slotsRoot.classList.toggle('single', state.closed.filter((closed, index) => closed || state.hidden[index]).length === state.closed.length - 1);
   applySplit();
   scheduleLayout();
   saveUi();
@@ -683,14 +779,49 @@ function focusGameWindow(index) {
 }
 
 function applyWindowBox(index, box) {
+  const bounds = els.slotsRoot.getBoundingClientRect();
+  const minW = bounds.width ? Math.min(330 / bounds.width, 1) : 0.25;
+  const minH = bounds.height ? Math.min(180 / bounds.height, 1) : 0.3;
+  const w = Math.max(minW, Math.min(1, box.w));
+  const h = Math.max(minH, Math.min(1, box.h));
   state.windows[index] = {
-    x: Math.max(0, Math.min(1 - box.w, box.x)),
-    y: Math.max(0, Math.min(1 - box.h, box.y)),
-    w: Math.max(0.25, Math.min(1, box.w)),
-    h: Math.max(0.3, Math.min(1, box.h))
+    x: Math.max(0, Math.min(1 - w, box.x)),
+    y: Math.max(0, Math.min(1 - h, box.y)),
+    w,
+    h
   };
   state.mode = 'free';
   applyMode();
+}
+
+// คำนวณกรอบใหม่จากขอบที่กำลังลาก โดยไม่ขยับหน้าต่างเกมอีกจอ
+function resizeWindowFromRect(index, operation, dx, dy) {
+  const { area, rect, edge } = operation;
+  const minWidth = Math.min(330, area.width);
+  const minHeight = Math.min(180, area.height);
+  const startLeft = rect.left - area.left;
+  const startTop = rect.top - area.top;
+  let left = startLeft;
+  let top = startTop;
+  let width = rect.width;
+  let height = rect.height;
+  if (edge.includes('e')) width = Math.max(minWidth, rect.width + dx);
+  if (edge.includes('s')) height = Math.max(minHeight, rect.height + dy);
+  if (edge.includes('w')) {
+    width = Math.max(minWidth, rect.width - dx);
+    left = startLeft + rect.width - width;
+  }
+  if (edge.includes('n')) {
+    height = Math.max(minHeight, rect.height - dy);
+    top = startTop + rect.height - height;
+  }
+  applyWindowBox(index, {
+    ...state.windows[index],
+    x: left / area.width,
+    y: top / area.height,
+    w: width / area.width,
+    h: height / area.height
+  });
 }
 
 function previewRect(area, box, label) {
@@ -710,7 +841,7 @@ function getSnapPlacement(pointerX, pointerY, area) {
   const top = pointerY - area.top <= edge;
   const bottom = area.bottom - pointerY <= edge;
 
-  // มุม = หนึ่งส่วนสี่ และจัดอีกจอซ้อนบน/ล่างในฝั่งเดียวกัน
+  // มุม = หนึ่งส่วนสี่ของพื้นที่สำหรับหน้าต่างที่ลากเท่านั้น
   if (top && left) return { zone: 'top-left', box: { x: 0, y: 0, w: 0.5, h: 0.5 }, partner: { x: 0, y: 0.5, w: 0.5, h: 0.5 } };
   if (top && right) return { zone: 'top-right', box: { x: 0.5, y: 0, w: 0.5, h: 0.5 }, partner: { x: 0.5, y: 0.5, w: 0.5, h: 0.5 } };
   if (bottom && left) return { zone: 'bottom-left', box: { x: 0, y: 0.5, w: 0.5, h: 0.5 }, partner: { x: 0, y: 0, w: 0.5, h: 0.5 } };
@@ -727,10 +858,7 @@ function getSnapPlacement(pointerX, pointerY, area) {
 function gamePreviewRects(index, pointerX, pointerY, area) {
   const placement = getSnapPlacement(pointerX, pointerY, area);
   if (placement) {
-    const rects = [previewRect(area, placement.box, `จอ ${index + 1}`)];
-    const other = state.closed.findIndex((closed, slotIndex) => !closed && slotIndex !== index);
-    if (other >= 0 && placement.partner) rects.push(previewRect(area, placement.partner, `จอ ${other + 1}`));
-    return rects;
+    return [previewRect(area, placement.box, `จอ ${index + 1}`)];
   }
   const box = state.windows[index];
   return box ? [previewRect(area, box, `จอ ${index + 1}`)] : [];
@@ -739,9 +867,9 @@ function gamePreviewRects(index, pointerX, pointerY, area) {
 function toolPreviewRects(name, area, box, pointerX, pointerY) {
   const placement = getSnapPlacement(pointerX, pointerY, area);
   const current = placement ? placement.box : box;
-  const otherName = name === 'wiki' ? 'planner' : 'wiki';
-  const rects = [previewRect(area, current, name === 'wiki' ? 'วิกิ' : 'จำลองบิ้ว')];
-  if (placement && placement.partner && state.tools[otherName]) rects.push(previewRect(area, placement.partner, otherName === 'wiki' ? 'วิกิ' : 'จำลองบิ้ว'));
+  const otherName = TOOL_KEYS.find((tool) => tool !== name && state.tools[tool] && state.detachedTools[tool]);
+  const rects = [previewRect(area, current, toolLabel(name))];
+  if (placement && placement.partner && otherName) rects.push(previewRect(area, placement.partner, toolLabel(otherName)));
   return rects;
 }
 
@@ -755,14 +883,16 @@ function updateDragPreview(operation, rects) {
 function setupToolToolbarDrag(name, button) {
   let operation = null;
   let suppressClick = false;
-  button.title = 'คลิกเพื่อเปิด/ปิด · ลากปุ่มเพื่อย้ายหน้าต่าง';
+  button.title = 'เลือกแท็บ · ลากแท็บลงเพื่อแยกเป็นหน้าต่าง';
   button.addEventListener('pointerdown', (event) => {
     if (event.button !== 0) return;
+    const tool = name === 'selected' ? state.selectedTool : name;
     operation = {
+      tool,
       pointer: event.pointerId,
       x: event.clientX,
       y: event.clientY,
-      box: { ...(state.toolWindows[name] || { x: 0.08, y: 0.08, w: 0.48, h: 0.72 }) },
+      box: { ...(state.toolWindows[tool] || { x: 0.08, y: 0.08, w: 0.48, h: 0.72 }) },
       moved: false,
       previewKey: ''
     };
@@ -770,35 +900,65 @@ function setupToolToolbarDrag(name, button) {
   });
   button.addEventListener('pointermove', (event) => {
     if (!operation || event.pointerId !== operation.pointer) return;
+    const tool = operation.tool;
     const dx = event.clientX - operation.x;
     const dy = event.clientY - operation.y;
     if (!operation.moved && Math.abs(dx) < 5 && Math.abs(dy) < 5) return;
     if (!operation.moved) {
       operation.moved = true;
       suppressClick = true;
-      setToolOpen(name, true);
-      state.frontTool = name;
-      bridge.focusTool(name);
+      if (!state.tools[tool]) {
+        state.tools[tool] = true;
+        if (state.tools[state.selectedTool] && state.selectedTool !== tool && !state.detachedTools[state.selectedTool]) {
+          state.tools[state.selectedTool] = false;
+          state.selectedTool = tool;
+        }
+      }
+      if (state.tools[tool] && !state.detachedTools[tool] && tool === state.selectedTool) {
+        state.toolWindows[tool] = { ...(state.toolWindows[state.selectedTool] || operation.box) };
+      }
+      state.detachedTools[tool] = true;
+      state.frontTool = tool;
+      state.frontWindow = -1;
+      bridge.setToolVisible(tool, true);
+      renderToolWindows();
+      state.frontTool = tool;
+      bridge.focusTool(tool);
       operation.area = els.toolHost.getBoundingClientRect();
     }
     const { area, box } = operation;
     if (!area || area.width < 1 || area.height < 1) return;
-    applyToolWindowBox(name, {
+    applyToolWindowBox(tool, {
       ...box,
       x: (operation.x - area.left + dx - 24) / area.width,
       y: (operation.y - area.top + dy - 18) / area.height
     });
-    updateDragPreview(operation, toolPreviewRects(name, area, state.toolWindows[name], event.clientX, event.clientY));
+    updateDragPreview(operation, toolPreviewRects(tool, area, state.toolWindows[tool], event.clientX, event.clientY));
   });
   const stop = (event) => {
     if (!operation || event.pointerId !== operation.pointer) return;
+    const tool = operation.tool;
     if (operation.moved) {
       const { area } = operation;
       const placement = getSnapPlacement(event.clientX, event.clientY, area);
-      const other = name === 'wiki' ? 'planner' : 'wiki';
       if (placement) {
-        applyToolWindowBox(name, placement.box);
-        if (state.tools[other]) applyToolWindowBox(other, placement.partner);
+        applyToolWindowBox(tool, placement.box);
+        const partner = TOOL_KEYS.find((candidate) => candidate !== tool && state.tools[candidate] && state.detachedTools[candidate]);
+        if (placement.partner && partner) applyToolWindowBox(partner, placement.partner);
+      }
+      const topbar = document.querySelector('.topbar');
+      const topbarBounds = topbar && topbar.getBoundingClientRect();
+      if (state.detachedTools[tool] && topbarBounds && event.clientY <= topbarBounds.bottom + 12) {
+        const previous = state.selectedTool;
+        state.detachedTools[tool] = false;
+        state.tools[tool] = true;
+        if (previous !== tool && !state.detachedTools[previous]) state.tools[previous] = false;
+        if (previous !== tool && state.toolWindows[previous]) state.toolWindows[tool] = { ...state.toolWindows[previous] };
+        state.selectedTool = tool;
+        state.frontTool = tool;
+        bridge.setToolVisible(previous, Boolean(state.tools[previous]));
+        bridge.setToolVisible(tool, true);
+        renderToolWindows();
       }
       saveUi();
       scheduleLayout();
@@ -819,13 +979,10 @@ function setupToolToolbarDrag(name, button) {
 
 function snapGameWindow(index, pointerX, pointerY) {
   const bounds = els.slotsRoot.getBoundingClientRect();
-  const openSlots = state.closed.map((closed, slotIndex) => closed ? -1 : slotIndex).filter((slotIndex) => slotIndex >= 0);
   if (!bounds.width || !bounds.height) return;
   const placement = getSnapPlacement(pointerX, pointerY, bounds);
   if (!placement) return;
   state.windows[index] = placement.box;
-  const other = openSlots.find((slotIndex) => slotIndex !== index);
-  if (other >= 0 && placement.partner) state.windows[other] = placement.partner;
   state.mode = 'free';
   applyMode();
 }
@@ -879,7 +1036,7 @@ function toggleMaximize(index) {
 function setupGameWindowControls() {
   els.slots.forEach((dom, index) => {
     const head = dom.root.querySelector('.slot-head');
-    const resize = dom.root.querySelector(`[data-resize-slot="${index}"]`);
+    const resizeHandles = Array.from(dom.root.querySelectorAll(`[data-resize-slot="${index}"]`));
     let operation = null;
     const start = (event, kind) => {
       if (event.button !== 0 || (kind === 'move' && event.target.closest('button,input,[data-role="name"]'))) return;
@@ -893,8 +1050,8 @@ function setupGameWindowControls() {
       focusGameWindow(index);
       const rect = dom.root.getBoundingClientRect();
       const area = els.slotsRoot.getBoundingClientRect();
-      operation = { kind, pointer: event.pointerId, x: event.clientX, y: event.clientY, rect, area, moved: false, previewKey: '' };
-      (kind === 'move' ? head : resize).setPointerCapture(event.pointerId);
+      operation = { kind, edge: event.currentTarget.dataset.edge || '', pointer: event.pointerId, x: event.clientX, y: event.clientY, rect, area, moved: false, previewKey: '' };
+      (kind === 'move' ? head : event.currentTarget).setPointerCapture(event.pointerId);
       dom.root.classList.add('is-dragging');
       document.body.style.cursor = kind === 'move' ? 'grabbing' : 'nwse-resize';
     };
@@ -912,11 +1069,7 @@ function setupGameWindowControls() {
           y: (operation.rect.top - area.top + dy) / area.height
         });
       } else {
-        applyWindowBox(index, {
-          ...box,
-          w: Math.max(0.25, (operation.rect.width + dx) / area.width),
-          h: Math.max(0.3, (operation.rect.height + dy) / area.height)
-        });
+        resizeWindowFromRect(index, operation, dx, dy);
       }
       const preview = operation.kind === 'move'
         ? gamePreviewRects(index, event.clientX, event.clientY, area)
@@ -942,10 +1095,12 @@ function setupGameWindowControls() {
       if (event.target.closest('button,input,[data-role="name"]')) return;
       toggleMaximize(index);
     });
-    resize.addEventListener('pointerdown', (event) => start(event, 'resize'));
-    resize.addEventListener('pointermove', move);
-    resize.addEventListener('pointerup', stop);
-    resize.addEventListener('pointercancel', stop);
+    resizeHandles.forEach((resize) => {
+      resize.addEventListener('pointerdown', (event) => start(event, 'resize'));
+      resize.addEventListener('pointermove', move);
+      resize.addEventListener('pointerup', stop);
+      resize.addEventListener('pointercancel', stop);
+    });
   });
 }
 
@@ -953,7 +1108,7 @@ function setupToolWindowControls() {
   for (const name of Object.keys(els.toolWindows)) {
     const element = els.toolWindows[name];
     const head = element.querySelector('[data-tool-drag]');
-    const resize = element.querySelector('[data-tool-resize]');
+    const resizeHandles = Array.from(element.querySelectorAll('[data-tool-resize]'));
     let operation = null;
     const focus = () => {
       state.frontTool = name;
@@ -966,8 +1121,8 @@ function setupToolWindowControls() {
       focus();
       const rect = element.getBoundingClientRect();
       const area = els.toolHost.getBoundingClientRect();
-      operation = { kind, pointer: event.pointerId, x: event.clientX, y: event.clientY, rect, area, moved: false, previewKey: '' };
-      (kind === 'move' ? head : resize).setPointerCapture(event.pointerId);
+      operation = { kind, edge: event.currentTarget.dataset.edge || '', pointer: event.pointerId, x: event.clientX, y: event.clientY, rect, area, moved: false, previewKey: '' };
+      (kind === 'move' ? head : event.currentTarget).setPointerCapture(event.pointerId);
       element.classList.add('is-dragging');
       document.body.style.cursor = kind === 'move' ? 'grabbing' : 'nwse-resize';
     };
@@ -977,13 +1132,12 @@ function setupToolWindowControls() {
       const dy = event.clientY - operation.y;
       if (Math.abs(dx) > 3 || Math.abs(dy) > 3) operation.moved = true;
       const box = state.toolWindows[name];
-      applyToolWindowBox(name, operation.kind === 'move'
-        ? { ...box, x: (operation.rect.left - operation.area.left + dx) / operation.area.width, y: (operation.rect.top - operation.area.top + dy) / operation.area.height }
-        : { ...box, w: (operation.rect.width + dx) / operation.area.width, h: (operation.rect.height + dy) / operation.area.height });
+      if (operation.kind === 'move') applyToolWindowBox(name, { ...box, x: (operation.rect.left - operation.area.left + dx) / operation.area.width, y: (operation.rect.top - operation.area.top + dy) / operation.area.height });
+      else resizeToolWindowFromRect(name, operation, dx, dy);
       const updatedBox = state.toolWindows[name];
       const preview = operation.kind === 'move'
         ? toolPreviewRects(name, operation.area, updatedBox, event.clientX, event.clientY)
-        : [previewRect(operation.area, updatedBox, `ปรับขนาด${name === 'wiki' ? 'วิกิ' : 'จำลองบิ้ว'}`)];
+        : [previewRect(operation.area, updatedBox, `ปรับขนาด${toolLabel(name)}`)];
       updateDragPreview(operation, preview);
       scheduleLayout();
     };
@@ -992,10 +1146,10 @@ function setupToolWindowControls() {
       const area = operation.area;
       if (operation.kind === 'move' && operation.moved) {
         const placement = getSnapPlacement(event.clientX, event.clientY, area);
-        const other = name === 'wiki' ? 'planner' : 'wiki';
         if (placement) {
           applyToolWindowBox(name, placement.box);
-          if (placement.partner && state.tools[other]) applyToolWindowBox(other, placement.partner);
+          const partner = TOOL_KEYS.find((candidate) => candidate !== name && state.tools[candidate] && state.detachedTools[candidate]);
+          if (placement.partner && partner) applyToolWindowBox(partner, placement.partner);
         }
       }
       operation = null;
@@ -1009,10 +1163,12 @@ function setupToolWindowControls() {
     head.addEventListener('pointermove', move);
     head.addEventListener('pointerup', stop);
     head.addEventListener('pointercancel', stop);
-    resize.addEventListener('pointerdown', (event) => start(event, 'resize'));
-    resize.addEventListener('pointermove', move);
-    resize.addEventListener('pointerup', stop);
-    resize.addEventListener('pointercancel', stop);
+    resizeHandles.forEach((resize) => {
+      resize.addEventListener('pointerdown', (event) => start(event, 'resize'));
+      resize.addEventListener('pointermove', move);
+      resize.addEventListener('pointerup', stop);
+      resize.addEventListener('pointercancel', stop);
+    });
   }
   document.querySelectorAll('[data-tool-hide],[data-tool-close]').forEach((button) => {
     button.addEventListener('click', () => setToolOpen(button.dataset.toolHide || button.dataset.toolClose, false));
@@ -1056,8 +1212,8 @@ els.slots.forEach((dom, index) => {
       applySplit();
       scheduleLayout();
     } else if (action === 'close') {
-      if (state.closed.filter(Boolean).length >= state.closed.length - 1) return;
       state.closed[index] = true;
+      state.hidden[index] = false;
       bridge.slotAction(index, 'close');
       syncScreens();
     } else if (action === 'maximize') {
@@ -1073,16 +1229,12 @@ els.slots.forEach((dom, index) => {
   });
 });
 
-const wikiButton = document.getElementById('btn-wiki');
-setupToolToolbarDrag('wiki', wikiButton);
-wikiButton.addEventListener('click', () => {
-  setToolOpen('wiki', !state.tools.wiki);
-});
-
-const plannerButton = document.getElementById('btn-planner');
-setupToolToolbarDrag('planner', plannerButton);
-plannerButton.addEventListener('click', () => {
-  setToolOpen('planner', !state.tools.planner);
+const toolsButton = document.getElementById('btn-tools');
+setupToolToolbarDrag('selected', toolsButton);
+toolsButton.addEventListener('click', () => {
+  const name = state.selectedTool;
+  if (state.tools[name] && !state.detachedTools[name]) setToolOpen(name, false);
+  else selectToolTab(name);
 });
 
 if (els.swap) {
@@ -1097,14 +1249,14 @@ if (els.swap) {
 
 els.screenChips.forEach((chip, index) => {
   chip.addEventListener('click', () => {
-    // ปุ่ม 1/2 = ซ่อน (โหมดหลับ) / แสดง ไม่ทำลาย WebContents จึงกดพลาดได้โดยไม่ปิดจอถาวร
-    const wasHidden = Boolean(state.hidden[index]);
-    state.hidden[index] = !wasHidden;
-    bridge.slotAction(index, wasHidden ? 'wake' : 'hide');
+    const isInactive = Boolean(state.closed[index] || state.hidden[index]);
+    if (state.closed[index]) state.closed[index] = false;
+    state.hidden[index] = !isInactive;
+    bridge.slotAction(index, isInactive ? 'wake' : 'hide');
     renderSlot(index);
     applySplit();
     scheduleLayout();
-    if (wasHidden) {
+    if (isInactive) {
       state.closed[index] = false;
       syncScreens();
       focusGameWindow(index);
@@ -1114,7 +1266,7 @@ els.screenChips.forEach((chip, index) => {
 
 els.names.forEach((label, index) => {
   if (!label) return;
-  label.addEventListener('dblclick', (event) => {
+  label.addEventListener('click', (event) => {
     event.preventDefault();
     startRename(index);
   });
@@ -1136,6 +1288,122 @@ if (els.nightToggle) {
 if (els.nightThrottleOff) {
   els.nightThrottleOff.addEventListener('click', () => bridge.nightEmergencyOff());
 }
+
+async function openTimeline() {
+  const dialog = document.getElementById('log-dialog');
+  const content = document.getElementById('log-timeline');
+  if (!dialog || !content) return;
+  content.textContent = 'กำลังอ่าน log…';
+  state.timelineOpen = true;
+  pushLayout();
+  if (!dialog.open) dialog.showModal();
+  try {
+    const rows = await bridge.readTimeline();
+    content.textContent = (rows || []).map((row) => {
+      const time = row.at ? new Date(row.at).toLocaleString('th-TH', { hour12: false }) : '—';
+      return time + '  [' + String(row.file || '').replace('.log', '') + ']  ' + row.text;
+    }).join('\n') || 'ยังไม่มีบันทึก';
+  } catch (error) {
+    content.textContent = 'อ่าน log ไม่สำเร็จ';
+  }
+}
+bridge.onTimelineOpen(openTimeline);
+const timelineDialog = document.getElementById('log-dialog');
+if (timelineDialog) timelineDialog.addEventListener('close', () => {
+  state.timelineOpen = false;
+  scheduleLayout();
+});
+const openLogFolder = document.getElementById('btn-open-log-folder');
+if (openLogFolder) openLogFolder.addEventListener('click', () => bridge.openLogFolder());
+
+const helpDialog = document.getElementById('help-dialog');
+const appHotkeyRoot = document.getElementById('app-hotkey-list');
+let hotkeyCaptureId = '';
+let currentAppHotkeys = {};
+function formatAppAccelerator(accelerator) {
+  return String(accelerator || '').replace('CommandOrControl', 'Ctrl').replaceAll('+', ' + ');
+}
+async function loadAppHotkeys() {
+  if (!appHotkeyRoot) return;
+  try {
+    currentAppHotkeys = await bridge.getAppHotkeys() || {};
+    const wikiKey = document.getElementById('wiki-lookup-current');
+    if (wikiKey) wikiKey.textContent = formatAppAccelerator(currentAppHotkeys.wikiLookup?.accelerator);
+    appHotkeyRoot.replaceChildren();
+    for (const [id, item] of Object.entries(currentAppHotkeys)) {
+      const row = document.createElement('div');
+      row.className = 'app-hotkey-row';
+      const label = document.createElement('span');
+      label.textContent = item.label;
+      const key = document.createElement('kbd');
+      key.textContent = formatAppAccelerator(item.accelerator);
+      const edit = document.createElement('button');
+      edit.type = 'button';
+      edit.className = 'btn small';
+      edit.dataset.hotkeyEdit = id;
+      edit.textContent = hotkeyCaptureId === id ? 'กดปุ่มใหม่…' : 'เปลี่ยน';
+      row.append(label, key, edit);
+      appHotkeyRoot.append(row);
+    }
+  } catch {
+    appHotkeyRoot.textContent = 'อ่านคีย์ลัดไม่สำเร็จ';
+  }
+}
+appHotkeyRoot?.addEventListener('click', (event) => {
+  const button = event.target.closest('[data-hotkey-edit]');
+  if (!button) return;
+  hotkeyCaptureId = button.dataset.hotkeyEdit;
+  loadAppHotkeys();
+});
+document.addEventListener('keydown', async (event) => {
+  if (!hotkeyCaptureId || !helpDialog?.open) return;
+  event.preventDefault();
+  event.stopPropagation();
+  if (['Control', 'Alt', 'Shift', 'Meta'].includes(event.key)) return;
+  const key = event.key.length === 1 ? event.key.toUpperCase() : '';
+  if (!/^[A-Z0-9]$/.test(key)) {
+    appHotkeyRoot.dataset.message = 'ใช้ปุ่มตัวอักษรหรือเลข 0–9 ได้';
+    return;
+  }
+  const editingWikiKey = hotkeyCaptureId === 'wikiLookup';
+  if (editingWikiKey && (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey)) {
+    appHotkeyRoot.dataset.message = 'คีย์ค้นหาไอเทมใช้ Ctrl + ปุ่มตัวอักษร/เลข เพื่อไม่ชนปุ่มเดี่ยวในเกม';
+    return;
+  }
+  if (!editingWikiKey && !(event.ctrlKey && event.altKey) && !(event.ctrlKey && event.shiftKey) && !(event.altKey && event.shiftKey)) {
+    appHotkeyRoot.dataset.message = 'ต้องมีปุ่มประกอบอย่างน้อย 2 ปุ่ม เช่น Ctrl + Alt + K เพื่อไม่ชนปุ่มควบคุมในเกม';
+    return;
+  }
+  const parts = [];
+  if (event.ctrlKey || event.metaKey) parts.push('CommandOrControl');
+  if (event.altKey) parts.push('Alt');
+  if (event.shiftKey) parts.push('Shift');
+  parts.push(key);
+  const accelerator = parts.join('+');
+  const duplicate = Object.entries(currentAppHotkeys).find(([id, item]) => id !== hotkeyCaptureId && item.accelerator === accelerator);
+  if (duplicate) {
+    appHotkeyRoot.dataset.message = `ปุ่มนี้ซ้ำกับ “${duplicate[1].label}”`;
+    return;
+  }
+  const result = await bridge.setAppHotkey(hotkeyCaptureId, accelerator);
+  if (!result?.ok) {
+    appHotkeyRoot.dataset.message = result?.reason || 'ตั้งคีย์ลัดไม่สำเร็จ';
+    return;
+  }
+  appHotkeyRoot.dataset.message = `บันทึก ${formatAppAccelerator(accelerator)} แล้ว`;
+  hotkeyCaptureId = '';
+  await loadAppHotkeys();
+});
+loadAppHotkeys();
+document.getElementById('btn-help')?.addEventListener('click', () => {
+  state.helpOpen = true;
+  pushLayout();
+  if (!helpDialog.open) helpDialog.showModal();
+});
+if (helpDialog) helpDialog.addEventListener('close', () => {
+  state.helpOpen = false;
+  scheduleLayout();
+});
 
 els.checkUpdate.addEventListener('click', () => {
   if (state.update.status === 'downloaded') bridge.installUpdate();
@@ -1162,10 +1430,28 @@ bridge.onSlots((list) => {
     const slot = state.slots[incoming.index];
     if (!slot) continue;
     Object.assign(slot, incoming);
+    state.muted[incoming.index] = Boolean(slot.muted);
     renderSlot(incoming.index);
   }
   renderTopbar();
+  saveUi();
   scheduleLayout();
+});
+
+bridge.onSlotRename((payload) => {
+  if (!payload || !Number.isInteger(payload.index)) return;
+  setName(payload.index, payload.name);
+});
+
+// เปลี่ยนจากถาดระบบ: ให้ UI ซ่อน/แสดงตรงกับ main
+bridge.onSlotVisibility((payload) => {
+  if (!payload || !Number.isInteger(payload.index)) return;
+  const index = payload.index;
+  if (index < 0 || index >= state.hidden.length) return;
+  state.hidden[index] = Boolean(payload.hidden);
+  if (!state.hidden[index]) state.closed[index] = false;
+  renderSlot(index);
+  syncScreens();
 });
 
 bridge.onSlotFocus((index) => {
@@ -1183,7 +1469,10 @@ bridge.onSlotOverlayPointer((payload) => {
     const area = els.slotsRoot.getBoundingClientRect();
     if (area.width < 1 || area.height < 1) return;
     focusGameWindow(index);
-    state.overlayDrag = { index, x, y, area, box: { ...state.windows[index] }, moved: false, previewKey: '' };
+    const edge = String(payload.edge || '');
+    const kind = payload.kind === 'resize' && edge ? 'resize' : 'move';
+    const rect = els.slots[index].root.getBoundingClientRect();
+    state.overlayDrag = { index, kind, edge, x, y, area, rect, box: { ...state.windows[index] }, moved: false, previewKey: '' };
     return;
   }
   const operation = state.overlayDrag;
@@ -1193,17 +1482,21 @@ bridge.onSlotOverlayPointer((payload) => {
     const dy = y - operation.y;
     if (Math.abs(dx) > 3 || Math.abs(dy) > 3) operation.moved = true;
     if (!operation.moved) return;
-    applyWindowBox(index, {
+    if (operation.kind === 'resize') resizeWindowFromRect(index, operation, dx, dy);
+    else applyWindowBox(index, {
       ...operation.box,
-      x: (operation.area.left - operation.area.left + operation.area.width * operation.box.x + dx) / operation.area.width,
-      y: (operation.area.top - operation.area.top + operation.area.height * operation.box.y + dy) / operation.area.height
+      x: (operation.area.width * operation.box.x + dx) / operation.area.width,
+      y: (operation.area.height * operation.box.y + dy) / operation.area.height
     });
-    updateDragPreview(operation, gamePreviewRects(index, x, y, operation.area));
+    const preview = operation.kind === 'resize'
+      ? [previewRect(operation.area, state.windows[index], `ปรับขนาดจอ ${index + 1}`)]
+      : gamePreviewRects(index, x, y, operation.area);
+    updateDragPreview(operation, preview);
     return;
   }
   if (phase === 'stop') {
     if (operation.moved) {
-      snapGameWindow(index, x, y);
+      if (operation.kind === 'move') snapGameWindow(index, x, y);
       saveUi();
     }
     state.overlayDrag = null;
@@ -1215,8 +1508,8 @@ bridge.onSlotOverlayAction((payload) => {
   if (!payload || !Number.isInteger(payload.index) || !els.slots[payload.index]) return;
   const { index, action } = payload;
   if (action === 'close') {
-    if (state.closed.filter(Boolean).length >= state.closed.length - 1) return;
     state.closed[index] = true;
+    state.hidden[index] = false;
     bridge.slotAction(index, 'close');
     syncScreens();
     return;
@@ -1277,11 +1570,17 @@ bridge.onBot(renderBot);
 bridge.onWorkspace(renderWorkspace);
 bridge.onTools((tools) => {
   const open = new Set((tools && tools.open) || []);
-  state.tools = { wiki: open.has('wiki'), planner: open.has('planner') };
+  state.tools = Object.fromEntries(TOOL_KEYS.map((name) => [name, open.has(name)]));
   renderToolWindows();
 });
+bridge.onToolTabSelect((tool) => selectToolTab(tool));
 bridge.onWikiItemOpen(() => {
   state.tools.wiki = true;
+  for (const other of TOOL_KEYS) if (other !== 'wiki' && !state.detachedTools[other]) state.tools[other] = false;
+  if (state.tools[state.selectedTool] && !state.detachedTools[state.selectedTool] && state.toolWindows[state.selectedTool]) {
+    state.toolWindows.wiki = { ...state.toolWindows[state.selectedTool] };
+  }
+  state.selectedTool = 'wiki';
   state.frontTool = 'wiki';
   state.frontWindow = -1;
   state.toolWindows.wiki = { x: 0.02, y: 0.04, w: 0.4, h: 0.8 };
@@ -1291,7 +1590,12 @@ bridge.onWikiItemOpen(() => {
 bridge.onToolFocus((tool) => {
   if (!Object.hasOwn(state.tools, tool)) return;
   state.frontTool = tool;
+  if (!state.detachedTools[tool]) {
+    state.selectedTool = tool;
+    for (const other of TOOL_KEYS) if (other !== tool && !state.detachedTools[other]) state.tools[other] = false;
+  }
   state.frontWindow = -1;
+  renderToolWindows();
   applyWindowZ();
 });
 bridge.onToolOverlayPointer((payload) => {
@@ -1302,7 +1606,10 @@ bridge.onToolOverlayPointer((payload) => {
     const area = els.toolHost.getBoundingClientRect();
     if (area.width < 1 || area.height < 1) return;
     state.frontTool = tool;
-    state.toolOverlayDrag = { tool, x, y, area, box: { ...state.toolWindows[tool] }, moved: false, previewKey: '' };
+    const edge = String(payload.edge || '');
+    const kind = payload.kind === 'resize' && edge ? 'resize' : 'move';
+    const rect = els.toolWindows[tool].getBoundingClientRect();
+    state.toolOverlayDrag = { tool, kind, edge, x, y, area, rect, box: { ...state.toolWindows[tool] }, moved: false, previewKey: '' };
     return;
   }
   const operation = state.toolOverlayDrag;
@@ -1312,21 +1619,41 @@ bridge.onToolOverlayPointer((payload) => {
     const dy = y - operation.y;
     if (Math.abs(dx) > 3 || Math.abs(dy) > 3) operation.moved = true;
     if (!operation.moved) return;
-    applyToolWindowBox(tool, {
+    if (operation.kind === 'resize') resizeToolWindowFromRect(tool, operation, dx, dy);
+    else applyToolWindowBox(tool, {
       ...operation.box,
       x: operation.box.x + dx / operation.area.width,
       y: operation.box.y + dy / operation.area.height
     });
-    updateDragPreview(operation, toolPreviewRects(tool, operation.area, state.toolWindows[tool], x, y));
+    const preview = operation.kind === 'resize'
+      ? [previewRect(operation.area, state.toolWindows[tool], `ปรับขนาด${toolLabel(tool)}`)]
+      : toolPreviewRects(tool, operation.area, state.toolWindows[tool], x, y);
+    updateDragPreview(operation, preview);
     return;
   }
   if (phase === 'stop') {
     if (operation.moved) {
       const placement = getSnapPlacement(x, y, operation.area);
-      const other = tool === 'wiki' ? 'planner' : 'wiki';
-      if (placement) {
+      if (placement && operation.kind === 'move') {
         applyToolWindowBox(tool, placement.box);
-        if (placement.partner && state.tools[other]) applyToolWindowBox(other, placement.partner);
+        const partner = TOOL_KEYS.find((candidate) => candidate !== tool && state.tools[candidate] && state.detachedTools[candidate]);
+        if (placement.partner && partner) applyToolWindowBox(partner, placement.partner);
+      }
+      const toolButtons = document.querySelector('.top-action-group[aria-label="เครื่องมือ"]');
+      const tabsBounds = toolButtons && toolButtons.getBoundingClientRect();
+      if (state.detachedTools[tool] && tabsBounds
+        && x >= tabsBounds.left && x <= tabsBounds.right
+        && y >= tabsBounds.top - 18 && y <= tabsBounds.bottom + 18) {
+        const previous = state.selectedTool;
+        state.detachedTools[tool] = false;
+        state.tools[tool] = true;
+        if (previous !== tool && !state.detachedTools[previous]) state.tools[previous] = false;
+        if (previous !== tool && state.toolWindows[previous]) state.toolWindows[tool] = { ...state.toolWindows[previous] };
+        state.selectedTool = tool;
+        state.frontTool = tool;
+        bridge.setToolVisible(previous, Boolean(state.tools[previous]));
+        bridge.setToolVisible(tool, true);
+        renderToolWindows();
       }
       saveUi();
     }
@@ -1336,7 +1663,7 @@ bridge.onToolOverlayPointer((payload) => {
   }
 });
 bridge.onToolOverlayAction(({ tool }) => {
-  if (tool === 'wiki' || tool === 'planner') setToolOpen(tool, false);
+  if (TOOL_KEYS.includes(tool)) setToolOpen(tool, false);
 });
 setupBotPanels();
 setupGameWindowControls();
@@ -1374,6 +1701,13 @@ setupToolWindowControls();
     if (closed) bridge.slotAction(index, 'sleep');
     else bridge.slotAction(index, 'wake');
   });
+  // คืนสถานะเสียงที่จำไว้ (เฉพาะเมื่อต่างจากค่าที่ main รู้อยู่)
+  state.slots.forEach((slot, index) => {
+    if (savedUi.muted && savedUi.muted[index] && !slot.muted && !slot.sleeping) bridge.slotAction(index, 'mute');
+  });
+  if (state.mode !== 'split') {
+    bridge.activateWorkspace(state.mode === 'left' ? 'game1' : state.mode === 'right' ? 'game2' : 'games');
+  }
   applyMode();
   syncScreens();
   state.hidden.forEach((hidden, index) => {

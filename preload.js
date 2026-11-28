@@ -12,6 +12,8 @@ function subscribe(channel, callback) {
 
 contextBridge.exposeInMainWorld('api', {
   initial: () => ipcRenderer.invoke('app:initial'),
+  getAppHotkeys: () => ipcRenderer.invoke('app:hotkeys:get'),
+  setAppHotkey: (id, accelerator) => ipcRenderer.invoke('app:hotkeys:set', { id, accelerator }),
 
   setLayout: (rects) => ipcRenderer.send('layout:update', rects),
   showSnapPreview: (payload) => ipcRenderer.send('window:snap-preview', payload),
@@ -43,6 +45,11 @@ contextBridge.exposeInMainWorld('api', {
   botClosePanel: (index) => ipcRenderer.send('bot:panel-close', index),
   botLog: () => ipcRenderer.invoke('bot:log'),
 
+  readTimeline: () => ipcRenderer.invoke('logs:timeline'),
+  openLogFolder: () => ipcRenderer.send('logs:open-folder'),
+  showWindow: () => ipcRenderer.send('app:window-show'),
+  hideWindow: () => ipcRenderer.send('app:window-hide'),
+
   onSlots: (callback) => subscribe('slots:state', callback),
   onSlotFocus: (callback) => subscribe('slot:focus-state', callback),
   onSlotOverlayPointer: (callback) => subscribe('slot:overlay-pointer', callback),
@@ -50,6 +57,7 @@ contextBridge.exposeInMainWorld('api', {
   onToolOverlayPointer: (callback) => subscribe('tool:overlay-pointer', callback),
   onToolOverlayAction: (callback) => subscribe('tool:overlay-action', callback),
   onToolFocus: (callback) => subscribe('tool:focus-state', callback),
+  onToolTabSelect: (callback) => subscribe('tool:tab-select', callback),
   onMetrics: (callback) => subscribe('metrics:state', callback),
   onUpdate: (callback) => subscribe('update:state', callback),
   onPin: (callback) => subscribe('tool:pin-state', callback),
@@ -58,5 +66,8 @@ contextBridge.exposeInMainWorld('api', {
   onNightEmergency: (callback) => subscribe('night:emergency', callback),
   onTools: (callback) => subscribe('tools:state', callback),
   onWikiItemOpen: (callback) => subscribe('wiki:item-open', callback),
-  onBot: (callback) => subscribe('bot:state', callback)
+  onBot: (callback) => subscribe('bot:state', callback),
+  onSlotRename: (callback) => subscribe('slot:rename', callback),
+  onSlotVisibility: (callback) => subscribe('slot:visibility', callback),
+  onTimelineOpen: (callback) => subscribe('timeline:open', callback)
 });

@@ -3,8 +3,9 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('slotHeader', {
-  pointer: (index, phase) => ipcRenderer.send('slot-header:pointer', { index, phase }),
+  pointer: (index, phase, kind = 'move', edge = '') => ipcRenderer.send('slot-header:pointer', { index, phase, kind, edge }),
   action: (index, action) => ipcRenderer.send('slot-header:action', { index, action }),
+  rename: (index, name) => ipcRenderer.send('slot-header:rename', { index, name }),
   onState: (callback) => {
     if (typeof callback !== 'function') return;
     ipcRenderer.on('slot-header:state', (_event, state) => callback(state));

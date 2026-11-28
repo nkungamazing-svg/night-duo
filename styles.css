@@ -185,6 +185,13 @@ button {
   border-left: 1px solid var(--border);
 }
 
+/* แสดงแท็บเครื่องมือที่กำลังเลือกอยู่ให้เห็นชัด */
+.top-action-group[aria-label="เครื่องมือ"] .btn.active {
+  color: #ffd184;
+  border-color: rgba(255, 179, 71, .55);
+  background: rgba(255, 179, 71, .12);
+}
+
 /* ---------------- Buttons ---------------- */
 
 .btn {
@@ -445,7 +452,8 @@ button {
   position: relative;
   display: block;
   overflow: hidden;
-  padding: 5px 6px 6px;
+  padding: 0;
+  background: #080a0f;
 }
 
 .slot[data-slot="0"] {
@@ -478,11 +486,11 @@ button {
   height: 100%;
   display: flex;
   flex-direction: column;
-  min-width: 0;
+  min-width: 330px;
   min-height: 0;
   border-radius: 10px;
   border: 1px solid var(--border);
-  background: linear-gradient(180deg, rgba(22, 27, 40, 0.9), rgba(12, 15, 23, 0.92));
+  background: #0c1018;
   box-shadow: 0 22px 50px -34px #000;
   overflow: hidden;
   container-type: inline-size;
@@ -497,23 +505,53 @@ button {
 .slot-resize-handle {
   position: absolute;
   z-index: 5;
-  right: 1px;
-  bottom: 1px;
-  width: 18px;
-  height: 18px;
-  cursor: nwse-resize;
   touch-action: none;
 }
-.slot-resize-handle::after {
+.slot-resize-handle.edge-n,
+.slot-resize-handle.edge-s { left: 12px; right: 12px; height: 7px; cursor: ns-resize; }
+.slot-resize-handle.edge-n { top: 0; }
+.slot-resize-handle.edge-s { bottom: 0; }
+.slot-resize-handle.edge-e,
+.slot-resize-handle.edge-w { top: 12px; bottom: 12px; width: 7px; cursor: ew-resize; }
+.slot-resize-handle.edge-e { right: 0; }
+.slot-resize-handle.edge-w { left: 0; }
+.slot-resize-handle.edge-ne,
+.slot-resize-handle.edge-sw,
+.slot-resize-handle.edge-se,
+.slot-resize-handle.edge-nw { width: 14px; height: 14px; }
+.slot-resize-handle.edge-ne { top: 0; right: 0; cursor: nesw-resize; }
+.slot-resize-handle.edge-sw { bottom: 0; left: 0; cursor: nesw-resize; }
+.slot-resize-handle.edge-se { right: 0; bottom: 0; cursor: nwse-resize; }
+.slot-resize-handle.edge-nw { top: 0; left: 0; cursor: nwse-resize; }
+.slot-resize-handle.edge-se::after {
   content: "";
   position: absolute;
-  right: 4px;
-  bottom: 4px;
-  width: 8px;
-  height: 8px;
+  right: 3px;
+  bottom: 3px;
+  width: 7px;
+  height: 7px;
   border-right: 2px solid rgba(199, 210, 254, .65);
   border-bottom: 2px solid rgba(199, 210, 254, .65);
 }
+.slot-resize-handle.edge-nw::after {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 7px;
+  height: 7px;
+  border-left: 2px solid rgba(199, 210, 254, .65);
+  border-top: 2px solid rgba(199, 210, 254, .65);
+}
+.slot-resize-handle.edge-ne::after,
+.slot-resize-handle.edge-sw::after {
+  content: "";
+  position: absolute;
+  width: 7px;
+  height: 7px;
+}
+.slot-resize-handle.edge-ne::after { right: 3px; top: 3px; border-top: 2px solid rgba(199, 210, 254, .65); border-right: 2px solid rgba(199, 210, 254, .65); }
+.slot-resize-handle.edge-sw::after { left: 3px; bottom: 3px; border-bottom: 2px solid rgba(199, 210, 254, .65); border-left: 2px solid rgba(199, 210, 254, .65); }
 .slot.is-dragging { box-shadow: 0 0 0 2px rgba(255, 190, 92, .8), 0 22px 55px -25px #000; }
 
 .slot.is-sleeping {
@@ -697,7 +735,11 @@ body.helper-window {
 .tool-host {
   position: absolute;
   z-index: 10;
-  inset: 42px 0 0;
+  /* ให้หน้าต่างวิกิ/บิ้วขยายได้จนถึงขอบล่างของพื้นที่ทำงาน */
+  top: 42px;
+  right: 0;
+  bottom: 0;
+  left: 0;
   overflow: hidden;
   pointer-events: none;
 }
@@ -708,8 +750,8 @@ body.helper-window {
   top: 8%;
   width: 48%;
   height: 72%;
-  min-width: 300px;
-  min-height: 240px;
+  min-width: 330px;
+  min-height: 180px;
   display: flex;
   flex-direction: column;
   overflow: visible;
@@ -738,27 +780,47 @@ body.helper-window {
 }
 .tool-window-head:active { cursor: grabbing; }
 .tool-window-actions { display: flex; gap: 4px; }
-.tool-window-content { flex: 1; min-height: 0; background: #080a0f; }
+.tool-window-content { flex: 1; min-height: 0; margin: 0; background: #080a0f; }
+.tool-window[data-tool-window="wiki"] .tool-window-content { background: #f3f1fb; }
+.tool-window[data-tool-window="planner"] .tool-window-content { background: #0c1018; }
+.tool-window[data-tool-window="manual"] .tool-window-content { background: #f3f1fb; }
 .tool-resize-handle {
   position: absolute;
   z-index: 4;
-  right: 1px;
-  bottom: 1px;
-  width: 18px;
-  height: 18px;
-  cursor: nwse-resize;
   touch-action: none;
 }
-.tool-resize-handle::after {
+.tool-resize-handle.edge-n,
+.tool-resize-handle.edge-s { left: 12px; right: 12px; height: 7px; cursor: ns-resize; }
+.tool-resize-handle.edge-n { top: 0; }
+.tool-resize-handle.edge-s { bottom: 0; }
+.tool-resize-handle.edge-e,
+.tool-resize-handle.edge-w { top: 12px; bottom: 12px; width: 7px; cursor: ew-resize; }
+.tool-resize-handle.edge-e { right: 0; }
+.tool-resize-handle.edge-w { left: 0; }
+.tool-resize-handle.edge-ne,
+.tool-resize-handle.edge-se,
+.tool-resize-handle.edge-sw,
+.tool-resize-handle.edge-nw { width: 14px; height: 14px; }
+.tool-resize-handle.edge-ne { top: 0; right: 0; cursor: nesw-resize; }
+.tool-resize-handle.edge-se { right: 0; bottom: 0; cursor: nwse-resize; }
+.tool-resize-handle.edge-sw { bottom: 0; left: 0; cursor: nesw-resize; }
+.tool-resize-handle.edge-nw { top: 0; left: 0; cursor: nwse-resize; }
+.tool-resize-handle.edge-se::after {
   content: "";
   position: absolute;
-  right: 4px;
-  bottom: 4px;
-  width: 8px;
-  height: 8px;
+  right: 3px;
+  bottom: 3px;
+  width: 7px;
+  height: 7px;
   border-right: 2px solid rgba(255, 209, 132, .75);
   border-bottom: 2px solid rgba(255, 209, 132, .75);
 }
+.tool-resize-handle.edge-ne::after,
+.tool-resize-handle.edge-sw::after,
+.tool-resize-handle.edge-nw::after { content: ""; position: absolute; width: 7px; height: 7px; }
+.tool-resize-handle.edge-ne::after { top: 3px; right: 3px; border-top: 2px solid rgba(255, 209, 132, .75); border-right: 2px solid rgba(255, 209, 132, .75); }
+.tool-resize-handle.edge-sw::after { bottom: 3px; left: 3px; border-bottom: 2px solid rgba(255, 209, 132, .75); border-left: 2px solid rgba(255, 209, 132, .75); }
+.tool-resize-handle.edge-nw::after { top: 3px; left: 3px; border-top: 2px solid rgba(255, 209, 132, .75); border-left: 2px solid rgba(255, 209, 132, .75); }
 .tool-window.is-front { z-index: 3; }
 .tool-window.is-dragging { box-shadow: 0 0 0 2px rgba(255, 190, 92, .8), 0 20px 55px -25px #000; }
 
@@ -1073,8 +1135,9 @@ body.helper-window {
 
 .stage-host {
   position: absolute;
-  inset: 3px;
-  border-radius: 6px;
+  /* ให้ภาพเกมคลุมเต็มพื้นที่จอ ไม่ให้เห็นหน้าต่างด้านหลังตามขอบ */
+  inset: 0;
+  border-radius: 0;
   background: #04060a;
 }
 
@@ -1186,8 +1249,7 @@ body.helper-window {
 }
 
 @media (max-width: 1300px) {
-  .top-actions #btn-wiki span,
-  .top-actions #btn-planner span,
+  .top-actions #btn-tools span,
   .top-actions #btn-check-update span {
     display: none;
   }
@@ -1315,7 +1377,6 @@ body.helper-window {
 @container game-slot (max-width: 520px) {
   .slot-head { gap: 5px; padding-right: 5px; padding-left: 5px; }
   .slot-title { flex-basis: 82px; min-width: 60px; }
-  .slot-actions [data-action="reload"] { display: none; }
   .slot-actions .btn.small { min-width: 29px; padding-right: 4px; padding-left: 4px; }
 }
 
@@ -1483,4 +1544,64 @@ body.night-mode .night-toggle.is-on {
   color: #8390aa;
   font-size: 11.5px;
   line-height: 1.5;
+}
+
+/* ---------------- RAM tiers / rename / log timeline ---------------- */
+
+.ram.is-critical {
+  color: #fff;
+  border-color: rgba(248, 113, 113, 0.9);
+  background: rgba(248, 113, 113, 0.42);
+  font-weight: 700;
+}
+
+.slot-name {
+  cursor: text;
+}
+
+.slot-name:hover {
+  color: #ffd8a6;
+  text-decoration: underline dotted;
+}
+
+.log-dialog {
+  width: min(880px, 92vw);
+}
+
+.help-dialog { width: min(760px, 94vw); max-height: 88vh; }
+.help-dialog[open] { display: flex; flex-direction: column; overflow: hidden; }
+.help-dialog-head { display: flex; align-items: center; gap: 6px; }
+.help-dialog-head { justify-content: space-between; }
+.help-topics { display: grid; flex: 1; min-height: 0; gap: 8px; max-height: 72vh; overflow: auto; padding: 8px 2px; }
+.help-topic { padding: 10px 12px; border: 1px solid var(--border); border-radius: 9px; background: rgba(255,255,255,.025); }
+.help-topic summary { color: #ffd184; font-size: 13px; font-weight: 700; cursor: pointer; }
+.help-topic p { margin: 6px 0 0; color: #d3d9e7; line-height: 1.55; white-space: pre-wrap; }
+.help-launcher { min-width: 30px; min-height: 28px; justify-content: center; gap: 6px; }
+.help-mark { display: inline-grid; width: 17px; height: 17px; place-items: center; border: 1px solid currentColor; border-radius: 50%; font-weight: 700; }
+.app-hotkey-list { display: grid; gap: 5px; margin-top: 8px; }
+.app-hotkey-row { display: grid; grid-template-columns: minmax(150px, 1fr) auto auto; align-items: center; gap: 8px; padding: 5px 7px; border: 1px solid var(--border); border-radius: 7px; }
+.app-hotkey-row kbd { padding: 3px 7px; border: 1px solid #59647b; border-radius: 5px; background: #080c13; color: #fff; font: 600 11px "Segoe UI", sans-serif; white-space: nowrap; }
+#app-hotkey-list[data-message]:not([data-message=""])::after { content: attr(data-message); color: #ffd184; padding: 4px 2px; }
+.game-key-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px 12px; margin-top: 8px; }
+.game-key-grid > div { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.game-key-grid kbd,
+.help-topic p kbd { min-width: 34px; padding: 2px 6px; border: 1px solid #59647b; border-radius: 4px; background: #080c13; color: #fff; text-align: center; font: 600 10px "Segoe UI", sans-serif; white-space: nowrap; }
+.game-key-grid span { color: #d3d9e7; }
+.help-button-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 12px; margin-top: 8px; }
+.help-button-grid > div { display: flex; align-items: center; gap: 9px; min-width: 0; color: #d3d9e7; }
+.help-button-face { display: inline-flex; min-width: 30px; height: 27px; align-items: center; justify-content: center; border: 1px solid #39445b; border-radius: 6px; background: #111827; color: #e8edfa; font-size: 10px; font-weight: 700; }
+.help-button-face .icon { width: 14px; height: 14px; }
+
+.log-dialog-actions {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+#log-timeline {
+  max-height: 62vh;
+  overflow: auto;
+  font-size: 11px;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
 }
