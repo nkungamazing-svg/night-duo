@@ -1,109 +1,17 @@
 {
   "name": "nightcamp-dual",
   "productName": "NightCamp Dual",
-  "version": "1.2.4",
+  "version": "1.2.5",
   "description": "เปิดเกม NightCamp สองจอพร้อมกัน แต่ละจอแยก Session, โหมดหลับประหยัดพลังงาน และเครื่องมือช่วยเล่น",
   "main": "main.js",
   "author": "NightCamp Dual",
   "license": "MIT",
   "private": true,
-  "scripts": {
-    "start": "electron .",
-    "build": "electron-builder --win",
-    "build:installer": "electron-builder --win nsis",
-    "build:portable": "electron-builder --win portable",
-    "publish:release": "electron-builder --win nsis --publish always",
-    "release": "powershell -NoProfile -ExecutionPolicy Bypass -File ./publish.ps1"
-  },
-  "build": {
-    "appId": "com.nightcamp.dual",
-    "productName": "NightCamp Dual",
-    "copyright": "Copyright © 2026 NightCamp Dual",
-    "directories": {
-      "output": "dist",
-      "buildResources": "build"
-    },
-    "files": [
-      "main.js",
-      "slot-header.html",
-      "slot-header-preload.js",
-      "tool-header.html",
-      "tool-header-preload.js",
-      "bot.js",
-      "bot-config.json",
-      "preload.js",
-      "index.html",
-      "styles.css",
-      "renderer.js",
-      "wiki-data.js",
-      "wiki-preload.js",
-      "wiki.html",
-      "wiki.css",
-      "wiki.js",
-      "build/icon.png",
-      "build/helper-gear.webp",
-      "build/helper-log.png",
-      "build/helper-map.png",
-      "build/helper-slime.png",
-      "package.json"
-    ],
-    "extraResources": [
-      {
-        "from": "build/ocr",
-        "to": "ocr",
-        "filter": [
-          "**/*",
-          "!SHA256SUMS"
-        ]
-      }
-    ],
-    "win": {
-      "icon": "build/icon.png",
-      "target": [
-        {
-          "target": "nsis",
-          "arch": [
-            "x64"
-          ]
-        },
-        {
-          "target": "portable",
-          "arch": [
-            "x64"
-          ]
-        }
-      ]
-    },
-    "nsis": {
-      "oneClick": false,
-      "perMachine": false,
-      "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true,
-      "shortcutName": "NightCamp Dual",
-      "deleteAppDataOnUninstall": false
-    },
-    "portable": {
-      "artifactName": "NightCamp-Dual-${version}-portable.exe"
-    },
-    "publish": [
-      {
-        "provider": "github",
-        "owner": "nkungamazing-svg",
-        "repo": "night-duo",
-        "releaseType": "release"
-      }
-    ]
-  },
   "repository": {
     "type": "git",
     "url": "https://github.com/nkungamazing-svg/night-duo.git"
   },
   "dependencies": {
     "electron-updater": "^6.8.11"
-  },
-  "devDependencies": {
-    "electron": "^45.5.0",
-    "electron-builder": "^26.18.0"
   }
 }

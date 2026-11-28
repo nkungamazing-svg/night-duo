@@ -277,17 +277,30 @@ button {
 .screen-chip {
   appearance: none;
   border: 0;
-  width: 24px;
+  min-width: 32px;
   height: 24px;
+  padding: 0 6px;
   border-radius: 6px;
-  display: grid;
-  place-items: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
   font-family: inherit;
   font-size: 11px;
   font-weight: 600;
   color: var(--dim);
   background: transparent;
   cursor: pointer;
+}
+
+.screen-chip .icon {
+  width: 12px;
+  height: 12px;
+}
+
+.screen-chip:not(.active) {
+  color: #c4a9ff;
+  background: rgba(167, 139, 250, 0.12);
 }
 
 .screen-chip:hover {
@@ -510,6 +523,10 @@ button {
 
 .slot.is-error {
   border-color: rgba(255, 93, 115, 0.4);
+}
+
+.slot.is-unresponsive {
+  border-color: rgba(255, 176, 32, 0.45);
 }
 
 .slot-head {
@@ -984,6 +1001,11 @@ body.helper-window {
   box-shadow: 0 0 8px rgba(255, 93, 115, 0.9);
 }
 
+.slot.is-unresponsive .status i {
+  background: var(--warn);
+  box-shadow: 0 0 8px rgba(255, 176, 32, 0.9);
+}
+
 @keyframes pulse {
   0%,
   100% {
@@ -1003,6 +1025,16 @@ body.helper-window {
   padding: 4px 8px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.ram.is-high {
+  color: #ffb4bd;
+  border-color: rgba(251, 113, 133, 0.5);
+  background: rgba(251, 113, 133, 0.12);
+}
+
+.btn.hide {
+  color: #c7d2fe;
 }
 
 .sleep-tag {

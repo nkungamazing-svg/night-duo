@@ -110,6 +110,15 @@
           <path d="m17 20 4-4-4-4" />
           <path d="M21 16H7" />
         </symbol>
+        <symbol id="i-expand" viewBox="0 0 24 24">
+          <path d="M9 4H4v5" />
+          <path d="M4 4l6 6" />
+          <path d="M15 20h5v-5" />
+          <path d="M20 20l-6-6" />
+        </symbol>
+        <symbol id="i-minimize" viewBox="0 0 24 24">
+          <line x1="5" y1="12" x2="19" y2="12" />
+        </symbol>
       </defs>
     </svg>
 
@@ -123,20 +132,13 @@
             <h1>NightCamp <span>Dual</span></h1>
           </div>
         </div>
-        <div class="segmented" role="group" aria-label="รูปแบบการแบ่งจอ">
-          <button data-mode="split" class="active" title="แบ่งครึ่ง 50/50" aria-label="แบ่งครึ่ง 50/50">
-            <svg class="icon"><use href="#i-layout-split" /></svg>
+        <div class="screen-toggles" role="group" aria-label="ซ่อน/แสดงจอ">
+          <button class="screen-chip active" data-screen="0" title="ซ่อนจอ #1 (โหมดหลับ) — เปิดกลับได้">
+            <svg class="icon" data-role="chip-icon"><use href="#i-moon" /></svg><span>1</span>
           </button>
-          <button data-mode="left" title="ขยายจอ #1 เต็มพื้นที่" aria-label="เต็มจอ #1">
-            <svg class="icon"><use href="#i-layout-left" /></svg>
+          <button class="screen-chip active" data-screen="1" title="ซ่อนจอ #2 (โหมดหลับ) — เปิดกลับได้">
+            <svg class="icon" data-role="chip-icon"><use href="#i-moon" /></svg><span>2</span>
           </button>
-          <button data-mode="right" title="ขยายจอ #2 เต็มพื้นที่" aria-label="เต็มจอ #2">
-            <svg class="icon"><use href="#i-layout-right" /></svg>
-          </button>
-        </div>
-        <div class="screen-toggles" role="group" aria-label="เปิด/ปิดจอ">
-          <button class="screen-chip active" data-screen="0" title="เปิด/ปิดจอ #1">1</button>
-          <button class="screen-chip active" data-screen="1" title="เปิด/ปิดจอ #2">2</button>
         </div>
         <button class="btn ghost icon-only" id="btn-swap" title="สลับจอซ้าย-ขวา">
           <svg class="icon"><use href="#i-swap" /></svg>
@@ -226,6 +228,12 @@
             <button class="btn small" data-action="mute" data-role="mute" title="ปิด/เปิดเสียง">
               <svg class="icon" data-role="mute-icon"><use href="#i-volume" /></svg>
             </button>
+            <button class="btn small" data-action="maximize" title="ขยายเต็มพื้นที่ (คลิกอีกครั้งเพื่อคืนขนาด)" aria-label="ขยายเต็มพื้นที่">
+              <svg class="icon"><use href="#i-expand" /></svg>
+            </button>
+            <button class="btn small hide" data-action="hide" title="ซ่อนจอ (โหมดหลับ) — เปิดกลับได้" aria-label="ซ่อนจอ">
+              <svg class="icon"><use href="#i-minimize" /></svg>
+            </button>
             <button class="btn small sleep" data-action="sleep" data-role="sleep" title="โหมดหลับ (เกมยังทำงาน)">
               <svg class="icon" data-role="sleep-icon"><use href="#i-moon" /></svg>
               <span data-role="sleep-label">หลับ</span>
@@ -267,7 +275,7 @@
                 <svg class="icon big"><use href="#i-moon" /></svg>
               </div>
               <h2>หลับอยู่ — เกมยังทำงาน</h2>
-              <p>เกมเชื่อมต่อเซิร์ฟเวอร์อยู่เบื้องหลัง ปิดเสียงและลดการเรนเดอร์เพื่อประหยัดพลังงาน</p>
+              <p>จอนี้ถูกซ่อน/หลับอยู่ เกมยังเชื่อมต่อเซิร์ฟเวอร์เบื้องหลัง ปิดเสียงและลดการเรนเดอร์ — กดปลุกเพื่อกลับมาเล่นต่อ</p>
               <div class="sleep-time" data-role="sleep-time">00:00:00</div>
               <button class="btn primary" data-action="wake">
                 <svg class="icon"><use href="#i-sun" /></svg>
@@ -328,6 +336,12 @@
               <svg class="icon" data-role="sleep-icon"><use href="#i-moon" /></svg>
               <span data-role="sleep-label">หลับ</span>
             </button>
+            <button class="btn small" data-action="maximize" title="ขยายเต็มพื้นที่ (คลิกอีกครั้งเพื่อคืนขนาด)" aria-label="ขยายเต็มพื้นที่">
+              <svg class="icon"><use href="#i-expand" /></svg>
+            </button>
+            <button class="btn small hide" data-action="hide" title="ซ่อนจอ (โหมดหลับ) — เปิดกลับได้" aria-label="ซ่อนจอ">
+              <svg class="icon"><use href="#i-minimize" /></svg>
+            </button>
             <button class="btn small" data-action="close" title="ปิดจอนี้ (คืนแรม)" aria-label="ปิดจอนี้">
               <svg class="icon"><use href="#i-x" /></svg>
             </button>
@@ -365,7 +379,7 @@
                 <svg class="icon big"><use href="#i-moon" /></svg>
               </div>
               <h2>หลับอยู่ — เกมยังทำงาน</h2>
-              <p>เกมเชื่อมต่อเซิร์ฟเวอร์อยู่เบื้องหลัง ปิดเสียงและลดการเรนเดอร์เพื่อประหยัดพลังงาน</p>
+              <p>จอนี้ถูกซ่อน/หลับอยู่ เกมยังเชื่อมต่อเซิร์ฟเวอร์เบื้องหลัง ปิดเสียงและลดการเรนเดอร์ — กดปลุกเพื่อกลับมาเล่นต่อ</p>
               <div class="sleep-time" data-role="sleep-time">00:00:00</div>
               <button class="btn primary" data-action="wake">
                 <svg class="icon"><use href="#i-sun" /></svg>

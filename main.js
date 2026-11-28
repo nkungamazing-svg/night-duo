@@ -1,6 +1,7 @@
 'use strict';
 
 const path = require('node:path');
+const fs = require('node:fs');
 const {
   app,
   BrowserWindow,
@@ -97,6 +98,28 @@ let wikiPendingLookup = { stage: 'ready', query: '', source: 'none' };
 // ไม่มีการ reload และไม่มีการสร้าง WebContents ใหม่ในโหมดนี้
 const nightState = { active: false, throttle: false };
 const METRICS_INTERVAL_MS = 10000;
+
+// RAM ที่ถือว่าเริ่มสูง (MB ต่อโปรเซสของจอ) — ใช้เตือน ไม่ได้บังคับรีโหลด
+const RAM_WARN_MB = 2600;
+
+// บันทึกเหตุการณ์ของจอ/โปรเซสลงไฟล์ เพื่อย้อนดูสาเหตุจอดับ
+const LOG_DIRECTORY = path.join(app.getPath('userData'), 'logs');
+const LOG_MAX_BYTES = 2 * 1024 * 1024;
+
+function appendLog(file, message) {
+  try {
+    fs.mkdirSync(LOG_DIRECTORY, { recursive: true });
+    const target = path.join(LOG_DIRECTORY, file);
+    try {
+      if (fs.statSync(target).size > LOG_MAX_BYTES) fs.renameSync(target, `${target}.old`);
+    } catch {
+      /* ไฟล์ยังไม่มี */
+    }
+    fs.appendFileSync(target, `${new Date().toISOString()} ${message}\n`);
+  } catch {
+    /* เขียน log ไม่ได้: ไม่รบกวนการเล่นเกม */
+  }
+}
 const TOOL_IDLE_CLOSE_MS = 10 * 60 * 1000;
 const toolIdleTimers = { wiki: null, planner: null };
 
@@ -162,6 +185,8 @@ function slotSnapshot(slot) {
     loading: Boolean(slot.loading),
     muted: Boolean(slot.muted),
     sleeping: Boolean(slot.sleeping),
+    unresponsive: Boolean(slot.unresponsive),
+    ramHigh: Boolean(slot.ramHigh),
     sleepingSince: slot.sleepingSince || 0,
     ram: slot.ram || 0,
     sleepStatus: slot.sleepStatus || null,
@@ -255,6 +280,10 @@ function createSlot(index, options = {}) {
     loading: true,
     attached: false,
     muted: Boolean(options.muted) || Boolean(nightState.active),
+    unresponsive: false,
+    ramHigh: false,
+    recoveryAt: [],
+    recoveryTimer: null,
     error: null
   };
   slots[index] = slot;
@@ -413,6 +442,10 @@ function wireSlotEvents(slot) {
   });
 
   wc.on('render-process-gone', (_event, details) => {
+    const goneReason = (details && details.reason) || 'RENDER_GONE';
+    appendLog('slots.log', `slot${slot.index + 1} render-process-gone reason=${goneReason} exitCode=${details ? details.exitCode : '?'}`);
+    slot.unresponsive = false;
+    scheduleSlotRecovery(slot, `renderer:${goneReason}`);
     slot.loading = false;
     slot.error = {
       code: details && details.reason ? details.reason : 'RENDER_GONE',
@@ -423,17 +456,16 @@ function wireSlotEvents(slot) {
   });
 
   wc.on('unresponsive', () => {
-    slot.error = {
-      code: 'UNRESPONSIVE',
-      description: 'หน้าจอนี้ตอบสนองช้า อาจเกิดจากเน็ตหรือเครื่องหนัก',
-      url: GAME_URL
-    };
+    // ห้ามถอด View เพราะจะทำให้จอดำค้าง: แค่รายงานว่าตอบสนองช้า
+    slot.unresponsive = true;
+    appendLog('slots.log', `slot${slot.index + 1} unresponsive`);
     broadcastSlots();
   });
 
   wc.on('responsive', () => {
-    if (slot.error && slot.error.code === 'UNRESPONSIVE') {
-      slot.error = null;
+    if (slot.unresponsive) {
+      slot.unresponsive = false;
+      appendLog('slots.log', `slot${slot.index + 1} responsive again`);
       broadcastSlots();
     }
   });
@@ -472,6 +504,60 @@ function wireSlotEvents(slot) {
   });
 }
 
+const RECOVERY_WINDOW_MS = 10 * 60 * 1000;
+const RECOVERY_MAX_PER_WINDOW = 3;
+
+function scheduleSlotRecovery(slot, reason) {
+  if (!slot || app.isQuitting) return;
+  // จอที่ปิด/หลับอยู่: ไม่ต้องกู้เอง จะสร้างใหม่ตอนกดปลุก
+  if (slot.sleeping || reason === 'renderer:clean-exit') return;
+  const now = Date.now();
+  if (!Array.isArray(slot.recoveryAt)) slot.recoveryAt = [];
+  slot.recoveryAt = slot.recoveryAt.filter((at) => now - at < RECOVERY_WINDOW_MS);
+  if (slot.recoveryAt.length >= RECOVERY_MAX_PER_WINDOW) {
+    appendLog('slots.log', `slot${slot.index + 1} auto-recovery skipped (${reason}) — ครบโควตาใน 10 นาที`);
+    return;
+  }
+  slot.recoveryAt.push(now);
+  clearTimeout(slot.recoveryTimer);
+  slot.recoveryTimer = setTimeout(() => {
+    slot.recoveryTimer = null;
+    recoverSlot(slot.index, reason);
+  }, 1500);
+}
+
+// สร้าง WebContents ใหม่ใน Session เดิม (cookie/login ยังอยู่) เมื่อโปรเซสของจอตาย
+function recoverSlot(index, reason) {
+  if (app.isQuitting) return;
+  const old = slots[index];
+  if (!old) return;
+  const muted = Boolean(old.muted);
+  const sleeping = Boolean(old.sleeping);
+  appendLog('slots.log', `slot${index + 1} auto-recovery start (${reason})`);
+  clearTimeout(sleepStatusTimers[index]);
+  sleepStatusTimers[index] = null;
+  releaseSlotView(old);
+  slots[index] = null;
+  try {
+    createSlot(index, { muted });
+  } catch (error) {
+    appendLog('slots.log', `slot${index + 1} auto-recovery failed: ${(error && error.message) || error}`);
+    slots[index] = old;
+    return;
+  }
+  const fresh = slots[index];
+  if (!fresh) return;
+  fresh.recoveryAt = old.recoveryAt || [];
+  if (sleeping) {
+    fresh.sleeping = false;
+    setSlotSleep(fresh, true);
+  } else {
+    applySlotBounds(fresh);
+  }
+  appendLog('slots.log', `slot${index + 1} auto-recovery done`);
+  broadcastSlots();
+}
+
 function loadGame(slot) {
   if (!slot || !slot.wc || slot.wc.isDestroyed()) return;
   slot.error = null;
@@ -490,6 +576,11 @@ function loadGame(slot) {
 
 function reloadSlot(slot) {
   if (!slot) return;
+  slot.unresponsive = false;
+  if (!slot.wc || slot.wc.isDestroyed() || slot.wc.isCrashed()) {
+    recoverSlot(slot.index, 'manual-reload');
+    return;
+  }
   if (slot.error) {
     loadGame(slot);
     return;
@@ -561,7 +652,7 @@ function setSlotSleep(slot, sleeping) {
   clearTimeout(sleepStatusTimers[index]);
   sleepStatusTimers[index] = null;
 
-  if (!slot.sleeping && (!slot.wc || slot.wc.isDestroyed())) {
+  if (!slot.sleeping && (!slot.wc || slot.wc.isDestroyed() || slot.wc.isCrashed())) {
     // ปลุกจอที่เคยถูกปิด (ทิ้ง WebContents ไปแล้ว) ให้สร้างใหม่ใน Session เดิม
     createSlot(index, { muted });
     const fresh = slots[index];
@@ -1077,6 +1168,11 @@ function sendMetrics() {
       const entry = byPid.get(pid);
       const kb = (entry && entry.memory && entry.memory.workingSetSize) || 0;
       slot.ram = Math.round(kb / 1024);
+      const wasHigh = Boolean(slot.ramHigh);
+      slot.ramHigh = slot.ram >= RAM_WARN_MB;
+      if (slot.ramHigh && !wasHigh) {
+        appendLog('memory.log', `slot${slot.index + 1} RAM ${slot.ram} MB`);
+      }
       return slot.ram;
     } catch {
       return 0;
@@ -2378,7 +2474,7 @@ function registerIpc() {
 
     if (action === 'reload' && !slot.sleeping) reloadSlot(slot);
     else if (action === 'mute' && !slot.sleeping) setSlotMuted(slot, !slot.muted);
-    else if (action === 'sleep') setSlotSleep(slot, true);
+    else if (action === 'sleep' || action === 'hide') setSlotSleep(slot, true);
     else if (action === 'wake') setSlotSleep(slot, false);
     else if (action === 'close') closeSlot(slot);
     else if (action === 'external') openExternalSafe(GAME_URL);
@@ -2540,6 +2636,28 @@ function registerIpc() {
 
 function onReady() {
   app.setAppUserModelId('com.nightcamp.dual');
+  appendLog('session.log', `start v${app.getVersion()} packaged=${app.isPackaged}`);
+  app.on('child-process-gone', (_event, details) => {
+    const type = String((details && details.type) || 'unknown');
+    const reason = String((details && details.reason) || 'unknown');
+    appendLog('process.log', `child-process-gone type=${type} reason=${reason} exitCode=${details && details.exitCode}`);
+    if (type !== 'GPU' || app.isQuitting) return;
+    // GPU process ตาย = ภาพในจออาจค้าง/ดำ: สั่งวาดใหม่แล้วจัด View กลับเข้าที่
+    setTimeout(() => {
+      if (app.isQuitting) return;
+      for (const slot of slots) {
+        if (!slot) continue;
+        try { if (slot.wc && !slot.wc.isDestroyed()) slot.wc.invalidate(); } catch { /* ignore */ }
+        applySlotBounds(slot);
+      }
+      for (const entry of Object.values(toolViews)) {
+        try { if (entry && entry.view && !entry.view.webContents.isDestroyed()) entry.view.webContents.invalidate(); } catch { /* ignore */ }
+      }
+      viewOrderSignature = '';
+      reorderContentViews();
+      appendLog('process.log', 'GPU process restarted: views re-attached');
+    }, 1500);
+  });
   updateState.version = app.getVersion();
   botManager = new BotManager({
     userDataPath: app.getPath('userData'),
@@ -2598,5 +2716,9 @@ if (!hasSingleInstanceLock) {
   app.on('window-all-closed', () => {
     globalShortcut.unregisterAll();
     if (process.platform !== 'darwin') app.quit();
+  });
+
+  app.on('before-quit', () => {
+    app.isQuitting = true;
   });
 }

@@ -54,6 +54,15 @@
         <line x1="18" y1="6" x2="6" y2="18" />
         <line x1="6" y1="6" x2="18" y2="18" />
       </symbol>
+      <symbol id="i-expand" viewBox="0 0 24 24">
+        <path d="M9 4H4v5" />
+        <path d="M4 4l6 6" />
+        <path d="M15 20h5v-5" />
+        <path d="M20 20l-6-6" />
+      </symbol>
+      <symbol id="i-minimize" viewBox="0 0 24 24">
+        <line x1="5" y1="12" x2="19" y2="12" />
+      </symbol>
     </defs>
   </svg>
   <header class="bar" id="bar">
@@ -67,6 +76,12 @@
       </button>
       <button data-action="mute" title="ปิด/เปิดเสียง">
         <svg class="icon" data-role="mute-icon"><use href="#i-volume" /></svg>
+      </button>
+      <button data-action="maximize" title="ขยายเต็มพื้นที่ / คืนขนาด">
+        <svg class="icon"><use href="#i-expand" /></svg>
+      </button>
+      <button data-action="hide" title="ซ่อนจอ (โหมดหลับ) — เปิดกลับได้">
+        <svg class="icon"><use href="#i-minimize" /></svg>
       </button>
       <button class="sleep" data-action="sleep" title="โหมดหลับ (เกมยังทำงาน)">
         <svg class="icon" data-role="sleep-icon"><use href="#i-moon" /></svg>
@@ -116,8 +131,11 @@
       document.getElementById('title').textContent = state.name || `จอ #${index + 1}`;
       document.getElementById('ram').textContent = `RAM ${state.ram || '–'} MB`;
       const status = document.getElementById('status');
-      status.textContent = state.sleeping ? 'หลับอยู่' : state.error ? 'มีปัญหา' : state.loading ? 'กำลังโหลด' : 'ออนไลน์';
+      status.textContent = state.sleeping ? 'หลับอยู่' : state.error ? 'มีปัญหา' : state.unresponsive ? 'ตอบสนองช้า' : state.loading ? 'กำลังโหลด' : 'ออนไลน์';
       status.className = `status${state.sleeping ? ' sleep' : state.loading ? ' loading' : ''}`;
+      const ram = document.getElementById('ram');
+      ram.classList.toggle('high', Number(state.ram) >= 2600);
+      ram.title = Number(state.ram) >= 2600 ? 'RAM สูงมาก — ถ้าเกมสะดุด ให้ปิดจอนี้แล้วเปิดใหม่' : '';
       const mute = document.querySelector('[data-action="mute"]');
       useHref('[data-action="mute"]', state.muted ? 'i-volume-x' : 'i-volume');
       mute.title = state.muted ? 'เปิดเสียง' : 'ปิดเสียง';

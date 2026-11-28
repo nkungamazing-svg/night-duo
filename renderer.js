@@ -146,6 +146,7 @@ function formatMb(value) {
 function statusInfo(slot) {
   if (slot.sleeping) return 'หลับอยู่';
   if (slot.error) return 'โหลดไม่สำเร็จ';
+  if (slot.unresponsive) return 'ตอบสนองช้า…';
   if (slot.loading) return 'กำลังโหลด…';
   return 'ออนไลน์';
 }
@@ -172,9 +173,23 @@ function renderSlot(index) {
   dom.root.classList.toggle('is-error', Boolean(slot.error));
   dom.root.classList.toggle('is-loading', Boolean(slot.loading) && !slot.sleeping && !slot.error);
   dom.root.classList.toggle('is-ready', !slot.loading && !slot.error && !slot.sleeping);
+  dom.root.classList.toggle('is-unresponsive', Boolean(slot.unresponsive) && !slot.error && !slot.sleeping);
 
   dom.statusText.textContent = statusInfo(slot);
   dom.ram.textContent = `RAM ${slot.ram ? formatMb(slot.ram) : '–'} MB`;
+  const highRam = Number(slot.ram) >= 2600;
+  dom.ram.classList.toggle('is-high', highRam);
+  dom.ram.title = highRam
+    ? 'RAM ของจอนี้สูงมาก (เกิน 2.6 GB) — ถ้าเกมสะดุด ให้ปิดจอนี้แล้วเปิดใหม่เพื่อคืนแรม'
+    : 'หน่วยความจำของโปรเซสจอนี้';
+
+  const chip = els.screenChips[index];
+  if (chip) {
+    chip.classList.toggle('active', !slot.sleeping);
+    chip.title = slot.sleeping ? `แสดงจอ #${index + 1}` : `ซ่อนจอ #${index + 1} (โหมดหลับ) — เปิดกลับได้`;
+    const chipIcon = chip.querySelector('use');
+    if (chipIcon) chipIcon.setAttribute('href', slot.sleeping ? '#i-sun' : '#i-moon');
+  }
 
   const effectivelyMuted = Boolean(slot.sleeping || slot.muted);
   if (dom.muteIcon) {
@@ -833,6 +848,24 @@ function placeNewGameWindow(index) {
   applyMode();
 }
 
+// ขยายเต็มพื้นที่ / คืนขนาดเดิม — ไม่ต้องลากไปชิดขอบบน
+function toggleMaximize(index) {
+  const box = state.windows[index];
+  if (!box) return;
+  const isMaximized = box.x === 0 && box.y === 0 && box.w === 1 && box.h === 1;
+  if (isMaximized && state.restoreWindows[index]) {
+    state.windows[index] = state.restoreWindows[index];
+    state.restoreWindows[index] = null;
+  } else {
+    state.restoreWindows[index] = { ...box };
+    state.windows[index] = { x: 0, y: 0, w: 1, h: 1 };
+  }
+  state.mode = 'free';
+  focusGameWindow(index);
+  applyMode();
+  saveUi();
+}
+
 function setupGameWindowControls() {
   els.slots.forEach((dom, index) => {
     const head = dom.root.querySelector('.slot-head');
@@ -897,18 +930,7 @@ function setupGameWindowControls() {
     head.addEventListener('pointercancel', stop);
     head.addEventListener('dblclick', (event) => {
       if (event.target.closest('button,input,[data-role="name"]')) return;
-      const box = state.windows[index];
-      if (box.x === 0 && box.y === 0 && box.w === 1 && box.h === 1 && state.restoreWindows[index]) {
-        state.windows[index] = state.restoreWindows[index];
-        state.restoreWindows[index] = null;
-      } else {
-        state.restoreWindows[index] = { ...box };
-        state.windows[index] = { x: 0, y: 0, w: 1, h: 1 };
-      }
-      state.mode = 'free';
-      focusGameWindow(index);
-      applyMode();
-      saveUi();
+      toggleMaximize(index);
     });
     resize.addEventListener('pointerdown', (event) => start(event, 'resize'));
     resize.addEventListener('pointermove', move);
@@ -1023,6 +1045,10 @@ els.slots.forEach((dom, index) => {
       state.closed[index] = true;
       bridge.slotAction(index, 'close');
       syncScreens();
+    } else if (action === 'maximize') {
+      toggleMaximize(index);
+    } else if (action === 'hide') {
+      bridge.slotAction(index, 'hide');
     } else {
       bridge.slotAction(index, action);
     }
@@ -1053,18 +1079,14 @@ if (els.swap) {
 
 els.screenChips.forEach((chip, index) => {
   chip.addEventListener('click', () => {
-    if (state.closed[index]) {
-      placeNewGameWindow(index);
+    // ปุ่ม 1/2 = ซ่อน (โหมดหลับ) / แสดง ไม่ทำลาย WebContents จึงกดพลาดได้โดยไม่ปิดจอถาวร
+    const sleeping = Boolean(state.slots[index].sleeping);
+    bridge.slotAction(index, sleeping ? 'wake' : 'hide');
+    if (sleeping) {
       state.closed[index] = false;
-      bridge.slotAction(index, 'wake');
-      focusGameWindow(index);
       syncScreens();
-      return;
+      focusGameWindow(index);
     }
-    if (state.closed.filter(Boolean).length >= state.closed.length - 1) return; // ต้องเหลืออย่างน้อยหนึ่งจอ
-    state.closed[index] = true;
-    bridge.slotAction(index, 'close');
-    syncScreens();
   });
 });
 
@@ -1175,6 +1197,14 @@ bridge.onSlotOverlayAction((payload) => {
     state.closed[index] = true;
     bridge.slotAction(index, 'close');
     syncScreens();
+    return;
+  }
+  if (action === 'maximize') {
+    toggleMaximize(index);
+    return;
+  }
+  if (action === 'hide') {
+    bridge.slotAction(index, 'hide');
     return;
   }
   if (action === 'sleep') {
