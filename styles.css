@@ -321,6 +321,36 @@ button {
   box-shadow: inset 0 0 0 1px rgba(255, 173, 82, 0.4);
 }
 
+.screen-chip.is-online {
+  color: #eafff6;
+  background: rgba(61, 220, 151, 0.16);
+  box-shadow: inset 0 0 0 1px rgba(61, 220, 151, 0.45);
+}
+
+.screen-chip.is-loading {
+  color: #fff4dd;
+  background: rgba(255, 176, 32, 0.16);
+  box-shadow: inset 0 0 0 1px rgba(255, 176, 32, 0.45);
+}
+
+.screen-chip.is-sleeping {
+  color: #efe8ff;
+  background: rgba(167, 139, 250, 0.2);
+  box-shadow: inset 0 0 0 1px rgba(167, 139, 250, 0.5);
+}
+
+.screen-chip.is-error {
+  color: #ffe4e8;
+  background: rgba(255, 93, 115, 0.18);
+  box-shadow: inset 0 0 0 1px rgba(255, 93, 115, 0.5);
+}
+
+.screen-chip.is-off {
+  color: #a3aec4;
+  background: rgba(133, 147, 173, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(133, 147, 173, 0.28);
+}
+
 .btn.icon.active {
   color: #d8d2ff;
   border-color: rgba(109, 94, 252, 0.65);

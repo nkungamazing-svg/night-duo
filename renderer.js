@@ -216,7 +216,19 @@ function renderSlot(index) {
   const chip = els.screenChips[index];
   if (chip) {
     const isClosed = Boolean(state.closed[index]);
+    // สีของเลขจอบนแถบบนบอกสถานะจริง: เขียว=ออนไลน์ เหลือง=โหลด ม่วง=หลับ แดง=มีปัญหา
+    const chipStatus = isClosed
+      ? 'off'
+      : slot.error
+        ? 'error'
+        : slot.sleeping || isHidden
+          ? 'sleeping'
+          : slot.loading || slot.unresponsive
+            ? 'loading'
+            : 'online';
     chip.classList.toggle('active', !isHidden && !isClosed);
+    for (const name of ['is-online', 'is-loading', 'is-sleeping', 'is-error', 'is-off']) chip.classList.remove(name);
+    chip.classList.add(`is-${chipStatus}`);
     chip.title = isClosed ? `เปิดจอ #${index + 1}` : isHidden ? `ปลุกจอ #${index + 1}` : `ซ่อนจอ #${index + 1} (เกมยังทำงาน)`;
     const chipIcon = chip.querySelector('use');
     if (chipIcon) chipIcon.setAttribute('href', isClosed ? '#i-power' : isHidden ? '#i-sun' : '#i-moon');

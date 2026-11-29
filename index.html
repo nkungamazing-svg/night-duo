@@ -143,9 +143,6 @@
             <svg class="icon" data-role="chip-icon"><use href="#i-moon" /></svg><span>2</span>
           </button>
         </div>
-        <button class="btn ghost icon-only" id="btn-swap" title="สลับจอซ้าย-ขวา">
-          <svg class="icon"><use href="#i-swap" /></svg>
-        </button>
         <div class="top-meta">
           <div class="ram-pill" title="หน่วยความจำรวมของทั้งโปรแกรม">
             <span class="dot"></span>
@@ -159,14 +156,8 @@
 
       <div class="top-actions">
         <div class="top-action-group" aria-label="เครื่องมือ">
-          <button class="btn ghost" id="btn-tools" title="เปิดวิกิเกม จำลองบิ้ว หรือคู่มือ">
+          <button class="btn ghost icon-only" id="btn-tools" title="เปิดวิกิเกม จำลองบิ้ว หรือคู่มือ" aria-label="เปิดวิกิเกม จำลองบิ้ว หรือคู่มือ">
             <svg class="icon"><use href="#i-book" /></svg>
-            <span>วิกิ / บิ้ว / คู่มือ</span>
-          </button>
-        </div>
-        <div class="top-action-group" aria-label="ช่วยเหลือ">
-          <button class="btn ghost help-launcher" id="btn-help" title="คู่มือปุ่มและคีย์ลัด" aria-label="เปิดคู่มือปุ่มและคีย์ลัด">
-            <span class="help-mark">?</span>
           </button>
         </div>
         <div class="top-action-group" aria-label="พลังงานและอัปเดต">
@@ -177,6 +168,11 @@
           <button class="btn ghost update-btn" id="btn-check-update" title="ตรวจสอบอัปเดต">
             <svg class="icon"><use href="#i-refresh" /></svg>
             <span id="update-label">ตรวจสอบอัปเดต</span>
+          </button>
+        </div>
+        <div class="top-action-group" aria-label="ช่วยเหลือ">
+          <button class="btn ghost help-launcher" id="btn-help" title="คู่มือปุ่มและคีย์ลัด" aria-label="เปิดคู่มือปุ่มและคีย์ลัด">
+            <span class="help-mark">?</span>
           </button>
         </div>
       </div>
@@ -505,34 +501,37 @@
         <button class="btn small">ปิด</button>
       </form>
       <div class="help-topics">
-        <details class="help-topic" open><summary>ปุ่มบนหน้าจอ</summary>
+        <details class="help-topic" open><summary>ปุ่มที่ใช้บ่อย</summary>
           <div class="help-button-grid">
-            <div><span class="help-button-face"><svg class="icon"><use href="#i-refresh" /></svg></span><span>รีเฟรชเกม</span></div>
-            <div><span class="help-button-face"><svg class="icon"><use href="#i-volume" /></svg></span><span>เสียงเปิด / ปิด</span></div>
-            <div><span class="help-button-face"><svg class="icon"><use href="#i-moon" /></svg></span><span>หลับ แต่เกมยังทำงาน</span></div>
-            <div><span class="help-button-face"><svg class="icon"><use href="#i-minimize" /></svg></span><span>ซ่อนจอชั่วคราว</span></div>
-            <div><span class="help-button-face"><svg class="icon"><use href="#i-expand" /></svg></span><span>ขยาย / คืนขนาด</span></div>
-            <div><span class="help-button-face"><svg class="icon"><use href="#i-x" /></svg></span><span>ปิดจอและคืน RAM</span></div>
-            <div><span class="help-button-face"><svg class="icon"><use href="#i-power" /></svg></span><span>จอปิด กดเพื่อเปิด</span></div>
-            <div><span class="help-button-face">1 / 2</span><span>ซ่อนหรือปลุกจอ</span></div>
-            <div><span class="help-button-face"><svg class="icon"><use href="#i-swap" /></svg></span><span>สลับตำแหน่งจอ</span></div>
-            <div><span class="help-button-face"><svg class="icon"><use href="#i-book" /></svg></span><span>เปิดวิกิ / บิ้ว</span></div>
+            <div><span class="help-button-face"><svg class="icon"><use href="#i-moon" /></svg></span><span><b>หลับ</b> — พักจอ ลดงานและเสียง เกมไม่หลุด</span></div>
+            <div><span class="help-button-face"><svg class="icon"><use href="#i-sun" /></svg></span><span><b>ตื่น</b> — กลับมาเล่นต่อทันที</span></div>
+            <div><span class="help-button-face"><svg class="icon"><use href="#i-minimize" /></svg></span><span><b>ซ่อน</b> — ซ่อนจอชั่วคราว เกมยังทำงาน</span></div>
+            <div><span class="help-button-face"><svg class="icon"><use href="#i-expand" /></svg></span><span><b>ขยาย</b> — เต็มพื้นที่ / คืนขนาด</span></div>
+            <div><span class="help-button-face"><svg class="icon"><use href="#i-x" /></svg></span><span><b>ปิดจอ</b> — คืน RAM เปิดใหม่ได้</span></div>
+            <div><span class="help-button-face">1 / 2</span><span>ซ่อนหรือปลุกจอจากแถบบน</span></div>
+            <div><span class="help-button-face"><svg class="icon"><use href="#i-book" /></svg></span><span>วิกิ / บิ้ว / คู่มือ</span></div>
+            <div><span class="help-button-face">?</span><span>เปิดคู่มือนี้</span></div>
           </div>
-          <p>แถบหัวจอเกมยังแสดง RAM ของจอนั้น</p>
+          <p>สีเลขจอ — เขียว ออนไลน์ · เหลือง กำลังโหลด · ม่วง หลับ · แดง มีปัญหา</p>
         </details>
-        <details class="help-topic"><summary>ปุ่มควบคุมในเกม</summary><div class="game-key-grid">
-          <div><kbd>W A S D</kbd><span>เดิน</span></div><div><kbd>คลิกซ้าย</kbd><span>โจมตี</span></div><div><kbd>คลิกขวา</kbd><span>เปลี่ยนข้อมูลที่คลิก</span></div>
-          <div><kbd>Q E R F</kbd><span>ใช้สกิล</span></div><div><kbd>G</kbd><span>สลับอาวุธ</span></div><div><kbd>I</kbd><span>กระเป๋า</span></div>
-          <div><kbd>B</kbd><span>ร้านลุงโกโก้</span></div><div><kbd>C</kbd><span>สถานะ</span></div><div><kbd>K</kbd><span>หน้าสกิล</span></div>
-          <div><kbd>J</kbd><span>สมุดนักเดินทาง</span></div><div><kbd>M</kbd><span>แผนที่</span></div><div><kbd>P</kbd><span>ปาร์ตี้</span></div>
-          <div><kbd>O</kbd><span>กิลด์</span></div><div><kbd>N</kbd><span>ตารางอันดับ</span></div><div><kbd>H</kbd><span>อาชีพเสริม</span></div>
-          <div><kbd>Y</kbd><span>คนมีชื่อ</span></div><div><kbd>V</kbd><span>ตั้งร้าน</span></div><div><kbd>1</kbd><span>ยาแดง</span></div>
-          <div><kbd>2</kbd><span>ยาฟ้า</span></div><div><kbd>Z</kbd><span>ออโต้ฟาร์ม</span></div><div><kbd>X</kbd><span>บัฟพัก</span></div>
-          <div><kbd>Enter</kbd><span>แชท</span></div><div><kbd>Esc</kbd><span>เมนู</span></div>
-        </div><p>อ้างอิงจากแผงปุ่มเกมที่ส่งมา ปุ่มอาจเปลี่ยนตามการตั้งค่าเกม</p></details>
-        <details class="help-topic"><summary>คีย์ลัดของ NightCamp Dual</summary><div id="app-hotkey-list" class="app-hotkey-list"></div><p><kbd id="wiki-lookup-current">Ctrl + D</kbd> เปิดค้นหาไอเทมวิกิ · <kbd>Ctrl + Alt + T</kbd> ปิด Background Throttling · ใช้ปุ่ม “เปลี่ยน” เพื่อกำหนดคีย์ลัดใหม่ ระบบตรวจการซ้ำกับคีย์ลัดอื่นและตรวจคีย์ลัดทั่วระบบก่อนบันทึก</p></details>
-        <details class="help-topic"><summary>ย้ายและปรับขนาด</summary><p>ลากแถบหัวเพื่อย้าย ลากขอบหรือมุมเพื่อปรับขนาด วางชิดขอบเพื่อจัดตำแหน่ง วิกิและบิ้วสลับแท็บได้จากแถบหัว</p></details>
-        <details class="help-topic"><summary>ปุ่มหลักและถาดระบบ</summary><p>RAM รวมแสดงหน่วยความจำ Night Mode พักทั้งสองจอ คลิกขวาไอคอนโปรแกรมใกล้นาฬิกาเพื่อเปิดไทม์ไลน์หรือ log</p></details>
+        <details class="help-topic"><summary>โปรแกรมทำอะไรได้</summary>
+          <p>• เล่นสองจอพร้อมกัน คนละเซสชัน<br>
+             • หลับ/Night Mode ประหยัดไฟและ RAM โดยไม่รีโหลดเกม<br>
+             • เปิดวิกิ บิ้วการ์ด และคู่มือในหน้าต่างลอย<br>
+             • ตัวช่วยฟาร์ม และสถานะบน Discord</p>
+        </details>
+        <details class="help-topic"><summary>แก้อะไรได้</summary>
+          <p>• เปลี่ยนชื่อจอ — คลิกที่ชื่อบนแถบหัว<br>
+             • ย้าย/ย่อ/ขยายหน้าต่างวิกิ — ลากแถบหัวหรือขอบ<br>
+             • ขนาดจอ — ลากเส้นแบ่งกลางหรือมุมจอ<br>
+             • คีย์ลัด — กด “เปลี่ยน” ด้านล่าง</p>
+        </details>
+        <details class="help-topic"><summary>คีย์ลัดของ NightCamp Dual</summary><div id="app-hotkey-list" class="app-hotkey-list"></div><p><kbd id="wiki-lookup-current">Ctrl + D</kbd> ค้นหาไอเทมวิกิ · <kbd>Ctrl + Alt + T</kbd> สลับ Background Throttling</p></details>
+        <details class="help-topic"><summary>ปุ่มในเกม</summary><div class="game-key-grid">
+          <div><kbd>W A S D</kbd><span>เดิน</span></div><div><kbd>คลิกซ้าย</kbd><span>โจมตี</span></div><div><kbd>Q E R F</kbd><span>ใช้สกิล</span></div>
+          <div><kbd>I</kbd><span>กระเป๋า</span></div><div><kbd>M</kbd><span>แผนที่</span></div><div><kbd>J</kbd><span>สมุดนักเดินทาง</span></div>
+          <div><kbd>Enter</kbd><span>แชต</span></div><div><kbd>Esc</kbd><span>เมนู</span></div><div><kbd>Z</kbd><span>ออโต้ฟาร์ม</span></div>
+        </div><p>อ้างอิงจากแผงปุ่มเกม ปุ่มอาจเปลี่ยนตามการตั้งค่าในเกม</p></details>
       </div>
     </dialog>
 

@@ -7,7 +7,11 @@
     * { box-sizing: border-box; }
     html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: transparent; color: #eef2fb; font: 600 12px "Segoe UI", sans-serif; user-select: none; }
     .bar { height: 100%; display: flex; align-items: center; gap: 7px; padding: 3px 6px; border: 1px solid #303a52; border-radius: 9px 9px 0 0; background: linear-gradient(180deg, rgba(28,34,49,.99), rgba(18,22,33,.99)); box-shadow: 0 3px 10px #0008; }
-    .badge { flex: 0 0 auto; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 6px; background: #4659bd; color: white; }
+    .badge { flex: 0 0 auto; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 6px; background: #4659bd; color: white; transition: background .15s ease; }
+    .badge.online { background: #17915f; color: #f1fff9; box-shadow: inset 0 0 0 1px #4be0a480; }
+    .badge.loading { background: #b17a15; color: #fff8ea; box-shadow: inset 0 0 0 1px #ffcb7380; }
+    .badge.sleep { background: #6b57b0; color: #f6f1ff; box-shadow: inset 0 0 0 1px #c4a9ff80; }
+    .badge.error { background: #a72d44; color: #fff0f2; box-shadow: inset 0 0 0 1px #fb718580; }
     .title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .session { color: #8390aa; font-size: 9px; font-weight: 400; }
     .status { margin-left: auto; color: #75e7b6; white-space: nowrap; font-size: 10px; }
@@ -21,7 +25,13 @@
     button:active { transform: translateY(1px); }
     button:disabled { opacity: .45; cursor: default; transform: none; }
     button.sleep { color: #ddd6fe; padding: 0 8px; }
-    button.close:hover { border-color: #fb7185; background: #512632; }
+    /* ซ่อน = เหลือง, ขยาย = เขียว, ปิด = แดง: แยกสีให้เห็นชัด */
+    button.hide-btn { color: #ffd79a; border-color: #6a4a1d; background: #2a2113; }
+    button.hide-btn:hover { color: #ffe6bf; border-color: #ffbe5c; background: #3b2c14; }
+    button.max-btn { color: #9ff0c8; border-color: #1f5c45; background: #10241d; }
+    button.max-btn:hover { color: #c8ffe4; border-color: #3ddc97; background: #163226; }
+    button.close { color: #ffb1bc; border-color: #6b2f3a; background: #2b1420; }
+    button.close:hover { color: #ffd7dd; border-color: #fb7185; background: #512632; }
     .icon { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
     .bar.dragging { border-color: #ffbe5c; box-shadow: 0 0 0 2px #ffbe5c88, 0 3px 10px #0008; }
     .title { cursor: text; }
@@ -95,10 +105,10 @@
         <svg class="icon" data-role="sleep-icon"><use href="#i-moon" /></svg>
         <span data-role="sleep-label">หลับ</span>
       </button>
-      <button data-action="hide" title="ซ่อนจอ (เกมยังทำงาน)">
+      <button class="hide-btn" data-action="hide" title="ซ่อนจอ (เกมยังทำงาน)" aria-label="ซ่อนจอ">
         <svg class="icon"><use href="#i-minimize" /></svg>
       </button>
-      <button data-action="maximize" title="ขยายเต็มพื้นที่ / คืนขนาด">
+      <button class="max-btn" data-action="maximize" title="ขยายเต็มพื้นที่ / คืนขนาด" aria-label="ขยายหรือคืนขนาด">
         <svg class="icon"><use href="#i-expand" /></svg>
       </button>
       <button class="close" data-action="close" title="ปิดจอนี้ (คืนแรม)" aria-label="ปิดจอนี้">
@@ -202,6 +212,8 @@
       if (!renaming) document.getElementById('title').textContent = state.name || `จอ #${index + 1}`;
 
       document.getElementById('ram').textContent = `RAM ${state.ram || '–'} MB`;
+      const badge = document.getElementById('badge');
+      badge.className = `badge ${state.sleeping ? 'sleep' : state.error ? 'error' : state.loading ? 'loading' : 'online'}`;
       const status = document.getElementById('status');
       status.textContent = state.sleeping ? 'หลับอยู่' : state.error ? 'มีปัญหา' : state.unresponsive ? 'ตอบสนองช้า' : state.loading ? 'กำลังโหลด' : 'ออนไลน์';
       status.className = `status${state.sleeping ? ' sleep' : state.loading ? ' loading' : ''}`;
