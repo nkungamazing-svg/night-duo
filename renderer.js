@@ -49,8 +49,8 @@ function loadUi() {
       windows,
       mode: ['split', 'left', 'right', 'free'].includes(raw.mode) ? raw.mode : 'split',
       muted: Array.from({ length: 2 }, (_, i) => Boolean(raw.muted?.[i])),
-      selectedTool: ['wiki', 'planner', 'manual'].includes(raw.selectedTool) ? raw.selectedTool : 'wiki',
-      detachedTools: { wiki: Boolean(raw.detachedTools?.wiki), planner: Boolean(raw.detachedTools?.planner), manual: Boolean(raw.detachedTools?.manual) },
+      selectedTool: ['wiki', 'planner', 'manual', 'help'].includes(raw.selectedTool) ? raw.selectedTool : 'wiki',
+      detachedTools: { wiki: Boolean(raw.detachedTools?.wiki), planner: Boolean(raw.detachedTools?.planner), manual: Boolean(raw.detachedTools?.manual), help: Boolean(raw.detachedTools?.help) },
       toolWindows: raw.toolWindows && typeof raw.toolWindows === 'object' ? raw.toolWindows : null,
       initialized: raw.initialized === true
     };
@@ -197,11 +197,11 @@ function screenChipInfo(index) {
   if (slot.error) return { cls: 'error', text: 'มีปัญหา', icon: '#i-alert' };
   if (slot.sleeping || state.hidden[index]) {
     const since = Number(slot.sleepingSince) || 0;
-    return { cls: 'sleeping', text: since ? `หลับ ${formatDuration(Date.now() - since)}` : 'หลับ', icon: '#i-sun' };
+    return { cls: 'sleeping', text: since ? `หลับ ${formatDuration(Date.now() - since)}` : 'หลับ', icon: '#i-moon' };
   }
-  if (slot.unresponsive) return { cls: 'loading', text: 'ตอบสนองช้า', icon: '#i-moon' };
-  if (slot.loading) return { cls: 'loading', text: 'กำลังโหลด', icon: '#i-moon' };
-  return { cls: 'online', text: 'ออนไลน์', icon: '#i-moon' };
+  if (slot.unresponsive) return { cls: 'loading', text: 'ตอบสนองช้า', icon: '#i-sun' };
+  if (slot.loading) return { cls: 'loading', text: 'กำลังโหลด', icon: '#i-sun' };
+  return { cls: 'online', text: 'ออนไลน์', icon: '#i-sun' };
 }
 
 function renderScreenChip(index) {
@@ -679,6 +679,7 @@ function selectToolTab(name) {
   }
   state.selectedTool = name;
   state.tools[name] = true;
+  placeToolInFreeSpace(name);
   for (const other of TOOL_KEYS) {
     if (other !== name && !state.detachedTools[other]) state.tools[other] = false;
     bridge.setToolVisible(other, Boolean(state.tools[other]));
@@ -706,7 +707,72 @@ function setToolOpen(name, open, focus = true) {
   saveUi();
 }
 
+function rectOverlapArea(a, b) {
+  if (!a || !b) return 0;
+  const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+  const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+  return w > 0 && h > 0 ? w * h : 0;
+}
+
+// หาที่ว่างให้หน้าต่างขนาด size — คืน null เมื่อไม่มีที่ว่างจริง (จะได้ซ้อนได้ตามเดิม)
+function findFreeBox(size, occupied) {
+  const box = { w: Math.min(1, size.w), h: Math.min(1, size.h) };
+  const step = 0.02;
+  for (let y = 0; y <= 1 - box.h + 1e-6; y += step) {
+    for (let x = 0; x <= 1 - box.w + 1e-6; x += step) {
+      const candidate = { x, y, w: box.w, h: box.h };
+      let overlap = 0;
+      for (const other of occupied) overlap += rectOverlapArea(candidate, other);
+      if (overlap <= 1e-9) return candidate;
+    }
+  }
+  return null;
+}
+
+function visibleSlotBoxes() {
+  return state.windows
+    .map((box, index) => (!state.closed[index] && !state.hidden[index] ? box : null))
+    .filter(Boolean);
+}
+
+// เปิดจอใหม่ (ปลุก) ในโหมดอิสระ: ลงช่องว่างก่อน ถ้าเต็มจริงค่อยซ้อน
+function separateSlotWindows() {
+  if (state.mode !== 'free') return;
+  const visible = state.windows
+    .map((_box, index) => (!state.closed[index] && !state.hidden[index] ? index : -1))
+    .filter((index) => index >= 0);
+  for (let n = 1; n < visible.length; n += 1) {
+    const index = visible[n];
+    const box = state.windows[index];
+    const others = visible.slice(0, n).map((i) => state.windows[i]);
+    if (!others.some((other) => rectOverlapArea(box, other) > 0.02)) continue;
+    const free = findFreeBox(box, others);
+    if (free) {
+      state.windows[index] = { ...box, x: free.x, y: free.y };
+      continue;
+    }
+    const right = Math.max(...others.map((other) => other.x + other.w));
+    state.windows[index] = { ...box, x: Math.max(0, Math.min(1 - box.w, right)) };
+  }
+}
+
+function placeToolInFreeSpace(name) {
+  const box = state.toolWindows[name];
+  if (!box || !els.toolHost) return;
+  const occupied = [];
+  for (const [other, open] of Object.entries(state.tools)) {
+    if (other === name || !open || !state.toolWindows[other]) continue;
+    if (!state.detachedTools[other] && other !== state.selectedTool) continue;
+    occupied.push(state.toolWindows[other]);
+  }
+  occupied.push(...visibleSlotBoxes());
+  if (!occupied.some((other) => rectOverlapArea(box, other) > 0.004)) return;
+  const free = findFreeBox(box, occupied);
+  if (free) state.toolWindows[name] = { ...box, x: free.x, y: free.y };
+}
+
 function applySplit() {
+  separateSlotWindows();
   const open = state.closed
     .map((closed, index) => (closed || state.hidden[index]) ? -1 : index)
     .filter((index) => index >= 0);
