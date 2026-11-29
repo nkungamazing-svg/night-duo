@@ -1416,6 +1416,8 @@ document.addEventListener('keydown', async (event) => {
 });
 loadAppHotkeys();
 document.getElementById('btn-help')?.addEventListener('click', () => {
+  // ไม่มี dialog = ไม่ต้องซ่อนเกม/วิกิ (เคยทำให้ layout เป็น null ค้างจนจอดำ)
+  if (!helpDialog) return;
   state.helpOpen = true;
   pushLayout();
   if (!helpDialog.open) helpDialog.showModal();

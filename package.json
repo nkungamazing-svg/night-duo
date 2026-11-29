@@ -1,7 +1,7 @@
 {
   "name": "nightcamp-dual",
   "productName": "NightCamp Dual",
-  "version": "1.3.4",
+  "version": "1.3.6",
   "description": "เปิดเกม NightCamp สองจอพร้อมกัน แต่ละจอแยก Session, โหมดหลับประหยัดพลังงาน และเครื่องมือช่วยเล่น",
   "main": "main.js",
   "author": "NightCamp Dual",
@@ -20,7 +20,7 @@
     "productName": "NightCamp Dual",
     "copyright": "Copyright © 2026 NightCamp Dual",
     "releaseInfo": {
-      "releaseNotes": "NightCamp Dual 1.3.4\n\n- แก้จอเกมดำค้างหลังออกจาก Night Mode (ตรวจ View ที่หลุดจากหน้าต่างแล้วติดกลับ + สั่งวาดเฟรมใหม่ทันที)\n- watchdog ตรวจและซ่อม View ที่หลุดเองทุก 30 วินาที ไม่ต้องปิดโปรแกรม"
+      "releaseNotes": "NightCamp Dual 1.3.6\n\n- แก้กดปุ่ม ? แล้วจอเกมดำและหน้าวิกิขาวค้าง: dialog คู่มือหายไปจากหน้าแอปตั้งแต่ 1.3.3 ทำให้ layout ถูกซ่อนค้างถาวร — กู้ dialog กลับมาและกันไม่ให้ซ่อนค้างอีก\n- Night Mode/หลับ เปลี่ยนไปซ่อนด้วย setVisible แทนการถอด View เพื่อไม่ให้พื้นผิวเกมหายตอนตื่น"
     },
     "directories": {
       "output": "dist",

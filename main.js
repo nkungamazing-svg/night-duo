@@ -773,11 +773,19 @@ function applySlotBounds(slot) {
         }
       }
     }
+    if (slot.attached && !isViewVisible(slot.view)) {
+      showView(slot.view, slot.wc);
+      attachedViewChanged = true;
+    }
   } else if (slot.attached) {
-    // ถอดออกจากหน้าต่าง = ซ่อนการเรนเดอร์ แต่ WebContents ยังทำงานและเชื่อมต่ออยู่
-    if (isViewInWindow(slot.view)) mainWindow.contentView.removeChildView(slot.view);
-    slot.attached = false;
-    attachedViewChanged = true;
+    // ซ่อนด้วย setVisible ไม่ถอด View ออกจากหน้าต่าง
+    // (ถอดแล้วพื้นผิวหาย เกม WebGL ไม่วาดใหม่จนจอดำค้าง แม้เสียงยังออก)
+    if (isViewInWindow(slot.view)) {
+      hideView(slot.view);
+    } else {
+      slot.attached = false;
+      attachedViewChanged = true;
+    }
   }
   attachedViewChanged = applySlotHeaderBounds(slot) || attachedViewChanged;
   if (attachedViewChanged) reorderContentViews(lastSlotFocus, frontToolView);
@@ -794,11 +802,19 @@ function applySlotHeaderBounds(slot) {
     slot.headerView.setBounds(rect);
     if (!slot.headerAttached || !isViewInWindow(slot.headerView)) {
       slot.headerAttached = attachChildView(slot.headerView);
+      if (slot.headerAttached) showView(slot.headerView);
       return slot.headerAttached;
     }
+    if (!isViewVisible(slot.headerView)) {
+      showView(slot.headerView);
+      return true;
+    }
   } else if (slot.headerAttached) {
-    if (isViewInWindow(slot.headerView)) mainWindow.contentView.removeChildView(slot.headerView);
-    slot.headerAttached = false;
+    if (isViewInWindow(slot.headerView)) {
+      hideView(slot.headerView);
+    } else {
+      slot.headerAttached = false;
+    }
     return true;
   }
   return false;
@@ -1708,14 +1724,21 @@ function applyToolBounds() {
     if (visible) {
       scheduleToolIdleClose(name, false);
       entry.view.setBounds({ x: rect.x, y: rect.y, width: rect.width, height: rect.height });
-      if (!entry.attached) {
+      if (!entry.attached || !isViewInWindow(entry.view)) {
         attachChildView(entry.view);
         entry.attached = true;
         attachedViewChanged = true;
       }
+      if (!isViewVisible(entry.view)) {
+        showView(entry.view);
+        attachedViewChanged = true;
+      }
     } else if (entry.attached) {
-      mainWindow.contentView.removeChildView(entry.view);
-      entry.attached = false;
+      if (isViewInWindow(entry.view)) {
+        hideView(entry.view);
+      } else {
+        entry.attached = false;
+      }
       attachedViewChanged = true;
       // ซ่อนไว้นาน ๆ = คืนแรม: ปิด WebContents ของวิกิ/บิ้วทิ้ง (ไม่กระทบเกม)
       scheduleToolIdleClose(name, true);
@@ -1724,14 +1747,21 @@ function applyToolBounds() {
     const showHeader = Boolean(visible && entry.headerView && headerRect && headerRect.width > 40 && headerRect.height > 12);
     if (showHeader) {
       entry.headerView.setBounds(headerRect);
-      if (!entry.headerAttached) {
+      if (!entry.headerAttached || !isViewInWindow(entry.headerView)) {
         attachChildView(entry.headerView);
         entry.headerAttached = true;
         attachedViewChanged = true;
       }
+      if (!isViewVisible(entry.headerView)) {
+        showView(entry.headerView);
+        attachedViewChanged = true;
+      }
     } else if (entry.headerAttached) {
-      mainWindow.contentView.removeChildView(entry.headerView);
-      entry.headerAttached = false;
+      if (isViewInWindow(entry.headerView)) {
+        hideView(entry.headerView);
+      } else {
+        entry.headerAttached = false;
+      }
       attachedViewChanged = true;
     }
   }
@@ -1866,6 +1896,41 @@ function attachChildView(view) {
   }
 }
 
+// ซ่อน/แสดง View โดยไม่ถอดออกจากหน้าต่าง
+// ถอด View ออกแล้วพื้นผิวของ WebContents จะถูกทิ้ง เกม (WebGL) ไม่วาดใหม่ = จอดำค้าง
+function hideView(view) {
+  if (!view) return;
+  try {
+    view.setVisible(false);
+  } catch {
+    /* ไม่รองรับ setVisible */
+  }
+}
+
+function showView(view, wc) {
+  if (!view) return;
+  try {
+    view.setVisible(true);
+  } catch {
+    /* ไม่รองรับ setVisible */
+  }
+  try {
+    const contents = wc || view.webContents;
+    if (contents && !contents.isDestroyed()) contents.invalidate();
+  } catch {
+    /* ไม่รองรับ */
+  }
+}
+
+function isViewVisible(view) {
+  if (!view) return false;
+  try {
+    return Boolean(view.getVisible());
+  } catch {
+    return true;
+  }
+}
+
 function windowViewSignature() {
   const parts = [];
   for (const key of viewZOrder) {
@@ -1890,9 +1955,12 @@ function reorderContentViews() {
   for (const slot of slots) if (slot) ensureWindowZOrder(`game:${slot.index}`);
   for (const name of Object.keys(toolViews)) if (toolViews[name]) ensureWindowZOrder(`tool:${name}`);
 
-  const signature = windowViewSignature();
-  if (signature === viewOrderSignature) return;
-  viewOrderSignature = signature;
+  // เทียบกับลำดับจริงในหน้าต่างตรง ๆ (ลายเซ็นเดิมไม่เห็น View ที่ซ่อนด้วย setVisible)
+  const currentChildren = mainWindow.contentView.children || [];
+  if (currentChildren.length === orderedViews.length && orderedViews.every((view, index) => currentChildren[index] === view)) {
+    return;
+  }
+  viewOrderSignature = windowViewSignature();
 
   const orderedViews = [];
   for (const key of [...viewZOrder]) {
@@ -1904,17 +1972,25 @@ function reorderContentViews() {
       if (slot.headerAttached && slot.headerView) orderedViews.push(slot.headerView);
     } else if (type === 'tool') {
       const entry = toolViews[id];
-      if (!visibleTools[id] || !entry) continue;
+      if (!entry) continue;
+      // รวม View ที่ซ่อนด้วย setVisible ด้วย (ยังอยู่ในหน้าต่าง) ไม่งั้นจำนวนไม่ตรงแล้วจัดลำดับเพี้ยน
       if (entry.attached && entry.view) orderedViews.push(entry.view);
       if (entry.headerAttached && entry.headerView) orderedViews.push(entry.headerView);
     }
   }
-  for (const view of orderedViews) {
-    try { mainWindow.contentView.removeChildView(view); } catch { /* view detached */ }
+  // View ที่ยังค้างอยู่ในหน้าต่างแต่ไม่อยู่ในลำดับ: ต่อท้ายไว้ กันการจับคู่เนื้อหา/แถบหัวผิด
+  for (const child of mainWindow.contentView.children || []) {
+    if (!orderedViews.includes(child)) orderedViews.push(child);
   }
-  for (const view of orderedViews) {
-    try { mainWindow.contentView.addChildView(view); } catch { /* view detached */ }
-  }
+  // ย้ายเฉพาะ View ที่ลำดับยังไม่ตรง — ไม่ถอดออกแล้วใส่กลับทั้งชุด
+  // การถอด/ใส่ซ้ำทำให้พื้นผิวของเกม (WebGL) และหน้าวิกิหาย กลายเป็นจอดำ/จอขาว
+  orderedViews.forEach((view, index) => {
+    try {
+      const children = mainWindow.contentView.children;
+      if (Array.isArray(children) && children[index] === view) return;
+      mainWindow.contentView.addChildView(view, index);
+    } catch { /* view detached */ }
+  });
 }
 
 function activateWorkspace(workspace) {
