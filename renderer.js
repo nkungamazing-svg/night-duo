@@ -4,10 +4,10 @@ const bridge = window.api;
 const helperQuery = new URLSearchParams(location.search);
 const helperPanelMode = helperQuery.get('helper') === '1';
 const helperPanelIndex = Math.max(0, Math.min(1, Number(helperQuery.get('slot')) || 0));
-const TOOL_KEYS = ['wiki', 'planner', 'manual'];
+const TOOL_KEYS = ['wiki', 'planner', 'manual', 'help'];
 
 function toolLabel(name) {
-  return name === 'wiki' ? 'วิกิ' : name === 'planner' ? 'จำลองบิ้ว' : 'คู่มือ';
+  return name === 'wiki' ? 'วิกิ' : name === 'planner' ? 'จำลองบิ้ว' : name === 'help' ? 'คู่มือการใช้งาน' : 'คู่มือ';
 }
 
 /* ------------------------------------------------------------------ */
@@ -78,13 +78,14 @@ const state = {
   timelineOpen: false,
   helpOpen: false,
   overlayDrag: null,
-  tools: { wiki: false, planner: false, manual: false },
+  tools: { wiki: false, planner: false, manual: false, help: false },
   selectedTool: savedUi.selectedTool || 'wiki',
-  detachedTools: { wiki: false, planner: false, manual: false, ...(savedUi.detachedTools || {}) },
+  detachedTools: { wiki: false, planner: false, manual: false, help: false, ...(savedUi.detachedTools || {}) },
   toolWindows: {
     wiki: { x: 0.08, y: 0.08, w: 0.48, h: 0.72 },
     planner: { x: 0.28, y: 0.13, w: 0.6, h: 0.7 },
     manual: { x: 0.18, y: 0.08, w: 0.64, h: 0.82 },
+    help: { x: 0.14, y: 0.08, w: 0.56, h: 0.76 },
     ...(savedUi.toolWindows || {})
   },
   frontTool: 'wiki',
@@ -1427,16 +1428,6 @@ document.addEventListener('keydown', async (event) => {
   await loadAppHotkeys();
 });
 loadAppHotkeys();
-function openHelpDialog() {
-  // ไม่มี dialog = ไม่ต้องซ่อนเกม/วิกิ (เคยทำให้ layout เป็น null ค้างจนจอดำ)
-  if (!helpDialog) return;
-  state.helpOpen = true;
-  pushLayout();
-  if (!helpDialog.open) helpDialog.showModal();
-}
-document.getElementById('btn-help')?.addEventListener('click', openHelpDialog);
-// ปุ่ม ? ในแถบหัวหน้าต่างวิกิ/บิ้ว/คู่มือ
-if (typeof bridge.onHelpOpen === 'function') bridge.onHelpOpen(openHelpDialog);
 if (helpDialog) helpDialog.addEventListener('close', () => {
   state.helpOpen = false;
   scheduleLayout();

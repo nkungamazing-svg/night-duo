@@ -50,11 +50,11 @@
   </header>
   <script>
     const requestedTool = new URLSearchParams(location.search).get('tool');
-    const tool = ['wiki', 'planner', 'manual'].includes(requestedTool) ? requestedTool : 'wiki';
+    const tool = ['wiki', 'planner', 'manual', 'help'].includes(requestedTool) ? requestedTool : 'wiki';
     const api = window.toolHeader;
     const bar = document.getElementById('bar');
     let suppressTabClick = false;
-    document.getElementById('title').textContent = tool === 'wiki' ? 'วิกิเกม NightCamp' : tool === 'planner' ? 'จำลองบิ้ว' : 'คู่มือ by JAMESMER';
+    document.getElementById('title').textContent = tool === 'wiki' ? 'วิกิเกม NightCamp' : tool === 'planner' ? 'จำลองบิ้ว' : tool === 'help' ? 'คู่มือการใช้งาน' : 'คู่มือ by JAMESMER';
     document.querySelectorAll('[data-tab]').forEach((tab) => {
       tab.classList.toggle('active', tab.dataset.tab === tool);
       tab.addEventListener('click', (event) => {
@@ -62,10 +62,6 @@
         if (suppressTabClick) {
           suppressTabClick = false;
           event.preventDefault();
-          return;
-        }
-        if (tab.dataset.tab === 'help') {
-          api.action(tool, 'help');
           return;
         }
         if (tab.dataset.tab !== tool) api.action(tool, `tab:${tab.dataset.tab}`);

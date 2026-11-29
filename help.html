@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>คู่มือการใช้งาน</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; background: #0c1018; color: #e7ecf7; font: 500 13px "Segoe UI", "Mitr", sans-serif; }
+    body { padding: 14px 16px 22px; }
+    h1 { margin: 0 0 4px; font-size: 17px; color: #ffd184; }
+    .lead { margin: 0 0 14px; color: #9aa6bc; font-size: 12px; }
+    section { margin-bottom: 12px; padding: 10px 12px; border: 1px solid #273043; border-radius: 10px; background: rgba(255, 255, 255, .025); }
+    h2 { margin: 0 0 8px; font-size: 13px; color: #ffcb73; }
+    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 14px; }
+    .grid > div { display: flex; align-items: center; gap: 9px; min-width: 0; color: #d5dcea; line-height: 1.45; }
+    .face { display: inline-flex; flex: none; min-width: 30px; height: 26px; align-items: center; justify-content: center; gap: 4px; padding: 0 6px; border: 1px solid #39445b; border-radius: 6px; background: #111827; color: #eef3ff; font-size: 11px; font-weight: 700; }
+    b { color: #fff; }
+    p { margin: 6px 0 0; color: #c3ccdd; line-height: 1.6; }
+    kbd { display: inline-block; min-width: 30px; padding: 2px 6px; border: 1px solid #59647b; border-radius: 4px; background: #080c13; color: #fff; text-align: center; font: 600 10px "Segoe UI", sans-serif; }
+    .hotkeys { display: grid; gap: 6px; }
+    .hotkey-row { display: flex; align-items: center; gap: 8px; }
+    .hotkey-row span { flex: 1; min-width: 0; }
+    .hotkey-row button { min-width: 62px; height: 24px; padding: 0 8px; border: 1px solid #39445b; border-radius: 6px; background: #151d2b; color: #dfe6f5; font: inherit; font-size: 11px; cursor: pointer; }
+    .hotkey-row button:hover { border-color: #ffbe5c; color: #ffd184; }
+    #hotkey-message { min-height: 16px; margin-top: 6px; color: #ffcb73; font-size: 11.5px; }
+    .keys { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px 12px; }
+    .keys > div { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .keys span { color: #c3ccdd; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <h1>คู่มือการใช้งาน NightCamp Dual</h1>
+  <p class="lead">รวมปุ่มที่ใช้บ่อย · สิ่งที่โปรแกรมทำได้ · สิ่งที่ปรับแต่งได้</p>
+
+  <section>
+    <h2>ปุ่มที่ใช้บ่อย</h2>
+    <div class="grid">
+      <div><span class="face">☾ หลับ</span><span><b>หลับ</b> — พักจอ ลดงานและเสียง เกมไม่หลุด</span></div>
+      <div><span class="face">☀ ตื่น</span><span><b>ตื่น</b> — กลับมาเล่นต่อทันที</span></div>
+      <div><span class="face">—</span><span><b>ซ่อน</b> — ซ่อนจอชั่วคราว เกมยังทำงาน</span></div>
+      <div><span class="face">⤢</span><span><b>ขยาย</b> — เต็มพื้นที่ / คืนขนาด</span></div>
+      <div><span class="face">✕</span><span><b>ปิดจอ</b> — คืน RAM เปิดใหม่ได้</span></div>
+      <div><span class="face">1 / 2</span><span>ซ่อนหรือปลุกจอจากแถบบน</span></div>
+      <div><span class="face">📖</span><span>วิกิ / บิ้ว / คู่มือ</span></div>
+      <div><span class="face">☾ Night Mode</span><span>พักทั้งสองจอพร้อมกัน</span></div>
+    </div>
+    <p>สีเลขจอ — เขียว ออนไลน์ · เหลือง กำลังโหลด · ม่วง หลับ · แดง มีปัญหา</p>
+  </section>
+
+  <section>
+    <h2>โปรแกรมทำอะไรได้</h2>
+    <p>• เล่นสองจอพร้อมกัน คนละเซสชัน<br>
+       • หลับ/Night Mode ประหยัดไฟและ RAM โดยไม่รีโหลดเกม<br>
+       • เปิดวิกิ บิ้วการ์ด และคู่มือในหน้าต่างลอย<br>
+       • ตัวช่วยฟาร์ม และสถานะบน Discord</p>
+  </section>
+
+  <section>
+    <h2>แก้อะไรได้</h2>
+    <p>• เปลี่ยนชื่อจอ — คลิกที่ชื่อบนแถบหัว<br>
+       • ย้าย/ย่อ/ขยายหน้าต่างวิกิ — ลากแถบหัวหรือขอบ<br>
+       • ขนาดจอ — ลากเส้นแบ่งกลางหรือมุมจอ<br>
+       • คีย์ลัด — กด “เปลี่ยน” ด้านล่าง</p>
+  </section>
+
+  <section>
+    <h2>คีย์ลัดของ NightCamp Dual</h2>
+    <div class="hotkeys" id="hotkey-list"></div>
+    <div id="hotkey-message"></div>
+  </section>
+
+  <section>
+    <h2>ปุ่มในเกม</h2>
+    <div class="keys">
+      <div><kbd>W A S D</kbd><span>เดิน</span></div>
+      <div><kbd>คลิกซ้าย</kbd><span>โจมตี</span></div>
+      <div><kbd>Q E R F</kbd><span>ใช้สกิล</span></div>
+      <div><kbd>I</kbd><span>กระเป๋า</span></div>
+      <div><kbd>M</kbd><span>แผนที่</span></div>
+      <div><kbd>J</kbd><span>สมุดนักเดินทาง</span></div>
+      <div><kbd>Enter</kbd><span>แชต</span></div>
+      <div><kbd>Esc</kbd><span>เมนู</span></div>
+      <div><kbd>Z</kbd><span>ออโต้ฟาร์ม</span></div>
+    </div>
+  </section>
+
+  <script>
+    const api = window.helpApi;
+    const list = document.getElementById('hotkey-list');
+    const message = document.getElementById('hotkey-message');
+    let captureId = '';
+    let hotkeys = {};
+
+    const format = (value) => String(value || '')
+      .replace('CommandOrControl', 'Ctrl')
+      .replaceAll('+', ' + ');
+
+    function render() {
+      list.replaceChildren();
+      for (const [id, item] of Object.entries(hotkeys)) {
+        const row = document.createElement('div');
+        row.className = 'hotkey-row';
+        const label = document.createElement('span');
+        label.textContent = item.label;
+        const key = document.createElement('kbd');
+        key.textContent = format(item.accelerator);
+        const edit = document.createElement('button');
+        edit.type = 'button';
+        edit.textContent = captureId === id ? 'กดปุ่มใหม่…' : 'เปลี่ยน';
+        edit.addEventListener('click', () => {
+          captureId = captureId === id ? '' : id;
+          message.textContent = captureId ? 'กดคีย์ผสมที่ต้องการ (Ctrl/Alt/Shift + ตัวอักษร)' : '';
+          render();
+        });
+        row.append(label, key, edit);
+        list.append(row);
+      }
+    }
+
+    async function load() {
+      try {
+        hotkeys = await api.hotkeys() || {};
+        render();
+      } catch {
+        message.textContent = 'อ่านคีย์ลัดไม่สำเร็จ';
+      }
+    }
+
+    document.addEventListener('keydown', async (event) => {
+      if (!captureId) return;
+      event.preventDefault();
+      if (event.key === 'Escape') {
+        captureId = '';
+        message.textContent = '';
+        render();
+        return;
+      }
+      const key = String(event.key || '');
+      if (key.length !== 1 || !/[a-z0-9]/i.test(key)) return;
+      const parts = [];
+      if (event.ctrlKey || event.metaKey) parts.push('CommandOrControl');
+      if (event.altKey) parts.push('Alt');
+      if (event.shiftKey) parts.push('Shift');
+      parts.push(key.toUpperCase());
+      const accelerator = parts.join('+');
+      const result = await api.setHotkey(captureId, accelerator);
+      message.textContent = result && result.ok ? `บันทึก ${format(accelerator)} แล้ว` : (result && result.reason) || 'ตั้งคีย์ลัดไม่สำเร็จ';
+      if (result && result.ok) {
+        captureId = '';
+        await load();
+      }
+    });
+
+    load();
+  </script>
+</body>
+</html>

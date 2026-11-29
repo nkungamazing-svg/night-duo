@@ -42,7 +42,7 @@ const WIKI_URL = 'https://play.nightcamp.app/wiki/index.html';
 const WIKI_LOREBOOK_URL = 'https://play.nightcamp.app/wiki/lorebook.html';
 const PLANNER_URL = 'https://zynnlolgaming.github.io/nightcamp-planner/';
 const MANUAL_URL = 'https://wikimer.pages.dev/';
-const TOOL_NAMES = ['wiki', 'planner', 'manual'];
+const TOOL_NAMES = ['wiki', 'planner', 'manual', 'help'];
 
 const SLOT_COUNT = 2;
 
@@ -2013,13 +2013,15 @@ function activateWorkspace(workspace) {
 function createToolView(tool, targetUrl) {
   if (!TOOL_NAMES.includes(tool)) return null;
   if (toolViews[tool]) return toolViews[tool];
-  const destination = tool === 'planner'
-    ? PLANNER_URL
-    : tool === 'manual'
-      ? MANUAL_URL
-      : isWikiPageUrl(targetUrl) ? targetUrl : WIKI_URL;
+  const destination = tool === 'help'
+    ? ''
+    : tool === 'planner'
+      ? PLANNER_URL
+      : tool === 'manual'
+        ? MANUAL_URL
+        : isWikiPageUrl(targetUrl) ? targetUrl : WIKI_URL;
   const view = new WebContentsView({ webPreferences: {
-    preload: path.join(__dirname, 'tool-content-preload.js'),
+    preload: path.join(__dirname, tool === 'help' ? 'help-preload.js' : 'tool-content-preload.js'),
     contextIsolation: true,
     nodeIntegration: false,
     sandbox: true
@@ -2047,7 +2049,9 @@ function createToolView(tool, targetUrl) {
   view.webContents.on('will-navigate', (event, url) => {
     if (!isHttpUrl(url)) event.preventDefault();
   });
-  entry.loadPromise = view.webContents.loadURL(destination).catch(() => {
+  entry.loadPromise = (tool === 'help'
+    ? view.webContents.loadFile(path.join(__dirname, 'help.html'))
+    : view.webContents.loadURL(destination)).catch(() => {
     /* หน้าเว็บโหลดไม่ขึ้น: ปล่อยให้หน้า error ของ Chromium แสดงในแท็บ */
   });
   return entry;
@@ -3185,11 +3189,7 @@ function registerIpc() {
     const entry = toolViews[tool];
     if (!TOOL_NAMES.includes(tool) || !entry || !entry.headerView || event.sender !== entry.headerView.webContents) return;
     const action = String(payload.action || '');
-    if (action === 'help') {
-      sendToMain('help:open');
-      return;
-    }
-    const tabMatch = action.match(/^tab:(wiki|planner|manual)$/);
+    const tabMatch = action.match(/^tab:(wiki|planner|manual|help)$/);
     if (tabMatch) {
       sendToMain('tool:tab-select', tabMatch[1]);
       return;

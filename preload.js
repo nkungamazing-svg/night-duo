@@ -69,6 +69,5 @@ contextBridge.exposeInMainWorld('api', {
   onBot: (callback) => subscribe('bot:state', callback),
   onSlotRename: (callback) => subscribe('slot:rename', callback),
   onSlotVisibility: (callback) => subscribe('slot:visibility', callback),
-  onTimelineOpen: (callback) => subscribe('timeline:open', callback),
-  onHelpOpen: (callback) => subscribe('help:open', callback)
+  onTimelineOpen: (callback) => subscribe('timeline:open', callback)
 });
