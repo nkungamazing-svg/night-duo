@@ -1,7 +1,7 @@
 {
   "name": "nightcamp-dual",
   "productName": "NightCamp Dual",
-  "version": "1.3.3",
+  "version": "1.3.4",
   "description": "เปิดเกม NightCamp สองจอพร้อมกัน แต่ละจอแยก Session, โหมดหลับประหยัดพลังงาน และเครื่องมือช่วยเล่น",
   "main": "main.js",
   "author": "NightCamp Dual",
@@ -20,7 +20,7 @@
     "productName": "NightCamp Dual",
     "copyright": "Copyright © 2026 NightCamp Dual",
     "releaseInfo": {
-      "releaseNotes": "NightCamp Dual 1.3.3\n\n- การ์ดโหมดหลับย่อตามขนาดจอ อ่านได้แม้ย่อหน้าต่างเล็ก และกดซ่อน/ขยาย/ปิดได้ขณะหลับ\n- หน้า Night Mode ใหม่ กระชับ อ่านง่าย\n- กดปิดหน้าต่างแล้วเลือกได้: ซ่อนลงถาด / ปิดโปรแกรม / ยกเลิก พร้อมจำค่าที่เลือก (เปลี่ยนได้จากเมนูถาด)\n- แก้บั๊กปิดโปรแกรมแล้วเปิดใหม่ไม่ได้ (single-instance/quit ค้าง) และกันหน้าเกมบล็อกการปิด\n- OCR เหลือเฉพาะ Ctrl+D; RAM ต่อจอรวมทุก process ของ Session และเตือน 3 ระดับ\n- ปุ่มหน้าต่างเครื่องมือเรียง ซ่อน → ขยาย → ปิด และเพิ่มปุ่มขยายจอ\n- README อัปเดตพร้อมชี้แจงว่าไม่ใช่โปรแกรมโกงและไม่ส่งคำสั่งเข้าเกม\n- Discord Rich Presence แสดงชื่อ MarshmallowCamp"
+      "releaseNotes": "NightCamp Dual 1.3.4\n\n- แก้จอเกมดำค้างหลังออกจาก Night Mode (ตรวจ View ที่หลุดจากหน้าต่างแล้วติดกลับ + สั่งวาดเฟรมใหม่ทันที)\n- watchdog ตรวจและซ่อม View ที่หลุดเองทุก 30 วินาที ไม่ต้องปิดโปรแกรม"
     },
     "directories": {
       "output": "dist",
@@ -46,7 +46,6 @@
       "wiki.css",
       "wiki.js",
       "build/icon.png",
-      "build/helper-gear.webp",
       "build/helper-log.png",
       "build/helper-map.png",
       "build/helper-slime.png",

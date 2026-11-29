@@ -24,7 +24,7 @@
 
 ---
 
-## ฟีเจอร์ (v1.3.3)
+## ฟีเจอร์ (v1.3.4)
 
 - **2 จอในหน้าต่างเดียว**
   - โหมดแบ่งครึ่ง 50/50, เต็มจอ #1, เต็มจอ #2 และโหมดอิสระ (ลาก/ย่อ/ขยาย/ Snap ชิดขอบ)
@@ -50,6 +50,7 @@
   - Watchdog ตรวจการตอบสนองของแต่ละจอ, กู้จออัตโนมัติแบบ backoff (จำกัด 3 ครั้ง/10 นาที แล้วลองใหม่เอง)
   - กันไม่ให้หน้าจอดับระหว่างเล่น (`prevent-display-sleep`)
   - กู้จอที่ตายหลังเครื่องตื่นจาก sleep/ปลดล็อกหน้าจอ
+  - แก้จอดำค้างหลังออกจาก Night Mode — ตรวจว่าจออยู่ในหน้าต่างจริงแล้วติดกลับ + สั่งวาดเฟรมใหม่ทันที (ไม่ต้องปิดโปรแกรม)
   - log 5 ไฟล์ใน `%APPDATA%\NightCamp Dual\logs`
 
 ---
@@ -110,8 +111,8 @@ npm run build
 
 | ไฟล์ | คำอธิบาย |
 | --- | --- |
-| `NightCamp Dual Setup 1.3.3.exe` | ตัวติดตั้ง (NSIS) — **แนะนำ** เพราะรองรับ auto-update |
-| `NightCamp-Dual-1.3.3-portable.exe` | ไฟล์พกพา ดับเบิลคลิกเล่นได้เลย ไม่ต้องติดตั้ง |
+| `NightCamp Dual Setup 1.3.4.exe` | ตัวติดตั้ง (NSIS) — **แนะนำ** เพราะรองรับ auto-update |
+| `NightCamp-Dual-1.3.4-portable.exe` | ไฟล์พกพา ดับเบิลคลิกเล่นได้เลย ไม่ต้องติดตั้ง |
 
 ถ้าต้องการแยกเฉพาะแบบ:
 
@@ -174,10 +175,14 @@ npm run build
 1. ไปที่ repo บน GitHub → **Releases** → **Draft a new release**
 2. ตั้ง Tag เป็น `v1.0.1` (ให้ตรงกับเลข version)
 3. อัปโหลดไฟล์จากโฟลเดอร์ `dist/` **ทั้งหมดที่เกี่ยวกับตัวติดตั้ง**:
-   - `NightCamp Dual Setup 1.0.1.exe`
-   - `NightCamp Dual Setup 1.0.1.exe.blockmap`
+   - `NightCamp.Dual.Setup-1.0.1.exe`
+   - `NightCamp.Dual.Setup-1.0.1.exe.blockmap`
    - `latest.yml`
 4. กด **Publish release**
+
+> **ชื่อไฟล์ต้องตรงกันเป๊ะ:** GitHub เปลี่ยนช่องว่างในชื่อ asset เป็นจุด (`NightCamp Dual Setup 1.0.1.exe` → `NightCamp.Dual.Setup-1.0.1.exe`)
+> ซึ่งจะไม่ตรงกับ `url`/`path` ใน `latest.yml` ที่ electron-builder สร้าง (ใช้ขีดกลาง) ทำให้ปุ่มอัปเดตของเพื่อนกดไม่ติด
+> วิธีที่ใช้กับโปรเจกต์นี้: เปลี่ยนชื่อไฟล์เป็นจุดก่อนอัปโหลด แล้วแก้ `url`/`path` ใน `latest.yml` ให้เป็นชื่อเดียวกัน
 
 เมื่อเพื่อนเปิดโปรแกรม (เวอร์ชันติดตั้ง) ระบบจะตรวจอัปเดตอัตโนมัติภายในไม่กี่วินาที
 หรือกดปุ่ม "ตรวจสอบอัปเดต" แล้วแถบดาวน์โหลดจะขึ้น เมื่อโหลดครบจะเห็นปุ่ม "รีสตาร์ทเพื่ออัปเดต"
@@ -320,12 +325,12 @@ node tools/night-mode-test.js --baseline=10 --night=60 --interval=15
 
 ในหน้า Releases ให้โหลด **ไฟล์เดียวเท่านั้น**:
 
-> `NightCamp-Dual-Setup-x.y.z.exe` (เช่น `NightCamp-Dual-Setup-1.2.0.exe`)
+> `NightCamp.Dual.Setup-x.y.z.exe` (เช่น `NightCamp.Dual.Setup-1.3.4.exe`)
 
 ไม่ต้องโหลด `latest.yml`, `.blockmap` หรือ Source code — ไฟล์เหล่านั้นมีไว้ให้แอปตรวจ/โหลดอัปเดตเอง
 
 ### วิธีติดตั้ง
-1. เปิดลิงก์ Releases ด้านบน แล้วกดไฟล์ `NightCamp-Dual-Setup-x.y.z.exe`
+1. เปิดลิงก์ Releases ด้านบน แล้วกดไฟล์ `NightCamp.Dual.Setup-x.y.z.exe`
 2. รอไฟล์ดาวน์โหลดเสร็จ แล้วดับเบิลคลิกไฟล์ `.exe`
 3. เลือกโฟลเดอร์ติดตั้ง (หรือใช้ค่าเริ่มต้น) แล้วกด Install
 4. เปิดแอปจากไอคอนบน Desktop หรือ Start Menu

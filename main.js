@@ -725,6 +725,18 @@ function closeSlot(slot) {
   broadcastSlots();
 }
 
+// View อยู่ในหน้าต่างจริงหรือยัง (ไม่เชื่อธง attached เดียว ๆ)
+// addChildView ล้มเหลวเงียบ ๆ ได้ ทำให้ธงบอก "แสดงอยู่" ทั้งที่ View ถูกถอด = จอดำค้างจนปิดโปรแกรม
+function isViewInWindow(view) {
+  if (!mainWindow || mainWindow.isDestroyed() || !view) return false;
+  try {
+    const children = mainWindow.contentView.children;
+    return !Array.isArray(children) || children.includes(view);
+  } catch {
+    return true;
+  }
+}
+
 function applySlotBounds(slot) {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   let attachedViewChanged = false;
@@ -749,14 +761,21 @@ function applySlotBounds(slot) {
     } catch {
       return;
     }
-    if (!slot.attached) {
-      attachChildView(slot.view);
-      slot.attached = true;
-      attachedViewChanged = true;
+    if (!slot.attached || !isViewInWindow(slot.view)) {
+      slot.attached = attachChildView(slot.view);
+      if (slot.attached) {
+        attachedViewChanged = true;
+        // กลับเข้าหน้าต่างแล้วต้องวาดเฟรมใหม่ กันเซิร์ฟเฟซเดิมค้างเป็นภาพดำ
+        try {
+          slot.wc.invalidate();
+        } catch {
+          /* ไม่รองรับ */
+        }
+      }
     }
   } else if (slot.attached) {
     // ถอดออกจากหน้าต่าง = ซ่อนการเรนเดอร์ แต่ WebContents ยังทำงานและเชื่อมต่ออยู่
-    mainWindow.contentView.removeChildView(slot.view);
+    if (isViewInWindow(slot.view)) mainWindow.contentView.removeChildView(slot.view);
     slot.attached = false;
     attachedViewChanged = true;
   }
@@ -773,13 +792,12 @@ function applySlotHeaderBounds(slot) {
   );
   if (shouldShow) {
     slot.headerView.setBounds(rect);
-    if (!slot.headerAttached) {
-      attachChildView(slot.headerView);
-      slot.headerAttached = true;
-      return true;
+    if (!slot.headerAttached || !isViewInWindow(slot.headerView)) {
+      slot.headerAttached = attachChildView(slot.headerView);
+      return slot.headerAttached;
     }
   } else if (slot.headerAttached) {
-    mainWindow.contentView.removeChildView(slot.headerView);
+    if (isViewInWindow(slot.headerView)) mainWindow.contentView.removeChildView(slot.headerView);
     slot.headerAttached = false;
     return true;
   }
@@ -1120,6 +1138,13 @@ function runWatchdog() {
   if (app.isQuitting) return;
   syncPowerSave();
   refreshTray();
+  // View หลุดจากหน้าต่าง (เช่น ออกจาก Night Mode แล้วติดกลับไม่สำเร็จ) = จอดำค้าง: ติดกลับทันที
+  for (const slot of slots) {
+    if (!slot) continue;
+    if ((slot.attached && !isViewInWindow(slot.view)) || (slot.headerAttached && !isViewInWindow(slot.headerView))) {
+      applySlotBounds(slot);
+    }
+  }
   const now = Date.now();
   for (const slot of slots) {
     if (!slot) continue;
