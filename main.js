@@ -1955,13 +1955,6 @@ function reorderContentViews() {
   for (const slot of slots) if (slot) ensureWindowZOrder(`game:${slot.index}`);
   for (const name of Object.keys(toolViews)) if (toolViews[name]) ensureWindowZOrder(`tool:${name}`);
 
-  // เทียบกับลำดับจริงในหน้าต่างตรง ๆ (ลายเซ็นเดิมไม่เห็น View ที่ซ่อนด้วย setVisible)
-  const currentChildren = mainWindow.contentView.children || [];
-  if (currentChildren.length === orderedViews.length && orderedViews.every((view, index) => currentChildren[index] === view)) {
-    return;
-  }
-  viewOrderSignature = windowViewSignature();
-
   const orderedViews = [];
   for (const key of [...viewZOrder]) {
     const [type, id] = key.split(':');
@@ -1982,6 +1975,12 @@ function reorderContentViews() {
   for (const child of mainWindow.contentView.children || []) {
     if (!orderedViews.includes(child)) orderedViews.push(child);
   }
+  // เทียบกับลำดับจริงในหน้าต่างตรง ๆ (ลายเซ็นเดิมไม่เห็น View ที่ซ่อนด้วย setVisible)
+  const currentChildren = mainWindow.contentView.children || [];
+  if (currentChildren.length === orderedViews.length && orderedViews.every((view, index) => currentChildren[index] === view)) {
+    return;
+  }
+  viewOrderSignature = windowViewSignature();
   // ย้ายเฉพาะ View ที่ลำดับยังไม่ตรง — ไม่ถอดออกแล้วใส่กลับทั้งชุด
   // การถอด/ใส่ซ้ำทำให้พื้นผิวของเกม (WebGL) และหน้าวิกิหาย กลายเป็นจอดำ/จอขาว
   orderedViews.forEach((view, index) => {
@@ -3186,6 +3185,10 @@ function registerIpc() {
     const entry = toolViews[tool];
     if (!TOOL_NAMES.includes(tool) || !entry || !entry.headerView || event.sender !== entry.headerView.webContents) return;
     const action = String(payload.action || '');
+    if (action === 'help') {
+      sendToMain('help:open');
+      return;
+    }
     const tabMatch = action.match(/^tab:(wiki|planner|manual)$/);
     if (tabMatch) {
       sendToMain('tool:tab-select', tabMatch[1]);

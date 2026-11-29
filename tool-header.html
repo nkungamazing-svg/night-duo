@@ -33,6 +33,7 @@
       <button class="tab" data-tab="wiki">วิกิเกม</button>
       <button class="tab" data-tab="planner">จำลองบิ้ว</button>
       <button class="tab" data-tab="manual">คู่มือ</button>
+      <button class="tab help-tab" data-tab="help" title="คู่มือปุ่มและคีย์ลัด" aria-label="เปิดคู่มือปุ่มและคีย์ลัด">?</button>
     </nav>
     <strong class="title" id="title">วิกิเกม NightCamp</strong>
     <div class="actions">
@@ -61,6 +62,10 @@
         if (suppressTabClick) {
           suppressTabClick = false;
           event.preventDefault();
+          return;
+        }
+        if (tab.dataset.tab === 'help') {
+          api.action(tool, 'help');
           return;
         }
         if (tab.dataset.tab !== tool) api.action(tool, `tab:${tab.dataset.tab}`);

@@ -1427,13 +1427,16 @@ document.addEventListener('keydown', async (event) => {
   await loadAppHotkeys();
 });
 loadAppHotkeys();
-document.getElementById('btn-help')?.addEventListener('click', () => {
+function openHelpDialog() {
   // ไม่มี dialog = ไม่ต้องซ่อนเกม/วิกิ (เคยทำให้ layout เป็น null ค้างจนจอดำ)
   if (!helpDialog) return;
   state.helpOpen = true;
   pushLayout();
   if (!helpDialog.open) helpDialog.showModal();
-});
+}
+document.getElementById('btn-help')?.addEventListener('click', openHelpDialog);
+// ปุ่ม ? ในแถบหัวหน้าต่างวิกิ/บิ้ว/คู่มือ
+if (typeof bridge.onHelpOpen === 'function') bridge.onHelpOpen(openHelpDialog);
 if (helpDialog) helpDialog.addEventListener('close', () => {
   state.helpOpen = false;
   scheduleLayout();

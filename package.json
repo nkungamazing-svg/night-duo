@@ -1,7 +1,7 @@
 {
   "name": "nightcamp-dual",
   "productName": "NightCamp Dual",
-  "version": "1.3.7",
+  "version": "1.3.8",
   "description": "เปิดเกม NightCamp สองจอพร้อมกัน แต่ละจอแยก Session, โหมดหลับประหยัดพลังงาน และเครื่องมือช่วยเล่น",
   "main": "main.js",
   "author": "NightCamp Dual",
@@ -20,7 +20,7 @@
     "productName": "NightCamp Dual",
     "copyright": "Copyright © 2026 NightCamp Dual",
     "releaseInfo": {
-      "releaseNotes": "NightCamp Dual 1.3.7\n\n- ย้ายปุ่ม ? ไปท้ายแถบเครื่องมือ ปุ่มวิกิ/บิ้ว/คู่มือเหลือไอคอน และเอาปุ่มสลับจอซ้าย-ขวาออก\n- หน้าคู่มือใหม่: ขึ้นด้วยปุ่มที่ใช้บ่อย ตามด้วยทำอะไรได้/แก้อะไรได้ ข้อความสั้นลง\n- ปุ่มซ่อน/ขยาย/ปิด แยกสีชัด และเลขจอ 1/2 เปลี่ยนสีตามสถานะ (เขียว/เหลือง/ม่วง/แดง)\n- แก้จอดำและหน้าวิกิขาวหลังกด ? (dialog คู่มือหายไปตั้งแต่ 1.3.3) และซ่อน View ด้วย setVisible"
+      "releaseNotes": "NightCamp Dual 1.3.8\n\n- แก้ crash ReferenceError orderedViews ที่ทำให้ขึ้นหน้าต่าง Error หลังแพตช์ 1.3.7\n- เพิ่มแท็บ ? ต่อท้าย วิกิ/บิ้ว/คู่มือ ในแถบหัวเครื่องมือ กดแล้วเปิดคู่มือ (ยังมีปุ่ม ? บนแถบบนอีกปุ่ม)"
     },
     "directories": {
       "output": "dist",
