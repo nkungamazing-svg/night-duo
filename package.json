@@ -1,7 +1,7 @@
 {
   "name": "nightcamp-dual",
   "productName": "NightCamp Dual",
-  "version": "1.3.9",
+  "version": "1.3.10",
   "description": "เปิดเกม NightCamp สองจอพร้อมกัน แต่ละจอแยก Session, โหมดหลับประหยัดพลังงาน และเครื่องมือช่วยเล่น",
   "main": "main.js",
   "author": "NightCamp Dual",
@@ -20,7 +20,7 @@
     "productName": "NightCamp Dual",
     "copyright": "Copyright © 2026 NightCamp Dual",
     "releaseInfo": {
-      "releaseNotes": "NightCamp Dual 1.3.9\n\n- ปุ่ม ? แสดงคู่มือในหน้าต่างเครื่องมือ (แท็บ ? ต่อจาก วิกิ/บิ้ว/คู่มือ) แทนกล่องลอยกลางจอ\n- เอาปุ่ม ? บนแถบบนออก"
+      "releaseNotes": "NightCamp Dual 1.3.10\n\n- แถบบนใหม่: ชิปสถานะจอ 1/2 แสดง ออนไลน์ / หลับ + เวลานับ / ปิดอยู่ / มีปัญหา\n- ปุ่มเครื่องมือเป็น ไอคอน + wiki, Night Mode อยู่ซ้าย, ปุ่มอัปเดตแสดง V 1.3.10 ล่าสุดแล้ว ทางขวา\n- เอาปุ่มหลับออกจากแถบหัวจอเกม — กดซ่อนคือหลับ (ปลุกด้วยปุ่ม 1/2)"
     },
     "directories": {
       "output": "dist",

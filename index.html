@@ -135,12 +135,16 @@
             <h1>NightCamp <span>Dual</span></h1>
           </div>
         </div>
-        <div class="screen-toggles" role="group" aria-label="ซ่อน/แสดงจอ">
-          <button class="screen-chip active" data-screen="0" title="ซ่อนจอ #1 (โหมดหลับ) — เปิดกลับได้">
-            <svg class="icon" data-role="chip-icon"><use href="#i-moon" /></svg><span>1</span>
+        <div class="screen-toggles" role="group" aria-label="สถานะจอ">
+          <button class="screen-chip is-online" data-screen="0" title="จอ #1">
+            <svg class="icon" data-role="chip-icon"><use href="#i-moon" /></svg>
+            <span class="chip-num">1</span>
+            <span class="chip-status" data-role="chip-status">ออนไลน์</span>
           </button>
-          <button class="screen-chip active" data-screen="1" title="ซ่อนจอ #2 (โหมดหลับ) — เปิดกลับได้">
-            <svg class="icon" data-role="chip-icon"><use href="#i-moon" /></svg><span>2</span>
+          <button class="screen-chip is-online" data-screen="1" title="จอ #2">
+            <svg class="icon" data-role="chip-icon"><use href="#i-moon" /></svg>
+            <span class="chip-num">2</span>
+            <span class="chip-status" data-role="chip-status">ออนไลน์</span>
           </button>
         </div>
         <div class="top-meta">
@@ -150,26 +154,24 @@
             <strong id="ram-total">–</strong>
             <span>MB</span>
           </div>
-          <span class="version-chip" id="version-chip">v1.0.0</span>
         </div>
+        <div class="top-action-group" aria-label="เครื่องมือ">
+          <button class="btn ghost tools-btn" id="btn-tools" title="เปิดวิกิเกม จำลองบิ้ว คู่มือ หรือคู่มือการใช้งาน" aria-label="เปิดเครื่องมือ">
+            <svg class="icon"><use href="#i-book" /></svg>
+            <span>wiki</span>
+          </button>
+        </div>
+        <button class="btn ghost night-toggle" id="btn-night-mode" title="Night Mode: หลับทั้งสองจอ ปิดเสียง และลดงานเบื้องหลัง เกมและเซสชันไม่รีโหลด">
+          <svg class="icon" data-role="night-icon"><use href="#i-moon" /></svg>
+          <span id="night-mode-label">Night Mode</span>
+        </button>
       </div>
 
       <div class="top-actions">
-        <div class="top-action-group" aria-label="เครื่องมือ">
-          <button class="btn ghost icon-only" id="btn-tools" title="เปิดวิกิเกม จำลองบิ้ว หรือคู่มือ" aria-label="เปิดวิกิเกม จำลองบิ้ว หรือคู่มือ">
-            <svg class="icon"><use href="#i-book" /></svg>
-          </button>
-        </div>
-        <div class="top-action-group" aria-label="พลังงานและอัปเดต">
-          <button class="btn ghost night-toggle" id="btn-night-mode" title="Night Mode: ซ่อนจอ ปิดเสียง และลดงานเบื้องหลัง เกมและเซสชันไม่รีโหลด แต่อาจทำให้ตัวจับเวลาในเกมช้าลง">
-            <svg class="icon" data-role="night-icon"><use href="#i-moon" /></svg>
-            <span id="night-mode-label">Night Mode</span>
-          </button>
-          <button class="btn ghost update-btn" id="btn-check-update" title="ตรวจสอบอัปเดต">
-            <svg class="icon"><use href="#i-refresh" /></svg>
-            <span id="update-label">ตรวจสอบอัปเดต</span>
-          </button>
-        </div>
+        <button class="btn ghost update-btn" id="btn-check-update" title="ตรวจสอบอัปเดต">
+          <svg class="icon"><use href="#i-refresh" /></svg>
+          <span id="update-label">ตรวจสอบอัปเดต</span>
+        </button>
       </div>
     </header>
 
@@ -261,11 +263,7 @@
             <button class="btn small" data-action="mute" data-role="mute" title="ปิด/เปิดเสียง">
               <svg class="icon" data-role="mute-icon"><use href="#i-volume" /></svg>
             </button>
-            <button class="btn small sleep" data-action="sleep" data-role="sleep" title="หลับจอนี้และลดงานเบื้องหลัง เกมและเซสชันไม่รีโหลด แต่อาจทำให้ตัวจับเวลาในเกมช้าลง">
-              <svg class="icon" data-role="sleep-icon"><use href="#i-moon" /></svg>
-              <span data-role="sleep-label">หลับ</span>
-            </button>
-            <button class="btn small hide" data-action="hide" title="ซ่อนจอ (เกมยังทำงาน) — เปิดด้วยปุ่ม 1/2" aria-label="ซ่อนจอ">
+            <button class="btn small hide" data-action="hide" title="หลับจอ (ซ่อน + ลดงานเบื้องหลัง) — ปลุกด้วยปุ่ม 1/2" aria-label="หลับจอ">
               <svg class="icon"><use href="#i-minimize" /></svg>
             </button>
             <button class="btn small" data-action="maximize" title="ขยายเต็มพื้นที่ (คลิกอีกครั้งเพื่อคืนขนาด)" aria-label="ขยายเต็มพื้นที่">
@@ -372,11 +370,7 @@
             <button class="btn small" data-action="mute" data-role="mute" title="ปิด/เปิดเสียง">
               <svg class="icon" data-role="mute-icon"><use href="#i-volume" /></svg>
             </button>
-            <button class="btn small sleep" data-action="sleep" data-role="sleep" title="หลับจอนี้และลดงานเบื้องหลัง เกมและเซสชันไม่รีโหลด แต่อาจทำให้ตัวจับเวลาในเกมช้าลง">
-              <svg class="icon" data-role="sleep-icon"><use href="#i-moon" /></svg>
-              <span data-role="sleep-label">หลับ</span>
-            </button>
-            <button class="btn small hide" data-action="hide" title="ซ่อนจอ (เกมยังทำงาน) — เปิดด้วยปุ่ม 1/2" aria-label="ซ่อนจอ">
+            <button class="btn small hide" data-action="hide" title="หลับจอ (ซ่อน + ลดงานเบื้องหลัง) — ปลุกด้วยปุ่ม 1/2" aria-label="หลับจอ">
               <svg class="icon"><use href="#i-minimize" /></svg>
             </button>
             <button class="btn small" data-action="maximize" title="ขยายเต็มพื้นที่ (คลิกอีกครั้งเพื่อคืนขนาด)" aria-label="ขยายเต็มพื้นที่">

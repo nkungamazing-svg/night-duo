@@ -101,11 +101,7 @@
       <button data-action="mute" title="ปิด/เปิดเสียง">
         <svg class="icon" data-role="mute-icon"><use href="#i-volume" /></svg>
       </button>
-      <button class="sleep" data-action="sleep" title="หลับจอนี้และลดงานเบื้องหลัง (ตัวจับเวลาเกมอาจช้าลง)">
-        <svg class="icon" data-role="sleep-icon"><use href="#i-moon" /></svg>
-        <span data-role="sleep-label">หลับ</span>
-      </button>
-      <button class="hide-btn" data-action="hide" title="ซ่อนจอ (เกมยังทำงาน)" aria-label="ซ่อนจอ">
+      <button class="hide-btn" data-action="hide" title="หลับจอ (ซ่อน + ลดงานเบื้องหลัง) — ปลุกด้วยปุ่ม 1/2" aria-label="หลับจอ">
         <svg class="icon"><use href="#i-minimize" /></svg>
       </button>
       <button class="max-btn" data-action="maximize" title="ขยายเต็มพื้นที่ / คืนขนาด" aria-label="ขยายหรือคืนขนาด">
@@ -223,10 +219,6 @@
       const mute = document.querySelector('[data-action="mute"]');
       useHref('[data-action="mute"]', state.muted ? 'i-volume-x' : 'i-volume');
       mute.title = state.muted ? 'เปิดเสียง' : 'ปิดเสียง';
-      const sleep = document.querySelector('[data-action="sleep"]');
-      useHref('[data-action="sleep"]', state.sleeping ? 'i-sun' : 'i-moon');
-      sleep.title = state.sleeping ? 'ปลุก' : 'หลับจอนี้และลดงานเบื้องหลัง (ตัวจับเวลาเกมอาจช้าลง)';
-      sleep.querySelector('[data-role="sleep-label"]').textContent = state.sleeping ? 'ตื่น' : 'หลับ';
       document.querySelector('[data-action="reload"]').disabled = Boolean(state.sleeping);
     });
   </script>

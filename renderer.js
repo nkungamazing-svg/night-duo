@@ -190,6 +190,40 @@ function updateSleepText(index) {
   if (dom.sleepTagText) dom.sleepTagText.textContent = text;
 }
 
+// ปุ่มสถานะจอบนแถบบน: ไอคอน + ข้อความ (ออนไลน์ / หลับนับเวลา / ปิดอยู่)
+function screenChipInfo(index) {
+  const slot = state.slots[index] || {};
+  if (state.closed[index]) return { cls: 'off', text: 'ปิดอยู่', icon: '#i-power' };
+  if (slot.error) return { cls: 'error', text: 'มีปัญหา', icon: '#i-alert' };
+  if (slot.sleeping || state.hidden[index]) {
+    const since = Number(slot.sleepingSince) || 0;
+    return { cls: 'sleeping', text: since ? `หลับ ${formatDuration(Date.now() - since)}` : 'หลับ', icon: '#i-sun' };
+  }
+  if (slot.unresponsive) return { cls: 'loading', text: 'ตอบสนองช้า', icon: '#i-moon' };
+  if (slot.loading) return { cls: 'loading', text: 'กำลังโหลด', icon: '#i-moon' };
+  return { cls: 'online', text: 'ออนไลน์', icon: '#i-moon' };
+}
+
+function renderScreenChip(index) {
+  const chip = els.screenChips[index];
+  if (!chip) return;
+  const info = screenChipInfo(index);
+  const isClosed = Boolean(state.closed[index]);
+  const isHidden = Boolean(state.hidden[index]);
+  chip.classList.toggle('active', !isHidden && !isClosed);
+  for (const name of ['is-online', 'is-loading', 'is-sleeping', 'is-error', 'is-off']) chip.classList.remove(name);
+  chip.classList.add(`is-${info.cls}`);
+  const label = chip.querySelector('[data-role="chip-status"]');
+  if (label) label.textContent = info.text;
+  chip.title = isClosed
+    ? `เปิดจอ #${index + 1}`
+    : info.cls === 'sleeping'
+      ? `ปลุกจอ #${index + 1} (หลับอยู่)`
+      : `หลับจอ #${index + 1} (ซ่อน + ลดงานเบื้องหลัง)`;
+  const icon = chip.querySelector('use');
+  if (icon) icon.setAttribute('href', info.icon);
+}
+
 function renderSlot(index) {
   const slot = state.slots[index];
   const dom = els.slots[index];
@@ -214,26 +248,7 @@ function renderSlot(index) {
     ? 'RAM ของจอนี้สูงมาก (' + formatMb(slot.ram) + ' MB) — ถ้าเกมสะดุด ให้หลับหรือปิดจอนี้แล้วเปิดใหม่เพื่อคืนแรม'
     : 'RAM รวมของ Session จอนี้ (' + (slot.ramProcesses || 1) + ' process)';
 
-  const chip = els.screenChips[index];
-  if (chip) {
-    const isClosed = Boolean(state.closed[index]);
-    // สีของเลขจอบนแถบบนบอกสถานะจริง: เขียว=ออนไลน์ เหลือง=โหลด ม่วง=หลับ แดง=มีปัญหา
-    const chipStatus = isClosed
-      ? 'off'
-      : slot.error
-        ? 'error'
-        : slot.sleeping || isHidden
-          ? 'sleeping'
-          : slot.loading || slot.unresponsive
-            ? 'loading'
-            : 'online';
-    chip.classList.toggle('active', !isHidden && !isClosed);
-    for (const name of ['is-online', 'is-loading', 'is-sleeping', 'is-error', 'is-off']) chip.classList.remove(name);
-    chip.classList.add(`is-${chipStatus}`);
-    chip.title = isClosed ? `เปิดจอ #${index + 1}` : isHidden ? `ปลุกจอ #${index + 1}` : `ซ่อนจอ #${index + 1} (เกมยังทำงาน)`;
-    const chipIcon = chip.querySelector('use');
-    if (chipIcon) chipIcon.setAttribute('href', isClosed ? '#i-power' : isHidden ? '#i-sun' : '#i-moon');
-  }
+  renderScreenChip(index);
 
   const effectivelyMuted = Boolean(slot.sleeping || slot.muted);
   if (dom.muteIcon) {
@@ -248,11 +263,12 @@ function renderSlot(index) {
 
   dom.reload.disabled = Boolean(slot.sleeping);
 
-  if (dom.sleepIcon) {
-    dom.sleepIcon.setAttribute('href', slot.sleeping ? '#i-sun' : '#i-moon');
+  // ปุ่มหลับถูกเอาออกจากแถบหัวจอแล้ว — การซ่อนจอคือการหลับ
+  if (dom.sleep) {
+    if (dom.sleepIcon) dom.sleepIcon.setAttribute('href', slot.sleeping ? '#i-sun' : '#i-moon');
+    if (dom.sleepLabel) dom.sleepLabel.textContent = slot.sleeping ? 'ปลุก' : 'หลับ';
+    dom.sleep.title = slot.sleeping ? 'ปลุกจอนี้' : 'หลับจอนี้และลดงานเบื้องหลัง (ตัวจับเวลาเกมอาจช้าลง)';
   }
-  if (dom.sleepLabel) dom.sleepLabel.textContent = slot.sleeping ? 'ปลุก' : 'หลับ';
-  dom.sleep.title = slot.sleeping ? 'ปลุกจอนี้' : 'หลับจอนี้และลดงานเบื้องหลัง (ตัวจับเวลาเกมอาจช้าลง)';
 
   dom.sleepTag.hidden = !slot.sleeping;
   dom.sleepOverlay.hidden = !slot.sleeping;
@@ -267,7 +283,7 @@ function renderSlot(index) {
 }
 
 function renderTopbar() {
-  els.version.textContent = `v${state.version || '1.0.0'}`;
+  if (els.version) els.version.textContent = `v${state.version || '1.0.0'}`;
   if (els.footerVersion) els.footerVersion.textContent = `v${state.version || '1.0.0'}`;
   els.ramTotal.textContent = state.totalRam ? formatMb(state.totalRam) : '–';
 
@@ -322,12 +338,13 @@ function renderUpdateButton() {
   els.checkUpdate.classList.toggle('is-busy', busy);
   els.checkUpdate.classList.toggle('is-ready', update.status === 'downloaded');
 
-  let label = 'ตรวจสอบอัปเดต';
+  const version = `V ${state.version || '1.0.0'}`;
+  let label = version;
   if (update.status === 'checking') label = 'กำลังตรวจสอบ…';
   else if (update.status === 'available') label = `อัปเดต v${update.availableVersion || ''}`.trim();
   else if (update.status === 'downloading') label = `ดาวน์โหลด ${Math.round(update.percent || 0)}%`;
   else if (update.status === 'downloaded') label = 'ติดตั้งอัปเดต';
-  else if (update.status === 'not-available') label = 'ล่าสุดแล้ว';
+  else if (update.status === 'not-available') label = `${version} ล่าสุดแล้ว`;
   else if (update.status === 'error') label = 'อัปเดตไม่สำเร็จ';
   else if (update.status === 'dev') label = 'โหมดพัฒนา';
   else if (update.status === 'disabled') label = 'ยังไม่ตั้งค่าอัปเดต';
@@ -724,14 +741,7 @@ function syncScreens() {
     if (!dom) return;
     dom.root.classList.toggle('closed', Boolean(state.closed[index]));
   });
-  els.screenChips.forEach((chip, index) => {
-    const isClosed = Boolean(state.closed[index]);
-    const isHidden = Boolean(state.hidden[index]);
-    chip.classList.toggle('active', !isClosed && !isHidden);
-    chip.title = isClosed ? `เปิดจอ #${index + 1}` : isHidden ? `ปลุกจอ #${index + 1}` : `ซ่อนจอ #${index + 1} (เกมยังทำงาน)`;
-    const icon = chip.querySelector('use');
-    if (icon) icon.setAttribute('href', isClosed ? '#i-power' : isHidden ? '#i-sun' : '#i-moon');
-  });
+  els.screenChips.forEach((_chip, index) => renderScreenChip(index));
   els.slotsRoot.classList.toggle('single', state.closed.filter((closed, index) => closed || state.hidden[index]).length === state.closed.length - 1);
   applySplit();
   scheduleLayout();
@@ -1755,6 +1765,7 @@ setInterval(() => {
   // Night Mode: ไม่ต้องคำนวณ/วาด UI ทุกวินาที (เกมยังทำงานปกติ)
   if (state.night.active) return;
   state.slots.forEach((_slot, index) => updateSleepText(index));
+  els.screenChips.forEach((_chip, index) => renderScreenChip(index));
 
   // กันกรณีจอเปลี่ยน scale / ย้ายหน้าต่างระหว่างมอนิเตอร์ แล้วตำแหน่งไม่ตรง
   const signature = els.slots
