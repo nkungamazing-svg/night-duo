@@ -239,7 +239,7 @@ function renderSlot(index) {
     dom.sleepIcon.setAttribute('href', slot.sleeping ? '#i-sun' : '#i-moon');
   }
   if (dom.sleepLabel) dom.sleepLabel.textContent = slot.sleeping ? 'ปลุก' : 'หลับ';
-  dom.sleep.title = slot.sleeping ? 'ปลุกจอนี้' : 'โหมดหลับ (เกมยังทำงาน)';
+  dom.sleep.title = slot.sleeping ? 'ปลุกจอนี้' : 'หลับจอนี้และลดงานเบื้องหลัง (ตัวจับเวลาเกมอาจช้าลง)';
 
   dom.sleepTag.hidden = !slot.sleeping;
   dom.sleepOverlay.hidden = !slot.sleeping;
@@ -282,29 +282,23 @@ function renderNight() {
     const name = card.querySelector('[data-night-name]');
     const status = card.querySelector('[data-night-status]');
     const ram = card.querySelector('[data-night-ram]');
-    const inGame = card.querySelector('[data-night-game]');
     if (name) name.textContent = state.names[index];
     if (status) {
       status.textContent = slot.error
-        ? `ปัญหา: ${slot.error.description || slot.error.code}`
+        ? 'มีปัญหา'
         : slot.loading
           ? 'กำลังโหลด…'
-          : 'ออนไลน์ · WebContents เดิม';
+          : 'ออนไลน์';
+      status.title = slot.error ? (slot.error.description || slot.error.code || '') : '';
       status.classList.toggle('is-bad', Boolean(slot.error));
     }
     if (ram) ram.textContent = `RAM ${slot.ram ? formatMb(slot.ram) : '–'} MB`;
-    if (inGame) {
-      // บอทในเกมเป็นของหน้าเกมเอง: แอปไม่ส่งคำสั่ง/ไม่รีโหลด จึงไม่รายงานสถานะบอทของแอปที่นี่
-      inGame.textContent = slot.error
-        ? 'ในเกม: ตรวจสอบการเชื่อมต่อ'
-        : 'ในเกม: ไม่ถูกแตะ (บอทในเกมทำงานต่อ)';
-    }
   });
 
   if (els.nightNote) {
     els.nightNote.textContent = night.throttle
-                ? 'Throttling เปิดอยู่ (ทดลอง) — ถ้าเกมช้าหรือบอทในเกมผิดปกติ ให้กด “ปิด Throttling ทันที” หรือ Ctrl+Alt+T'
-      : 'ปิดเสียงทั้งสองจอแล้ว (คืนค่าเดิมเมื่อออก) · ไม่แตะ Throttling ของเกม · RAM monitor ทุก 10 วินาที · เกมและบอทในเกมทำงานต่อเนื่อง';
+      ? 'ลดงานเบื้องหลังเปิดอยู่ · เกมไม่รีโหลด · ถ้าเกมสะดุดให้กด “ปิดทันที” หรือ Ctrl+Alt+T'
+      : 'ลดงานเบื้องหลังปิดอยู่ · เกมและเซสชันยังทำงานปกติ · ตรวจ RAM ทุก 10 วินาที';
   }
 }
 
@@ -495,7 +489,8 @@ function pushLayout() {
   });
   const headers = els.slots.map((dom, index) => {
     if (state.timelineOpen || state.helpOpen) return null;
-    if (!dom || state.closed[index] || state.slots[index].sleeping) return null;
+    // แสดงแถบหัวต่อแม้จอหลับ เพื่อให้กดซ่อน/ขยาย/ปิดได้ระหว่างหลับ
+    if (!dom || state.closed[index] || state.hidden[index]) return null;
     const head = dom.root.querySelector('.slot-head');
     const rect = head && head.getBoundingClientRect();
     if (!rect || rect.width < 40 || rect.height < 12) return null;
@@ -580,6 +575,28 @@ function applyToolWindowBox(name, box) {
   element.style.width = `${w * 100}%`;
   element.style.height = `${h * 100}%`;
   element.style.zIndex = name === state.frontTool ? '3' : '1';
+}
+
+const toolRestoreBoxes = {};
+
+// ขยายหน้าต่างเครื่องมือ (วิกิ/จำลองบิ้ว/คู่มือ) เต็มพื้นที่ แล้วกดอีกครั้งเพื่อคืนขนาดเดิม
+function toggleToolMaximize(name) {
+  if (!Object.hasOwn(state.tools, name) || !state.toolWindows[name]) return;
+  const box = state.toolWindows[name];
+  const isMaximized = box.x <= 0.002 && box.y <= 0.002 && box.w >= 0.998 && box.h >= 0.998;
+  if (isMaximized) {
+    const restore = toolRestoreBoxes[name];
+    state.toolWindows[name] = restore ? { ...restore } : { x: 0.08, y: 0.08, w: 0.48, h: 0.72 };
+    toolRestoreBoxes[name] = null;
+  } else {
+    toolRestoreBoxes[name] = { ...box };
+    state.toolWindows[name] = { x: 0, y: 0, w: 1, h: 1 };
+  }
+  state.frontTool = name;
+  state.frontWindow = -1;
+  renderToolWindows();
+  scheduleLayout();
+  saveUi();
 }
 
 function resizeToolWindowFromRect(name, operation, dx, dy) {
@@ -1173,6 +1190,9 @@ function setupToolWindowControls() {
   document.querySelectorAll('[data-tool-hide],[data-tool-close]').forEach((button) => {
     button.addEventListener('click', () => setToolOpen(button.dataset.toolHide || button.dataset.toolClose, false));
   });
+  document.querySelectorAll('[data-tool-maximize]').forEach((button) => {
+    button.addEventListener('click', () => toggleToolMaximize(button.dataset.toolMaximize));
+  });
 }
 
 /* ------------------------------------------------------------------ */
@@ -1542,7 +1562,7 @@ bridge.onNight((night) => {
 bridge.onNightEmergency(() => {
   state.night = { ...state.night, throttle: false };
   renderNight();
-  if (els.nightNote) els.nightNote.textContent = 'ปิด Throttling แล้ว (โหมดปลอดภัย) — เกมและเซสชันยังทำงานต่อเนื่อง';
+  if (els.nightNote) els.nightNote.textContent = 'ปิด Night throttling แล้ว; จอที่หลับแยกจอยังคงลดงานเบื้องหลัง · เกมและเซสชันไม่รีโหลด';
 });
 
 bridge.onMetrics((metrics) => {
@@ -1662,8 +1682,13 @@ bridge.onToolOverlayPointer((payload) => {
     scheduleLayout();
   }
 });
-bridge.onToolOverlayAction(({ tool }) => {
-  if (TOOL_KEYS.includes(tool)) setToolOpen(tool, false);
+bridge.onToolOverlayAction((payload) => {
+  if (!payload || !TOOL_KEYS.includes(payload.tool)) return;
+  if (payload.action === 'maximize') {
+    toggleToolMaximize(payload.tool);
+    return;
+  }
+  setToolOpen(payload.tool, false);
 });
 setupBotPanels();
 setupGameWindowControls();

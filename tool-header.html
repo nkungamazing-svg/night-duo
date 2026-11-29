@@ -12,12 +12,22 @@
     .tab.active { color: #ffd184; background: #171b25; border-color: rgba(255,179,71,.45); }
     .title { display: none; }
     .actions { display: flex; gap: 4px; flex: 0 0 auto; }
-    button { width: 27px; height: 26px; border: 1px solid #384158; border-radius: 7px; background: #1b2231; color: #edf0f8; font: inherit; cursor: pointer; }
+    .actions button { display: grid; place-items: center; padding: 0; }
+    .actions button.close:hover { border-color: #fb7185; background: #512632; }
+    .icon { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+    button { min-width: 27px; height: 26px; padding: 0 8px; border: 1px solid #384158; border-radius: 7px; background: #1b2231; color: #edf0f8; font: inherit; cursor: pointer; }
     button:hover { border-color: #e4aa4c; background: #34291b; }
     .bar.dragging { border-color: #ffbe5c; box-shadow: 0 0 0 2px #ffbe5c88, 0 3px 10px #0008; }
   </style>
 </head>
 <body>
+  <svg aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden">
+    <defs>
+      <symbol id="i-minimize" viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12" /></symbol>
+      <symbol id="i-expand" viewBox="0 0 24 24"><path d="M9 4H4v5" /><path d="M4 4l6 6" /><path d="M15 20h5v-5" /><path d="M20 20l-6-6" /></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></symbol>
+    </defs>
+  </svg>
   <header class="bar" id="bar">
     <nav class="tabs" aria-label="แท็บเครื่องมือ">
       <button class="tab" data-tab="wiki">วิกิเกม</button>
@@ -26,8 +36,15 @@
     </nav>
     <strong class="title" id="title">วิกิเกม NightCamp</strong>
     <div class="actions">
-      <button data-action="hide" title="ซ่อนหน้าต่าง">—</button>
-      <button data-action="close" title="ปิดหน้าต่าง">×</button>
+      <button data-action="hide" title="ซ่อนหน้าต่าง" aria-label="ซ่อนหน้าต่าง">
+        <svg class="icon"><use href="#i-minimize" /></svg>
+      </button>
+      <button data-action="maximize" title="ขยายเต็มพื้นที่ / คืนขนาด" aria-label="ขยายเต็มพื้นที่">
+        <svg class="icon"><use href="#i-expand" /></svg>
+      </button>
+      <button class="close" data-action="close" title="ปิดหน้าต่าง" aria-label="ปิดหน้าต่าง">
+        <svg class="icon"><use href="#i-close" /></svg>
+      </button>
     </div>
   </header>
   <script>

@@ -398,27 +398,8 @@ class BotManager {
           return { ok: true, percent, message: this.states[index].message };
         }
       }
-      const ocr = await this.runLocalOcr(index);
-      if (ocr.ok) {
-        const weightLines = (ocr.lines || []).filter((line) => Number(line.confidence) >= 0.5 && /น้ำหนัก|weight/i.test(String(line.text || '')));
-        for (const line of weightLines) {
-          const text = String(line.text || '');
-          const ratio = text.match(/(?:น้ำหนัก|weight).*?(\d[\d,.]*)\s*(?:\/|จาก)\s*(\d[\d,.]*)/i);
-          const percentMatch = text.match(/(?:น้ำหนัก|weight).*?(\d{1,3})\s*%/i);
-          const percent = ratio
-            ? Math.round((Number(ratio[1].replace(/,/g, '')) / Number(ratio[2].replace(/,/g, ''))) * 100)
-            : percentMatch ? Number(percentMatch[1]) : NaN;
-          if (Number.isFinite(percent) && percent >= 0 && percent <= 100) {
-            this.states[index].weightPercent = percent;
-            this.states[index].message = `น้ำหนัก ${percent}% (OpenThai OCR ในเครื่อง)`;
-            this.log(index, `อ่านน้ำหนักด้วย OCR ในเครื่องได้ ${percent}%`);
-            this.publish();
-            return { ok: true, percent, message: this.states[index].message };
-          }
-        }
-      }
       const message = result.canvasCount
-        ? `OpenThai OCR ในเครื่องยังไม่พบค่าน้ำหนัก; พบ Canvas ${result.canvasCount} รายการ${this.config.image?.weightBar ? '' : ' หากมีแถบน้ำหนักให้ตั้งค่าพิกัดใน bot-config.json'}`
+        ? `อ่านค่าน้ำหนักจาก DOM/ภาพไม่สำเร็จ; พบ Canvas ${result.canvasCount} รายการ${this.config.image?.weightBar ? '' : ' หากมีแถบน้ำหนักให้ตั้งค่าพิกัดใน bot-config.json'}`
         : 'ไม่พบข้อความน้ำหนักบนหน้าจอเกม';
       this.states[index].message = message;
       this.log(index, message);

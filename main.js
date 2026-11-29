@@ -18,7 +18,8 @@ const {
   Tray,
   Menu,
   nativeImage,
-  webContents
+  webContents,
+  dialog
 } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const { searchWiki, loadWikiData, isKnownItemName, getWikiStatus, getWikiMaps } = require('./wiki-data');
@@ -78,9 +79,6 @@ let snapPreviewWindow = null;
 let snapPreviewLoaded = false;
 let pendingSnapPreview = null;
 let metricsTimer = null;
-const sleepStatusTimers = Array(SLOT_COUNT).fill(null);
-const SLEEP_STATUS_POLL_MS = 2 * 60 * 1000;
-
 const slots = [];
 const slotRects = Array(SLOT_COUNT).fill(null);
 const slotHeaderRects = Array(SLOT_COUNT).fill(null);
@@ -208,7 +206,6 @@ function slotSnapshot(slot) {
     ramTier: slot.ramTier || '',
     sleepingSince: slot.sleepingSince || 0,
     ram: slot.ram || 0,
-    sleepStatus: slot.sleepStatus || null,
     error: slot.error
       ? { code: slot.error.code, description: slot.error.description, url: slot.error.url }
       : null
@@ -306,7 +303,6 @@ function createSlot(index, options = {}) {
     wc,
     sleeping: false,
     sleepingSince: 0,
-    sleepStatus: { life: 'รอตรวจ', inventory: 'รอตรวจ', level: '—', levelUp: false, checkedAt: 0 },
     loading: true,
     attached: false,
     muted: Boolean(options.muted) || Boolean(nightState.active),
@@ -319,18 +315,17 @@ function createSlot(index, options = {}) {
   slots[index] = slot;
   ensureWindowZOrder(`game:${index}`);
 
-  setSlotThrottling(slot, activeWorkspace !== 'games' && activeWorkspace !== `game${index + 1}`);
+  setSlotThrottling(slot);
   wireSlotEvents(slot);
   attachWikiShortcut(wc, () => index);
   loadGame(slot);
 }
 
-function setSlotThrottling(slot, throttled) {
+function setSlotThrottling(slot) {
   if (!slot || !slot.wc || slot.wc.isDestroyed()) return;
   if (typeof slot.wc.setBackgroundThrottling !== 'function') return;
-  // โหมดปลอดภัย: Throttling มีผลเฉพาะเมื่อผู้ใช้เปิดทดลองเองใน Night Mode
-  // (ค่าเริ่มต้น = ปิด เพราะเกม/บอทในเกมอาจพึ่ง timer ของหน้าเว็บ)
-  const value = Boolean(throttled && nightState.active && nightState.throttle);
+  // หลับรายจอและ Night Mode ลดงานเบื้องหลัง แต่คง WebContents / Session เดิมไว้
+  const value = Boolean(slot.sleeping || (nightState.active && nightState.throttle));
   try {
     slot.wc.setBackgroundThrottling(value);
     slot.throttled = value;
@@ -340,16 +335,8 @@ function setSlotThrottling(slot, throttled) {
 }
 
 function applyThrottling() {
-  const enabled = Boolean(nightState.active && nightState.throttle);
   for (const slot of slots) {
-    if (!slot || !slot.wc || slot.wc.isDestroyed()) continue;
-    if (typeof slot.wc.setBackgroundThrottling !== 'function') continue;
-    try {
-      slot.wc.setBackgroundThrottling(enabled);
-      slot.throttled = enabled;
-    } catch {
-      /* ไม่รองรับในเวอร์ชันนี้ */
-    }
+    setSlotThrottling(slot);
   }
 }
 
@@ -381,9 +368,8 @@ function setNightMode(active) {
     return;
   }
   nightState.active = next;
+  nightState.throttle = next;
   if (next) {
-    // เริ่มที่โหมดปลอดภัยเสมอ: ไม่เปิด Throttling อัตโนมัติ
-    nightState.throttle = false;
     // รวมโหมดหลับไว้ใน Night Mode: ปิดเสียงทุกจอ แต่จำค่าเดิมไว้คืนตอนปิดโหมด
     for (const slot of slots) {
       if (!slot) continue;
@@ -391,8 +377,6 @@ function setNightMode(active) {
       slot.muted = true;
       applySlotAudio(slot);
     }
-    for (const timer of sleepStatusTimers) clearTimeout(timer);
-    sleepStatusTimers.fill(null);
     hideSnapPreview();
     closeToolView('wiki');
     closeToolView('planner');
@@ -427,6 +411,14 @@ function setNightThrottle(enabled) {
 
 function wireSlotEvents(slot) {
   const wc = slot.wc;
+
+  // หน้าเกมอาจมี beforeunload: ตอนปิดโปรแกรมต้องยอมให้ปิดได้ ไม่งั้น app.quit() จะค้าง
+  wc.on('will-prevent-unload', (event) => {
+    if (app.isQuitting) {
+      appendLog('slots.log', `slot${slot.index + 1} will-prevent-unload allowed (quitting)`);
+      event.preventDefault();
+    }
+  });
 
   wc.on('console-message', (event) => {
     const message = event && event.message;
@@ -582,8 +574,6 @@ function recoverSlot(index, reason) {
   const muted = Boolean(old.muted);
   const sleeping = Boolean(old.sleeping);
   appendLog('slots.log', `slot${index + 1} auto-recovery start (${reason})`);
-  clearTimeout(sleepStatusTimers[index]);
-  sleepStatusTimers[index] = null;
   releaseSlotView(old);
   slots[index] = null;
   try {
@@ -695,15 +685,10 @@ function setSlotSleep(slot, sleeping) {
   const muted = slot.muted;
   slot.sleeping = Boolean(sleeping);
   slot.sleepingSince = slot.sleeping ? Date.now() : 0;
-  if (!slot.sleeping && slot.sleepStatus) slot.sleepStatus.levelUp = false;
   if (!slot.sleeping) {
-    slot.sleepStableCount = 0;
-    slot.sleepStableKey = '';
     slot.lastSoftRefreshAt = Date.now();
   }
 
-  clearTimeout(sleepStatusTimers[index]);
-  sleepStatusTimers[index] = null;
 
   if (!slot.sleeping && (!slot.wc || slot.wc.isDestroyed() || slot.wc.isCrashed())) {
     // ปลุกจอที่เคยถูกปิด (ทิ้ง WebContents ไปแล้ว) ให้สร้างใหม่ใน Session เดิม
@@ -720,7 +705,7 @@ function setSlotSleep(slot, sleeping) {
 
   // หลับ = เกมยังทำงาน/เชื่อมต่ออยู่ แต่ปิดเสียง ถอดการเรนเดอร์ และลดการประมวลผล
   applySlotAudio(slot);
-  setSlotThrottling(slot, Boolean(slot.sleeping || (activeWorkspace !== 'games' && activeWorkspace !== `game${index + 1}`)));
+  setSlotThrottling(slot);
   applySlotBounds(slot);
   syncPowerSave();
   refreshTray(true);
@@ -728,169 +713,12 @@ function setSlotSleep(slot, sleeping) {
 }
 
 
-function scheduleSleepStatusScan(slot, delay = SLEEP_STATUS_POLL_MS) {
-  if (!slot || !slot.sleeping || !slot.wc || slot.wc.isDestroyed()) return;
-  // Night Mode ไม่สแกนภาพ (capturePage) เพื่อประหยัด GPU/CPU
-  if (nightState.active) return;
-  const index = slot.index;
-  clearTimeout(sleepStatusTimers[index]);
-  sleepStatusTimers[index] = setTimeout(async () => {
-    if (!slot.sleeping || !slot.wc || slot.wc.isDestroyed()) return;
-    try {
-      const frame = await slot.wc.capturePage();
-      const healthBar = measureSleepHealthBar(frame, slot.sleepStatus || {});
-      const size = frame.getSize();
-      const cropWidth = Math.max(1, Math.floor(size.width * 0.55));
-      const cropHeight = Math.max(1, Math.floor(size.height * 0.2));
-      const hud = frame
-        .crop({ x: 0, y: 0, width: cropWidth, height: cropHeight })
-        .resize({ width: 900, quality: 'best' });
-      const result = botManager && await botManager.runLocalOcr(index, hud);
-      if (result && result.ok) {
-        slot.sleepStatus = parseSleepStatus(result, slot.sleepStatus, healthBar);
-      } else {
-        slot.sleepStatus = {
-          ...(slot.sleepStatus || {}),
-          message: result && result.message ? result.message : 'อ่านสถานะไม่ได้',
-          checkedAt: Date.now()
-        };
-      }
-    } catch {
-      slot.sleepStatus = { ...(slot.sleepStatus || {}), message: 'อ่านสถานะไม่ได้', checkedAt: Date.now() };
-    }
-    // OCR แบบปรับตัว: อ่านได้ค่าเดิมซ้ำ ๆ = ลดความถี่ลง (สูงสุด 15 นาที) ประหยัด GPU/CPU
-    const stableKey = slot.sleepStatus
-      ? `${slot.sleepStatus.life || ''}|${slot.sleepStatus.level || ''}|${slot.sleepStatus.inventory || ''}`
-      : '';
-    if (stableKey && stableKey === slot.sleepStableKey) {
-      slot.sleepStableCount = Math.min(4, Number(slot.sleepStableCount || 0) + 1);
-    } else {
-      slot.sleepStableKey = stableKey;
-      slot.sleepStableCount = 0;
-    }
-    broadcastSlots();
-    scheduleSleepStatusScan(slot, nextSleepScanDelay(slot));
-  }, delay);
-
-}
-
-function measureSleepHealthBar(image, previous = {}) {
-  const size = image.getSize();
-  const bitmap = image.toBitmap();
-  const minX = Math.max(1, Math.floor(size.width * 0.015));
-  const maxX = Math.max(minX + 1, Math.floor(size.width * 0.34));
-  const minY = previous.healthBarY == null ? 0 : Math.max(0, previous.healthBarY - 10);
-  const maxY = previous.healthBarY == null
-    ? Math.floor(size.height * 0.24)
-    : Math.min(Math.floor(size.height * 0.24), previous.healthBarY + 10);
-  const minRun = Math.max(7, Math.floor(size.width * 0.018));
-  let best = { width: 0, y: null };
-
-  // หาแถบสีแดงแนวนอนบริเวณ HUD มุมซ้ายบน โดยไม่ส่งภาพออกจากเครื่อง
-  for (let y = minY; y <= maxY; y += 1) {
-    let runStart = -1;
-    let lastRed = -1;
-    for (let x = minX; x <= maxX; x += 1) {
-      const offset = (y * size.width + x) * 4;
-      const blue = bitmap[offset];
-      const green = bitmap[offset + 1];
-      const red = bitmap[offset + 2];
-      const isRed = red > 125 && red > green * 1.45 && red > blue * 1.3;
-      if (isRed) {
-        if (runStart < 0) runStart = x;
-        lastRed = x;
-      } else if (runStart >= 0 && x - lastRed > 2) {
-        const width = lastRed - runStart + 1;
-        if (width > best.width) best = { width, y };
-        runStart = -1;
-        lastRed = -1;
-      }
-    }
-    if (runStart >= 0) {
-      const width = lastRed - runStart + 1;
-      if (width > best.width) best = { width, y };
-    }
-  }
-
-  if (best.width < minRun) return { found: false, width: 0, y: previous.healthBarY ?? null };
-  return { found: true, width: best.width, y: best.y };
-}
-
-function parseSleepStatus(result, previous = {}, healthBar = { found: false }) {
-  const lines = Array.isArray(result.lines) ? result.lines.map((line) => String(line.text || '')) : [];
-  const text = `${result.text || ''} ${lines.join(' ')}`.replace(/\s+/g, ' ').trim();
-  const levelMatch = text.match(/(?:\bLv\.?|เลเวล|ระดับ)\s*[:.]?\s*(\d{1,3})\b/i);
-  const oldLevel = Number(String(previous.level || '').match(/\d+/)?.[0]) || 0;
-  const level = levelMatch ? Number(levelMatch[1]) : oldLevel;
-  const toNumber = (value) => Number(String(value || '').replace(/[,.]/g, ''));
-  const ratios = Array.from(text.matchAll(/([\d,.]{1,12})\s*[/|]\s*([\d,.]{1,12})/g))
-    .map((match) => ({ current: toNumber(match[1]), max: toNumber(match[2]), raw: match[0] }))
-    .filter((ratio) => ratio.max > 0 && ratio.current <= ratio.max);
-  const hpRatio = ratios.find((ratio) => ratio.max < 10000) || null;
-  const mpRatio = hpRatio ? ratios.find((ratio) => ratio !== hpRatio && ratio.max < 10000) || null : null;
-  const hpCurrent = hpRatio ? hpRatio.current : null;
-  const hpMax = hpRatio ? hpRatio.max : null;
-  const deathNotice = /\bdead\b|\brevive\b|\bresurrect\b|ตาย|เสียชีวิต|ชุบชีวิต|ฟื้นคืนชีพ/i.test(text);
-  const life = deathNotice || hpCurrent === 0
-    ? 'ตาย/เลือดหมด'
-    : hpCurrent > 0 && hpMax > 0 && hpCurrent <= hpMax
-      ? `${hpCurrent.toLocaleString('en-US')}/${hpMax.toLocaleString('en-US')}${hpCurrent === hpMax ? ' · เต็ม' : ''}`
-      : healthBar.found
-        ? (() => {
-          const maxWidth = Math.max(Number(previous.healthBarMaxWidth) || 0, healthBar.width);
-          const percent = maxWidth ? Math.round((healthBar.width / maxWidth) * 100) : 0;
-          return percent <= 8 ? 'แถบเลือดเกือบหมด · อาจตาย' : `แถบเลือด ~${percent}%`;
-        })()
-        : previous.healthBarMaxWidth
-          ? 'ไม่พบแถบเลือด — อาจตายหรือจับภาพไม่ได้'
-          : 'ยังตรวจแถบเลือดไม่พบ';
-  const jobLevelMatch = text.match(/(?:Job\s*)?Lv\s*(\d{1,3})\s*(?:\||·|-)?\s*Job\s*(?:Lv\s*)?(\d{1,3})/i)
-    || text.match(/Job\s*(?:Lv\s*)?(\d{1,3})/i);
-  const jobLevel = jobLevelMatch ? Number(jobLevelMatch[jobLevelMatch.length - 1]) : null;
-  const identityLine = lines.find((line) => /[A-Za-z][A-Za-z0-9_]{3,}/.test(line) && /[ก-๙]/.test(line)) || text;
-  const nameMatch = identityLine.match(/\b([A-Za-z][A-Za-z0-9_]{3,})\b/);
-  const playerName = nameMatch ? nameMatch[1] : previous.playerName || '';
-  const occupation = nameMatch
-    ? identityLine.replace(nameMatch[1], '').replace(/\b(?:Lv|Job)\b\s*\d*/gi, '').replace(/[\d,.|·-]+/g, ' ').trim()
-    : previous.occupation || '';
-  const weightRatio = ratios.filter((ratio) => ratio.max >= 10000).at(-1) || ratios.at(-1) || null;
-  const weightPercent = weightRatio ? Math.round((weightRatio.current / weightRatio.max) * 100) : null;
-  const fullNotice = /น้ำหนักเต็ม|กระเป๋าเต็ม|inventory full|overweight/i.test(text);
-  const inventory = fullNotice || weightPercent >= 95
-    ? `${weightPercent || '≥95'}% · เต็ม`
-    : weightRatio ? `${weightPercent}%` : 'ยังไม่พบค่า';
-  const moneyMatch = text.match(/\b(\d{1,3}(?:,\d{3})+)\b/);
-  const money = moneyMatch ? toNumber(moneyMatch[1]) : null;
-  const hpPercent = hpRatio ? Math.round((hpRatio.current / hpRatio.max) * 100) : null;
-  const healthWarning = weightPercent > 50 && hpPercent != null
-    ? hpPercent <= 90 ? 'น้ำหนักเกิน 50% · HP ไม่ฟื้นเอง · ถึงเกณฑ์ยา 90%' : 'น้ำหนักเกิน 50% · HP ไม่ฟื้นเอง · ใช้ยาเมื่อ HP ≤90%'
-    : weightPercent > 50 ? 'น้ำหนักเกิน 50% · HP ไม่ฟื้นเอง' : '';
-  return {
-    playerName,
-    occupation,
-    life,
-    mana: mpRatio ? `${mpRatio.current.toLocaleString('en-US')}/${mpRatio.max.toLocaleString('en-US')}` : 'ยังไม่พบค่า MP',
-    inventory,
-    weightDetail: weightRatio ? `${weightRatio.current.toLocaleString('en-US')} / ${weightRatio.max.toLocaleString('en-US')}` : '',
-    weightWarning: healthWarning || (fullNotice ? 'พบข้อความเตือนว่าสัมภาระเต็ม' : ''),
-    money: money == null ? 'ยังไม่พบเงิน' : money.toLocaleString('en-US'),
-    level: level ? `Lv ${level}${jobLevel ? ` · Job ${jobLevel}` : ''}` : 'อ่านเลเวลไม่ได้',
-    levelUp: Boolean(previous.levelUp || (oldLevel && level > oldLevel)),
-    healthBarY: healthBar.y ?? previous.healthBarY ?? null,
-    healthBarMaxWidth: Math.max(Number(previous.healthBarMaxWidth) || 0, healthBar.width || 0),
-    checkedAt: Date.now(),
-    message: ''
-  };
-}
-
 function closeSlot(slot) {
   if (!slot) return;
   slot.sleeping = true;
   slot.sleepingSince = Date.now();
-  clearTimeout(sleepStatusTimers[slot.index]);
-  sleepStatusTimers[slot.index] = null;
   applySlotAudio(slot);
-  setSlotThrottling(slot, true);
+  setSlotThrottling(slot);
   releaseSlotView(slot);
   syncPowerSave();
   refreshTray(true);
@@ -941,7 +769,7 @@ function applySlotHeaderBounds(slot) {
   const rect = slotHeaderRects[slot.index];
   const shouldShow = Boolean(
     (activeWorkspace === 'games' || activeWorkspace === `game${slot.index + 1}`)
-    && !nightState.active && !slot.sleeping && rect && rect.width > 40 && rect.height > 12
+    && !nightState.active && rect && rect.width > 40 && rect.height > 12
   );
   if (shouldShow) {
     slot.headerView.setBounds(rect);
@@ -1004,6 +832,58 @@ let powerSaveId = null;
 let watchdogTimer = null;
 let trayRefreshAt = 0;
 let closeToTray = true;
+let quitRequestedAt = 0;
+
+const CLOSE_STATE_FILE = () => path.join(app.getPath('userData'), 'ui-state.json');
+
+function readClosePreference() {
+  try {
+    const raw = JSON.parse(fs.readFileSync(CLOSE_STATE_FILE(), 'utf8'));
+    return raw && (raw.closeAction === 'tray' || raw.closeAction === 'quit') ? raw.closeAction : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeClosePreference(value) {
+  try {
+    const target = CLOSE_STATE_FILE();
+    let current = {};
+    try {
+      current = JSON.parse(fs.readFileSync(target, 'utf8')) || {};
+    } catch {
+      current = {};
+    }
+    current.closeAction = value || '';
+    fs.writeFileSync(target, JSON.stringify(current, null, 2));
+  } catch {
+    /* เขียนค่าไม่ได้: ใช้ค่าในหน่วยความจำ */
+  }
+}
+
+let closeAction = readClosePreference();
+let closeDialogOpen = false;
+
+function setCloseAction(value) {
+  closeAction = value === 'tray' || value === 'quit' ? value : null;
+  writeClosePreference(closeAction);
+  appendLog('session.log', 'close action = ' + (closeAction || 'ask'));
+  refreshTray(true);
+}
+
+function applyCloseAction(action) {
+  if (action === 'quit') {
+    appendLog('session.log', 'close action: quit');
+    app.isQuitting = true;
+    closeToTray = false;
+    app.quit();
+    return;
+  }
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  appendLog('session.log', 'close action: hide to tray');
+  mainWindow.hide();
+  notifyOnce('tray-hint', 'NightCamp Dual ยังทำงานอยู่', 'ซ่อนหน้าต่างลงถาดระบบแล้ว — เกม เซสชัน และบอทในเกมยังทำงานต่อ คลิกไอคอนถาดเพื่อเปิดกลับ');
+}
 const notifyLog = new Map();
 
 function notifyUser(title, body) {
@@ -1032,14 +912,31 @@ function notifyOnce(key, title, body) {
 }
 
 function showMainWindow() {
-  if (app.isQuitting) return;
+  // ถ้าอยู่ระหว่างปิดโปรแกรมจริง ๆ (ไม่เกิน 15 วินาที) ให้ข้าม
+  // แต่ถ้าธงค้างจากการปิดที่ถูกบล็อก ให้ถือว่าแอปยังใช้งานอยู่และกู้หน้าต่างกลับมา
+  if (app.isQuitting && quitRequestedAt && Date.now() - quitRequestedAt < 15000) return;
+  app.isQuitting = false;
+  closeToTray = true;
   if (!mainWindow || mainWindow.isDestroyed()) {
+    appendLog('session.log', 'showMainWindow: สร้างหน้าต่างใหม่');
     createMainWindow();
     return;
   }
+  appendLog('session.log', 'showMainWindow: คืนหน้าต่างที่ซ่อนอยู่');
   if (mainWindow.isMinimized()) mainWindow.restore();
+  try {
+    mainWindow.setSkipTaskbar(false);
+  } catch {
+    /* ignore */
+  }
   mainWindow.show();
   mainWindow.focus();
+  try {
+    mainWindow.moveTop();
+  } catch {
+    /* ignore */
+  }
+  broadcastSlots();
 }
 
 function hideMainWindow() {
@@ -1068,6 +965,14 @@ function buildTrayMenu() {
     {
       label: nightState.active ? 'ออกจาก Night Mode' : 'Night Mode (หลับทั้งสองจอ)',
       click: () => setNightMode(!nightState.active)
+    },
+    {
+      label: 'เมื่อกดปิดหน้าต่าง',
+      submenu: [
+        { label: 'ถามทุกครั้ง', type: 'radio', checked: !closeAction, click: () => setCloseAction(null) },
+        { label: 'ซ่อนลงถาด', type: 'radio', checked: closeAction === 'tray', click: () => setCloseAction('tray') },
+        { label: 'ปิดโปรแกรมทันที', type: 'radio', checked: closeAction === 'quit', click: () => setCloseAction('quit') }
+      ]
     },
     { label: 'ตรวจสอบอัปเดต', click: () => checkForUpdates() },
     { type: 'separator' },
@@ -1121,10 +1026,18 @@ function initTray() {
     else icon = icon.resize({ width: 16, height: 16 });
     tray = new Tray(icon);
   } catch (error) {
-    appendLog('session.log', `tray failed: ${(error && error.message) || error}`);
+    appendLog('session.log', `tray failed: ${(error && error.message) || error}; closeToTray=false`);
     tray = null;
+    closeToTray = false;
     return;
   }
+  if (tray.isDestroyed()) {
+    appendLog('session.log', 'tray unavailable; closeToTray=false');
+    tray = null;
+    closeToTray = false;
+    return;
+  }
+  appendLog('session.log', 'tray ready');
   tray.setToolTip('NightCamp Dual');
   tray.on('click', () => {
     if (mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible() && mainWindow.isFocused()) hideMainWindow();
@@ -1370,12 +1283,6 @@ function updateAppHotkey(id, accelerator) {
   return { ok: true, accelerator };
 }
 
-function nextSleepScanDelay(slot) {
-  const stable = Number((slot && slot.sleepStableCount) || 0);
-  const factor = 2 ** Math.min(3, stable);
-  return Math.min(15 * 60 * 1000, SLEEP_STATUS_POLL_MS * factor);
-}
-
 function createMainWindow() {
   mainWindow = new BrowserWindow({
     width: 1500,
@@ -1403,9 +1310,41 @@ function createMainWindow() {
   closeToTray = true;
   mainWindow.on('close', (event) => {
     if (app.isQuitting || !closeToTray) return;
+    if (!tray || tray.isDestroyed()) {
+      // ซ่อนแล้วจะเปิดกลับไม่ได้ (ไม่มีไอคอนถาด) → ปิดโปรแกรมจริงเพื่อให้เปิดใหม่ได้
+      appendLog('session.log', 'close: no tray, quitting instead of hiding');
+      app.isQuitting = true;
+      closeToTray = false;
+      return;
+    }
     event.preventDefault();
-    mainWindow.hide();
-    notifyOnce('tray-hint', 'NightCamp Dual ยังทำงานอยู่', 'ซ่อนหน้าต่างลงถาดระบบแล้ว — เกม เซสชัน และบอทในเกมยังทำงานต่อ คลิกไอคอนถาดเพื่อเปิดกลับ');
+    // ผู้ใช้เลือกไว้แล้ว (จำค่า) → ทำตามนั้นทันที
+    if (closeAction) {
+      applyCloseAction(closeAction);
+      return;
+    }
+    if (closeDialogOpen) return;
+    closeDialogOpen = true;
+    dialog.showMessageBox(mainWindow, {
+      type: 'question',
+      buttons: ['ซ่อนลงถาด', 'ปิดโปรแกรม', 'ยกเลิก'],
+      defaultId: 0,
+      cancelId: 2,
+      noLink: true,
+      title: 'NightCamp Dual',
+      message: 'จะปิดหน้าต่างนี้อย่างไร?',
+      detail: 'ซ่อนลงถาด — เกมและบอทในเกมยังทำงานต่อ\nปิดโปรแกรม — หยุดทุกจอและคืนแรม',
+      checkboxLabel: 'จำการเลือกนี้ (เปลี่ยนได้จากเมนูถาด)'
+    }).then((result) => {
+      closeDialogOpen = false;
+      const response = Number(result && result.response);
+      if (response === 2) return;
+      const action = response === 1 ? 'quit' : 'tray';
+      if (result && result.checkboxChecked) setCloseAction(action);
+      applyCloseAction(action);
+    }).catch(() => {
+      closeDialogOpen = false;
+    });
   });
   // เปิดหน้าต่างกลับมา: จัด View เข้าที่และตรวจจอที่อาจหลุดระหว่างซ่อน
   mainWindow.on('show', () => {
@@ -1424,6 +1363,9 @@ function createMainWindow() {
     mainWindow.show();
   });
 
+  mainWindow.webContents.on('will-prevent-unload', (event) => {
+    if (app.isQuitting) event.preventDefault();
+  });
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   attachWikiShortcut(mainWindow.webContents, () => lastSlotFocus);
 
@@ -1957,7 +1899,7 @@ function activateWorkspace(workspace) {
   for (const slot of slots) {
     if (!slot) continue;
     const slotVisible = workspace === 'games' || workspace === `game${slot.index + 1}`;
-    setSlotThrottling(slot, Boolean(slot.sleeping || !slotVisible));
+    setSlotThrottling(slot);
     applySlotBounds(slot);
   }
   applyToolBounds();
@@ -3033,7 +2975,12 @@ function registerIpc() {
 
     if (action === 'reload' && !slot.sleeping) reloadSlot(slot);
     else if (action === 'mute' && !slot.sleeping) setSlotMuted(slot, !slot.muted);
-    else if (action === 'sleep' || action === 'hide') setSlotSleep(slot, true);
+    else if (action === 'sleep') setSlotSleep(slot, true);
+    else if (action === 'hide') {
+      // ซ่อนจาก header แยกจากสถานะหลับ เพื่อให้ซ่อนแถบที่ค้างอยู่ตอนหลับได้ด้วย
+      setSlotSleep(slot, true);
+      sendToMain('slot:visibility', { index, hidden: true });
+    }
     else if (action === 'wake') setSlotSleep(slot, false);
     else if (action === 'close') closeSlot(slot);
     else if (action === 'external') openExternalSafe(GAME_URL);
@@ -3322,9 +3269,12 @@ function onReady() {
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 
 if (!hasSingleInstanceLock) {
+  appendLog('session.log', 'second instance: single-instance lock busy — asking primary to show window');
   app.quit();
+  setTimeout(() => app.exit(0), 3000);
 } else {
   app.on('second-instance', () => {
+    appendLog('session.log', `second-instance: pid=${process.pid} isQuitting=${Boolean(app.isQuitting)}`);
     showMainWindow();
   });
 
@@ -3343,7 +3293,14 @@ if (!hasSingleInstanceLock) {
 
   app.on('before-quit', () => {
     app.isQuitting = true;
+    quitRequestedAt = Date.now();
     closeToTray = false;
+    // หน้าเกมอาจมี beforeunload บล็อกการปิด: ถ้า 10 วินาทีแล้วยังไม่ออก ให้บังคับออก
+    setTimeout(() => {
+      if (!app.isQuitting) return;
+      appendLog('session.log', 'quit watchdog: ยังทำงานหลังขอปิด 10s — force exit');
+      app.exit(0);
+    }, 10000);
     if (discordPresence) {
       discordPresence.stop();
       discordPresence = null;

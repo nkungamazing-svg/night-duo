@@ -170,7 +170,7 @@
           </button>
         </div>
         <div class="top-action-group" aria-label="พลังงานและอัปเดต">
-          <button class="btn ghost night-toggle" id="btn-night-mode" title="Night Mode: หลับทั้งสองจอ + ปิดเสียง แต่เกม เซสชัน และบอทในเกมยังทำงาน (ไม่รีโหลด)">
+          <button class="btn ghost night-toggle" id="btn-night-mode" title="Night Mode: ซ่อนจอ ปิดเสียง และลดงานเบื้องหลัง เกมและเซสชันไม่รีโหลด แต่อาจทำให้ตัวจับเวลาในเกมช้าลง">
             <svg class="icon" data-role="night-icon"><use href="#i-moon" /></svg>
             <span id="night-mode-label">Night Mode</span>
           </button>
@@ -187,8 +187,9 @@
         <header class="tool-window-head" data-tool-drag="wiki">
           <strong>วิกิเกม NightCamp</strong>
           <div class="tool-window-actions">
-            <button class="btn small" data-tool-hide="wiki" title="ซ่อนหน้าต่าง">—</button>
-            <button class="btn small" data-tool-close="wiki" title="ปิดหน้าต่าง">×</button>
+            <button class="btn small" data-tool-hide="wiki" title="ซ่อนหน้าต่าง" aria-label="ซ่อนหน้าต่าง"><svg class="icon"><use href="#i-minimize" /></svg></button>
+            <button class="btn small" data-tool-maximize="wiki" title="ขยายเต็มพื้นที่ / คืนขนาด" aria-label="ขยายเต็มพื้นที่"><svg class="icon"><use href="#i-expand" /></svg></button>
+            <button class="btn small" data-tool-close="wiki" title="ปิดหน้าต่าง" aria-label="ปิดหน้าต่าง"><svg class="icon"><use href="#i-x" /></svg></button>
           </div>
         </header>
         <div class="tool-window-content" data-tool-content="wiki"></div>
@@ -201,8 +202,9 @@
         <header class="tool-window-head" data-tool-drag="planner">
           <strong>จำลองบิ้ว</strong>
           <div class="tool-window-actions">
-            <button class="btn small" data-tool-hide="planner" title="ซ่อนหน้าต่าง">—</button>
-            <button class="btn small" data-tool-close="planner" title="ปิดหน้าต่าง">×</button>
+            <button class="btn small" data-tool-hide="planner" title="ซ่อนหน้าต่าง" aria-label="ซ่อนหน้าต่าง"><svg class="icon"><use href="#i-minimize" /></svg></button>
+            <button class="btn small" data-tool-maximize="planner" title="ขยายเต็มพื้นที่ / คืนขนาด" aria-label="ขยายเต็มพื้นที่"><svg class="icon"><use href="#i-expand" /></svg></button>
+            <button class="btn small" data-tool-close="planner" title="ปิดหน้าต่าง" aria-label="ปิดหน้าต่าง"><svg class="icon"><use href="#i-x" /></svg></button>
           </div>
         </header>
         <div class="tool-window-content" data-tool-content="planner"></div>
@@ -215,8 +217,9 @@
         <header class="tool-window-head" data-tool-drag="manual">
           <strong>คู่มือ NightCamp by JAMESMER</strong>
           <div class="tool-window-actions">
-            <button class="btn small" data-tool-hide="manual" title="ซ่อนหน้าต่าง">—</button>
-            <button class="btn small" data-tool-close="manual" title="ปิดหน้าต่าง">×</button>
+            <button class="btn small" data-tool-hide="manual" title="ซ่อนหน้าต่าง" aria-label="ซ่อนหน้าต่าง"><svg class="icon"><use href="#i-minimize" /></svg></button>
+            <button class="btn small" data-tool-maximize="manual" title="ขยายเต็มพื้นที่ / คืนขนาด" aria-label="ขยายเต็มพื้นที่"><svg class="icon"><use href="#i-expand" /></svg></button>
+            <button class="btn small" data-tool-close="manual" title="ปิดหน้าต่าง" aria-label="ปิดหน้าต่าง"><svg class="icon"><use href="#i-x" /></svg></button>
           </div>
         </header>
         <div class="tool-window-content" data-tool-content="manual"></div>
@@ -252,7 +255,7 @@
             <button class="btn small" data-action="mute" data-role="mute" title="ปิด/เปิดเสียง">
               <svg class="icon" data-role="mute-icon"><use href="#i-volume" /></svg>
             </button>
-            <button class="btn small sleep" data-action="sleep" data-role="sleep" title="โหมดหลับ (เกมยังทำงาน)">
+            <button class="btn small sleep" data-action="sleep" data-role="sleep" title="หลับจอนี้และลดงานเบื้องหลัง เกมและเซสชันไม่รีโหลด แต่อาจทำให้ตัวจับเวลาในเกมช้าลง">
               <svg class="icon" data-role="sleep-icon"><use href="#i-moon" /></svg>
               <span data-role="sleep-label">หลับ</span>
             </button>
@@ -363,7 +366,7 @@
             <button class="btn small" data-action="mute" data-role="mute" title="ปิด/เปิดเสียง">
               <svg class="icon" data-role="mute-icon"><use href="#i-volume" /></svg>
             </button>
-            <button class="btn small sleep" data-action="sleep" data-role="sleep" title="โหมดหลับ (เกมยังทำงาน)">
+            <button class="btn small sleep" data-action="sleep" data-role="sleep" title="หลับจอนี้และลดงานเบื้องหลัง เกมและเซสชันไม่รีโหลด แต่อาจทำให้ตัวจับเวลาในเกมช้าลง">
               <svg class="icon" data-role="sleep-icon"><use href="#i-moon" /></svg>
               <span data-role="sleep-label">หลับ</span>
             </button>
@@ -457,35 +460,31 @@
           <svg class="icon big"><use href="#i-moon" /></svg>
           <div>
             <h2>Night Mode เปิดอยู่</h2>
-            <p>หลับทั้งสองจอ + ปิดเสียงอัตโนมัติ แต่ WebContents / Session / การเชื่อมต่อเดิมยังทำงาน ไม่มีการรีโหลด — ออกจากโหมดแล้วคืนค่าเสียงเดิมให้</p>
+            <p>เกมยังทำงานอยู่ — แอปแค่ซ่อนจอ ปิดเสียง และลดงานเบื้องหลัง</p>
           </div>
-          <button class="btn ghost" id="btn-night-exit" title="กลับไปดูจอเกม">
+          <button class="btn primary" id="btn-night-exit" title="กลับไปดูจอเกม">
             <svg class="icon"><use href="#i-sun" /></svg>
-            <span>ออกจาก Night Mode</span>
+            <span>กลับไปเล่น</span>
           </button>
         </header>
         <div class="night-slots">
           <article class="night-slot" data-night-slot="0">
-            <strong data-night-name>จอ #1</strong>
-            <span class="night-status" data-night-status>—</span>
+            <div class="night-slot-top"><strong data-night-name>จอ #1</strong><span class="night-status" data-night-status>—</span></div>
             <span class="night-ram" data-night-ram>RAM – MB</span>
-            <span class="night-bot" data-night-game>ในเกม: ไม่ถูกแตะ</span>
           </article>
           <article class="night-slot" data-night-slot="1">
-            <strong data-night-name>จอ #2</strong>
-            <span class="night-status" data-night-status>—</span>
+            <div class="night-slot-top"><strong data-night-name>จอ #2</strong><span class="night-status" data-night-status>—</span></div>
             <span class="night-ram" data-night-ram>RAM – MB</span>
-            <span class="night-bot" data-night-game>ในเกม: ไม่ถูกแตะ</span>
           </article>
         </div>
         <div class="night-options">
           <label class="night-switch">
             <input type="checkbox" id="night-throttle" />
-            <span>ทดลอง Background Throttling <em>(ปิดไว้เป็นค่าเริ่มต้น — อาจทำให้ timer ในเกมช้าลง)</em></span>
+            <span>ลดงานเบื้องหลัง <em>ประหยัด CPU/GPU (ตัวจับเวลาในเกมอาจช้าลง)</em></span>
           </label>
-          <button class="btn small" id="btn-night-throttle-off">ปิด Throttling ทันที (Ctrl+Alt+T)</button>
+          <button class="btn small" id="btn-night-throttle-off">ปิดทันที (Ctrl+Alt+T)</button>
         </div>
-        <p class="night-note" id="night-note">บอทในเกมเป็นของหน้าเกมเอง — Night Mode ไม่รีโหลด ไม่ปิด WebContents และไม่ส่งคำสั่งใด ๆ เข้าเกม จึงทำงานต่อได้ปกติ · ค่าเริ่มต้นไม่แตะ Throttling · RAM monitor ทุก 10 วินาที</p>
+        <p class="night-note" id="night-note">เกมไม่รีโหลด · RAM ของเกมไม่ได้คืนทันที · ตรวจ RAM ทุก 10 วินาที</p>
       </div>
     </section>
 
@@ -498,43 +497,6 @@
         </div>
       </form>
       <pre id="log-timeline"></pre>
-    </dialog>
-
-    <dialog class="bot-log-dialog help-dialog" id="help-dialog">
-      <form method="dialog" class="help-dialog-head">
-        <strong>คู่มือ NightCamp Dual</strong>
-        <button class="btn small">ปิด</button>
-      </form>
-      <div class="help-topics">
-        <details class="help-topic" open><summary>ปุ่มบนหน้าจอ</summary>
-          <div class="help-button-grid">
-            <div><span class="help-button-face"><svg class="icon"><use href="#i-refresh" /></svg></span><span>รีเฟรชเกม</span></div>
-            <div><span class="help-button-face"><svg class="icon"><use href="#i-volume" /></svg></span><span>เสียงเปิด / ปิด</span></div>
-            <div><span class="help-button-face"><svg class="icon"><use href="#i-moon" /></svg></span><span>หลับ แต่เกมยังทำงาน</span></div>
-            <div><span class="help-button-face"><svg class="icon"><use href="#i-minimize" /></svg></span><span>ซ่อนจอชั่วคราว</span></div>
-            <div><span class="help-button-face"><svg class="icon"><use href="#i-expand" /></svg></span><span>ขยาย / คืนขนาด</span></div>
-            <div><span class="help-button-face"><svg class="icon"><use href="#i-x" /></svg></span><span>ปิดจอและคืน RAM</span></div>
-            <div><span class="help-button-face"><svg class="icon"><use href="#i-power" /></svg></span><span>จอปิด กดเพื่อเปิด</span></div>
-            <div><span class="help-button-face">1 / 2</span><span>ซ่อนหรือปลุกจอ</span></div>
-            <div><span class="help-button-face"><svg class="icon"><use href="#i-swap" /></svg></span><span>สลับตำแหน่งจอ</span></div>
-            <div><span class="help-button-face"><svg class="icon"><use href="#i-book" /></svg></span><span>เปิดวิกิ / บิ้ว</span></div>
-          </div>
-          <p>แถบหัวจอเกมยังแสดง RAM ของจอนั้น</p>
-        </details>
-        <details class="help-topic"><summary>ปุ่มควบคุมในเกม</summary><div class="game-key-grid">
-          <div><kbd>W A S D</kbd><span>เดิน</span></div><div><kbd>คลิกซ้าย</kbd><span>โจมตี</span></div><div><kbd>คลิกขวา</kbd><span>เปลี่ยนข้อมูลที่คลิก</span></div>
-          <div><kbd>Q E R F</kbd><span>ใช้สกิล</span></div><div><kbd>G</kbd><span>สลับอาวุธ</span></div><div><kbd>I</kbd><span>กระเป๋า</span></div>
-          <div><kbd>B</kbd><span>ร้านลุงโกโก้</span></div><div><kbd>C</kbd><span>สถานะ</span></div><div><kbd>K</kbd><span>หน้าสกิล</span></div>
-          <div><kbd>J</kbd><span>สมุดนักเดินทาง</span></div><div><kbd>M</kbd><span>แผนที่</span></div><div><kbd>P</kbd><span>ปาร์ตี้</span></div>
-          <div><kbd>O</kbd><span>กิลด์</span></div><div><kbd>N</kbd><span>ตารางอันดับ</span></div><div><kbd>H</kbd><span>อาชีพเสริม</span></div>
-          <div><kbd>Y</kbd><span>คนมีชื่อ</span></div><div><kbd>V</kbd><span>ตั้งร้าน</span></div><div><kbd>1</kbd><span>ยาแดง</span></div>
-          <div><kbd>2</kbd><span>ยาฟ้า</span></div><div><kbd>Z</kbd><span>ออโต้ฟาร์ม</span></div><div><kbd>X</kbd><span>บัฟพัก</span></div>
-          <div><kbd>Enter</kbd><span>แชต</span></div><div><kbd>Esc</kbd><span>เมนู</span></div>
-        </div><p>อ้างอิงจากแผงปุ่มเกมที่ส่งมา ปุ่มอาจเปลี่ยนตามการตั้งค่าเกม</p></details>
-        <details class="help-topic"><summary>คีย์ลัดของ NightCamp Dual</summary><div id="app-hotkey-list" class="app-hotkey-list"></div><p><kbd id="wiki-lookup-current">Ctrl + D</kbd> เปิดค้นหาไอเทมวิกิ · <kbd>Ctrl + Alt + T</kbd> ปิด Background Throttling · ใช้ปุ่ม “เปลี่ยน” เพื่อกำหนดคีย์ลัดใหม่ ระบบตรวจการซ้ำกับคีย์ลัดอื่นและตรวจคีย์ลัดทั่วระบบก่อนบันทึก</p></details>
-        <details class="help-topic"><summary>ย้ายและปรับขนาด</summary><p>ลากแถบหัวเพื่อย้าย ลากขอบหรือมุมเพื่อปรับขนาด วางชิดขอบเพื่อจัดตำแหน่ง วิกิและบิ้วสลับแท็บได้จากแถบหัว</p></details>
-        <details class="help-topic"><summary>ปุ่มหลักและถาดระบบ</summary><p>RAM รวมแสดงหน่วยความจำ Night Mode พักทั้งสองจอ คลิกขวาไอคอนโปรแกรมใกล้นาฬิกาเพื่อเปิดไทม์ไลน์หรือ log</p></details>
-      </div>
     </dialog>
 
     <dialog class="bot-log-dialog" id="bot-log-dialog"><form method="dialog"><strong>บันทึกตัวช่วยฟาร์ม</strong><button class="btn small">ปิด</button></form><pre id="bot-log-content"></pre></dialog>

@@ -91,7 +91,7 @@
       <button data-action="mute" title="ปิด/เปิดเสียง">
         <svg class="icon" data-role="mute-icon"><use href="#i-volume" /></svg>
       </button>
-      <button class="sleep" data-action="sleep" title="โหมดหลับ (เกมยังทำงาน)">
+      <button class="sleep" data-action="sleep" title="หลับจอนี้และลดงานเบื้องหลัง (ตัวจับเวลาเกมอาจช้าลง)">
         <svg class="icon" data-role="sleep-icon"><use href="#i-moon" /></svg>
         <span data-role="sleep-label">หลับ</span>
       </button>
@@ -213,7 +213,7 @@
       mute.title = state.muted ? 'เปิดเสียง' : 'ปิดเสียง';
       const sleep = document.querySelector('[data-action="sleep"]');
       useHref('[data-action="sleep"]', state.sleeping ? 'i-sun' : 'i-moon');
-      sleep.title = state.sleeping ? 'ปลุก' : 'โหมดหลับ (เกมยังทำงาน)';
+      sleep.title = state.sleeping ? 'ปลุก' : 'หลับจอนี้และลดงานเบื้องหลัง (ตัวจับเวลาเกมอาจช้าลง)';
       sleep.querySelector('[data-role="sleep-label"]').textContent = state.sleeping ? 'ตื่น' : 'หลับ';
       document.querySelector('[data-action="reload"]').disabled = Boolean(state.sleeping);
     });

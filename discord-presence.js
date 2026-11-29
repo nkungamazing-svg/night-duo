@@ -2,7 +2,8 @@
 
 const net = require('node:net');
 
-// App ID หลัก Play NC; สามารถระบุ NIGHTCAMP_DISCORD_APP_ID เพื่อทดสอบกับแอปอื่นได้
+// App ID ของ Discord application (ชื่อที่แสดง: MarshmallowCamp)
+// เปลี่ยนแอปได้ด้วย env NIGHTCAMP_DISCORD_APP_ID
 const APPLICATION_ID = String(process.env.NIGHTCAMP_DISCORD_APP_ID || '1576243950690242802').trim();
 const RETRY_MS = 15000;
 
@@ -111,12 +112,12 @@ class DiscordPresence {
       args: {
         pid: process.pid,
         activity: {
-          name: 'Play NC',
+          name: 'MarshmallowCamp',
           details,
           state: activityState,
           assets: {
             large_image: 'nc_test_logo',
-            large_text: 'Play NC',
+            large_text: 'MarshmallowCamp',
             small_image: `status_${mode}`,
             small_text: modeLabel
           },
@@ -125,7 +126,7 @@ class DiscordPresence {
       },
       nonce: `${Date.now()}-${process.pid}`
     });
-    this.onStatus(`published Play NC activity (${details}, ${modeLabel})`);
+    this.onStatus(`published MarshmallowCamp activity (${details}, ${modeLabel})`);
   }
 
   setState(state = {}) {

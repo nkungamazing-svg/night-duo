@@ -1161,9 +1161,10 @@ body.helper-window {
   inset: 0;
   z-index: 3;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 18px;
+  align-items: safe center;
+  justify-content: safe center;
+  padding: 12px;
+  overflow: auto;
   background:
     radial-gradient(600px 300px at 50% 0%, rgba(97, 78, 190, 0.28), transparent 65%),
     linear-gradient(160deg, rgba(10, 13, 22, 0.97), rgba(6, 8, 14, 0.99));
@@ -1181,6 +1182,8 @@ body.helper-window {
   align-items: center;
   gap: 10px;
   width: min(360px, 100%);
+  max-width: 100%;
+  max-height: 100%;
   padding: 26px 22px;
   text-align: center;
   border-radius: 16px;
@@ -1605,3 +1608,30 @@ body.night-mode .night-toggle.is-on {
   line-height: 1.55;
   font-variant-numeric: tabular-nums;
 }
+
+/* ---------------- การ์ดตอนหลับ: ปรับตามขนาดจอ ---------------- */
+
+@container game-slot (max-width: 430px) {
+  .sleep-overlay, .error-overlay { padding: 8px; }
+  .sleep-card, .error-card { padding: 14px 12px; gap: 6px; }
+  .sleep-card .moon, .error-card .warn { display: none; }
+  .sleep-card p, .error-card p { display: none; }
+  .sleep-card h2, .error-card h2 { margin: 0; font-size: 13px; }
+  .sleep-time { margin: 0; font-size: 22px; }
+  .sleep-card .btn, .error-card .btn { min-height: 30px; padding: 5px 11px; font-size: 11px; }
+}
+
+@container game-slot (max-width: 350px) {
+  .sleep-card h2, .error-card h2 { display: none; }
+  .sleep-time { font-size: 18px; letter-spacing: 1px; }
+  .sleep-card .btn, .error-card .btn { width: 100%; }
+}
+
+/* ---------------- Night Mode: กระชับ อ่านง่าย ---------------- */
+
+.night-card { padding: 18px 20px; }
+.night-head p { max-width: 48ch; }
+.night-slot { gap: 6px; }
+.night-slot-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.night-slot-top .night-status { font-size: 11px; }
+.night-note { margin-top: 10px; }
