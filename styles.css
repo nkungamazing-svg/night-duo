@@ -104,6 +104,17 @@ button {
   font-size: 11px;
 }
 
+/* RAM รวม + ปุ่มอัปเดต ชิดขวาแถบบน */
+.brand-layout .top-meta {
+  margin-left: auto;
+  padding-left: 10px;
+  border-left: 1px solid var(--border);
+}
+
+.update-btn {
+  margin-left: 2px;
+}
+
 .top-actions {
   flex: 0 0 auto;
   margin-left: auto;

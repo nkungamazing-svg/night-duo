@@ -1,7 +1,7 @@
 {
   "name": "nightcamp-dual",
   "productName": "NightCamp Dual",
-  "version": "1.3.11",
+  "version": "1.3.12",
   "description": "เปิดเกม NightCamp สองจอพร้อมกัน แต่ละจอแยก Session, โหมดหลับประหยัดพลังงาน และเครื่องมือช่วยเล่น",
   "main": "main.js",
   "author": "NightCamp Dual",
@@ -20,7 +20,7 @@
     "productName": "NightCamp Dual",
     "copyright": "Copyright © 2026 NightCamp Dual",
     "releaseInfo": {
-      "releaseNotes": "NightCamp Dual 1.3.11\n\n- ชิปสถานะจอ 1/2 กว้างเท่ากันทุกสถานะ และไอคอนสลับถูก: ออนไลน์ = พระอาทิตย์, หลับ = พระจันทร์\n- ย้าย RAM รวม ไปอยู่ติดปุ่มอัปเดต (V ... ล่าสุดแล้ว) ทางซ้าย\n- เปิดจอ/วิกิ ลงพื้นที่ว่างก่อน ไม่ทับจอที่เปิดอยู่ ถ้าเต็มพื้นที่จึงซ้อนได้\n- แก้บั๊กจอ 1 กับจอ 2 ซ้อนกันครึ่งซ้ายตอนเปิดโปรแกรม"
+      "releaseNotes": "NightCamp Dual 1.3.12\n\n- ย้าย RAM รวม และปุ่มอัปเดต (V ... ล่าสุดแล้ว) ไปชิดขวาแถบบน"
     },
     "directories": {
       "output": "dist",
