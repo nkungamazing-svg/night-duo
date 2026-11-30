@@ -51,7 +51,8 @@
       "build/helper-log.png",
       "build/helper-map.png",
       "build/helper-slime.png",
-      "package.json"
+      "package.json",
+      "notify-shared.json"
     ],
     "extraResources": [
       {

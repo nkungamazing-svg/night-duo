@@ -655,6 +655,28 @@ function stopPowerSaveLoop() {
 
 let notifyConfig = null;
 
+// token ที่ติดมากับโปรแกรม (notify-shared.json) — เพื่อนใส่แค่ User ID ของตัวเอง
+let sharedNotifyToken = null;
+let sharedNotifyTokenLoaded = false;
+
+function loadSharedNotifyToken() {
+  if (sharedNotifyTokenLoaded) return sharedNotifyToken;
+  sharedNotifyTokenLoaded = true;
+  sharedNotifyToken = String(process.env.NIGHTCAMP_BOT_TOKEN || '').trim();
+  if (sharedNotifyToken) return sharedNotifyToken;
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(app.getAppPath(), 'notify-shared.json'), 'utf8'));
+    sharedNotifyToken = String(raw.token || '').trim();
+  } catch {
+    sharedNotifyToken = '';
+  }
+  return sharedNotifyToken;
+}
+
+function notifyTokenValue(config = loadNotifyConfig()) {
+  return config.token || loadSharedNotifyToken();
+}
+
 function notifyConfigPath() {
   return path.join(app.getPath('userData'), 'notify-config.json');
 }
@@ -681,7 +703,8 @@ function loadNotifyConfig() {
 
 function publicNotifyConfig() {
   const config = loadNotifyConfig();
-  return { enabled: config.enabled, userId: config.userId, hasToken: Boolean(config.token) };
+  const sharedToken = Boolean(loadSharedNotifyToken());
+  return { enabled: config.enabled, userId: config.userId, hasToken: Boolean(config.token || sharedToken), sharedToken };
 }
 
 function saveNotifyConfig(patch = {}) {
@@ -712,8 +735,9 @@ function saveNotifyConfig(patch = {}) {
 // แล้วเปิด DM channel กับ User ID ของเจ้าของก่อนส่งข้อความ
 async function sendDiscordDM(content) {
   const config = loadNotifyConfig();
-  if (!config.token || !config.userId) return { ok: false, message: 'ยังไม่ได้ใส่ Bot Token หรือ User ID' };
-  const headers = { Authorization: `Bot ${config.token}`, 'Content-Type': 'application/json' };
+  const token = notifyTokenValue(config);
+  if (!token || !config.userId) return { ok: false, message: 'ยังไม่ได้ใส่ Bot Token หรือ User ID' };
+  const headers = { Authorization: `Bot ${token}`, 'Content-Type': 'application/json' };
   try {
     const channelResponse = await fetch('https://discord.com/api/v10/users/@me/channels', {
       method: 'POST',
@@ -740,7 +764,7 @@ async function sendDiscordDM(content) {
 
 function maybeNotifyPowerSave(slot, data) {
   const config = loadNotifyConfig();
-  if (!config.enabled || !config.token || !config.userId) return;
+  if (!config.enabled || !notifyTokenValue(config) || !config.userId) return;
   if (!data || data.farming || !data.autoText) return;
   const previous = slot.powerNotify || { key: '', at: 0 };
   const now = Date.now();
@@ -3374,8 +3398,8 @@ function registerIpc() {
   ipcMain.handle('notify:set', (_event, patch) => saveNotifyConfig(patch && typeof patch === 'object' ? patch : {}));
   ipcMain.handle('notify:test', async () => {
     const config = loadNotifyConfig();
-    if (!config.token || !config.userId) {
-      return { ok: false, message: 'ต้องใส่ Bot Token และ Discord User ID แล้วกดบันทึกก่อน' };
+    if (!notifyTokenValue(config) || !config.userId) {
+      return { ok: false, message: 'ต้องใส่ Discord User ID แล้วกดบันทึกก่อน (token ของบอทมีอยู่ในโปรแกรมแล้ว)' };
     }
     return sendDiscordDM('🔔 ทดสอบจาก NightCamp Dual — ถ้าเห็นข้อความนี้ การแจ้งเตือนใช้งานได้');
   });

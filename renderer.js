@@ -1473,7 +1473,15 @@ if (notifyToggle && notifyUser && notifyToken && notifySave) {
     if (!config) return;
     notifyToggle.checked = Boolean(config.enabled);
     notifyUser.value = config.userId || '';
-    if (config.hasToken) {
+    if (config.sharedToken) {
+      notifyToken.placeholder = 'ใช้ token ที่ติดมากับโปรแกรมนี้ (ไม่ต้องใส่)';
+      notifyToken.disabled = true;
+      if (notifyStatus) {
+        notifyStatus.textContent = config.userId
+          ? 'โปรแกรมนี้มี token ของบอทอยู่แล้ว — ใส่แค่ Discord User ID ของคุณ'
+          : 'ไม่ต้องใส่ Bot Token — ใส่แค่ Discord User ID ของคุณแล้วกดบันทึก';
+      }
+    } else if (config.hasToken) {
       notifyToken.placeholder = 'Bot Token ถูกบันทึกไว้แล้ว (เว้นว่างเพื่อไม่เปลี่ยน)';
       if (notifyStatus) notifyStatus.textContent = 'บันทึก token ไว้แล้วในเครื่อง (เข้ารหัสด้วยระบบของ Windows)';
     }
@@ -1488,6 +1496,10 @@ if (notifyToggle && notifyUser && notifyToken && notifySave) {
       if (notifyStatus) {
         if (!config || !config.hasToken) {
           notifyStatus.textContent = 'ยังไม่มี token — ต้องใส่ Bot Token ก่อนจึงจะส่ง DM ได้';
+        } else if (config.sharedToken && !config.userId) {
+          notifyStatus.textContent = 'บันทึกแล้ว — ใส่ Discord User ID ของคุณเพื่อให้ DM ไปถึง';
+        } else if (config.sharedToken) {
+          notifyStatus.textContent = 'บันทึกแล้ว — ใช้ token ที่ติดมากับโปรแกรม ลองกด “ทดสอบส่งข้อความ” ได้เลย';
         } else if (config.enabled) {
           notifyStatus.textContent = 'เปิดแจ้งเตือนแล้ว — จะ DM เมื่อ AUTO ไม่ใช่ “กำลังฟาร์ม”';
         } else {

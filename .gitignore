@@ -7,6 +7,7 @@ release-upload/
 *.log
 .tmp-*
 dist-121/
+notify-shared.json
 
 __pycache__/
 *.pyc
