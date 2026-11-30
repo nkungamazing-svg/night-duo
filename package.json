@@ -1,7 +1,7 @@
 {
   "name": "nightcamp-dual",
   "productName": "NightCamp Dual",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "description": "เปิดเกม NightCamp สองจอพร้อมกัน แต่ละจอแยก Session, โหมดหลับประหยัดพลังงาน และเครื่องมือช่วยเล่น",
   "main": "main.js",
   "author": "NightCamp Dual",
@@ -20,7 +20,7 @@
     "productName": "NightCamp Dual",
     "copyright": "Copyright © 2026 NightCamp Dual",
     "releaseInfo": {
-      "releaseNotes": "NightCamp Dual v1.5.0\n\n- RAM ต่อจอแม่นขึ้น: แบ่งส่วน GPU/utility ให้แต่ละจอตามน้ำหนัก (GPU ตัวเดียวแบกสองจอ) + tooltip แยก \"หน้าเกม / ส่วนแบ่ง\"\n- RAM รวม: tooltip ระบุชัดว่าเป็น working set ของทุก process และเป็นเพดานบน\n- Night Mode อ่านหน้าจอ \"โหมดประหยัดพลังงาน\" ด้วย OCR แล้วแสดงชื่อ/HP/SP/EXP/ยา/AUTO/เวลาที่อยู่ในโหมดนี้\n- ถ้าอ่านไม่ได้ (ไม่ได้ตั้งเกมเป็นโหมดมือถือ) หน้าต่าง Night Mode เหมือนเดิมทุกประการ\n- สแกนสลับทีละจอทุก 2 นาที และพักสแกน 15 นาทีถ้าอ่านไม่เจอ 3 ครั้งติด (ประหยัด RAM)\n- แจ้งเตือน Discord DM เมื่อสถานะ AUTO ไม่ใช่ \"กำลังฟาร์ม\" เปิด/ปิดได้ และเก็บ token แบบเข้ารหัสในเครื่อง"
+      "releaseNotes": "NightCamp Dual v1.5.1\n\n- เพิ่มปุ่ม \"ทดสอบส่งข้อความ\" ในหน้า Night Mode: ส่ง DM ทดสอบได้ทันที ไม่ต้องรอ AUTO หลุดฟาร์ม\n- ปุ่มทดสอบใช้ค่าที่บันทึกไว้ และแสดงผลลัพธ์จริงจาก Discord ใต้ช่องกรอก (สำเร็จ / 401 token ผิด / 403 บอทไม่ได้อยู่เซิร์ฟเวอร์เดียวกัน)\n- เพิ่มคำใบ้ในหน้าต่างว่าหา User ID และ Bot Token ได้จากไหน"
     },
     "directories": {
       "output": "dist",
