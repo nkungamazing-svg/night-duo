@@ -30,6 +30,58 @@ if (!token) {
   process.exit(1);
 }
 
+
+let applicationId = '';
+
+async function discordApi(method, endpoint, body) {
+  const response = await fetch('https://discord.com/api/v10' + endpoint, {
+    method,
+    headers: { Authorization: 'Bot ' + token, 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body)
+  });
+  if (!response.ok) throw new Error(`${method} ${endpoint} -> ${response.status}`);
+  if (response.status === 204) return null;
+  return response.json();
+}
+
+// ลงทะเบียนคำสั่ง /disid แบบ guild command (ขึ้นทันที ไม่ต้องรอ ~1 ชม.เหมือน global)
+async function ensureSlashCommands() {
+  if (!applicationId) return;
+  const commands = [{
+    name: 'disid',
+    description: 'บอก Discord User ID ของคุณ (เอาไปใส่ใน NightCamp Dual)',
+    type: 1
+  }];
+  let guilds = [];
+  try {
+    guilds = await discordApi('GET', '/users/@me/guilds');
+  } catch (error) {
+    log('read guilds failed: ' + error.message);
+    return;
+  }
+  for (const guild of guilds) {
+    try {
+      await discordApi('PUT', `/applications/${applicationId}/guilds/${guild.id}/commands`, commands);
+      log(`slash command /disid ready in ${guild.name || guild.id}`);
+    } catch (error) {
+      log(`register /disid failed in ${guild.name || guild.id}: ${error.message} (ต้องเชิญบอทด้วย scope applications.commands)`);
+    }
+  }
+}
+
+async function replyToInteraction(interaction, content) {
+  try {
+    const response = await fetch(`https://discord.com/api/v10/interactions/${interaction.id}/${interaction.token}/callback`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: 4, data: { flags: 64, content } })
+    });
+    if (!response.ok) log(`interaction reply failed: ${response.status}`);
+  } catch (error) {
+    log('interaction reply error: ' + error.message);
+  }
+}
+
 let socket = null;
 let heartbeat = null;
 let reconnectTimer = null;
@@ -104,6 +156,27 @@ function connect() {
     if (payload.op === 0 && payload.t === 'READY') {
       failures = 0;
       setStatus('online');
+      applicationId = (data.application && data.application.id) || applicationId;
+      ensureSlashCommands();
+      return;
+    }
+
+    if (payload.op === 0 && payload.t === 'INTERACTION_CREATE') {
+      const interaction = data;
+      if (!interaction || interaction.type !== 2) return;
+      const name = interaction.data && interaction.data.name;
+      const user = (interaction.member && interaction.member.user) || interaction.user || {};
+      if (name === 'disid') {
+        log(`/disid used by ${user.id || 'unknown'}`);
+        replyToInteraction(interaction, [
+          `🆔 Discord User ID ของคุณ: \`${user.id || ''}\``,
+          '',
+          'เอาไปใส่ใน NightCamp Dual → เปิด Night Mode → กาง “แจ้งเตือน Discord” → ช่อง User ID → กดบันทึก → กด “ทดสอบส่งข้อความ”',
+          'ไม่ต้องเปิด Developer Mode ให้ยุ่งยาก — คัดลอก ID จากข้อความนี้ได้เลย'
+        ].join('\n'));
+      } else {
+        replyToInteraction(interaction, `ไม่รู้จักคำสั่ง /${name || ''}`);
+      }
       return;
     }
 
