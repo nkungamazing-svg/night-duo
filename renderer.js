@@ -1500,6 +1500,26 @@ if (notifyToggle && notifyUser && notifyToken && notifySave) {
       notifySave.disabled = false;
     }
   });
+
+  const notifyTest = document.getElementById('btn-night-notify-test');
+  if (notifyTest) {
+    notifyTest.addEventListener('click', async () => {
+      notifyTest.disabled = true;
+      if (notifyStatus) notifyStatus.textContent = 'กำลังส่งข้อความทดสอบ…';
+      try {
+        const result = await bridge.notifyTest();
+        if (notifyStatus) {
+          notifyStatus.textContent = result && result.ok
+            ? 'ส่งแล้ว — เช็ค DM ใน Discord'
+            : `ส่งไม่สำเร็จ: ${(result && result.message) || 'ไม่ทราบสาเหตุ'}`;
+        }
+      } catch {
+        if (notifyStatus) notifyStatus.textContent = 'ส่งไม่สำเร็จ: เชื่อมต่อไม่ได้';
+      } finally {
+        notifyTest.disabled = false;
+      }
+    });
+  }
 }
 
 

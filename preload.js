@@ -48,6 +48,7 @@ contextBridge.exposeInMainWorld('api', {
   powerRefresh: () => ipcRenderer.invoke('power:refresh'),
   notifyGet: () => ipcRenderer.invoke('notify:get'),
   notifySet: (patch) => ipcRenderer.invoke('notify:set', patch),
+  notifyTest: () => ipcRenderer.invoke('notify:test'),
 
   readTimeline: () => ipcRenderer.invoke('logs:timeline'),
   openLogFolder: () => ipcRenderer.send('logs:open-folder'),

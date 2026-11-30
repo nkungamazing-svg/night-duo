@@ -3372,6 +3372,13 @@ function registerIpc() {
   });
   ipcMain.handle('notify:get', () => publicNotifyConfig());
   ipcMain.handle('notify:set', (_event, patch) => saveNotifyConfig(patch && typeof patch === 'object' ? patch : {}));
+  ipcMain.handle('notify:test', async () => {
+    const config = loadNotifyConfig();
+    if (!config.token || !config.userId) {
+      return { ok: false, message: 'ต้องใส่ Bot Token และ Discord User ID แล้วกดบันทึกก่อน' };
+    }
+    return sendDiscordDM('🔔 ทดสอบจาก NightCamp Dual — ถ้าเห็นข้อความนี้ การแจ้งเตือนใช้งานได้');
+  });
   ipcMain.on('bot:panel-toggle', (_event, index) => toggleBotPanel(Number(index)));
   ipcMain.on('bot:panel-close', (_event, index) => closeBotPanel(Number(index)));
 
