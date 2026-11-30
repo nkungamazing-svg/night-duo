@@ -687,6 +687,89 @@ let gatewayReconnect = null;
 let gatewaySeq = null;
 let gatewayOnline = false;
 let gatewayStopped = false;
+let gatewayApplicationId = '';
+
+/* คำสั่ง slash ของบอท — ลงทะเบียนแบบ guild command ให้ขึ้นในโปรไฟล์บอททันที */
+const DISCORD_COMMANDS = [
+  { name: 'disid', description: 'บอก Discord User ID ของคุณ (เอาไปใส่ใน NightCamp Dual)', type: 1 },
+  { name: 'help', description: 'วิธีตั้งค่าแจ้งเตือน DM ของ NightCamp Dual', type: 1 }
+];
+
+function discordCommandText(name, userId) {
+  if (name === 'disid') {
+    return [
+      `🆔 Discord User ID ของคุณ: \`${userId || ''}\``,
+      '',
+      'เอาไปใส่ใน NightCamp Dual → เปิด Night Mode → กาง “แจ้งเตือน Discord” → ช่อง User ID → กดบันทึก',
+      'แล้วกด “ทดสอบส่งข้อความ” เพื่อเช็กว่าบอททักได้จริง — ไม่ต้องเปิด Developer Mode ให้ยุ่งยาก'
+    ].join('\n');
+  }
+  if (name === 'help') {
+    return [
+      `📖 NightCamp Dual v${app.getVersion()} — วิธีใช้`,
+      '',
+      '**/disid** — ขอ User ID ของคุณ เอาไปใส่ในช่อง “User ID” ของแอป',
+      '**/help** — แสดงข้อความนี้',
+      '',
+      'วิธีตั้งค่าแจ้งเตือน DM:',
+      '1) เปิดแอป NightCamp Dual แล้วกด Night Mode',
+      '2) กาง “แจ้งเตือน Discord เมื่อ AUTO ไม่ได้ฟาร์ม” แล้วเปิดสวิตช์',
+      '3) ใส่ User ID ของคุณ (ใช้ /disid ขอได้) — token บอทมีมาให้แล้ว',
+      '4) กด “บันทึก” แล้ว “ทดสอบส่งข้อความ”',
+      '',
+      'บอทจะ DM เมื่อสถานะ AUTO ไม่ใช่ “กำลังฟาร์ม”'
+    ].join('\n');
+  }
+  return `ไม่รู้จักคำสั่ง /${name || ''} — ลอง /disid หรือ /help`;
+}
+
+async function discordBotFetch(method, endpoint, body, token) {
+  const response = await fetch(`https://discord.com/api/v10${endpoint}`, {
+    method,
+    headers: { Authorization: `Bot ${token}`, 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body)
+  });
+  if (!response.ok) throw new Error(`${method} ${endpoint} -> ${response.status}`);
+  if (response.status === 204) return null;
+  return response.json();
+}
+
+async function syncDiscordCommands() {
+  const token = notifyTokenValue();
+  if (!token || !gatewayApplicationId) return;
+  let guilds = [];
+  try {
+    guilds = await discordBotFetch('GET', '/users/@me/guilds', undefined, token);
+  } catch (error) {
+    appendLog('session.log', `discord guild list failed: ${error.message}`);
+    return;
+  }
+  for (const guild of guilds) {
+    try {
+      await discordBotFetch('PUT', `/applications/${gatewayApplicationId}/guilds/${guild.id}/commands`, DISCORD_COMMANDS, token);
+      appendLog('session.log', `discord slash commands ready (${guild.name || guild.id})`);
+    } catch (error) {
+      appendLog('session.log', `discord slash commands failed (${guild.name || guild.id}): ${error.message}`);
+    }
+  }
+}
+
+/* ตอบแบบเห็นคนเดียว (ephemeral) — ถ้าเครื่อง/บริการอื่นตอบไปก่อน Discord จะปฏิเสธ ไม่มีข้อความซ้ำ */
+async function answerDiscordInteraction(interaction) {
+  const name = interaction.data && interaction.data.name;
+  const user = (interaction.member && interaction.member.user) || interaction.user || {};
+  if (name === 'disid') appendLog('session.log', `/disid used by ${user.id || 'unknown'}`);
+  try {
+    const response = await fetch(`https://discord.com/api/v10/interactions/${interaction.id}/${interaction.token}/callback`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: 4, data: { flags: 64, content: discordCommandText(name, user.id) } })
+    });
+    if (!response.ok) appendLog('session.log', `discord interaction reply ${response.status} (มีอีกเครื่องตอบไปก่อน)`);
+  } catch (error) {
+    appendLog('session.log', `discord interaction reply failed: ${error.message}`);
+  }
+}
 
 function setGatewayOnline(value) {
   if (gatewayOnline === value) return;
@@ -749,13 +832,20 @@ function startDiscordGateway() {
           token,
           intents: 0,
           properties: { os: process.platform, browser: 'NightCamp Dual', device: 'NightCamp Dual' },
-          presence: { status: 'online', since: null, afk: false, activities: [{ name: 'NightCamp Dual', type: 0 }] }
+          presence: { status: 'online', since: null, afk: false, activities: [{ name: '/disid · /help', type: 2 }] }
         }
       }));
       return;
     }
     if (payload.op === 0 && payload.t === 'READY') {
       setGatewayOnline(true);
+      gatewayApplicationId = (data.application && data.application.id) || gatewayApplicationId;
+      syncDiscordCommands();
+      return;
+    }
+
+    if (payload.op === 0 && payload.t === 'INTERACTION_CREATE') {
+      if (data && data.type === 2) answerDiscordInteraction(data);
       return;
     }
     if (payload.op === 7 || payload.op === 9) {

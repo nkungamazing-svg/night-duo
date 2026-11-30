@@ -1,7 +1,7 @@
 {
   "name": "nightcamp-dual",
   "productName": "NightCamp Dual",
-  "version": "1.5.3",
+  "version": "1.5.4",
   "description": "เปิดเกม NightCamp สองจอพร้อมกัน แต่ละจอแยก Session, โหมดหลับประหยัดพลังงาน และเครื่องมือช่วยเล่น",
   "main": "main.js",
   "author": "NightCamp Dual",
@@ -20,7 +20,7 @@
     "productName": "NightCamp Dual",
     "copyright": "Copyright © 2026 NightCamp Dual",
     "releaseInfo": {
-      "releaseNotes": "NightCamp Dual v1.5.3\n\n- บอท Discord ขึ้นสถานะออนไลน์ (จุดเขียว) ขณะเปิดโปรแกรมค้างไว้ ด้วยการเชื่อม Gateway + presence\n- มีบรรทัด “สถานะบอท: ออนไลน์ใน Discord” ในหน้า Night Mode และเชื่อมต่อใหม่เองทุก 15 วินาทีถ้าหลุด\n- ยังคงส่ง DM ได้เหมือนเดิม และใช้ token ที่ติดมากับโปรแกรม"
+      "releaseNotes": "NightCamp Dual v1.5.4\n\n- บอท Discord มีคำสั่ง /disid (ขอดู User ID ของตัวเอง) และ /help (วิธีตั้งค่า) ตอบกลับแบบเห็นคนเดียว ไม่ต้องเปิด Developer Mode\n- ตัวแอปจัดการคำสั่งเองได้แล้ว ไม่ต้องพึ่ง presence service บนเครื่องเดียว — ถ้าอีกตัวตอบไปก่อน Discord จะกันข้อความซ้ำให้เอง\n- ลงทะเบียนคำสั่งขึ้นในโปรไฟล์บอทอัตโนมัติ และสถานะบอทขึ้น “กำลังฟัง /disid · /help”\n- ปรับการเรียงสถานะใน Night Mode: ป้ายสถานะ/AUTO เป็นชิป และช่อง HP · SP · EXP · ยา เรียงเป็นกล่องเท่ากัน"
     },
     "directories": {
       "output": "dist",

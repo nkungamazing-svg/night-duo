@@ -47,11 +47,10 @@ async function discordApi(method, endpoint, body) {
 // ลงทะเบียนคำสั่ง /disid แบบ guild command (ขึ้นทันที ไม่ต้องรอ ~1 ชม.เหมือน global)
 async function ensureSlashCommands() {
   if (!applicationId) return;
-  const commands = [{
-    name: 'disid',
-    description: 'บอก Discord User ID ของคุณ (เอาไปใส่ใน NightCamp Dual)',
-    type: 1
-  }];
+  const commands = [
+    { name: 'disid', description: 'บอก Discord User ID ของคุณ (เอาไปใส่ใน NightCamp Dual)', type: 1 },
+    { name: 'help', description: 'วิธีตั้งค่าแจ้งเตือน DM ของ NightCamp Dual', type: 1 }
+  ];
   let guilds = [];
   try {
     guilds = await discordApi('GET', '/users/@me/guilds');
@@ -62,9 +61,9 @@ async function ensureSlashCommands() {
   for (const guild of guilds) {
     try {
       await discordApi('PUT', `/applications/${applicationId}/guilds/${guild.id}/commands`, commands);
-      log(`slash command /disid ready in ${guild.name || guild.id}`);
+      log(`slash commands /disid /help ready in ${guild.name || guild.id}`);
     } catch (error) {
-      log(`register /disid failed in ${guild.name || guild.id}: ${error.message} (ต้องเชิญบอทด้วย scope applications.commands)`);
+      log(`register commands failed in ${guild.name || guild.id}: ${error.message} (ต้องเชิญบอทด้วย scope applications.commands)`);
     }
   }
 }
@@ -76,7 +75,7 @@ async function replyToInteraction(interaction, content) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ type: 4, data: { flags: 64, content } })
     });
-    if (!response.ok) log(`interaction reply failed: ${response.status}`);
+    if (!response.ok) log(`interaction reply ${response.status} (มีอีกเครื่องตอบไปก่อน)`);
   } catch (error) {
     log('interaction reply error: ' + error.message);
   }
@@ -147,7 +146,7 @@ function connect() {
           token,
           intents: 0,
           properties: { os: process.platform, browser: 'NightCamp Dual', device: 'NightCamp Dual' },
-          presence: { status: 'online', since: null, afk: false, activities: [{ name: 'NightCamp Dual', type: 0 }] }
+          presence: { status: 'online', since: null, afk: false, activities: [{ name: '/disid · /help', type: 2 }] }
         }
       }));
       return;
@@ -171,11 +170,27 @@ function connect() {
         replyToInteraction(interaction, [
           `🆔 Discord User ID ของคุณ: \`${user.id || ''}\``,
           '',
-          'เอาไปใส่ใน NightCamp Dual → เปิด Night Mode → กาง “แจ้งเตือน Discord” → ช่อง User ID → กดบันทึก → กด “ทดสอบส่งข้อความ”',
-          'ไม่ต้องเปิด Developer Mode ให้ยุ่งยาก — คัดลอก ID จากข้อความนี้ได้เลย'
+          'เอาไปใส่ใน NightCamp Dual → เปิด Night Mode → กาง “แจ้งเตือน Discord” → ช่อง User ID → กดบันทึก',
+          'แล้วกด “ทดสอบส่งข้อความ” เพื่อเช็กว่าบอททักได้จริง — ไม่ต้องเปิด Developer Mode ให้ยุ่งยาก'
+        ].join('\n'));
+      } else if (name === 'help') {
+        log(`/help used by ${user.id || 'unknown'}`);
+        replyToInteraction(interaction, [
+          '📖 NightCamp Dual — วิธีใช้',
+          '',
+          '**/disid** — ขอ User ID ของคุณ เอาไปใส่ในช่อง “User ID” ของแอป',
+          '**/help** — แสดงข้อความนี้',
+          '',
+          'วิธีตั้งค่าแจ้งเตือน DM:',
+          '1) เปิดแอป NightCamp Dual แล้วกด Night Mode',
+          '2) กาง “แจ้งเตือน Discord เมื่อ AUTO ไม่ได้ฟาร์ม” แล้วเปิดสวิตช์',
+          '3) ใส่ User ID ของคุณ (ใช้ /disid ขอได้) — token บอทมีมาให้แล้ว',
+          '4) กด “บันทึก” แล้ว “ทดสอบส่งข้อความ”',
+          '',
+          'บอทจะ DM เมื่อสถานะ AUTO ไม่ใช่ “กำลังฟาร์ม”'
         ].join('\n'));
       } else {
-        replyToInteraction(interaction, `ไม่รู้จักคำสั่ง /${name || ''}`);
+        replyToInteraction(interaction, `ไม่รู้จักคำสั่ง /${name || ''} — ลอง /disid หรือ /help`);
       }
       return;
     }
