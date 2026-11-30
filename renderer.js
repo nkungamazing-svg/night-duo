@@ -1468,9 +1468,18 @@ const notifyUser = document.getElementById('night-notify-user');
 const notifyToken = document.getElementById('night-notify-token');
 const notifySave = document.getElementById('btn-night-notify-save');
 const notifyStatus = document.getElementById('night-notify-status');
+const notifyBotStatus = document.getElementById('night-bot-status');
 if (notifyToggle && notifyUser && notifyToken && notifySave) {
+  const paintBotStatus = (online) => {
+    if (!notifyBotStatus) return;
+    notifyBotStatus.textContent = online
+      ? 'สถานะบอท: ออนไลน์ใน Discord (มีจุดเขียวที่ชื่อบอท)'
+      : 'สถานะบอท: ออฟไลน์ — เปิดโปรแกรมค้างไว้เพื่อให้บอทออนไลน์';
+  };
+  bridge.onNotifyState((state) => paintBotStatus(Boolean(state && state.botOnline)));
   bridge.notifyGet().then((config) => {
     if (!config) return;
+    paintBotStatus(Boolean(config.botOnline));
     notifyToggle.checked = Boolean(config.enabled);
     notifyUser.value = config.userId || '';
     if (config.sharedToken) {

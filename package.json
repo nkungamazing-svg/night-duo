@@ -1,7 +1,7 @@
 {
   "name": "nightcamp-dual",
   "productName": "NightCamp Dual",
-  "version": "1.5.2",
+  "version": "1.5.3",
   "description": "เปิดเกม NightCamp สองจอพร้อมกัน แต่ละจอแยก Session, โหมดหลับประหยัดพลังงาน และเครื่องมือช่วยเล่น",
   "main": "main.js",
   "author": "NightCamp Dual",
@@ -20,7 +20,7 @@
     "productName": "NightCamp Dual",
     "copyright": "Copyright © 2026 NightCamp Dual",
     "releaseInfo": {
-      "releaseNotes": "NightCamp Dual v1.5.2\n\n- ตัวติดตั้งมี Bot Token ของบอทติดมาให้แล้ว: ใส่แค่ Discord User ID ของตัวเองก็รับ DM ได้\n- ช่อง Bot Token จะถูกล็อกและขึ้นว่าใช้ token ที่ติดมากับโปรแกรม (ยังOverride ด้วย token ของตัวเองได้ถ้าลบไฟล์ออก)\n- ทดสอบส่ง DM จริงผ่าน token ที่ฝังมาแล้ว: ส่งสำเร็จ\n- token เก็บใน notify-shared.json ซึ่งไม่อยู่ใน git"
+      "releaseNotes": "NightCamp Dual v1.5.3\n\n- บอท Discord ขึ้นสถานะออนไลน์ (จุดเขียว) ขณะเปิดโปรแกรมค้างไว้ ด้วยการเชื่อม Gateway + presence\n- มีบรรทัด “สถานะบอท: ออนไลน์ใน Discord” ในหน้า Night Mode และเชื่อมต่อใหม่เองทุก 15 วินาทีถ้าหลุด\n- ยังคงส่ง DM ได้เหมือนเดิม และใช้ token ที่ติดมากับโปรแกรม"
     },
     "directories": {
       "output": "dist",

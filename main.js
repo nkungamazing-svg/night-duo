@@ -677,6 +677,117 @@ function notifyTokenValue(config = loadNotifyConfig()) {
   return config.token || loadSharedNotifyToken();
 }
 
+/* ------------------------------------------------------------------ */
+/* Discord Gateway: ทำให้บอทขึ้นสถานะออนไลน์ (REST ส่ง DM ไม่ทำให้ออนไลน์) */
+/* ------------------------------------------------------------------ */
+
+let gatewaySocket = null;
+let gatewayHeartbeat = null;
+let gatewayReconnect = null;
+let gatewaySeq = null;
+let gatewayOnline = false;
+let gatewayStopped = false;
+
+function setGatewayOnline(value) {
+  if (gatewayOnline === value) return;
+  gatewayOnline = value;
+  appendLog('session.log', `discord bot ${value ? 'online' : 'offline'}`);
+  sendToMain('notify:state', { botOnline: gatewayOnline });
+}
+
+function stopDiscordGateway() {
+  gatewayStopped = true;
+  if (gatewayReconnect) clearTimeout(gatewayReconnect);
+  gatewayReconnect = null;
+  if (gatewayHeartbeat) clearInterval(gatewayHeartbeat);
+  gatewayHeartbeat = null;
+  const socket = gatewaySocket;
+  gatewaySocket = null;
+  gatewaySeq = null;
+  if (socket) {
+    try {
+      socket.close();
+    } catch {
+      /* ปิดไม่ได้ก็ปล่อยให้ garbage collect */
+    }
+  }
+  setGatewayOnline(false);
+}
+
+function startDiscordGateway() {
+  stopDiscordGateway();
+  const token = notifyTokenValue();
+  if (!token) return;
+  gatewayStopped = false;
+  let socket;
+  try {
+    socket = new WebSocket('wss://gateway.discord.gg/?v=10&encoding=json');
+  } catch {
+    return;
+  }
+  gatewaySocket = socket;
+  socket.addEventListener('message', (event) => {
+    let payload;
+    try {
+      payload = JSON.parse(event.data);
+    } catch {
+      return;
+    }
+    if (payload.s !== null && payload.s !== undefined) gatewaySeq = payload.s;
+    const data = payload.d || {};
+    if (payload.op === 10) {
+      // HELLO: เริ่ม heartbeat แล้ว IDENTIFY พร้อมสถานะออนไลน์
+      const interval = Number(data.heartbeat_interval) || 41250;
+      if (gatewayHeartbeat) clearInterval(gatewayHeartbeat);
+      gatewayHeartbeat = setInterval(() => {
+        if (socket.readyState !== 1) return;
+        socket.send(JSON.stringify({ op: 1, d: gatewaySeq }));
+      }, Math.max(interval * 0.9, 5000));
+      socket.send(JSON.stringify({
+        op: 2,
+        d: {
+          token,
+          intents: 0,
+          properties: { os: process.platform, browser: 'NightCamp Dual', device: 'NightCamp Dual' },
+          presence: { status: 'online', since: null, afk: false, activities: [{ name: 'NightCamp Dual', type: 0 }] }
+        }
+      }));
+      return;
+    }
+    if (payload.op === 0 && payload.t === 'READY') {
+      setGatewayOnline(true);
+      return;
+    }
+    if (payload.op === 7 || payload.op === 9) {
+      try {
+        socket.close();
+      } catch {
+        /* ปิดไม่ได้ก็ปล่อย */
+      }
+    }
+  });
+  socket.addEventListener('close', () => {
+    if (gatewayHeartbeat) clearInterval(gatewayHeartbeat);
+    gatewayHeartbeat = null;
+    setGatewayOnline(false);
+    if (gatewaySocket !== socket) return;
+    gatewaySocket = null;
+    if (gatewayStopped) return;
+    if (gatewayReconnect) clearTimeout(gatewayReconnect);
+    gatewayReconnect = setTimeout(() => {
+      gatewayReconnect = null;
+      if (!gatewayStopped) startDiscordGateway();
+    }, 15000);
+  });
+  socket.addEventListener('error', () => {
+    try {
+      socket.close();
+    } catch {
+      /* ปิดไม่ได้ก็ปล่อย */
+    }
+  });
+}
+
 function notifyConfigPath() {
   return path.join(app.getPath('userData'), 'notify-config.json');
 }
@@ -704,7 +815,7 @@ function loadNotifyConfig() {
 function publicNotifyConfig() {
   const config = loadNotifyConfig();
   const sharedToken = Boolean(loadSharedNotifyToken());
-  return { enabled: config.enabled, userId: config.userId, hasToken: Boolean(config.token || sharedToken), sharedToken };
+  return { enabled: config.enabled, userId: config.userId, hasToken: Boolean(config.token || sharedToken), sharedToken, botOnline: gatewayOnline };
 }
 
 function saveNotifyConfig(patch = {}) {
@@ -3395,7 +3506,12 @@ function registerIpc() {
     return powerSnapshot();
   });
   ipcMain.handle('notify:get', () => publicNotifyConfig());
-  ipcMain.handle('notify:set', (_event, patch) => saveNotifyConfig(patch && typeof patch === 'object' ? patch : {}));
+  ipcMain.handle('notify:set', (_event, patch) => {
+    const before = notifyTokenValue();
+    const saved = saveNotifyConfig(patch && typeof patch === 'object' ? patch : {});
+    if (notifyTokenValue() !== before) startDiscordGateway();
+    return saved;
+  });
   ipcMain.handle('notify:test', async () => {
     const config = loadNotifyConfig();
     if (!notifyTokenValue(config) || !config.userId) {
@@ -3724,6 +3840,7 @@ function onReady() {
     onStatus: (message) => appendLog('discord.log', message)
   });
   discordPresence.start();
+  startDiscordGateway();
   app.on('child-process-gone', (_event, details) => {
     const type = String((details && details.type) || 'unknown');
     const reason = String((details && details.reason) || 'unknown');

@@ -73,6 +73,7 @@ contextBridge.exposeInMainWorld('api', {
   onWikiItemOpen: (callback) => subscribe('wiki:item-open', callback),
   onBot: (callback) => subscribe('bot:state', callback),
   onPower: (callback) => subscribe('power:state', callback),
+  onNotifyState: (callback) => subscribe('notify:state', callback),
   onSlotRename: (callback) => subscribe('slot:rename', callback),
   onSlotVisibility: (callback) => subscribe('slot:visibility', callback),
   onTimelineOpen: (callback) => subscribe('timeline:open', callback)

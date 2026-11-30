@@ -24,7 +24,7 @@
 
 ---
 
-## ฟีเจอร์ (v1.5.2)
+## ฟีเจอร์ (v1.5.3)
 
 - **2 จอในหน้าต่างเดียว**
   - โหมดแบ่งครึ่ง 50/50, เต็มจอ #1, เต็มจอ #2 และโหมดอิสระ (ลาก/ย่อ/ขยาย/ Snap ชิดขอบ)
@@ -120,8 +120,8 @@ npm run build
 
 | ไฟล์ | คำอธิบาย |
 | --- | --- |
-| `NightCamp Dual Setup 1.5.2.exe` | ตัวติดตั้ง (NSIS) — **แนะนำ** เพราะรองรับ auto-update |
-| `NightCamp-Dual-1.5.2-portable.exe` | ไฟล์พกพา ดับเบิลคลิกเล่นได้เลย ไม่ต้องติดตั้ง |
+| `NightCamp Dual Setup 1.5.3.exe` | ตัวติดตั้ง (NSIS) — **แนะนำ** เพราะรองรับ auto-update |
+| `NightCamp-Dual-1.5.3-portable.exe` | ไฟล์พกพา ดับเบิลคลิกเล่นได้เลย ไม่ต้องติดตั้ง |
 
 ถ้าต้องการแยกเฉพาะแบบ:
 
@@ -335,7 +335,7 @@ node tools/night-mode-test.js --baseline=10 --night=60 --interval=15
 
 ในหน้า Releases ให้โหลด **ไฟล์เดียวเท่านั้น**:
 
-> `NightCamp.Dual.Setup-x.y.z.exe` (เช่น `NightCamp.Dual.Setup-1.5.2.exe`)
+> `NightCamp.Dual.Setup-x.y.z.exe` (เช่น `NightCamp.Dual.Setup-1.5.3.exe`)
 
 ไม่ต้องโหลด `latest.yml`, `.blockmap` หรือ Source code — ไฟล์เหล่านั้นมีไว้ให้แอปตรวจ/โหลดอัปเดตเอง
 
