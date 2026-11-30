@@ -524,6 +524,20 @@
           <p class="night-note" id="night-bot-status">สถานะบอท: กำลังเชื่อมต่อ…</p>
           <p class="night-note">User ID: Discord → Settings → Advanced → เปิด Developer Mode → คลิกขวาชื่อตัวเอง → Copy User ID · Bot Token: discord.com/developers → New Application → Bot → Reset Token</p>
         </details>
+        <details class="night-notify" id="night-ocr">
+          <summary>อ่านสถานะเกมด้วย AI ออนไลน์ (แม่นขึ้น แต่ต้องมีเน็ต)</summary>
+          <label class="night-switch">
+            <input type="checkbox" id="night-ocr-enabled" />
+            <span>ใช้ Typhoon OCR ผ่าน API <em>ส่งเฉพาะภาพจอเกมไปที่ api.opentyphoon.ai</em></span>
+          </label>
+          <div class="night-notify-fields">
+            <input class="night-input" type="password" id="night-ocr-key" placeholder="API key จาก playground.opentyphoon.ai/api-key" autocomplete="off" />
+            <button class="btn small" id="btn-night-ocr-save">บันทึก</button>
+            <button class="btn small" id="btn-night-ocr-test" title="ลองอ่านภาพจอเกมด้วย API ทันที">ทดสอบอ่านภาพ</button>
+          </div>
+          <p class="night-note" id="night-ocr-status">เว้นว่างไว้ = ใช้ OCR ในเครื่อง (ออฟไลน์) เหมือนเดิม</p>
+          <p class="night-note">ถ้า API ล่มหรือเน็ตหลุด โปรแกรมจะกลับไปใช้ OCR ในเครื่องให้อัตโนมัติ</p>
+        </details>
         <p class="night-note" id="night-note">เกมไม่รีโหลด · RAM ของเกมไม่ได้คืนทันที · ตรวจ RAM ทุก 10 วินาที</p>
       </div>
     </section>

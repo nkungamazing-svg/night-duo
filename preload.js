@@ -49,6 +49,9 @@ contextBridge.exposeInMainWorld('api', {
   notifyGet: () => ipcRenderer.invoke('notify:get'),
   notifySet: (patch) => ipcRenderer.invoke('notify:set', patch),
   notifyTest: () => ipcRenderer.invoke('notify:test'),
+  ocrGet: () => ipcRenderer.invoke('ocr:get'),
+  ocrSet: (patch) => ipcRenderer.invoke('ocr:set', patch),
+  ocrTest: () => ipcRenderer.invoke('ocr:test'),
 
   readTimeline: () => ipcRenderer.invoke('logs:timeline'),
   openLogFolder: () => ipcRenderer.send('logs:open-folder'),

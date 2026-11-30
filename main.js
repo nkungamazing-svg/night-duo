@@ -642,8 +642,22 @@ async function refreshPowerSave(slot, options = {}) {
   try {
     const image = await captureSlotImage(slot);
     if (!image) return null;
-    // ใช้คิว OCR เดียวกับตัวช่วยฟาร์ม: Python จะรันทีละจอ ไม่กิน RAM พร้อมกัน
-    const result = await botManager.runLocalOcr(slot.index, image);
+    // เปิด OCR ออนไลน์ไว้: ลองอ่านด้วย API ก่อน ถ้าพลาดค่อยใช้ OCR ในเครื่อง
+    let source = 'local';
+    let result = null;
+    if (loadOnlineOcrConfig().enabled) {
+      const online = await runOnlineOcr(image.toPNG());
+      if (online && online.ok) {
+        result = online;
+        source = 'online';
+      } else if (online) {
+        appendLog('power.log', `slot${slot.index + 1} online OCR: ${online.message} — ใช้ OCR ในเครื่องแทน`);
+      }
+    }
+    if (!result) {
+      // ใช้คิว OCR เดียวกับตัวช่วยฟาร์ม: Python จะรันทีละจอ ไม่กิน RAM พร้อมกัน
+      result = await botManager.runLocalOcr(slot.index, image);
+    }
     if (!result || !result.ok) {
       registerPowerSaveMiss(slot);
       appendLog('slots.log', `slot${slot.index + 1} power-save OCR: ${(result && result.message) || 'ไม่สำเร็จ'}`);
@@ -660,7 +674,7 @@ async function refreshPowerSave(slot, options = {}) {
       appendLog('slots.log', `slot${slot.index + 1} power-save OCR: ไม่พบหน้าจอโหมดประหยัดพลังงาน`);
     }
     // log ข้อความ OCR ดิบไว้เทียบตอนค่าที่แสดงไม่ตรงกับในเกม
-    appendLog('power.log', `slot${slot.index + 1} ${parsed ? 'ok' : 'miss'} name="${(parsed && parsed.name) || ''}" lv=${(parsed && parsed.level) || ''} stay="${(parsed && parsed.stayText) || ''}" raw=${JSON.stringify(String(result.text || '').replace(/\s+/g, ' ').slice(0, 300))}`);
+    appendLog('power.log', `slot${slot.index + 1} ${source} ${parsed ? 'ok' : 'miss'} name="${(parsed && parsed.name) || ''}" lv=${(parsed && parsed.level) || ''} stay="${(parsed && parsed.stayText) || ''}" raw=${JSON.stringify(String(result.text || '').replace(/\s+/g, ' ').slice(0, 300))}`);
     if (parsed) maybeNotifyPowerSave(slot, parsed);
     return parsed;
   } finally {
@@ -975,6 +989,162 @@ function saveNotifyConfig(patch = {}) {
     /* เขียนไฟล์ไม่ได้: เก็บค่าไว้ในหน่วยความจำแทน */
   }
   return publicNotifyConfig();
+}
+
+/* ------------------------------------------------------------------ */
+/* OCR ออนไลน์ (ไม่บังคับ): Typhoon OCR V2 ผ่าน API                     */
+/* ------------------------------------------------------------------ */
+
+// Typhoon OCR endpoint (multipart/FormData) — ลองโมเดลใหม่ก่อน ถ้า API ไม่รู้จักชื่อนี้ค่อยใช้ตัวเก่า
+const ONLINE_OCR_ENDPOINT = 'https://api.opentyphoon.ai/v1/ocr';
+const ONLINE_OCR_MODELS = ['typhoon-ocr-v2', 'typhoon-ocr'];
+
+let onlineOcrConfig = null;
+
+function onlineOcrConfigPath() {
+  return path.join(app.getPath('userData'), 'ocr-online.json');
+}
+
+function loadOnlineOcrConfig() {
+  if (onlineOcrConfig) return onlineOcrConfig;
+  onlineOcrConfig = { enabled: false, apiKey: '' };
+  try {
+    const raw = JSON.parse(fs.readFileSync(onlineOcrConfigPath(), 'utf8'));
+    onlineOcrConfig.enabled = Boolean(raw.enabled);
+    if (raw.apiKey) {
+      try {
+        onlineOcrConfig.apiKey = safeStorage.decryptString(Buffer.from(String(raw.apiKey), 'base64'));
+      } catch {
+        onlineOcrConfig.apiKey = '';
+      }
+    }
+  } catch {
+    /* ยังไม่เคยตั้งค่า */
+  }
+  return onlineOcrConfig;
+}
+
+function publicOnlineOcrConfig() {
+  const config = loadOnlineOcrConfig();
+  return { enabled: config.enabled, hasKey: Boolean(config.apiKey) };
+}
+
+function saveOnlineOcrConfig(patch = {}) {
+  const current = loadOnlineOcrConfig();
+  const next = { ...current };
+  if (typeof patch.enabled === 'boolean') next.enabled = patch.enabled;
+  if (patch.apiKey !== undefined) next.apiKey = String(patch.apiKey || '').trim();
+  onlineOcrConfig = next;
+  const record = { enabled: next.enabled, apiKey: '' };
+  if (next.apiKey) {
+    try {
+      record.apiKey = safeStorage.encryptString(next.apiKey).toString('base64');
+    } catch {
+      record.apiKey = '';
+    }
+  }
+  try {
+    fs.mkdirSync(path.dirname(onlineOcrConfigPath()), { recursive: true });
+    fs.writeFileSync(onlineOcrConfigPath(), `${JSON.stringify(record, null, 2)}\n`, 'utf8');
+  } catch {
+    /* เขียนไฟล์ไม่ได้: เก็บค่าไว้ในหน่วยความจำแทน */
+  }
+  return publicOnlineOcrConfig();
+}
+
+// โมเดลอ่านภาพเล็กไม่ดี ต้องขยายให้ด้านยาวอย่างน้อย 1,600 px ก่อนส่ง
+function prepareOnlineOcrImage(pngBuffer) {
+  try {
+    const image = nativeImage.createFromBuffer(pngBuffer);
+    const size = image.getSize();
+    const longest = Math.max(size.width, size.height);
+    if (!size.width || !size.height || longest >= 1600) return pngBuffer;
+    const scale = Math.min(3, 1600 / longest);
+    return image.resize({
+      width: Math.round(size.width * scale),
+      height: Math.round(size.height * scale),
+      quality: 'best'
+    }).toPNG();
+  } catch {
+    return pngBuffer;
+  }
+}
+
+// ผลจาก /v1/ocr: results[] → message.choices[0].message.content (ข้อความ หรือ JSON ที่มี natural_text)
+function onlineOcrContent(payload) {
+  const results = payload && Array.isArray(payload.results) ? payload.results : [];
+  for (const page of results) {
+    if (!page || page.success === false) continue;
+    const choice = page.message && Array.isArray(page.message.choices) ? page.message.choices[0] : null;
+    const raw = String((choice && choice.message && choice.message.content) || '').trim();
+    if (!raw) continue;
+    let text = raw;
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed.natural_text === 'string') text = parsed.natural_text;
+    } catch {
+      /* ไม่ใช่ JSON: ใช้ข้อความดิบที่ได้มา */
+    }
+    const clean = text.replace(/^```[a-z]*\s*/i, '').replace(/```\s*$/, '').trim();
+    if (clean) return clean;
+  }
+  return '';
+}
+
+async function runOnlineOcr(pngBuffer, options = {}) {
+  const config = loadOnlineOcrConfig();
+  if (!config.apiKey) return { ok: false, message: 'ยังไม่ได้ใส่ API key' };
+  if (!options.force && !config.enabled) return null;
+  const started = Date.now();
+  const png = prepareOnlineOcrImage(pngBuffer);
+  let lastMessage = 'เชื่อมต่อ API ไม่ได้';
+  for (const model of ONLINE_OCR_MODELS) {
+    try {
+      const form = new FormData();
+      form.append('file', new Blob([png], { type: 'image/png' }), 'nightcamp.png');
+      form.append('model', model);
+      form.append('max_tokens', '8192');
+      form.append('temperature', '0');
+      form.append('top_p', '0.6');
+      form.append('repetition_penalty', '1.2');
+      const response = await fetch(ONLINE_OCR_ENDPOINT, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${config.apiKey}` },
+        body: form,
+        signal: AbortSignal.timeout(60000)
+      });
+      const payloadText = await response.text();
+      if (!response.ok) {
+        lastMessage = `API ปฏิเสธคำขอ (${response.status})`;
+        // ลองโมเดลตัวถัดไปเฉพาะเมื่อ API บอกว่าไม่รู้จักชื่อโมเดลนี้
+        if (model !== ONLINE_OCR_MODELS[ONLINE_OCR_MODELS.length - 1] && /model/i.test(payloadText)) continue;
+        return { ok: false, message: lastMessage };
+      }
+      let payload = null;
+      try {
+        payload = JSON.parse(payloadText);
+      } catch {
+        payload = null;
+      }
+      const content = onlineOcrContent(payload);
+      if (!content) {
+        lastMessage = 'API ไม่ได้ส่งข้อความกลับมา';
+        continue;
+      }
+      const lines = content.split(/\r?\n/).map((line) => line.replace(/\s+$/, '')).filter(Boolean);
+      return {
+        ok: true,
+        model,
+        text: lines.join('\n'),
+        lines: lines.map((line) => ({ text: line })),
+        ms: Date.now() - started
+      };
+    } catch (error) {
+      const timedOut = Boolean(error) && (error.name === 'TimeoutError' || error.name === 'AbortError');
+      return { ok: false, message: timedOut ? 'API ใช้เวลานานเกิน 60 วินาที' : 'เชื่อมต่อ API ไม่ได้' };
+    }
+  }
+  return { ok: false, message: lastMessage };
 }
 
 // Discord ไม่มี API ให้ส่ง DM ด้วย webhook: ต้องใช้บอทของตัวเอง (Bot Token)
@@ -3653,6 +3823,18 @@ function registerIpc() {
       return { ok: false, message: 'ต้องใส่ Discord User ID แล้วกดบันทึกก่อน (token ของบอทมีอยู่ในโปรแกรมแล้ว)' };
     }
     return sendDiscordDM('🔔 ทดสอบจาก NightCamp Dual — ถ้าเห็นข้อความนี้ การแจ้งเตือนใช้งานได้');
+  });
+  ipcMain.handle('ocr:get', () => publicOnlineOcrConfig());
+  ipcMain.handle('ocr:set', (_event, patch) => saveOnlineOcrConfig(patch && typeof patch === 'object' ? patch : {}));
+  ipcMain.handle('ocr:test', async () => {
+    if (!loadOnlineOcrConfig().apiKey) return { ok: false, message: 'ต้องใส่ API key แล้วกดบันทึกก่อน' };
+    const slot = slots.find((item) => item && !item.error);
+    if (!slot) return { ok: false, message: 'ยังไม่มีจอเกมที่พร้อมอ่านภาพ' };
+    const image = await captureSlotImage(slot);
+    if (!image) return { ok: false, message: 'จับภาพจอเกมไม่สำเร็จ' };
+    const result = await runOnlineOcr(image.toPNG(), { force: true });
+    appendLog('power.log', `slot${slot.index + 1} online OCR test: ${result && result.ok ? 'ok' : (result && result.message) || 'ไม่สำเร็จ'}`);
+    return result || { ok: false, message: 'อ่านภาพด้วย API ไม่สำเร็จ' };
   });
   ipcMain.on('bot:panel-toggle', (_event, index) => toggleBotPanel(Number(index)));
   ipcMain.on('bot:panel-close', (_event, index) => closeBotPanel(Number(index)));

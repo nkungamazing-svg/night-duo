@@ -1543,6 +1543,64 @@ if (notifyToggle && notifyUser && notifyToken && notifySave) {
   }
 }
 
+const ocrToggle = document.getElementById('night-ocr-enabled');
+const ocrKey = document.getElementById('night-ocr-key');
+const ocrSave = document.getElementById('btn-night-ocr-save');
+const ocrStatus = document.getElementById('night-ocr-status');
+const ocrTestButton = document.getElementById('btn-night-ocr-test');
+if (ocrToggle && ocrKey && ocrSave) {
+  bridge.ocrGet().then((config) => {
+    if (!config) return;
+    ocrToggle.checked = Boolean(config.enabled);
+    if (config.hasKey) {
+      ocrKey.placeholder = 'API key ถูกบันทึกไว้แล้ว (เว้นว่างเพื่อไม่เปลี่ยน)';
+      if (ocrStatus) {
+        ocrStatus.textContent = config.enabled
+          ? 'ใช้ OCR ออนไลน์อยู่ — ถ้าอ่านไม่สำเร็จจะกลับไปใช้ OCR ในเครื่อง'
+          : 'บันทึก key ไว้แล้ว แต่ยังปิดอยู่ (ยังใช้ OCR ในเครื่อง)';
+      }
+    }
+  }).catch(() => {});
+  ocrSave.addEventListener('click', async () => {
+    ocrSave.disabled = true;
+    try {
+      const patch = { enabled: Boolean(ocrToggle.checked) };
+      if (ocrKey.value.trim()) patch.apiKey = ocrKey.value.trim();
+      const config = await bridge.ocrSet(patch);
+      ocrKey.value = '';
+      if (ocrStatus) {
+        if (!config || !config.hasKey) ocrStatus.textContent = 'ยังไม่มี API key — ต้องใส่ก่อนจึงจะใช้ OCR ออนไลน์ได้';
+        else if (config.enabled) ocrStatus.textContent = 'เปิด OCR ออนไลน์แล้ว — รอรอบอ่านถัดไป หรือกด “อ่านสถานะเกม”';
+        else ocrStatus.textContent = 'บันทึกแล้ว แต่ยังปิด OCR ออนไลน์อยู่ (ใช้ OCR ในเครื่อง)';
+      }
+    } catch {
+      if (ocrStatus) ocrStatus.textContent = 'บันทึกไม่สำเร็จ';
+    } finally {
+      ocrSave.disabled = false;
+    }
+  });
+  if (ocrTestButton) {
+    ocrTestButton.addEventListener('click', async () => {
+      ocrTestButton.disabled = true;
+      if (ocrStatus) ocrStatus.textContent = 'กำลังส่งภาพไปอ่านด้วย API…';
+      try {
+        const result = await bridge.ocrTest();
+        if (ocrStatus) {
+          if (result && result.ok) {
+            const preview = String(result.text || '').replace(/\s+/g, ' ').slice(0, 140);
+            ocrStatus.textContent = `API อ่านได้ ${result.lines ? result.lines.length : 0} บรรทัด: ${preview}`;
+          } else {
+            ocrStatus.textContent = `อ่านไม่สำเร็จ: ${(result && result.message) || 'ไม่ทราบสาเหตุ'}`;
+          }
+        }
+      } catch {
+        if (ocrStatus) ocrStatus.textContent = 'อ่านไม่สำเร็จ: เชื่อมต่อไม่ได้';
+      } finally {
+        ocrTestButton.disabled = false;
+      }
+    });
+  }
+}
 
 async function openTimeline() {
   const dialog = document.getElementById('log-dialog');
