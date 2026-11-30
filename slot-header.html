@@ -214,8 +214,12 @@
       status.textContent = state.sleeping ? 'หลับอยู่' : state.error ? 'มีปัญหา' : state.unresponsive ? 'ตอบสนองช้า' : state.loading ? 'กำลังโหลด' : 'ออนไลน์';
       status.className = `status${state.sleeping ? ' sleep' : state.loading ? ' loading' : ''}`;
       const ram = document.getElementById('ram');
-      ram.classList.toggle('high', Number(state.ram) >= 2600);
-      ram.title = Number(state.ram) >= 2600 ? 'RAM สูงมาก — ถ้าเกมสะดุด ให้ปิดจอนี้แล้วเปิดใหม่' : '';
+      const ramOwn = Number(state.ramOwn || 0);
+      const ramShared = Number(state.ramShared || 0);
+      ram.classList.toggle('high', ramOwn >= 2600);
+      ram.title = (ramOwn >= 2600 ? 'RAM สูงมาก — ' : 'RAM ของจอนี้ = ')
+        + `หน้าเกม ${ramOwn} MB + ส่วนแบ่ง GPU/utility ${ramShared} MB`
+        + (ramOwn >= 2600 ? ' · ถ้าเกมสะดุด ให้ปิดจอนี้แล้วเปิดใหม่' : '');
       const mute = document.querySelector('[data-action="mute"]');
       useHref('[data-action="mute"]', state.muted ? 'i-volume-x' : 'i-volume');
       mute.title = state.muted ? 'เปิดเสียง' : 'ปิดเสียง';

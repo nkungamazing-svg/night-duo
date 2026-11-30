@@ -1,7 +1,7 @@
 {
   "name": "nightcamp-dual",
   "productName": "NightCamp Dual",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "เปิดเกม NightCamp สองจอพร้อมกัน แต่ละจอแยก Session, โหมดหลับประหยัดพลังงาน และเครื่องมือช่วยเล่น",
   "main": "main.js",
   "author": "NightCamp Dual",
@@ -20,7 +20,7 @@
     "productName": "NightCamp Dual",
     "copyright": "Copyright © 2026 NightCamp Dual",
     "releaseInfo": {
-      "releaseNotes": "NightCamp Dual v1.4.0\n\n- แถบบนใหม่: ชิปสถานะจอ ออนไลน์/หลับพร้อมเวลานับ/ปิดอยู่ กว้างเท่ากัน ไอคอนถูกด้าน\n- RAM รวม + ปุ่มอัปเดตชิดขวา, wiki/Night Mode อยู่ซ้าย\n- กดซ่อน = หลับ (ถอดปุ่มหลับออกจากแถบหัวจอ)\n- แท็บ ? เปิดคู่มือในหน้าต่างเครื่องมือ + แก้คีย์ลัดได้\n- เปิดจอ/วิกิลงพื้นที่ว่างก่อน ไม่ทับจอที่เปิดอยู่\n- แก้ crash orderedViews และจอดำหลังกด ?"
+      "releaseNotes": "NightCamp Dual v1.5.0\n\n- RAM ต่อจอแม่นขึ้น: แบ่งส่วน GPU/utility ให้แต่ละจอตามน้ำหนัก (GPU ตัวเดียวแบกสองจอ) + tooltip แยก \"หน้าเกม / ส่วนแบ่ง\"\n- RAM รวม: tooltip ระบุชัดว่าเป็น working set ของทุก process และเป็นเพดานบน\n- Night Mode อ่านหน้าจอ \"โหมดประหยัดพลังงาน\" ด้วย OCR แล้วแสดงชื่อ/HP/SP/EXP/ยา/AUTO/เวลาที่อยู่ในโหมดนี้\n- ถ้าอ่านไม่ได้ (ไม่ได้ตั้งเกมเป็นโหมดมือถือ) หน้าต่าง Night Mode เหมือนเดิมทุกประการ\n- สแกนสลับทีละจอทุก 2 นาที และพักสแกน 15 นาทีถ้าอ่านไม่เจอ 3 ครั้งติด (ประหยัด RAM)\n- แจ้งเตือน Discord DM เมื่อสถานะ AUTO ไม่ใช่ \"กำลังฟาร์ม\" เปิด/ปิดได้ และเก็บ token แบบเข้ารหัสในเครื่อง"
     },
     "directories": {
       "output": "dist",

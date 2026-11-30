@@ -45,6 +45,10 @@ contextBridge.exposeInMainWorld('api', {
   botClosePanel: (index) => ipcRenderer.send('bot:panel-close', index),
   botLog: () => ipcRenderer.invoke('bot:log'),
 
+  powerRefresh: () => ipcRenderer.invoke('power:refresh'),
+  notifyGet: () => ipcRenderer.invoke('notify:get'),
+  notifySet: (patch) => ipcRenderer.invoke('notify:set', patch),
+
   readTimeline: () => ipcRenderer.invoke('logs:timeline'),
   openLogFolder: () => ipcRenderer.send('logs:open-folder'),
   showWindow: () => ipcRenderer.send('app:window-show'),
@@ -67,6 +71,7 @@ contextBridge.exposeInMainWorld('api', {
   onTools: (callback) => subscribe('tools:state', callback),
   onWikiItemOpen: (callback) => subscribe('wiki:item-open', callback),
   onBot: (callback) => subscribe('bot:state', callback),
+  onPower: (callback) => subscribe('power:state', callback),
   onSlotRename: (callback) => subscribe('slot:rename', callback),
   onSlotVisibility: (callback) => subscribe('slot:visibility', callback),
   onTimelineOpen: (callback) => subscribe('timeline:open', callback)

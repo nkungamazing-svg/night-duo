@@ -1719,3 +1719,87 @@ body.night-mode .night-toggle.is-on {
 .night-slot-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .night-slot-top .night-status { font-size: 11px; }
 .night-note { margin-top: 10px; }
+
+/* โหมดประหยัดพลังงาน (OCR) ในหน้า Night Mode */
+.night-power {
+  display: grid;
+  gap: 5px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed #1b2433;
+}
+
+.night-power[hidden] {
+  display: none;
+}
+
+.night-power-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.night-power-head strong {
+  font-size: 12px;
+  color: #e6edf8;
+}
+
+.night-power-auto {
+  font-size: 12px;
+  font-weight: 600;
+  color: #75e7b6;
+}
+
+.night-power-auto.is-bad {
+  color: #fb7185;
+}
+
+.night-power-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 11px;
+  color: #8390aa;
+}
+
+.night-power-grid b {
+  font-weight: 600;
+  color: #cbd5e8;
+}
+
+.night-power-stay {
+  font-size: 11px;
+  color: #8390aa;
+}
+
+.night-notify {
+  margin-top: 12px;
+  font-size: 12px;
+  color: #cbd5e8;
+}
+
+.night-notify summary {
+  padding: 4px 0;
+  color: #9fb0cc;
+  cursor: pointer;
+}
+
+.night-notify-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.night-input {
+  flex: 1 1 200px;
+  min-width: 160px;
+  padding: 6px 9px;
+  border: 1px solid #28344a;
+  border-radius: 7px;
+  background: #070a11;
+  color: #dbe4f5;
+  font-family: inherit;
+  font-size: 12px;
+}

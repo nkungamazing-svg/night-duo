@@ -19,7 +19,8 @@ const {
   Menu,
   nativeImage,
   webContents,
-  dialog
+  dialog,
+  safeStorage
 } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const { searchWiki, loadWikiData, isKnownItemName, getWikiStatus, getWikiMaps } = require('./wiki-data');
@@ -206,6 +207,8 @@ function slotSnapshot(slot) {
     ramTier: slot.ramTier || '',
     sleepingSince: slot.sleepingSince || 0,
     ram: slot.ram || 0,
+    ramOwn: slot.ramOwn || 0,
+    ramShared: slot.ramShared || 0,
     error: slot.error
       ? { code: slot.error.code, description: slot.error.description, url: slot.error.url }
       : null
@@ -397,6 +400,17 @@ function setNightMode(active) {
   reorderContentViews();
   broadcastNight();
   broadcastSlots();
+  if (next) {
+    startPowerSaveLoop();
+  } else {
+    stopPowerSaveLoop();
+    for (const slot of slots) {
+      if (!slot) continue;
+      slot.powerSave = null;
+      slot.powerSaveAt = 0;
+    }
+  }
+  broadcastPowerSave();
 }
 
 function setNightThrottle(enabled) {
@@ -407,6 +421,339 @@ function setNightThrottle(enabled) {
     index: slot.index,
     throttled: Boolean(slot.throttled)
   })));
+}
+
+/* ------------------------------------------------------------------ */
+/* โหมดประหยัดพลังงานในเกม (OCR เฉพาะตอน Night Mode)                    */
+/* ------------------------------------------------------------------ */
+
+// หน้าจอ "โหมดประหยัดพลังงาน" ของเกมจะขึ้นเองหลังฟาร์มไปสัก 2-3 นาที และแสดงเฉพาะ
+// ผู้เล่นที่ตั้งค่าเกมเป็นโหมดมือถือ ถ้าอ่านไม่ได้ก็ไม่ต้องแสดงอะไร
+// หน้าต่าง Night Mode จึงเหมือนเดิมทุกประการสำหรับคนที่ไม่ได้เปิดโหมดมือถือ
+const POWER_SAVE_INTERVAL_MS = 120000; // สแกนซ้ำทุก 2 นาที (ไม่ถี่กว่านี้เพื่อไม่กิน RAM)
+const POWER_SAVE_FIRST_DELAY_MS = 6000; // เข้า Night Mode แล้วรอภาพนิ่งก่อนสแกนครั้งแรก
+const POWER_SAVE_MIN_GAP_MS = 20000; // กันการกดสแกนซ้ำรัว ๆ
+const POWER_SAVE_NOTIFY_COOLDOWN_MS = 10 * 60 * 1000;
+const POWER_SAVE_SKIP_MS = 15 * 60 * 1000; // อ่านไม่เจอ 3 ครั้งติด = พักสแกน
+
+let powerSaveTimer = null;
+let powerSaveCursor = 0;
+let powerSaveFirstTimer = null;
+
+function powerSnapshot() {
+  return slots.map((slot) => (slot
+    ? { index: slot.index, data: slot.powerSave || null, at: slot.powerSaveAt || 0, busy: Boolean(slot.powerSaveBusy) }
+    : null));
+}
+
+function broadcastPowerSave() {
+  sendToMain('power:state', powerSnapshot());
+}
+
+// ภาพที่จับได้อาจว่างเปล่า (สีเดียวทั้งภาพ) ถ้า View ถูกซ่อนอยู่
+function isBlankImage(image) {
+  try {
+    const bitmap = image.toBitmap();
+    if (!bitmap || bitmap.length < 8) return true;
+    let min = 255;
+    let max = 0;
+    const step = Math.max(4, Math.floor((bitmap.length / 4096) / 4) * 4);
+    for (let offset = 0; offset + 2 < bitmap.length; offset += step) {
+      const value = Math.max(bitmap[offset], bitmap[offset + 1], bitmap[offset + 2]);
+      if (value < min) min = value;
+      if (value > max) max = value;
+      if (max - min > 24) return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Night Mode ซ่อน View ไว้ (setVisible(false)) เฟรมที่ได้จึงเป็นภาพว่างหรือภาพค้าง
+// วิธีแก้: ย้าย View ไปนอกหน้าต่างชั่วคราวแล้วบังคับวาดเฟรมใหม่ ผู้ใช้ยังไม่เห็นเกม
+async function captureSlotImage(slot) {
+  if (!slot || !slot.wc || slot.wc.isDestroyed()) return null;
+  let image = null;
+  try {
+    image = await slot.wc.capturePage();
+  } catch {
+    image = null;
+  }
+  if (image && !isBlankImage(image)) return image;
+  const view = slot.view;
+  if (!view) return image;
+  const rect = slotRects[slot.index];
+  const width = Math.max(320, Math.round((rect && rect.width) || 1024));
+  const height = Math.max(240, Math.round((rect && rect.height) || 720));
+  const wasVisible = isViewVisible(view);
+  let restore = null;
+  try {
+    restore = view.getBounds();
+  } catch {
+    restore = null;
+  }
+  try {
+    if (!isViewInWindow(view)) attachChildView(view);
+    view.setBounds({ x: -(width + 400), y: 0, width, height });
+    view.setVisible(true);
+    slot.wc.invalidate();
+    await new Promise((resolve) => setTimeout(resolve, 450));
+    image = await slot.wc.capturePage();
+  } catch {
+    image = null;
+  } finally {
+    try {
+      view.setVisible(wasVisible);
+    } catch {
+      /* ไม่รองรับ setVisible */
+    }
+    if (restore) {
+      try {
+        view.setBounds(restore);
+      } catch {
+        /* ignore */
+      }
+    }
+    applySlotBounds(slot);
+  }
+  return image;
+}
+
+function powerNumber(value) {
+  const number = Number(String(value == null ? '' : value).replace(/[^\d.]/g, ''));
+  return Number.isFinite(number) ? number : 0;
+}
+
+// แปลงข้อความ OCR ของหน้าจอโหมดประหยัดพลังงานเป็นค่าที่ใช้แสดง
+// คืนค่า null ถ้าข้อความไม่ใช่หน้าจอนี้ (เช่นยังไม่ได้ตั้งโหมดมือถือในเกม)
+function parsePowerSaveText(text, lines) {
+  const raw = String(text || '');
+  if (!raw.trim()) return null;
+  const flat = raw.replace(/\s+/g, ' ').trim();
+  const lineTexts = Array.isArray(lines)
+    ? lines.map((line) => String((line && line.text) || line || '')).filter(Boolean)
+    : [];
+  const findLine = (pattern) => lineTexts.find((line) => pattern.test(line)) || '';
+
+  const hp = flat.match(/\bHP\s*([\d.,]+)\s*[/|]\s*([\d.,]+)/i);
+  const sp = flat.match(/\bSP\s*([\d.,]+)\s*[/|]\s*([\d.,]+)/i);
+  const expMatch = flat.match(/\bEXP\s*([\d.,]+)\s*%/i);
+  // OCR อ่าน "เพิ่ม" เพี้ยนได้ (เช่น ได้เพี่ม) จึงอ่านจากวงเล็บซึ่งมีเฉพาะค่าเพิ่ม
+  const gainMatch = flat.match(/\(\s*[^()]{0,16}?([\d.,]+)\s*%/) || flat.match(/(?:เพิ่ม|เพี่ม|เพิม)\s*([\d.,]+)\s*%/);
+  const redMatch = flat.match(/ยา\s*แดง\s*([\d,]+)/);
+  const blueMatch = flat.match(/(?:ยา\s*)?ฟ้า\s*([\d,]+)/);
+  const stayMatch = flat.match(/อยู่ในโหมดนี้\s*([\d.,]+)\s*(วินาที|นาที|ชั่วโมง)/);
+  // บรรทัดชื่ออาจมาเป็น "ชื่อ · Lv 70" หรือ "ชื่อ LV 70" (OCR ตัดจุดกลางบรรทัดทิ้ง)
+  const nameLine = findLine(/Lv\.?\s*\d{1,4}/i);
+  const nameMatch = (nameLine || flat).match(/([^\s|·]{2,32})\s*(?:·\s*)?Lv\.?\s*(\d{1,4})/i);
+  const autoSource = findLine(/AUTO/i) || (flat.match(/AUTO\s*(.+?)(?=\s*อยู่ในโหมดนี้|$)/i) || [])[1] || '';
+  const autoText = String(autoSource)
+    .replace(/^.*?AUTO\s*/i, '')
+    .replace(/\s*อยู่ในโหมดนี้.*$/, '')
+    .trim()
+    .slice(0, 40);
+
+  if (!hp && !autoText) return null;
+  if (!hp && !stayMatch) return null;
+
+  return {
+    name: nameMatch ? nameMatch[1].trim().slice(0, 40) : '',
+    level: nameMatch ? powerNumber(nameMatch[2]) : null,
+    hp: hp ? { cur: powerNumber(hp[1]), max: powerNumber(hp[2]) } : null,
+    sp: sp ? { cur: powerNumber(sp[1]), max: powerNumber(sp[2]) } : null,
+    expPercent: expMatch ? powerNumber(expMatch[1]) : null,
+    expGain: gainMatch ? powerNumber(gainMatch[1]) : null,
+    potionRed: redMatch ? powerNumber(redMatch[1]) : null,
+    potionBlue: blueMatch ? powerNumber(blueMatch[1]) : null,
+    autoText,
+    // OCR อ่านคำว่า "ฟาร์ม" เพี้ยนได้: อ่านไม่ครบให้ถือว่าไม่รู้สถานะ จะได้ไม่แจ้งผิด
+    farming: /ฟา.{0,2}ม/.test(autoText),
+    stayText: stayMatch ? `${powerNumber(stayMatch[1])} ${stayMatch[2]}` : '',
+    at: Date.now()
+  };
+}
+
+function registerPowerSaveMiss(slot) {
+  if (!slot) return;
+  slot.powerSaveMisses = (slot.powerSaveMisses || 0) + 1;
+  if (slot.powerSaveMisses >= 3) {
+    slot.powerSaveMisses = 0;
+    slot.powerSaveSkipUntil = Date.now() + POWER_SAVE_SKIP_MS;
+    appendLog('slots.log', `slot${slot.index + 1} power-save: พักการสแกน ${Math.round(POWER_SAVE_SKIP_MS / 60000)} นาที (อ่านหน้าจอโหมดประหยัดพลังงานไม่ได้)`);
+  }
+}
+
+async function refreshPowerSave(slot, options = {}) {
+  const force = Boolean(options.force);
+  if (!slot || !nightState.active || app.isQuitting) return null;
+  if (!botManager || !slot.wc || slot.wc.isDestroyed()) return null;
+  if (slot.powerSaveBusy) return null;
+  const now = Date.now();
+  // อ่านไม่เจอติดกันหลายครั้ง (เช่นเกมยังไม่ได้ตั้งโหมดมือถือ) ให้พักสแกน 15 นาที
+  // กันการ spawn Python ซ้ำทุก 2 นาทีโดยไม่ได้ข้อมูลอะไร — กดปุ่มเองยังบังคับอ่านได้
+  if (!force && slot.powerSaveSkipUntil && now < slot.powerSaveSkipUntil) return null;
+  if (!force && now - (slot.powerSaveAt || 0) < POWER_SAVE_MIN_GAP_MS) return null;
+  slot.powerSaveBusy = true;
+  broadcastPowerSave();
+  try {
+    const image = await captureSlotImage(slot);
+    if (!image) return null;
+    // ใช้คิว OCR เดียวกับตัวช่วยฟาร์ม: Python จะรันทีละจอ ไม่กิน RAM พร้อมกัน
+    const result = await botManager.runLocalOcr(slot.index, image);
+    if (!result || !result.ok) {
+      registerPowerSaveMiss(slot);
+      appendLog('slots.log', `slot${slot.index + 1} power-save OCR: ${(result && result.message) || 'ไม่สำเร็จ'}`);
+      return null;
+    }
+    const parsed = parsePowerSaveText(result.text, result.lines);
+    slot.powerSave = parsed;
+    slot.powerSaveAt = Date.now();
+    if (parsed) {
+      slot.powerSaveMisses = 0;
+      slot.powerSaveSkipUntil = 0;
+    } else {
+      registerPowerSaveMiss(slot);
+      appendLog('slots.log', `slot${slot.index + 1} power-save OCR: ไม่พบหน้าจอโหมดประหยัดพลังงาน`);
+    }
+    if (parsed) maybeNotifyPowerSave(slot, parsed);
+    return parsed;
+  } finally {
+    slot.powerSaveBusy = false;
+    broadcastPowerSave();
+  }
+}
+
+function startPowerSaveLoop() {
+  stopPowerSaveLoop();
+  if (!nightState.active) return;
+  // สลับสแกนทีละจอ: Python ถูก spawn ครั้งเดียวต่อรอบ (แต่ละครั้งกิน RAM ชั่วครู่)
+  powerSaveTimer = setInterval(() => {
+    const live = slots.filter((slot) => slot && !slot.error);
+    if (!live.length) return;
+    const slot = live[powerSaveCursor % live.length];
+    powerSaveCursor += 1;
+    if (slot) refreshPowerSave(slot);
+  }, POWER_SAVE_INTERVAL_MS);
+  powerSaveFirstTimer = setTimeout(() => {
+    for (const slot of slots) {
+      if (slot && !slot.error) refreshPowerSave(slot, { force: true });
+    }
+  }, POWER_SAVE_FIRST_DELAY_MS);
+}
+
+function stopPowerSaveLoop() {
+  if (powerSaveTimer) clearInterval(powerSaveTimer);
+  if (powerSaveFirstTimer) clearTimeout(powerSaveFirstTimer);
+  powerSaveTimer = null;
+  powerSaveFirstTimer = null;
+}
+
+/* ------------------------------------------------------------------ */
+/* แจ้งเตือน Discord ทาง DM เมื่อ AUTO ไม่ได้อยู่ในสถานะกำลังฟาร์ม        */
+/* ------------------------------------------------------------------ */
+
+let notifyConfig = null;
+
+function notifyConfigPath() {
+  return path.join(app.getPath('userData'), 'notify-config.json');
+}
+
+function loadNotifyConfig() {
+  if (notifyConfig) return notifyConfig;
+  notifyConfig = { enabled: false, userId: '', token: '' };
+  try {
+    const raw = JSON.parse(fs.readFileSync(notifyConfigPath(), 'utf8'));
+    notifyConfig.enabled = Boolean(raw.enabled);
+    notifyConfig.userId = String(raw.userId || '').slice(0, 32);
+    if (raw.token) {
+      try {
+        notifyConfig.token = safeStorage.decryptString(Buffer.from(String(raw.token), 'base64'));
+      } catch {
+        notifyConfig.token = '';
+      }
+    }
+  } catch {
+    /* ยังไม่เคยตั้งค่า */
+  }
+  return notifyConfig;
+}
+
+function publicNotifyConfig() {
+  const config = loadNotifyConfig();
+  return { enabled: config.enabled, userId: config.userId, hasToken: Boolean(config.token) };
+}
+
+function saveNotifyConfig(patch = {}) {
+  const current = loadNotifyConfig();
+  const next = { ...current };
+  if (typeof patch.enabled === 'boolean') next.enabled = patch.enabled;
+  if (patch.userId !== undefined) next.userId = String(patch.userId || '').replace(/[^\d]/g, '').slice(0, 32);
+  if (patch.token !== undefined) next.token = String(patch.token || '').trim();
+  notifyConfig = next;
+  const record = { enabled: next.enabled, userId: next.userId, token: '' };
+  if (next.token) {
+    try {
+      record.token = safeStorage.encryptString(next.token).toString('base64');
+    } catch {
+      record.token = '';
+    }
+  }
+  try {
+    fs.mkdirSync(path.dirname(notifyConfigPath()), { recursive: true });
+    fs.writeFileSync(notifyConfigPath(), `${JSON.stringify(record, null, 2)}\n`, 'utf8');
+  } catch {
+    /* เขียนไฟล์ไม่ได้: เก็บค่าไว้ในหน่วยความจำแทน */
+  }
+  return publicNotifyConfig();
+}
+
+// Discord ไม่มี API ให้ส่ง DM ด้วย webhook: ต้องใช้บอทของตัวเอง (Bot Token)
+// แล้วเปิด DM channel กับ User ID ของเจ้าของก่อนส่งข้อความ
+async function sendDiscordDM(content) {
+  const config = loadNotifyConfig();
+  if (!config.token || !config.userId) return { ok: false, message: 'ยังไม่ได้ใส่ Bot Token หรือ User ID' };
+  const headers = { Authorization: `Bot ${config.token}`, 'Content-Type': 'application/json' };
+  try {
+    const channelResponse = await fetch('https://discord.com/api/v10/users/@me/channels', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ recipient_id: config.userId })
+    });
+    if (!channelResponse.ok) {
+      return { ok: false, message: `Discord ปฏิเสธการเปิด DM (${channelResponse.status})` };
+    }
+    const channel = await channelResponse.json();
+    const messageResponse = await fetch(`https://discord.com/api/v10/channels/${channel.id}/messages`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ content: String(content).slice(0, 1900) })
+    });
+    if (!messageResponse.ok) {
+      return { ok: false, message: `ส่ง DM ไม่สำเร็จ (${messageResponse.status})` };
+    }
+    return { ok: true, message: 'ส่ง DM แล้ว' };
+  } catch {
+    return { ok: false, message: 'เชื่อมต่อ Discord ไม่ได้' };
+  }
+}
+
+function maybeNotifyPowerSave(slot, data) {
+  const config = loadNotifyConfig();
+  if (!config.enabled || !config.token || !config.userId) return;
+  if (!data || data.farming || !data.autoText) return;
+  const previous = slot.powerNotify || { key: '', at: 0 };
+  const now = Date.now();
+  if (previous.key === data.autoText && now - previous.at < POWER_SAVE_NOTIFY_COOLDOWN_MS) return;
+  slot.powerNotify = { key: data.autoText, at: now };
+  const lines = [`⚠️ จอ #${slot.index + 1} — AUTO: ${data.autoText}`];
+  if (data.name) lines.push(`${data.name}${data.level ? ` · Lv ${data.level}` : ''}`);
+  if (data.hp) lines.push(`HP ${data.hp.cur}/${data.hp.max}`);
+  if (data.stayText) lines.push(`อยู่ในโหมดนี้ ${data.stayText}`);
+  sendDiscordDM(lines.join('\n')).then((result) => {
+    appendLog('slots.log', `slot${slot.index + 1} discord notify: ${result.message}`);
+    if (!result.ok) notifyOnce('discord-dm', 'แจ้งเตือน Discord ไม่สำเร็จ', result.message);
+  });
 }
 
 function wireSlotEvents(slot) {
@@ -1044,9 +1391,8 @@ function refreshTray(force = false) {
     /* ignore */
   }
   const awake = slots.filter((slot) => slot && !slot.sleeping).length;
-  const ram = slots.reduce((sum, slot) => sum + (slot && slot.ram ? slot.ram : 0), 0);
   try {
-    tray.setToolTip(`NightCamp Dual · จอตื่น ${awake}/${SLOT_COUNT} · RAM จอรวม ${ram ? ram.toLocaleString('en-US') : '–'} MB`);
+    tray.setToolTip(`NightCamp Dual · จอตื่น ${awake}/${SLOT_COUNT} · RAM รวมทั้งแอป ${lastMetricsTotalMb ? lastMetricsTotalMb.toLocaleString('en-US') : '–'} MB`);
   } catch {
     /* ignore */
   }
@@ -1605,6 +1951,8 @@ function startMetricsLoop() {
   metricsTimer = setInterval(sendMetrics, METRICS_INTERVAL_MS);
 }
 
+let lastMetricsTotalMb = 0;
+
 function sendMetrics() {
   if (!mainWindow || mainWindow.isDestroyed()) return;
 
@@ -1653,8 +2001,13 @@ function sendMetrics() {
     /* อ่านรายการ WebContents ไม่ได้: ใช้ค่ารายโปรเซสของ renderer แทน */
   }
 
-  const perSlot = slots.map((slot) => {
-    if (!slot) return 0;
+  // RAM ต่อจอมี 2 ก้อน:
+  //  1) หน้าเกมของจอนั้น (renderer ทั้งหมดใน Session) — ส่วนที่ปิด/รีสตาร์ทจอแล้วคืนได้จริง
+  //  2) ส่วนแบ่งของ process ที่ใช้ร่วมกันทั้งแอป (GPU + utility: audio/network/storage)
+  // GPU process เดียวแบก canvas ทั้งสองจอ ถ้าไม่เฉลี่ยกลับ จอจะขึ้นแค่หลักพันทั้งที่ทั้งแอปใช้ไปหลาย GB
+  const ownKbByIndex = new Map();
+  for (const slot of slots) {
+    if (!slot) continue;
     const pids = sessionPids.get(slot.index) || new Set();
     if (!pids.size && slot.wc && !slot.wc.isDestroyed()) {
       try {
@@ -1668,24 +2021,45 @@ function sendMetrics() {
       const entry = byPid.get(pid);
       kb += (entry && entry.memory && entry.memory.workingSetSize) || 0;
     }
-    slot.ram = Math.round(kb / 1024);
     slot.ramProcesses = pids.size;
+    ownKbByIndex.set(slot.index, kb);
+  }
+
+  let sharedKb = 0;
+  for (const entry of metrics) {
+    const type = String((entry && entry.type) || '').toLowerCase();
+    if (type === 'gpu' || type === 'utility') {
+      sharedKb += (entry.memory && entry.memory.workingSetSize) || 0;
+    }
+  }
+  let weightTotal = 0;
+  for (const kb of ownKbByIndex.values()) weightTotal += kb;
+
+  const perSlot = slots.map((slot) => {
+    if (!slot) return 0;
+    const ownKb = ownKbByIndex.get(slot.index) || 0;
+    // เฉลี่ยตามน้ำหนัก: จอที่ใช้แรมหน้าเกมมากกว่า ย่อมกิน GPU มากกว่า
+    const shareKb = weightTotal > 0 ? Math.round((sharedKb * ownKb) / weightTotal) : 0;
+    slot.ramOwn = Math.round(ownKb / 1024);
+    slot.ramShared = Math.round(shareKb / 1024);
+    slot.ram = slot.ramOwn + slot.ramShared;
     const previousTier = slot.ramTier || '';
-    slot.ramHigh = slot.ram >= RAM_WARN_MB;
-    slot.ramTier = slot.ram >= RAM_TIER_CRITICAL_MB
+    // เตือนจาก "หน้าเกม" เท่านั้น เพราะเป็นส่วนเดียวที่ปิดจอแล้วคืนแรมได้จริง
+    slot.ramHigh = slot.ramOwn >= RAM_WARN_MB;
+    slot.ramTier = slot.ramOwn >= RAM_TIER_CRITICAL_MB
       ? 'critical'
-      : slot.ram >= RAM_TIER_HIGH_MB
+      : slot.ramOwn >= RAM_TIER_HIGH_MB
         ? 'high'
-        : slot.ram >= RAM_WARN_MB
+        : slot.ramOwn >= RAM_WARN_MB
           ? 'warn'
           : '';
     if (slot.ramTier && slot.ramTier !== previousTier) {
-      appendLog('memory.log', `slot${slot.index + 1} RAM ${slot.ram} MB tier=${slot.ramTier} processes=${pids.size}`);
+      appendLog('memory.log', `slot${slot.index + 1} page ${slot.ramOwn} MB shared ${slot.ramShared} MB total ${slot.ram} MB tier=${slot.ramTier} processes=${slot.ramProcesses}`);
       if (slot.ramTier === 'critical') {
         notifyOnce(
           `ram-${slot.index}`,
           `จอ #${slot.index + 1} ใช้ RAM สูงมาก`,
-          `${slot.ram.toLocaleString('en-US')} MB — แนะนำกดหลับจอนี้หรือปิดแล้วเปิดใหม่เพื่อคืนแรม`
+          `หน้าเกม ${slot.ramOwn.toLocaleString('en-US')} MB (+ ส่วนแบ่ง GPU/utility ${slot.ramShared.toLocaleString('en-US')} MB) — แนะนำกดหลับจอนี้หรือปิดแล้วเปิดใหม่เพื่อคืนแรม`
         );
       }
     }
@@ -1693,9 +2067,12 @@ function sendMetrics() {
   });
 
 
+  lastMetricsTotalMb = Math.round(totalKb / 1024);
   sendToMain('metrics:state', {
     slots: perSlot,
-    total: Math.round(totalKb / 1024),
+    own: slots.map((slot) => (slot ? slot.ramOwn || 0 : 0)),
+    shared: slots.map((slot) => (slot ? slot.ramShared || 0 : 0)),
+    total: lastMetricsTotalMb,
     processes: metrics.length,
     at: Date.now()
   });
@@ -2986,6 +3363,15 @@ function registerIpc() {
     ? botManager.readWeight(Number(index))
     : { ok: false, message: 'ตัวช่วยฟาร์มยังไม่พร้อม' });
   ipcMain.handle('bot:log', () => botManager ? botManager.readLog() : 'ตัวช่วยฟาร์มยังไม่พร้อม');
+
+  ipcMain.handle('power:refresh', async (_event, index) => {
+    const target = Number(index);
+    const list = Number.isInteger(target) && slots[target] ? [slots[target]] : slots.filter(Boolean);
+    for (const slot of list) await refreshPowerSave(slot, { force: true });
+    return powerSnapshot();
+  });
+  ipcMain.handle('notify:get', () => publicNotifyConfig());
+  ipcMain.handle('notify:set', (_event, patch) => saveNotifyConfig(patch && typeof patch === 'object' ? patch : {}));
   ipcMain.on('bot:panel-toggle', (_event, index) => toggleBotPanel(Number(index)));
   ipcMain.on('bot:panel-close', (_event, index) => closeBotPanel(Number(index)));
 

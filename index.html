@@ -159,7 +159,7 @@
           <span id="night-mode-label">Night Mode</span>
         </button>
         <div class="top-meta">
-          <div class="ram-pill" title="หน่วยความจำรวมของทั้งโปรแกรม">
+          <div class="ram-pill" title="ผลรวม working set ของทุก process ในแอป (main, GPU, renderer, utility) — เป็นเพดานบน เพราะหน้าเพจที่แชร์กัน (.dll/ฟอนต์) ถูกนับซ้ำในแต่ละ process">
             <span class="dot"></span>
             <span>RAM รวม</span>
             <strong id="ram-total">–</strong>
@@ -468,10 +468,36 @@
           <article class="night-slot" data-night-slot="0">
             <div class="night-slot-top"><strong data-night-name>จอ #1</strong><span class="night-status" data-night-status>—</span></div>
             <span class="night-ram" data-night-ram>RAM – MB</span>
+            <div class="night-power" data-night-power hidden>
+              <div class="night-power-head">
+                <strong data-power-name>—</strong>
+                <span class="night-power-auto" data-power-auto>—</span>
+              </div>
+              <div class="night-power-grid">
+                <span>HP <b data-power-hp>–</b></span>
+                <span>SP <b data-power-sp>–</b></span>
+                <span>EXP <b data-power-exp>–</b></span>
+                <span>ยา <b data-power-pot>–</b></span>
+              </div>
+              <span class="night-power-stay" data-power-stay hidden></span>
+            </div>
           </article>
           <article class="night-slot" data-night-slot="1">
             <div class="night-slot-top"><strong data-night-name>จอ #2</strong><span class="night-status" data-night-status>—</span></div>
             <span class="night-ram" data-night-ram>RAM – MB</span>
+            <div class="night-power" data-night-power hidden>
+              <div class="night-power-head">
+                <strong data-power-name>—</strong>
+                <span class="night-power-auto" data-power-auto>—</span>
+              </div>
+              <div class="night-power-grid">
+                <span>HP <b data-power-hp>–</b></span>
+                <span>SP <b data-power-sp>–</b></span>
+                <span>EXP <b data-power-exp>–</b></span>
+                <span>ยา <b data-power-pot>–</b></span>
+              </div>
+              <span class="night-power-stay" data-power-stay hidden></span>
+            </div>
           </article>
         </div>
         <div class="night-options">
@@ -480,7 +506,21 @@
             <span>ลดงานเบื้องหลัง <em>ประหยัด CPU/GPU (ตัวจับเวลาในเกมอาจช้าลง)</em></span>
           </label>
           <button class="btn small" id="btn-night-throttle-off">ปิดทันที (Ctrl+Alt+T)</button>
+          <button class="btn small" id="btn-night-power" title="อ่านหน้าจอโหมดประหยัดพลังงานของเกมเดี๋ยวนี้ (ปกติสลับสแกนอัตโนมัติทีละจอทุก 2 นาที)">อ่านสถานะเกม</button>
         </div>
+        <details class="night-notify" id="night-notify">
+          <summary>แจ้งเตือน Discord เมื่อ AUTO ไม่ได้ฟาร์ม</summary>
+          <label class="night-switch">
+            <input type="checkbox" id="night-notify-enabled" />
+            <span>ส่ง DM มาหาฉันเมื่อสถานะ AUTO ไม่ใช่ “กำลังฟาร์ม”</span>
+          </label>
+          <div class="night-notify-fields">
+            <input class="night-input" type="text" id="night-notify-user" inputmode="numeric" placeholder="Discord User ID (ตัวเลข)" />
+            <input class="night-input" type="password" id="night-notify-token" placeholder="Bot Token — เก็บแบบเข้ารหัสในเครื่อง" autocomplete="off" />
+            <button class="btn small" id="btn-night-notify-save">บันทึก</button>
+          </div>
+          <p class="night-note" id="night-notify-status">ต้องมีบอทของตัวเอง (สร้างที่ Discord Developer Portal) และบอทต้องอยู่ในเซิร์ฟเวอร์เดียวกับคุณ</p>
+        </details>
         <p class="night-note" id="night-note">เกมไม่รีโหลด · RAM ของเกมไม่ได้คืนทันที · ตรวจ RAM ทุก 10 วินาที</p>
       </div>
     </section>

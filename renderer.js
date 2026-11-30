@@ -65,6 +65,7 @@ const state = {
   mode: savedUi.mode || 'split',
   slots: Array.from({ length: 2 }, (_, index) => createSlotState(index)),
   totalRam: 0,
+  power: [null, null],
   version: '',
   closed: savedUi.closed,
   hidden: savedUi.hidden,
@@ -224,6 +225,26 @@ function renderScreenChip(index) {
   if (icon) icon.setAttribute('href', info.icon);
 }
 
+function slotRamSplitText(slot) {
+  if (!slot.ram) return 'ยังไม่มีข้อมูล RAM';
+  return 'หน้าเกม ' + formatMb(slot.ramOwn) + ' MB + ส่วนแบ่ง GPU/utility ' + formatMb(slot.ramShared) + ' MB'
+    + ' (' + (slot.ramProcesses || 1) + ' process ของจอ)';
+}
+
+function paintSlotRam(dom, slot) {
+  if (!dom || !dom.ram) return;
+  dom.ram.textContent = `RAM ${slot.ram ? formatMb(slot.ram) : '–'} MB`;
+  const own = Number(slot.ramOwn || 0);
+  const high = own >= 2600;
+  const tier = slot.ramTier
+    || (own >= 4200 ? 'critical' : own >= 3400 ? 'high' : high ? 'warn' : '');
+  dom.ram.classList.toggle('is-high', high);
+  dom.ram.classList.toggle('is-critical', tier === 'critical');
+  dom.ram.title = high
+    ? 'RAM ของจอนี้สูงมาก — ' + slotRamSplitText(slot) + ' · ถ้าเกมสะดุด ให้หลับหรือปิดจอนี้แล้วเปิดใหม่เพื่อคืนแรม'
+    : 'RAM ของจอนี้ = ' + slotRamSplitText(slot);
+}
+
 function renderSlot(index) {
   const slot = state.slots[index];
   const dom = els.slots[index];
@@ -238,15 +259,7 @@ function renderSlot(index) {
   dom.root.classList.toggle('is-unresponsive', Boolean(slot.unresponsive) && !slot.error && !slot.sleeping);
 
   dom.statusText.textContent = statusInfo(slot);
-  dom.ram.textContent = `RAM ${slot.ram ? formatMb(slot.ram) : '–'} MB`;
-  const highRam = Number(slot.ram) >= 2600;
-  const ramTier = slot.ramTier
-    || (Number(slot.ram) >= 4200 ? 'critical' : Number(slot.ram) >= 3400 ? 'high' : highRam ? 'warn' : '');
-  dom.ram.classList.toggle('is-high', highRam);
-  dom.ram.classList.toggle('is-critical', ramTier === 'critical');
-  dom.ram.title = highRam
-    ? 'RAM ของจอนี้สูงมาก (' + formatMb(slot.ram) + ' MB) — ถ้าเกมสะดุด ให้หลับหรือปิดจอนี้แล้วเปิดใหม่เพื่อคืนแรม'
-    : 'RAM รวมของ Session จอนี้ (' + (slot.ramProcesses || 1) + ' process)';
+  paintSlotRam(dom, slot);
 
   renderScreenChip(index);
 
@@ -290,6 +303,44 @@ function renderTopbar() {
   renderUpdateButton();
 }
 
+function renderPower(index) {
+  const card = document.querySelector(`[data-night-slot="${index}"]`);
+  if (!card) return;
+  const block = card.querySelector('[data-night-power]');
+  if (!block) return;
+  const entry = state.power[index];
+  const data = entry && entry.data;
+  if (!data) {
+    block.hidden = true;
+    return;
+  }
+  block.hidden = false;
+  const put = (selector, text) => {
+    const element = card.querySelector(selector);
+    if (element) element.textContent = text;
+  };
+  put('[data-power-name]', data.name ? `${data.name}${data.level ? ` · Lv ${data.level}` : ''}` : 'โหมดประหยัดพลังงาน');
+  put('[data-power-auto]', data.autoText || '—');
+  const autoElement = card.querySelector('[data-power-auto]');
+  if (autoElement) autoElement.classList.toggle('is-bad', Boolean(data.autoText) && !data.farming);
+  put('[data-power-hp]', data.hp ? `${data.hp.cur}/${data.hp.max}` : '–');
+  put('[data-power-sp]', data.sp ? `${data.sp.cur}/${data.sp.max}` : '–');
+  put('[data-power-exp]', data.expPercent == null ? '–' : `${data.expPercent}%${data.expGain ? ` (+${data.expGain}%)` : ''}`);
+  const potions = [];
+  if (data.potionRed != null) potions.push(`แดง ${data.potionRed}`);
+  if (data.potionBlue != null) potions.push(`ฟ้า ${data.potionBlue}`);
+  put('[data-power-pot]', potions.join(' · ') || '–');
+  const stay = card.querySelector('[data-power-stay]');
+  if (stay) {
+    stay.hidden = !data.stayText;
+    stay.textContent = data.stayText ? `อยู่ในโหมดนี้ ${data.stayText}` : '';
+  }
+}
+
+function renderAllPower() {
+  state.power.forEach((_entry, index) => renderPower(index));
+}
+
 // Night Mode: ซ่อนหน้าต่างเกม/เครื่องมือ หยุด animation แล้วแสดงสรุปสถานะแทน
 function renderNight() {
   const night = state.night || { active: false, throttle: false };
@@ -322,6 +373,7 @@ function renderNight() {
       status.classList.toggle('is-bad', Boolean(slot.error));
     }
     if (ram) ram.textContent = `RAM ${slot.ram ? formatMb(slot.ram) : '–'} MB`;
+    renderPower(index);
   });
 
   if (els.nightNote) {
@@ -1397,6 +1449,59 @@ if (els.nightToggle) {
 if (els.nightThrottleOff) {
   els.nightThrottleOff.addEventListener('click', () => bridge.nightEmergencyOff());
 }
+const nightPowerButton = document.getElementById('btn-night-power');
+if (nightPowerButton) {
+  nightPowerButton.addEventListener('click', async () => {
+    nightPowerButton.disabled = true;
+    try {
+      await bridge.powerRefresh();
+    } catch {
+      /* อ่านไม่สำเร็จ: ปล่อยให้การ์ดคงค่าเดิม */
+    } finally {
+      nightPowerButton.disabled = false;
+    }
+  });
+}
+
+const notifyToggle = document.getElementById('night-notify-enabled');
+const notifyUser = document.getElementById('night-notify-user');
+const notifyToken = document.getElementById('night-notify-token');
+const notifySave = document.getElementById('btn-night-notify-save');
+const notifyStatus = document.getElementById('night-notify-status');
+if (notifyToggle && notifyUser && notifyToken && notifySave) {
+  bridge.notifyGet().then((config) => {
+    if (!config) return;
+    notifyToggle.checked = Boolean(config.enabled);
+    notifyUser.value = config.userId || '';
+    if (config.hasToken) {
+      notifyToken.placeholder = 'Bot Token ถูกบันทึกไว้แล้ว (เว้นว่างเพื่อไม่เปลี่ยน)';
+      if (notifyStatus) notifyStatus.textContent = 'บันทึก token ไว้แล้วในเครื่อง (เข้ารหัสด้วยระบบของ Windows)';
+    }
+  }).catch(() => {});
+  notifySave.addEventListener('click', async () => {
+    notifySave.disabled = true;
+    try {
+      const patch = { enabled: Boolean(notifyToggle.checked), userId: notifyUser.value };
+      if (notifyToken.value.trim()) patch.token = notifyToken.value.trim();
+      const config = await bridge.notifySet(patch);
+      notifyToken.value = '';
+      if (notifyStatus) {
+        if (!config || !config.hasToken) {
+          notifyStatus.textContent = 'ยังไม่มี token — ต้องใส่ Bot Token ก่อนจึงจะส่ง DM ได้';
+        } else if (config.enabled) {
+          notifyStatus.textContent = 'เปิดแจ้งเตือนแล้ว — จะ DM เมื่อ AUTO ไม่ใช่ “กำลังฟาร์ม”';
+        } else {
+          notifyStatus.textContent = 'บันทึกแล้ว แต่ยังปิดแจ้งเตือนอยู่';
+        }
+      }
+    } catch {
+      if (notifyStatus) notifyStatus.textContent = 'บันทึกไม่สำเร็จ';
+    } finally {
+      notifySave.disabled = false;
+    }
+  });
+}
+
 
 async function openTimeline() {
   const dialog = document.getElementById('log-dialog');
@@ -1656,11 +1761,21 @@ bridge.onMetrics((metrics) => {
   if (Array.isArray(metrics.slots)) {
     state.slots.forEach((slot, index) => {
       slot.ram = metrics.slots[index] || 0;
-      const dom = els.slots[index];
-      if (dom) dom.ram.textContent = `RAM ${slot.ram ? formatMb(slot.ram) : '–'} MB`;
+      slot.ramOwn = Array.isArray(metrics.own) ? metrics.own[index] || 0 : slot.ram;
+      slot.ramShared = Array.isArray(metrics.shared) ? metrics.shared[index] || 0 : 0;
+      paintSlotRam(els.slots[index], slot);
     });
   }
   if (state.night.active) renderNight();
+});
+
+bridge.onPower((list) => {
+  if (!Array.isArray(list)) return;
+  list.forEach((entry) => {
+    if (!entry || typeof entry.index !== 'number') return;
+    state.power[entry.index] = entry;
+  });
+  if (state.night.active) renderAllPower();
 });
 
 bridge.onUpdate((update) => {
