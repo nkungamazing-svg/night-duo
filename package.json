@@ -1,7 +1,7 @@
 {
   "name": "nightcamp-dual",
   "productName": "NightCamp Dual",
-  "version": "1.5.4",
+  "version": "1.5.5",
   "description": "เปิดเกม NightCamp สองจอพร้อมกัน แต่ละจอแยก Session, โหมดหลับประหยัดพลังงาน และเครื่องมือช่วยเล่น",
   "main": "main.js",
   "author": "NightCamp Dual",
@@ -20,7 +20,7 @@
     "productName": "NightCamp Dual",
     "copyright": "Copyright © 2026 NightCamp Dual",
     "releaseInfo": {
-      "releaseNotes": "NightCamp Dual v1.5.4\n\n- บอท Discord มีคำสั่ง /disid (ขอดู User ID ของตัวเอง) และ /help (วิธีตั้งค่า) ตอบกลับแบบเห็นคนเดียว ไม่ต้องเปิด Developer Mode\n- ตัวแอปจัดการคำสั่งเองได้แล้ว ไม่ต้องพึ่ง presence service บนเครื่องเดียว — ถ้าอีกตัวตอบไปก่อน Discord จะกันข้อความซ้ำให้เอง\n- ลงทะเบียนคำสั่งขึ้นในโปรไฟล์บอทอัตโนมัติ และสถานะบอทขึ้น “กำลังฟัง /disid · /help”\n- ปรับการเรียงสถานะใน Night Mode: ป้ายสถานะ/AUTO เป็นชิป และช่อง HP · SP · EXP · ยา เรียงเป็นกล่องเท่ากัน"
+      "releaseNotes": "NightCamp Dual v1.5.5\n\n- แก้ค่าใน Night Mode ที่อ่านจากเกมแล้วไม่ตรง: ชื่อตัวละคร/เลเวล และเวลา “อยู่ในโหมดนี้ …”\n- ชื่อ: รองรับบรรทัดที่มีคำ AUTO ปน, เลเวลที่ OCR อ่านเป็นตัวอักษร (7l → 71), และตัดคำขยะท้ายชื่อออก\n- เวลา: อ่านทนขึ้นเมื่อ OCR ตัดวรรณยุกต์/เว้นวรรคกลางคำ (เช่น “อยู่ในโหมดน ี้ 21 นาที”)\n- สถานะ AUTO อ่านได้แม้ OCR ไม่มีคำว่า AUTO (ใช้ข้อความ กำลังฟาร์ม / หยุดอยู่ แทน) จึงไม่แจ้งเตือนผิด\n- เพิ่ม log ข้อความ OCR ดิบที่ %APPDATA%\\NightCamp Dual\\logs\\power.log ไว้เทียบเวลาค่าไม่ตรง"
     },
     "directories": {
       "output": "dist",

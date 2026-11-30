@@ -525,6 +525,17 @@ function powerNumber(value) {
   return Number.isFinite(number) ? number : 0;
 }
 
+// OCR อ่านเลขอารบิกเพี้ยนบ่อย (0↔O, 1↔l/I, 5↔S, 8↔B) — ใช้กับตัวเลขที่OCR อ่านมาเท่านั้น
+function powerDigits(value) {
+  return String(value == null ? '' : value).replace(/[OoΟlI|SB]/g, (ch) => {
+    if (ch === 'O' || ch === 'o' || ch === 'Ο') return '0';
+    if (ch === 'l' || ch === 'I' || ch === '|') return '1';
+    if (ch === 'S') return '5';
+    if (ch === 'B') return '8';
+    return ch;
+  });
+}
+
 // แปลงข้อความ OCR ของหน้าจอโหมดประหยัดพลังงานเป็นค่าที่ใช้แสดง
 // คืนค่า null ถ้าข้อความไม่ใช่หน้าจอนี้ (เช่นยังไม่ได้ตั้งโหมดมือถือในเกม)
 function parsePowerSaveText(text, lines) {
@@ -543,23 +554,55 @@ function parsePowerSaveText(text, lines) {
   const gainMatch = flat.match(/\(\s*[^()]{0,16}?([\d.,]+)\s*%/) || flat.match(/(?:เพิ่ม|เพี่ม|เพิม)\s*([\d.,]+)\s*%/);
   const redMatch = flat.match(/ยา\s*แดง\s*([\d,]+)/);
   const blueMatch = flat.match(/(?:ยา\s*)?ฟ้า\s*([\d,]+)/);
-  const stayMatch = flat.match(/อยู่ในโหมดนี้\s*([\d.,]+)\s*(วินาที|นาที|ชั่วโมง)/);
+  // OCR อ่าน “อยู่ในโหมดนี้” เพี้ยนได้หลายแบบ (ตัดวรรณยุกต์/เว้นวรรคกลางคำ)
+  const stayMatch = flat.match(/โหมด[^\d]{0,10}([\d.,]+)\s*(วินาที|นาที|ชั่วโมง)/)
+    || flat.match(/อยู่[^\d]{0,12}([\d.,]+)\s*(วินาที|นาที|ชั่วโมง)/);
   // บรรทัดชื่ออาจมาเป็น "ชื่อ · Lv 70" หรือ "ชื่อ LV 70" (OCR ตัดจุดกลางบรรทัดทิ้ง)
-  const nameLine = findLine(/Lv\.?\s*\d{1,4}/i);
-  const nameMatch = (nameLine || flat).match(/([^\s|·]{2,32})\s*(?:·\s*)?Lv\.?\s*(\d{1,4})/i);
-  const autoSource = findLine(/AUTO/i) || (flat.match(/AUTO\s*(.+?)(?=\s*อยู่ในโหมดนี้|$)/i) || [])[1] || '';
-  const autoText = String(autoSource)
-    .replace(/^.*?AUTO\s*/i, '')
-    .replace(/\s*อยู่ในโหมดนี้.*$/, '')
+  // และเลขเลเวลอาจถูกอ่านเป็นตัวอักษร (7l, 7O) จึงใช้ powerDigits แปลงกลับ
+  const lvPattern = /L[vyVYν]\s*\.?\s*([0-9OlI|SB]{1,4})/;
+  const nameLine = findLine(lvPattern) || findLine(/Lv/i);
+  const lvInLine = nameLine.match(lvPattern);
+  const flatLv = flat.match(lvPattern);
+  let nameRaw = '';
+  let levelValue = null;
+  if (lvInLine) {
+    nameRaw = nameLine.slice(0, lvInLine.index);
+    levelValue = powerNumber(powerDigits(lvInLine[1]));
+  } else if (flatLv) {
+    // ไม่มีบรรทัดให้ใช้: ดึงชื่อจากข้อความแบน (เอาเฉพาะคำที่เป็นตัวอักษรก่อน Lv)
+    const words = flat.slice(0, flatLv.index).trim().split(/\s+/)
+      .filter((word) => /^\p{L}{2,}$/u.test(word) && !/^(?:RAM|MB|AUTO|HP|SP|EXP|ยา|แดง|ฟ้า|โหมด)$/i.test(word));
+    nameRaw = words.slice(-1).join(' ');
+    levelValue = powerNumber(powerDigits(flatLv[1]));
+  } else {
+    // ไม่มีบรรทัดที่มี Lv ให้ใช้บรรทัดที่หน้าตาเป็นชื่อตัวละคร (ไม่ใช่บรรทัดค่าสถานะ)
+    nameRaw = lineTexts.find((line) => /[\u0E00-\u0E7FA-Za-z]{2,}/.test(line)
+      && !/HP|SP|EXP|ยา|AUTO|RAM|โหมด|นาที|ชั่วโมง|วินาที|ฟาร์ม/i.test(line)) || '';
+  }
+  const name = nameRaw
+    .replace(/\bAUTO\b/gi, ' ')
+    .replace(/[|·•:;]+/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')
     .trim()
-    .slice(0, 40);
+    .slice(0, 24);
+  // สถานะ AUTO: ใช้ข้อความสถานะที่รู้จักก่อน (สั้นและแม่นกว่า) แล้วค่อยดึงจากบรรทัด AUTO
+  const statusPhrase = (flat.match(/(กำลังฟาร์ม|หยุดฟาร์ม|หยุดอยู่|ไม่ได้ฟาร์ม)/) || [])[1] || '';
+  const autoSource = findLine(/AUTO/i) || (flat.match(/AUTO\s*(.{0,40})/i) || [])[1] || '';
+  const derivedAuto = String(autoSource)
+    .replace(/^.*?AUTO\s*/i, '')
+    .replace(/[|·].*$/, '')
+    .replace(/\s*(?:HP|SP|EXP|ยา|RAM|อยู่ในโหมด|อยู่ที่|L[vy])\b.*$/i, '')
+    .trim()
+    .slice(0, 24);
+  const autoText = statusPhrase || derivedAuto;
 
   if (!hp && !autoText) return null;
   if (!hp && !stayMatch) return null;
 
   return {
-    name: nameMatch ? nameMatch[1].trim().slice(0, 40) : '',
-    level: nameMatch ? powerNumber(nameMatch[2]) : null,
+    name,
+    level: levelValue && levelValue > 0 ? levelValue : null,
     hp: hp ? { cur: powerNumber(hp[1]), max: powerNumber(hp[2]) } : null,
     sp: sp ? { cur: powerNumber(sp[1]), max: powerNumber(sp[2]) } : null,
     expPercent: expMatch ? powerNumber(expMatch[1]) : null,
@@ -616,6 +659,8 @@ async function refreshPowerSave(slot, options = {}) {
       registerPowerSaveMiss(slot);
       appendLog('slots.log', `slot${slot.index + 1} power-save OCR: ไม่พบหน้าจอโหมดประหยัดพลังงาน`);
     }
+    // log ข้อความ OCR ดิบไว้เทียบตอนค่าที่แสดงไม่ตรงกับในเกม
+    appendLog('power.log', `slot${slot.index + 1} ${parsed ? 'ok' : 'miss'} name="${(parsed && parsed.name) || ''}" lv=${(parsed && parsed.level) || ''} stay="${(parsed && parsed.stayText) || ''}" raw=${JSON.stringify(String(result.text || '').replace(/\s+/g, ' ').slice(0, 300))}`);
     if (parsed) maybeNotifyPowerSave(slot, parsed);
     return parsed;
   } finally {
