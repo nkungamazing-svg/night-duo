@@ -102,7 +102,7 @@ class DiscordPresence {
     const toolLabels = openTools.map((tool) =>
       tool === 'manual' ? '🔎 คู่มือ' : tool === 'wiki' ? '🌐 Wiki' : tool === 'planner' ? '⚙️ Build' : ''
     ).filter(Boolean);
-    const details = [`🖥️ ${activeScreens}/2`, ...toolLabels].join(' · ').slice(0, 128);
+    const details = [`🖥️ ${activeScreens}/3`, ...toolLabels].join(' · ').slice(0, 128);
     const activityState = modeLabel;
     const activityText = JSON.stringify([activeScreens, awakeScreens, mode, toolLabels]);
     if (activityText === this.publishedState) return;
