@@ -1,7 +1,7 @@
 {
   "name": "nightcamp-dual",
   "productName": "NightCamp Dual",
-  "version": "1.8.0",
+  "version": "1.8.1",
   "description": "เปิดเกม NightCamp สองจอพร้อมกัน แต่ละจอแยก Session, โหมดหลับประหยัดพลังงาน และเครื่องมือช่วยเล่น",
   "main": "main.js",
   "author": "NightCamp Dual",
@@ -20,7 +20,7 @@
     "productName": "NightCamp Dual",
     "copyright": "Copyright © 2026 NightCamp Dual",
     "releaseInfo": {
-      "releaseNotes": "NightCamp Dual v1.8.0\n\n- เพิ่มจอเกมที่ 3: แยก Session ของตัวเอง (persist:slot3) ล็อกอินคนละไอดีได้เหมือนจอ 1–2\n- เลย์เอาต์โหมดแบ่งจอ ปรับเป็น 3 ช่องเท่ากันอัตโนมัติ (เหลือ 2 จอ = แบ่งครึ่งตามเดิม, เหลือ 1 จอ = เต็มพื้นที่)\n- ถ้าจดจำตำแหน่งหน้าต่างจากเวอร์ชันก่อน (2 จอ) จะเติมช่องที่ 3 ให้เอง ไม่ต้องจัดใหม่\n- แถบหัวมีชิปสถานะจอ 3 (หลับ/ปลุกได้), การ์ด Night Mode 3 ใบ, RAM แยกต่อจอครบ 3 จอ\n- ตัวช่วยฟาร์ม (NightCamp Helper) มีแผงของจอที่ 3 ด้วย"
+      "releaseNotes": "NightCamp Dual v1.8.1\n\n- Night Mode: ย้ายข้อความ \"อยู่ในโหมดนี้ … นาที\" ไปอยู่ในช่อง ยา ทางขวา (ไม่กินบรรทัดเพิ่ม)\n- คงการ์ด Night Mode 3 ใบและเลย์เอาต์จอ 3 ช่องจาก v1.8.0 ไว้เหมือนเดิม"
     },
     "directories": {
       "output": "dist",

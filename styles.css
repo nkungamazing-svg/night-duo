@@ -1818,6 +1818,13 @@ body.night-mode .night-toggle.is-on {
 
 .night-stat-wide {
   grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  column-gap: 8px;
+}
+
+.night-stat-wide .night-stat-label {
+  grid-column: 1 / -1;
 }
 
 .night-stat-label {
@@ -1837,6 +1844,9 @@ body.night-mode .night-toggle.is-on {
 }
 
 .night-power-stay {
+  justify-self: end;
+  text-align: right;
+  white-space: nowrap;
   font-size: 11px;
   color: #8390aa;
 }
