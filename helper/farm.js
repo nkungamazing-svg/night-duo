@@ -125,6 +125,7 @@ function mountNightCampHelper() {
   const potionSizeOptions = '<option value="off">ข้ามยาชนิดนี้</option><option>S</option><option>M</option><option>L</option>';
 
   const panel = document.createElement('aside');
+  panel.dataset.nightcampHelper = '';
   panel.style.cssText = 'position:fixed;top:166px;left:12px;z-index:2147483647;max-width:calc(100vw - 12px)';
   const version = chrome.runtime.getManifest().version;
   const logo = chrome.runtime.getURL('nightcamp-logo.png');
@@ -133,12 +134,12 @@ function mountNightCampHelper() {
     <style>
       :host { font: 14px/1.45 system-ui, sans-serif; color: #f4f6fc }
       details { width: max-content; max-width: calc(100vw - 12px) }
-      summary { display: grid; place-content: center; width: 78px; height: 50px;
+      summary { display: grid; place-content: center; width: 56px; height: 56px;
         border: 1px solid #61749a; border-radius: 12px; background: #101a30ed;
         box-shadow: 0 4px 12px #0008; cursor: grab; touch-action: none; user-select: none }
       summary::-webkit-details-marker { display: none }
       summary:active { cursor: grabbing }
-      summary img { display: block; width: 42px; height: auto; pointer-events: none }
+      summary img { display: block; width: 48px; height: auto; pointer-events: none }
       .settings { width: 208px; max-width: calc(100vw - 34px); max-height: calc(100vh - 70px);
         overflow-y: auto; margin-top: 5px; border: 1px solid #61749a; border-radius: 9px;
         padding: 7px 9px; background: #172841; box-shadow: 0 5px 16px #0007; font-size: 12.5px }
@@ -1564,6 +1565,11 @@ function mountNightCampHelper() {
         if (afterRevive && mapWindow() !== map) {
           map = await openWindow(signal, 'M', mapWindow, assistBeforeAuto);
           id = await selectMap(signal, map, destination, entry);
+        }
+        if (atDestination(destination, { zone: null, area: null })) {
+          if (mapMatches(mapArea(mapWindow()), destination)) rememberFarmArea(currentZone(), destination);
+          await dismissFarmMap(signal);
+          return;
         }
         say('กำลังเดินไป ' + destination);
         const departure = { zone: currentZone(), area: mapArea(map) };

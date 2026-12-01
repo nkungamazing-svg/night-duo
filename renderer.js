@@ -1955,7 +1955,7 @@ bridge.onSlotOverlayAction((payload) => {
   }
   if (action === 'sleep') {
     bridge.slotAction(index, state.slots[index].sleeping ? 'wake' : 'sleep');
-  } else if (action === 'reload' || action === 'mute') {
+  } else if (action === 'reload' || action === 'mute' || action === 'helper') {
     bridge.slotAction(index, action);
   }
 });

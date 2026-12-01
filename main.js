@@ -4067,6 +4067,9 @@ function registerIpc() {
 
     if (action === 'reload' && !slot.sleeping) reloadSlot(slot);
     else if (action === 'mute' && !slot.sleeping) setSlotMuted(slot, !slot.muted);
+    else if (action === 'helper' && !slot.sleeping && slot.wc && !slot.wc.isDestroyed()) {
+      slot.wc.executeJavaScript("const __el=document.querySelector('[data-nightcamp-helper]'); if(__el) __el.hidden=!__el.hidden;").catch(() => {});
+    }
     else if (action === 'sleep') setSlotSleep(slot, true);
     else if (action === 'hide') {
       // ซ่อนจาก header แยกจากสถานะหลับ เพื่อให้ซ่อนแถบที่ค้างอยู่ตอนหลับได้ด้วย
