@@ -117,7 +117,7 @@ const state = {
   lastUpdateStatus: 'idle',
   bot: null,
   workspace: 'games',
-  night: { active: false, throttle: false, metricsIntervalMs: 10000 }
+  night: { active: false, throttle: false, powerScan: true, metricsIntervalMs: 10000 }
 };
 // การเปิดครั้งแรกใช้สองจอเป็นค่าเริ่มต้น หลังจากนั้นจำตามครั้งล่าสุด
 if (!savedUi.initialized) {
@@ -141,6 +141,7 @@ const els = {
   nightPanel: document.getElementById('night-panel'),
   nightExit: document.getElementById('btn-night-exit'),
   nightToggle: document.getElementById('night-throttle'),
+  nightPowerScan: document.getElementById('night-ocr-scan'),
   nightThrottleOff: document.getElementById('btn-night-throttle-off'),
   nightNote: document.getElementById('night-note'),
   checkUpdate: document.getElementById('btn-check-update'),
@@ -324,6 +325,10 @@ function renderPower(index) {
   if (!card) return;
   const block = card.querySelector('[data-night-power]');
   if (!block) return;
+  if (state.night && state.night.powerScan === false) {
+    block.hidden = true;
+    return;
+  }
   if (state.closed[index]) {
     block.hidden = true;
     return;
@@ -384,6 +389,10 @@ function renderNight() {
     els.nightToggle.disabled = !night.active;
   }
   if (els.nightThrottleOff) els.nightThrottleOff.disabled = !night.throttle;
+  if (els.nightPowerScan) {
+    els.nightPowerScan.checked = night.powerScan !== false;
+    els.nightPowerScan.disabled = !night.active;
+  }
   if (!night.active) return;
 
   state.slots.forEach((slot, index) => {
@@ -411,9 +420,12 @@ function renderNight() {
   });
 
   if (els.nightNote) {
-    els.nightNote.textContent = night.throttle
+    els.nightNote.textContent = night.powerScan === false
+      ? 'OCR ปิดอยู่ · RAM อัปเดตทุก 30 วิ'
+      : 'OCR ทุก 5 นาทีทีละจอ · RAM อัปเดตทุก 30 วิ';
+    els.nightNote.title = night.throttle
       ? 'ลดงานเบื้องหลังเปิดอยู่ · เกมไม่รีโหลด · ถ้าเกมสะดุดให้กด “ปิดทันที” หรือ Ctrl+Alt+T'
-      : 'ลดงานเบื้องหลังปิดอยู่ · เกมและเซสชันยังทำงานปกติ · ตรวจ RAM ทุก 10 วินาที';
+      : 'ลดงานเบื้องหลังปิดอยู่ · เกมและเซสชันทำงานปกติ · เกมไม่รีโหลด';
   }
 }
 
@@ -1533,6 +1545,11 @@ if (els.nightToggle) {
 if (els.nightThrottleOff) {
   els.nightThrottleOff.addEventListener('click', () => bridge.nightEmergencyOff());
 }
+if (els.nightPowerScan) {
+  els.nightPowerScan.addEventListener('change', () => {
+    bridge.setNightPowerScan(Boolean(els.nightPowerScan.checked));
+  });
+}
 const nightPowerButton = document.getElementById('btn-night-power');
 if (nightPowerButton) {
   nightPowerButton.addEventListener('click', async () => {
@@ -2132,6 +2149,13 @@ setupToolWindowControls();
   renderNight();
   scheduleLayout();
 })();
+
+// ข้อความสถานะที่ถูกตัดด้วย ... ให้ชี้เมาส์แล้วเห็นข้อความเต็ม
+document.querySelectorAll('#night-ocr-status, #night-notify-status, #night-bot-status').forEach((element) => {
+  const sync = () => { element.title = element.textContent || ''; };
+  new MutationObserver(sync).observe(element, { childList: true, characterData: true, subtree: true });
+  sync();
+});
 
 setInterval(() => {
   // Night Mode: ไม่ต้องคำนวณ/วาด UI ทุกวินาที (เกมยังทำงานปกติ)

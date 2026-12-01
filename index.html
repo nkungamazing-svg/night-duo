@@ -636,7 +636,11 @@
             <span>ลดงานเบื้องหลัง <em>ประหยัด CPU/GPU (ตัวจับเวลาในเกมอาจช้าลง)</em></span>
           </label>
           <button class="btn small" id="btn-night-throttle-off">ปิดทันที (Ctrl+Alt+T)</button>
-          <button class="btn small" id="btn-night-power" title="อ่านหน้าจอโหมดประหยัดพลังงานของเกมเดี๋ยวนี้ (ปกติสลับสแกนอัตโนมัติทีละจอทุก 2 นาที)">อ่านสถานะเกม</button>
+          <button class="btn small" id="btn-night-power" title="อ่านหน้าจอโหมดประหยัดพลังงานของเกมเดี๋ยวนี้ (ปกติสลับสแกนอัตโนมัติทีละจอทุก 5 นาที)">อ่านสถานะเกม</button>
+          <label class="night-switch night-switch-inline">
+            <input type="checkbox" id="night-ocr-scan" />
+            <span>อ่านสถานะด้วย OCR <em>ปิด = ไม่จับภาพ/ไม่ OCR เลย</em></span>
+          </label>
         </div>
         <details class="night-notify" id="night-notify">
           <summary>แจ้งเตือน Discord เมื่อ AUTO ไม่ได้ฟาร์ม</summary>
@@ -652,7 +656,7 @@
           </div>
           <p class="night-note" id="night-notify-status">ต้องมีบอทของตัวเอง (สร้างที่ Discord Developer Portal) และบอทต้องอยู่ในเซิร์ฟเวอร์เดียวกับคุณ</p>
           <p class="night-note" id="night-bot-status">สถานะบอท: กำลังเชื่อมต่อ…</p>
-          <p class="night-note">User ID: Discord → Settings → Advanced → เปิด Developer Mode → คลิกขวาชื่อตัวเอง → Copy User ID · Bot Token: discord.com/developers → New Application → Bot → Reset Token</p>
+          <p class="night-note" id="night-notify-help" title="User ID: Discord → Settings → Advanced → เปิด Developer Mode → คลิกขวาชื่อตัวเอง → Copy User ID · Bot Token: discord.com/developers → New Application → Bot → Reset Token">วิธีหา User ID / Token (ชี้เมาส์ที่นี่)</p>
         </details>
         <details class="night-notify" id="night-ocr">
           <summary>อ่านสถานะเกมด้วย AI ออนไลน์ (แม่นขึ้น แต่ต้องมีเน็ต)</summary>
@@ -665,10 +669,9 @@
             <button class="btn small" id="btn-night-ocr-save">บันทึก</button>
             <button class="btn small" id="btn-night-ocr-test" title="ลองอ่านภาพจอเกมด้วย API ทันที">ทดสอบอ่านภาพ</button>
           </div>
-          <p class="night-note" id="night-ocr-status">เว้นว่างไว้ = ใช้ OCR ในเครื่อง (ออฟไลน์) เหมือนเดิม</p>
-          <p class="night-note">ถ้า API ล่มหรือเน็ตหลุด โปรแกรมจะกลับไปใช้ OCR ในเครื่องให้อัตโนมัติ</p>
+          <p class="night-note" id="night-ocr-status">เว้นว่าง = OCR ในเครื่อง · API ล่ม = กลับไปใช้ในเครื่องอัตโนมัติ</p>
         </details>
-        <p class="night-note" id="night-note">เกมไม่รีโหลด · RAM ของเกมไม่ได้คืนทันที · ตรวจ RAM ทุก 10 วินาที</p>
+        <p class="night-note" id="night-note">เกมไม่รีโหลด · RAM อัปเดตทุก 30 วิ · OCR ทุก 5 นาที</p>
       </div>
     </section>
 

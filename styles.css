@@ -1925,3 +1925,52 @@ body.night-mode .night-toggle.is-on {
   font-family: inherit;
   font-size: 12px;
 }
+
+/* ---------------- Night Mode: ข้อมูลด้านล่างแบบกระชับ ---------------- */
+
+.night-options {
+  margin-top: 12px;
+  padding-top: 10px;
+  gap: 10px;
+}
+
+.night-switch-inline em {
+  display: inline;
+  margin: 0 0 0 4px;
+}
+
+.night-notify {
+  margin-top: 8px;
+}
+
+.night-notify summary {
+  padding: 3px 0;
+}
+
+.night-notify-fields {
+  margin-top: 6px;
+  gap: 6px;
+}
+
+.night-input {
+  padding: 5px 8px;
+}
+
+.night-note {
+  margin: 8px 0 0;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.night-note + .night-note {
+  margin-top: 4px;
+}
+
+#night-ocr-status,
+#night-notify-status,
+#night-bot-status,
+#night-notify-help {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

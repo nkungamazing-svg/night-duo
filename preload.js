@@ -28,6 +28,7 @@ contextBridge.exposeInMainWorld('api', {
 
   setNightMode: (active) => ipcRenderer.send('night:set', active),
   setNightThrottle: (enabled) => ipcRenderer.send('night:throttle', enabled),
+  setNightPowerScan: (enabled) => ipcRenderer.send('night:power-scan', enabled),
   nightEmergencyOff: () => ipcRenderer.send('night:emergency'),
   setPlannerPin: (pinned) => ipcRenderer.send('tool:pin', pinned),
   openExternal: (url) => ipcRenderer.send('external:open', url),

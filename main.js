@@ -115,6 +115,8 @@ let wikiPendingLookup = { stage: 'ready', query: '', source: 'none' };
 // ไม่มีการ reload และไม่มีการสร้าง WebContents ใหม่ในโหมดนี้
 const nightState = { active: false, throttle: false };
 const METRICS_INTERVAL_MS = 10000;
+// Night Mode: ลดการตื่นของ process หลักตอนเปิดข้ามคืน (ผู้ใช้ไม่ต้องดู RAM ถี่)
+const METRICS_INTERVAL_NIGHT_MS = 30000;
 
 // RAM ที่ถือว่าเริ่มสูง (MB ต่อโปรเซสของจอ) — ใช้เตือน ไม่ได้บังคับรีโหลด
 const RAM_WARN_MB = 2600;
@@ -346,7 +348,8 @@ function applyThrottling() {
 function broadcastNight() {
   sendToMain('night:state', {
     ...nightState,
-    metricsIntervalMs: METRICS_INTERVAL_MS,
+    metricsIntervalMs: currentMetricsIntervalMs(),
+    powerScan: loadNightPowerConfig().scan,
     // หลักฐานว่าโหมดนี้ "ถอด View" จริง แต่ WebContents ยังอยู่ครบ
     slots: slots.filter(Boolean).map((slot) => ({
       index: slot.index,
@@ -398,6 +401,8 @@ function setNightMode(active) {
   }
   applyToolBounds();
   reorderContentViews();
+  // สลับรอบ RAM 10 วินาที <-> 30 วินาทีทันทีที่เปลี่ยนโหมด
+  startMetricsLoop();
   broadcastNight();
   broadcastSlots();
   if (next) {
@@ -411,6 +416,23 @@ function setNightMode(active) {
     }
   }
   broadcastPowerSave();
+}
+
+function setNightPowerScan(enabled) {
+  const config = saveNightPowerConfig({ scan: Boolean(enabled) });
+  if (nightState.active) {
+    if (config.scan) startPowerSaveLoop();
+    else stopPowerSaveLoop();
+  }
+  if (!config.scan) {
+    for (const slot of slots) {
+      if (!slot) continue;
+      slot.powerSave = null;
+      slot.powerSaveAt = 0;
+    }
+    broadcastPowerSave();
+  }
+  broadcastNight();
 }
 
 function setNightThrottle(enabled) {
@@ -430,7 +452,7 @@ function setNightThrottle(enabled) {
 // หน้าจอ "โหมดประหยัดพลังงาน" ของเกมจะขึ้นเองหลังฟาร์มไปสัก 2-3 นาที และแสดงเฉพาะ
 // ผู้เล่นที่ตั้งค่าเกมเป็นโหมดมือถือ ถ้าอ่านไม่ได้ก็ไม่ต้องแสดงอะไร
 // หน้าต่าง Night Mode จึงเหมือนเดิมทุกประการสำหรับคนที่ไม่ได้เปิดโหมดมือถือ
-const POWER_SAVE_INTERVAL_MS = 120000; // สแกนซ้ำทุก 2 นาที (ไม่ถี่กว่านี้เพื่อไม่กิน RAM)
+const POWER_SAVE_INTERVAL_MS = 300000; // สแกนซ้ำทุก 5 นาที (ยืดจาก 2 นาทีเพื่อลดภาระเครื่องตอนเปิดข้ามคืน)
 const POWER_SAVE_FIRST_DELAY_MS = 6000; // เข้า Night Mode แล้วรอภาพนิ่งก่อนสแกนครั้งแรก
 const POWER_SAVE_MIN_GAP_MS = 20000; // กันการกดสแกนซ้ำรัว ๆ
 const POWER_SAVE_NOTIFY_COOLDOWN_MS = 10 * 60 * 1000;
@@ -640,10 +662,44 @@ function registerPowerSaveMiss(slot) {
   }
 }
 
+function nightPowerConfigPath() {
+  return path.join(app.getPath('userData'), 'night-power.json');
+}
+
+let nightPowerConfig = null;
+
+// เก็บเฉพาะสวิตช์ OCR ของ Night Mode (ค่าเริ่มต้น = เปิด)
+function loadNightPowerConfig() {
+  if (nightPowerConfig) return nightPowerConfig;
+  nightPowerConfig = { scan: true };
+  try {
+    const raw = JSON.parse(fs.readFileSync(nightPowerConfigPath(), 'utf8'));
+    if (typeof raw.scan === 'boolean') nightPowerConfig.scan = raw.scan;
+  } catch {
+    /* ยังไม่เคยบันทึก */
+  }
+  return nightPowerConfig;
+}
+
+function saveNightPowerConfig(patch = {}) {
+  const next = { ...loadNightPowerConfig() };
+  if (typeof patch.scan === 'boolean') next.scan = patch.scan;
+  nightPowerConfig = next;
+  try {
+    fs.mkdirSync(path.dirname(nightPowerConfigPath()), { recursive: true });
+    fs.writeFileSync(nightPowerConfigPath(), `${JSON.stringify({ scan: next.scan }, null, 2)}\n`, 'utf8');
+  } catch {
+    /* เขียนไฟล์ไม่ได้: ใช้ค่าในหน่วยความจำแทน */
+  }
+  return next;
+}
+
 async function refreshPowerSave(slot, options = {}) {
   const force = Boolean(options.force);
   if (!slot || !nightState.active || app.isQuitting) return null;
-  if (!botManager || !slot.wc || slot.wc.isDestroyed() || slot.sleeping) return null;
+  if (!botManager || !slot.wc || slot.wc.isDestroyed() || slot.wc.isCrashed()) return null;
+  // สวิตช์ "อ่านสถานะด้วย OCR" ในหน้า Night Mode: ปิด = ไม่จับภาพและไม่ OCR เลย
+  if (!loadNightPowerConfig().scan) return null;
   if (slot.powerSaveBusy) return null;
   const now = Date.now();
   // อ่านไม่เจอติดกันหลายครั้ง (เช่นเกมยังไม่ได้ตั้งโหมดมือถือ) ให้พักสแกน 15 นาที
@@ -723,10 +779,11 @@ async function refreshPowerSave(slot, options = {}) {
 
 function startPowerSaveLoop() {
   stopPowerSaveLoop();
-  if (!nightState.active) return;
+  if (!nightState.active || !loadNightPowerConfig().scan) return;
   // สลับสแกนทีละจอ: Python ถูก spawn ครั้งเดียวต่อรอบ (แต่ละครั้งกิน RAM ชั่วครู่)
+  // จอที่ "หลับ" ยังอ่านได้ เพราะ WebContents/เกมยังทำงาน (แค่ไม่ถูกวาดบนจอ)
   powerSaveTimer = setInterval(() => {
-    const live = slots.filter((slot) => slot && !slot.error && !slot.sleeping);
+    const live = slots.filter((slot) => slot && !slot.error && slot.wc && !slot.wc.isDestroyed());
     if (!live.length) return;
     const slot = live[powerSaveCursor % live.length];
     powerSaveCursor += 1;
@@ -2454,11 +2511,15 @@ function closeBotPanel(index) {
 /* RAM แบบเรียลไทม์                                                     */
 /* ------------------------------------------------------------------ */
 
+function currentMetricsIntervalMs() {
+  return nightState.active ? METRICS_INTERVAL_NIGHT_MS : METRICS_INTERVAL_MS;
+}
+
 function startMetricsLoop() {
-  if (metricsTimer) clearInterval(metricsTimer);
+  if (metricsTimer) clearTimeout(metricsTimer);
   sendMetrics();
-  // 10 วินาที: พอสำหรับมอนิเตอร์ RAM และลดงานที่ต้องตื่นบ่อยตอนเปิดข้ามคืน
-  metricsTimer = setInterval(sendMetrics, METRICS_INTERVAL_MS);
+  // ปกติ 10 วินาที / Night Mode 30 วินาที: ลดการตื่นของ process หลักตอนเปิดข้ามคืน
+  metricsTimer = setTimeout(startMetricsLoop, currentMetricsIntervalMs());
 }
 
 let lastMetricsTotalMb = 0;
@@ -3853,7 +3914,7 @@ function registerIpc() {
       active: activeWorkspace,
       opened: Object.keys(visibleTools).filter((key) => Boolean(visibleTools[key]))
     },
-    night: { ...nightState, metricsIntervalMs: METRICS_INTERVAL_MS },
+    night: { ...nightState, metricsIntervalMs: currentMetricsIntervalMs(), powerScan: loadNightPowerConfig().scan },
     bot: botManager ? botManager.snapshot() : null
   }));
 
@@ -3878,7 +3939,7 @@ function registerIpc() {
     const target = Number(index);
     const list = Number.isInteger(target) && slots[target]
       ? [slots[target]]
-      : slots.filter((slot) => slot && !slot.sleeping);
+      : slots.filter((slot) => slot && slot.wc && !slot.wc.isDestroyed());
     for (const slot of list) await refreshPowerSave(slot, { force: true });
     return powerSnapshot();
   });
@@ -3980,6 +4041,7 @@ function registerIpc() {
 
   ipcMain.on('night:set', (_event, active) => setNightMode(Boolean(active)));
   ipcMain.on('night:throttle', (_event, enabled) => setNightThrottle(Boolean(enabled)));
+  ipcMain.on('night:power-scan', (_event, enabled) => setNightPowerScan(Boolean(enabled)));
   // ปุ่ม/คีย์ลัดฉุกเฉิน: ปิด Throttling ทันทีโดยไม่ต้องรอ UI
   ipcMain.on('night:emergency', () => {
     setNightThrottle(false);
