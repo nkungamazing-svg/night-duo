@@ -1837,6 +1837,13 @@ body.night-mode .night-toggle.is-on {
   color: #8390aa;
 }
 
+.night-power-ocr {
+  display: block;
+  margin-top: 2px;
+  font-size: 10px;
+  color: #6f7c95;
+}
+
 .night-notify {
   margin-top: 12px;
   font-size: 12px;

@@ -570,8 +570,11 @@ function parsePowerSaveText(text, lines) {
     levelValue = powerNumber(powerDigits(lvInLine[1]));
   } else if (flatLv) {
     // ไม่มีบรรทัดให้ใช้: ดึงชื่อจากข้อความแบน (เอาเฉพาะคำที่เป็นตัวอักษรก่อน Lv)
-    const words = flat.slice(0, flatLv.index).trim().split(/\s+/)
-      .filter((word) => /^\p{L}{2,}$/u.test(word) && !/^(?:RAM|MB|AUTO|HP|SP|EXP|ยา|แดง|ฟ้า|โหมด)$/i.test(word));
+    const prefix = flat.slice(0, flatLv.index).replace(/[^\p{L}\p{N}\s]/gu, ' ');
+    const words = prefix.trim().split(/\s+/)
+      .filter((word) => /^\p{L}{2,}$/u.test(word)
+        && !/^(?:RAM|MB|AUTO|HP|SP|EXP|ยา|แดง|ฟ้า)$/i.test(word)
+        && !/(?:โหมด|ประหยัด|พลัง|หยด)/i.test(word));
     nameRaw = words.slice(-1).join(' ');
     levelValue = powerNumber(powerDigits(flatLv[1]));
   } else {
@@ -579,10 +582,14 @@ function parsePowerSaveText(text, lines) {
     nameRaw = lineTexts.find((line) => /[\u0E00-\u0E7FA-Za-z]{2,}/.test(line)
       && !/HP|SP|EXP|ยา|AUTO|RAM|โหมด|นาที|ชั่วโมง|วินาที|ฟาร์ม/i.test(line)) || '';
   }
+  // OCR อาจต่อหัวข้อ "โหมดประหยัดพลังงาน" มาหน้าชื่อ (หรืออ่านเพี้ยนเป็น โหบถปsะหยดพลังจาบ)
+  // ตัดคำที่เป็นหัวข้อออกเป็นรายคำ แล้วเก็บบรรทัดที่มี Lv ไว้เท่านั้น
   const name = nameRaw
     .replace(/\bAUTO\b/gi, ' ')
     .replace(/[|·•:;]+/g, ' ')
-    .replace(/\s{2,}/g, ' ')
+    .split(/\s+/)
+    .filter((word) => word && !/(?:โหบ|โหมด|ปsะ|ประหยัด|พลัง|หยด|พลั่ง|จาบ|งาน)/i.test(word))
+    .join(' ')
     .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')
     .trim()
     .slice(0, 24);
@@ -592,10 +599,16 @@ function parsePowerSaveText(text, lines) {
   const derivedAuto = String(autoSource)
     .replace(/^.*?AUTO\s*/i, '')
     .replace(/[|·].*$/, '')
-    .replace(/\s*(?:HP|SP|EXP|ยา|RAM|อยู่ในโหมด|อยู่ที่|L[vy])\b.*$/i, '')
+    .replace(/\s*(?:HP|SP|EXP|ยา|RAM|อยู่ในโหมด|อยู่ที่|L[vy]).*$/i, '')
     .trim()
     .slice(0, 24);
   const autoText = statusPhrase || derivedAuto;
+  // OCR อ่าน "กำลังฟาร์ม" เพี้ยนได้ (กำลิงฟาร์บ / กำลั่งฟาร์น) — ตัดวรรณยุกต์และสระบน-ล่าง
+  // แล้วดูรากคำ: เจอ "หยุด" = หยุดชัดเจน, เจอ "ฟา" = กำลังฟาร์ม, ไม่เจอทั้งคู่ = ไม่รู้สถานะ
+  const autoSkeleton = String(autoText).replace(/[\u0E31\u0E34-\u0E3A\u0E47-\u0E4E]/g, '');
+  const stopLike = /หยุด|หยด|หยุต|ไม่/.test(autoSkeleton);
+  const farmLike = /ฟา/.test(autoSkeleton);
+  const autoKind = stopLike ? 'stopped' : farmLike ? 'farming' : 'unknown';
 
   if (!hp && !autoText) return null;
   if (!hp && !stayMatch) return null;
@@ -610,8 +623,8 @@ function parsePowerSaveText(text, lines) {
     potionRed: redMatch ? powerNumber(redMatch[1]) : null,
     potionBlue: blueMatch ? powerNumber(blueMatch[1]) : null,
     autoText,
-    // OCR อ่านคำว่า "ฟาร์ม" เพี้ยนได้: อ่านไม่ครบให้ถือว่าไม่รู้สถานะ จะได้ไม่แจ้งผิด
-    farming: /ฟา.{0,2}ม/.test(autoText),
+    autoKind,
+    farming: autoKind === 'farming',
     stayText: stayMatch ? `${powerNumber(stayMatch[1])} ${stayMatch[2]}` : '',
     at: Date.now()
   };
@@ -663,7 +676,32 @@ async function refreshPowerSave(slot, options = {}) {
       appendLog('slots.log', `slot${slot.index + 1} power-save OCR: ${(result && result.message) || 'ไม่สำเร็จ'}`);
       return null;
     }
-    const parsed = parsePowerSaveText(result.text, result.lines);
+    let parsed = parsePowerSaveText(result.text, result.lines);
+    // ถ้าออนไลน์อ่านได้ข้อความแต่แปลงค่าไม่ได้ ให้ลอง OCR ในเครื่องอีกทางก่อนยอมแพ้
+    if (!parsed && source === 'online') {
+      const localResult = await botManager.runLocalOcr(slot.index, image);
+      if (localResult && localResult.ok) {
+        const localParsed = parsePowerSaveText(localResult.text, localResult.lines);
+        if (localParsed) {
+          parsed = localParsed;
+          result = localResult;
+          source = 'local';
+          appendLog('power.log', `slot${slot.index + 1} online OCR อ่านค่าไม่ได้ — ใช้ผลจาก OCR ในเครื่องแทน`);
+        }
+      }
+    }
+    // ชื่อตัวละคร: OCR สลับตัวพิมพ์ใหญ่-เล็กได้ (YasuoSoBig → YasuOSOBig)
+    // ถ้าชื่อใหม่ตรงกับชื่อเดิมโดยไม่สนตัวพิมพ์ ให้คงรูปเดิมไว้
+    if (parsed && parsed.name) {
+      const previous = String(slot.powerName || '');
+      const squish = (value) => String(value || '').toLowerCase().replace(/\s+/g, '');
+      if (previous && squish(previous) === squish(parsed.name)) parsed.name = previous;
+      else slot.powerName = parsed.name;
+    }
+    if (parsed) {
+      parsed.engine = source;
+      parsed.engineModel = source === 'online' ? String(result.model || '') : '';
+    }
     slot.powerSave = parsed;
     slot.powerSaveAt = Date.now();
     if (parsed) {
@@ -674,7 +712,7 @@ async function refreshPowerSave(slot, options = {}) {
       appendLog('slots.log', `slot${slot.index + 1} power-save OCR: ไม่พบหน้าจอโหมดประหยัดพลังงาน`);
     }
     // log ข้อความ OCR ดิบไว้เทียบตอนค่าที่แสดงไม่ตรงกับในเกม
-    appendLog('power.log', `slot${slot.index + 1} ${source} ${parsed ? 'ok' : 'miss'} name="${(parsed && parsed.name) || ''}" lv=${(parsed && parsed.level) || ''} stay="${(parsed && parsed.stayText) || ''}" raw=${JSON.stringify(String(result.text || '').replace(/\s+/g, ' ').slice(0, 300))}`);
+    appendLog('power.log', `slot${slot.index + 1} ${source} ${parsed ? 'ok' : 'miss'} name="${(parsed && parsed.name) || ''}" lv=${(parsed && parsed.level) || ''} stay="${(parsed && parsed.stayText) || ''}" auto="${(parsed && parsed.autoKind) || ''}" raw=${JSON.stringify(String(result.text || '').replace(/\s+/g, ' ').slice(0, 300))}`);
     if (parsed) maybeNotifyPowerSave(slot, parsed);
     return parsed;
   } finally {
@@ -1207,7 +1245,8 @@ async function sendDiscordDM(content) {
 function maybeNotifyPowerSave(slot, data) {
   const config = loadNotifyConfig();
   if (!config.enabled || !notifyTokenValue(config) || !config.userId) return;
-  if (!data || data.farming || !data.autoText) return;
+  // แจ้งเตือนเฉพาะตอนอ่านได้ชัดว่า "หยุด" — สถานะที่ไม่ชัด (OCR เพี้ยน) ไม่แจ้งเพื่อไม่กวน
+  if (!data || data.autoKind !== 'stopped' || !data.autoText) return;
   const previous = slot.powerNotify || { key: '', at: 0 };
   const now = Date.now();
   if (previous.key === data.autoText && now - previous.at < POWER_SAVE_NOTIFY_COOLDOWN_MS) return;
@@ -1216,6 +1255,11 @@ function maybeNotifyPowerSave(slot, data) {
   if (data.name) lines.push(`${data.name}${data.level ? ` · Lv ${data.level}` : ''}`);
   if (data.hp) lines.push(`HP ${data.hp.cur}/${data.hp.max}`);
   if (data.stayText) lines.push(`อยู่ในโหมดนี้ ${data.stayText}`);
+  const engineLabel = data.engine === 'online'
+    ? `Typhoon OCR${data.engineModel ? ` (${data.engineModel})` : ''}`
+    : 'OCR ในเครื่อง';
+  const readAt = data.at ? new Date(data.at).toLocaleTimeString('th-TH', { hour12: false }) : '';
+  lines.push(`อ่านสถานะ: ${engineLabel}${readAt ? ` · ${readAt}` : ''}`);
   sendDiscordDM(lines.join('\n')).then((result) => {
     appendLog('slots.log', `slot${slot.index + 1} discord notify: ${result.message}`);
     if (!result.ok) notifyOnce('discord-dm', 'แจ้งเตือน Discord ไม่สำเร็จ', result.message);

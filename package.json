@@ -1,7 +1,7 @@
 {
   "name": "nightcamp-dual",
   "productName": "NightCamp Dual",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "description": "เปิดเกม NightCamp สองจอพร้อมกัน แต่ละจอแยก Session, โหมดหลับประหยัดพลังงาน และเครื่องมือช่วยเล่น",
   "main": "main.js",
   "author": "NightCamp Dual",
@@ -20,7 +20,7 @@
     "productName": "NightCamp Dual",
     "copyright": "Copyright © 2026 NightCamp Dual",
     "releaseInfo": {
-      "releaseNotes": "NightCamp Dual v1.7.0\n\n- บิลด์ส่วนตัว: ฝัง API key ของ Typhoon OCR ไว้ในตัวโปรแกรมแล้ว เปิด Night Mode แล้วอ่านด้วย AI ออนไลน์ได้ทันที ไม่ต้องกรอก key\n- ค่าเริ่มต้นเปิด OCR ออนไลน์ให้อัตโนมัติ (ปิดได้จากสวิตช์ในหน้า Night Mode)\n- ถ้า API ล่ม/เน็ตหลุด จะกลับไปใช้ OCR ในเครื่องอัตโนมัติ ไม่ทำให้ค่าเดิมหาย\n- ไม่ต้องติดตั้ง Python/torch เพิ่มสำหรับโหมดออนไลน์"
+      "releaseNotes": "NightCamp Dual v1.7.1\n\n- แก้แจ้งเตือน Discord ที่แจ้งผิดว่าไม่ได้ฟาร์ม: OCR อ่าน “กำลังฟาร์ม” เพี้ยนเป็น “กำลิงฟาร์บ” แล้วระบบเดิมตีว่าไม่ฟาร์ม ตอนนี้จะแจ้งเฉพาะเมื่ออ่านเจอคำว่า “หยุด” ชัดเจนเท่านั้น\n- ถ้าอ่านด้วย AI ออนไลน์ได้ข้อความแต่แปลงค่าไม่ได้ จะลอง OCR ในเครื่องซ้ำอีกทางก่อนยอมแพ้\n- กันไม่ให้หัวข้อ “โหมดประหยัดพลังงาน” ถูกใช้เป็นชื่อตัวละคร\n- ชื่อตัวละครคงรูปตัวพิมพ์เดิมไว้ (YasuoSoBig จะไม่กลายเป็น YasuOSOBig)\n- หน้า Night Mode แสดง “อ่านล่าสุด HH:MM · OCR ตัวที่ใช้ (Typhoon OCR / ในเครื่อง)”\n- ข้อความแจ้งเตือน Discord บอกเวลาที่อ่านและ OCR ตัวที่ใช้ด้วย"
     },
     "directories": {
       "output": "dist",

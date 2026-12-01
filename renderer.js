@@ -322,7 +322,8 @@ function renderPower(index) {
   put('[data-power-name]', data.name ? `${data.name}${data.level ? ` · Lv ${data.level}` : ''}` : 'โหมดประหยัดพลังงาน');
   put('[data-power-auto]', data.autoText || '—');
   const autoElement = card.querySelector('[data-power-auto]');
-  if (autoElement) autoElement.classList.toggle('is-bad', Boolean(data.autoText) && !data.farming);
+  const stopped = data.autoKind ? data.autoKind === 'stopped' : Boolean(data.autoText) && !data.farming;
+  if (autoElement) autoElement.classList.toggle('is-bad', stopped);
   put('[data-power-hp]', data.hp ? `${data.hp.cur}/${data.hp.max}` : '–');
   put('[data-power-sp]', data.sp ? `${data.sp.cur}/${data.sp.max}` : '–');
   put('[data-power-exp]', data.expPercent == null ? '–' : `${data.expPercent}%${data.expGain ? ` (+${data.expGain}%)` : ''}`);
@@ -330,6 +331,15 @@ function renderPower(index) {
   if (data.potionRed != null) potions.push(`แดง ${data.potionRed}`);
   if (data.potionBlue != null) potions.push(`ฟ้า ${data.potionBlue}`);
   put('[data-power-pot]', potions.join(' · ') || '–');
+  const meta = card.querySelector('[data-power-ocr]');
+  if (meta) {
+    const at = entry && entry.at ? new Date(entry.at) : null;
+    const engine = data.engine === 'online'
+      ? `Typhoon OCR${data.engineModel ? ` (${data.engineModel})` : ''}`
+      : 'OCR ในเครื่อง';
+    meta.hidden = !at;
+    meta.textContent = at ? `อ่านล่าสุด ${at.toLocaleTimeString('th-TH', { hour12: false })} · ${engine}` : '';
+  }
   const stay = card.querySelector('[data-power-stay]');
   if (stay) {
     stay.hidden = !data.stayText;
