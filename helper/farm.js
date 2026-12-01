@@ -707,6 +707,7 @@ function mountNightCampHelper() {
     voiceFeedback.hidden = false;
   });
   document.body.append(panel);
+  document.documentElement.classList.remove('nightcamp-helper-off');
   positionPanel(preferences.panelLeft, preferences.panelTop);
   disclosure.addEventListener('toggle', () => positionPanel());
   window.addEventListener('resize', () => positionPanel());
@@ -3346,6 +3347,7 @@ function mountNightCampHelper() {
     run = controller;
     licenseStop = null;
     trackingFarm = Boolean(farmDestination);
+    document.documentElement.classList.remove('nightcamp-helper-off');
     if (trackingFarm) say('เริ่มฟาร์ม · ' + farmDestination);
     reportHelperState('running', farmDestination || modeSelect.value);
     runDone = runHelper(controller, action, farmDestination);

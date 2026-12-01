@@ -32,6 +32,7 @@
     button.max-btn:hover { color: #c8ffe4; border-color: #3ddc97; background: #163226; }
     button.close { color: #ffb1bc; border-color: #6b2f3a; background: #2b1420; }
     button.close:hover { color: #ffd7dd; border-color: #fb7185; background: #512632; }
+    button.helper-btn.is-active { color: #ffe0a3; border-color: #ffbe5c; background: #3a2a10; box-shadow: 0 0 0 2px #ffbe5c55, 0 0 10px #ffbe5c99; }
     .icon { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
     .bar.dragging { border-color: #ffbe5c; box-shadow: 0 0 0 2px #ffbe5c88, 0 3px 10px #0008; }
     .title { cursor: text; }
@@ -87,6 +88,10 @@
       <symbol id="i-minimize" viewBox="0 0 24 24">
         <line x1="5" y1="12" x2="19" y2="12" />
       </symbol>
+      <symbol id="i-helper" viewBox="0 0 24 24">
+        <path d="M12 3c1.8 2.7 1.2 3.9 2.8 5.6 1.7 1.8 1.2 4.4-1 5.4.1-1.8-.7-3-1.8-4-1 1-1.9 2.2-1.9 4-2.2-1-2.7-3.6-1-5.4C10.8 6.9 10.2 5.7 12 3z" />
+        <path d="M6 21h12" />
+      </symbol>
     </defs>
   </svg>
   <header class="bar" id="bar">
@@ -101,7 +106,9 @@
       <button data-action="mute" title="ปิด/เปิดเสียง">
         <svg class="icon" data-role="mute-icon"><use href="#i-volume" /></svg>
       </button>
-      <button data-action="helper" title="เปิด/ปิด MR.Camp">MC</button>
+      <button class="helper-btn" data-action="helper" title="เปิด/ปิด MR.Camp" aria-label="เปิด/ปิด MR.Camp">
+        <svg class="icon"><use href="#i-helper" /></svg>
+      </button>
       <button class="hide-btn" data-action="hide" title="หลับจอ (ซ่อน + ลดงานเบื้องหลัง) — ปลุกด้วยปุ่ม 1/2" aria-label="หลับจอ">
         <svg class="icon"><use href="#i-minimize" /></svg>
       </button>
@@ -224,6 +231,11 @@
       const mute = document.querySelector('[data-action="mute"]');
       useHref('[data-action="mute"]', state.muted ? 'i-volume-x' : 'i-volume');
       mute.title = state.muted ? 'เปิดเสียง' : 'ปิดเสียง';
+      const helper = document.querySelector('[data-action="helper"]');
+      if (helper) {
+        helper.classList.toggle('is-active', Boolean(state.helperRunning));
+        helper.title = state.helperRunning ? 'MR.Camp กำลังทำงาน · กดเพื่อซ่อน/แสดง' : 'เปิด/ปิด MR.Camp';
+      }
       document.querySelector('[data-action="reload"]').disabled = Boolean(state.sleeping);
     });
   </script>

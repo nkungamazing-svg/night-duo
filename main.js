@@ -330,6 +330,7 @@ function createSlot(index, options = {}) {
   ensureWindowZOrder(`game:${index}`);
 
   setSlotThrottling(slot);
+  applySlotAudio(slot);
   wireSlotEvents(slot);
   attachWikiShortcut(wc, () => index);
   helperBridge.attach(wc);
@@ -396,8 +397,7 @@ function setNightMode(active) {
       applySlotAudio(slot);
     }
     hideSnapPreview();
-    closeToolView('wiki');
-    closeToolView('planner');
+    for (const name of TOOL_NAMES) closeToolView(name);
     closePanelWindow();
   } else {
     for (const slot of slots) {
@@ -1416,6 +1416,14 @@ function wireSlotEvents(slot) {
     focusSlot(slot.index);
   });
 
+  wc.on('dom-ready', () => {
+    applySlotAudio(slot);
+  });
+
+  wc.on('did-navigate-in-page', () => {
+    applySlotAudio(slot);
+  });
+
   wc.on('did-start-loading', () => {
     slot.loading = true;
     broadcastSlots();
@@ -1423,12 +1431,20 @@ function wireSlotEvents(slot) {
 
   wc.on('did-stop-loading', () => {
     slot.loading = false;
+    slot.loadRetries = 0;
+    if (slot.loadWatchdog) clearTimeout(slot.loadWatchdog);
+    slot.loadWatchdog = null;
+    applySlotAudio(slot);
     broadcastSlots();
   });
 
   wc.on('did-finish-load', () => {
     slot.loading = false;
     slot.error = null;
+    slot.loadRetries = 0;
+    if (slot.loadWatchdog) clearTimeout(slot.loadWatchdog);
+    slot.loadWatchdog = null;
+    applySlotAudio(slot);
     wc.executeJavaScript(`(() => {
       if (window.__nightcampDualFocusHook) return;
       window.__nightcampDualFocusHook = true;
@@ -1586,6 +1602,20 @@ function loadGame(slot) {
   if (!slot || !slot.wc || slot.wc.isDestroyed()) return;
   slot.error = null;
   slot.loading = true;
+  if (slot.loadWatchdog) clearTimeout(slot.loadWatchdog);
+  slot.loadRetries = Number.isInteger(slot.loadRetries) ? slot.loadRetries : 0;
+  slot.loadWatchdog = setTimeout(() => {
+    slot.loadWatchdog = null;
+    if (!slot.loading || slot.error || !slot.wc || slot.wc.isDestroyed()) return;
+    if (slot.loadRetries >= 2) return;
+    slot.loadRetries += 1;
+    appendLog('slots.log', `slot${slot.index + 1} auto-reload: หน้าค้างหลังโหลด (ครั้งที่ ${slot.loadRetries})`);
+    try {
+      slot.wc.reload();
+    } catch {
+      loadGame(slot);
+    }
+  }, 18000);
   slot.wc.loadURL(GAME_URL).catch((err) => {
     slot.loading = false;
     slot.error = {
