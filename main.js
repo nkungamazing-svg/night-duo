@@ -212,6 +212,9 @@ function slotSnapshot(slot) {
     ram: slot.ram || 0,
     ramOwn: slot.ramOwn || 0,
     ramShared: slot.ramShared || 0,
+    helperRunning: Boolean(slot.helperRunning),
+    helperMessage: slot.helperMessage || '',
+    helperHistory: Array.isArray(slot.helperHistory) ? slot.helperHistory.slice(0, 12) : [],
     error: slot.error
       ? { code: slot.error.code, description: slot.error.description, url: slot.error.url }
       : null
@@ -312,6 +315,8 @@ function createSlot(index, options = {}) {
     sleeping: false,
     sleepingSince: 0,
     helperRunning: false,
+    helperMessage: '',
+    helperHistory: [],
     loading: true,
     attached: false,
     muted: Boolean(options.muted) || Boolean(nightState.active),
@@ -707,6 +712,8 @@ async function refreshPowerSave(slot, options = {}) {
   if (!botManager || !slot.wc || slot.wc.isDestroyed() || slot.wc.isCrashed()) return null;
   // สวิตช์ "อ่านสถานะด้วย OCR" ในหน้า Night Mode: ปิด = ไม่จับภาพและไม่ OCR เลย
   if (!loadNightPowerConfig().scan) return null;
+  // MR.Camp กำลังทำงาน = งด OCR อัตโนมัติชั่วคราว (ไม่แย่ง CPU/ภาพจอ)
+  if (slots.some(other => other && other.helperRunning)) return null;
   if (slot.powerSaveBusy) return null;
   const now = Date.now();
   // อ่านไม่เจอติดกันหลายครั้ง (เช่นเกมยังไม่ได้ตั้งโหมดมือถือ) ให้พักสแกน 15 นาที
@@ -1306,6 +1313,16 @@ async function sendDiscordDM(content) {
   }
 }
 
+function pushHelperHistory(slot, message, at) {
+  if (!slot) return;
+  const text = String(message || '').trim().slice(0, 300);
+  if (!text) return;
+  slot.helperHistory ||= [];
+  if (slot.helperHistory[0]?.message === text) return;
+  slot.helperHistory.unshift({ at: at || Date.now(), message: text });
+  if (slot.helperHistory.length > 20) slot.helperHistory.length = 20;
+}
+
 function maybeNotifyHelperStop(slot, data) {
   const config = loadNotifyConfig();
   if (!config.enabled || !notifyTokenValue(config) || !config.userId) return;
@@ -1372,8 +1389,22 @@ function wireSlotEvents(slot) {
       try { data = JSON.parse(message.slice('__NIGHTCAMP_HELPER_STATUS__'.length)); } catch { /* ignore */ }
       if (data && typeof data.state === 'string') {
         slot.helperRunning = data.state === 'running';
+        slot.helperMessage = data.state === 'running'
+          ? `กำลังทำงาน · ${data.message || ''}`.trim()
+          : `หยุด · ${data.message || 'ไม่ทราบสาเหตุ'}`;
+        pushHelperHistory(slot, slot.helperMessage, data.at);
         setSlotThrottling(slot);
+        broadcastSlots();
         if (data.state === 'stopped') maybeNotifyHelperStop(slot, data);
+      }
+      return;
+    }
+    if (typeof message === 'string' && message.startsWith('__NIGHTCAMP_HELPER_EVENT__')) {
+      let data = null;
+      try { data = JSON.parse(message.slice('__NIGHTCAMP_HELPER_EVENT__'.length)); } catch { /* ignore */ }
+      if (data && data.message) {
+        pushHelperHistory(slot, data.message, data.at);
+        broadcastSlots();
       }
       return;
     }

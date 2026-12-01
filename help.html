@@ -65,6 +65,20 @@
   </section>
 
   <section>
+    <h2>Task Manager: แต่ละ NightCamp Dual คืออะไร</h2>
+    <p>Task Manager จะขึ้นชื่อ “NightCamp Dual” เหมือนกันทุกแถว เพราะเป็น process ลูกของ Electron — แยกได้จากขนาด RAM และประเภทงาน:</p>
+    <div class="grid">
+      <div><span class="face">หลัก</span><span><b>Main process</b> — หน้าต่างหลัก คุมจอ/เสียง/อัปเดต (RAM มากสุด)</span></div>
+      <div><span class="face">GPU</span><span><b>GPU process</b> — วาดภาพเกม/UI ด้วยการ์ดจอ</span></div>
+      <div><span class="face">UI</span><span><b>Renderer (แอป)</b> — หน้า NightCamp Dual, Night Mode, แผงสถานะ</span></div>
+      <div><span class="face">เกม</span><span><b>Renderer (จอเกม)</b> — 1 แถวต่อ 1 จอเกม (จอ 1/2/3) ใช้ RAM ตามเกม</span></div>
+      <div><span class="face">Utility</span><span><b>Utility process</b> — งานเบื้องหลัง เช่น เครือข่าย/เสียง/ตัวช่วย</span></div>
+      <div><span class="face">OCR</span><span><b>Python OCR</b> — ขึ้นเฉพาะตอนอ่านสถานะด้วย OCR แล้วจะปิดเอง</span></div>
+    </div>
+    <p>ถ้าเห็นแถว RAM สูงผิดปกติ ให้ดูว่าเป็นจอเกมจอไหน แล้วปิดจอนั้นหรือกดหลับเพื่อคืน RAM</p>
+  </section>
+
+  <section>
     <h2>คีย์ลัดของ NightCamp Dual</h2>
     <div class="hotkeys" id="hotkey-list"></div>
     <div id="hotkey-message"></div>

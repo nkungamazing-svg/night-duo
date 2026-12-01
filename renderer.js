@@ -378,6 +378,36 @@ function renderAllPower() {
   state.power.forEach((_entry, index) => renderPower(index));
 }
 
+function renderHelper(index, slot) {
+  const card = document.querySelector(`[data-night-slot="${index}"]`);
+  if (!card) return;
+  const block = card.querySelector('[data-night-helper]');
+  if (!block) return;
+  const history = Array.isArray(slot.helperHistory) ? slot.helperHistory : [];
+  if (!slot.helperRunning && !history.length) {
+    block.hidden = true;
+    return;
+  }
+  block.hidden = false;
+  const status = card.querySelector('[data-night-helper-status]');
+  if (status) {
+    status.textContent = slot.helperRunning ? 'กำลังทำงาน' : 'หยุด';
+    status.classList.toggle('is-bad', !slot.helperRunning);
+  }
+  const list = card.querySelector('[data-night-helper-history]');
+  if (!list) return;
+  list.replaceChildren(...history.slice(0, 8).map((entry) => {
+    const item = document.createElement('li');
+    const time = document.createElement('time');
+    const at = entry && entry.at ? new Date(entry.at) : null;
+    time.textContent = at ? at.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', hour12: false }) : '';
+    const text = document.createElement('span');
+    text.textContent = String(entry && entry.message || '');
+    item.append(time, text);
+    return item;
+  }));
+}
+
 // Night Mode: ซ่อนหน้าต่างเกม/เครื่องมือ หยุด animation แล้วแสดงสรุปสถานะแทน
 function renderNight() {
   const night = state.night || { active: false, throttle: false };
@@ -391,9 +421,14 @@ function renderNight() {
     els.nightToggle.disabled = !night.active;
   }
   if (els.nightThrottleOff) els.nightThrottleOff.disabled = !night.throttle;
+  const helperActive = state.slots.some((slot, index) =>
+    slot && !state.closed[index] && slot.helperRunning);
   if (els.nightPowerScan) {
     els.nightPowerScan.checked = night.powerScan !== false;
-    els.nightPowerScan.disabled = !night.active;
+    els.nightPowerScan.disabled = !night.active || helperActive;
+    els.nightPowerScan.title = helperActive
+      ? 'MR.Camp กำลังทำงานอยู่ — OCR อัตโนมัติปิดชั่วคราว'
+      : 'ปิด = ไม่จับภาพและไม่ OCR เลย';
   }
   if (!night.active) return;
 
@@ -426,12 +461,15 @@ function renderNight() {
     }
     if (ram) ram.textContent = `RAM ${slot.ram ? formatMb(slot.ram) : '–'} MB`;
     renderPower(index);
+    renderHelper(index, slot);
   });
 
   if (els.nightNote) {
-    els.nightNote.textContent = night.powerScan === false
-      ? 'OCR ปิดอยู่ · RAM อัปเดตทุก 30 วิ'
-      : 'OCR ทุก 5 นาทีทีละจอ · RAM อัปเดตทุก 30 วิ';
+    els.nightNote.textContent = helperActive
+      ? 'MR.Camp กำลังทำงาน · OCR อัตโนมัติปิดชั่วคราว · RAM อัปเดตทุก 30 วิ'
+      : night.powerScan === false
+        ? 'OCR ปิดอยู่ · RAM อัปเดตทุก 30 วิ'
+        : 'OCR ทุก 5 นาทีทีละจอ · RAM อัปเดตทุก 30 วิ';
     els.nightNote.title = night.throttle
       ? 'ลดงานเบื้องหลังเปิดอยู่ · เกมไม่รีโหลด · ถ้าเกมสะดุดให้กด “ปิดทันที” หรือ Ctrl+Alt+T'
       : 'ลดงานเบื้องหลังปิดอยู่ · เกมและเซสชันทำงานปกติ · เกมไม่รีโหลด';
@@ -1861,6 +1899,7 @@ bridge.onSlots((list) => {
     state.muted[incoming.index] = Boolean(slot.muted);
     renderSlot(incoming.index);
   }
+  if (state.night.active) renderNight();
   renderTopbar();
   saveUi();
   scheduleLayout();

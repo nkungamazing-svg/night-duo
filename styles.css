@@ -1799,6 +1799,66 @@ body.night-mode .night-toggle.is-on {
   border-top: 1px dashed #1b2433;
 }
 
+.night-helper {
+  display: grid;
+  gap: 4px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed #1b2433;
+}
+
+.night-helper[hidden] {
+  display: none;
+}
+
+.night-helper-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  color: #ffcb73;
+}
+
+.night-helper-head span {
+  flex: none;
+  padding: 1px 8px;
+  border: 1px solid rgba(117, 231, 182, 0.28);
+  border-radius: 999px;
+  background: rgba(117, 231, 182, 0.08);
+  color: #75e7b6;
+  font-size: 10.5px;
+}
+
+.night-helper-head span.is-bad {
+  border-color: rgba(251, 113, 133, 0.32);
+  background: rgba(251, 113, 133, 0.1);
+  color: #fb7185;
+}
+
+.night-helper-history {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 3px;
+  max-height: 108px;
+  overflow-y: auto;
+  font-size: 11px;
+  color: #c3ccdd;
+}
+
+.night-helper-history li {
+  overflow-wrap: anywhere;
+}
+
+.night-helper-history time {
+  color: #7c8aa4;
+  margin-right: 5px;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
 .night-power[hidden] {
   display: none;
 }

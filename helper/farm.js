@@ -1153,6 +1153,11 @@ function mountNightCampHelper() {
     } catch {
       // History remains viewable while the game tab is open.
     }
+    try {
+      console.log('__NIGHTCAMP_HELPER_EVENT__' + JSON.stringify({ at: Date.now(), message: entry }));
+    } catch {
+      // Console may be unavailable; the Helper keeps running.
+    }
     if (historyDialog.open && !historyActivityView.hidden) renderFarmHistory();
   }
 
