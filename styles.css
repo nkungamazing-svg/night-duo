@@ -545,7 +545,11 @@ button {
 }
 
 .slot[data-slot="1"] {
-  left: 50%;
+  left: 33.3333%;
+}
+
+.slot[data-slot="2"] {
+  left: 66.6667%;
 }
 
 .slots.mode-left .slot:not([data-slot="0"]),

@@ -1,9 +1,12 @@
 'use strict';
 
+// จำนวนจอเกม (ต้องประกาศก่อนใช้ในตัวแปรด้านล่าง)
+const SLOT_COUNT = 3;
+
 const bridge = window.api;
 const helperQuery = new URLSearchParams(location.search);
 const helperPanelMode = helperQuery.get('helper') === '1';
-const helperPanelIndex = Math.max(0, Math.min(1, Number(helperQuery.get('slot')) || 0));
+const helperPanelIndex = Math.max(0, Math.min(SLOT_COUNT - 1, Number(helperQuery.get('slot')) || 0));
 const TOOL_KEYS = ['wiki', 'planner', 'manual', 'help'];
 
 function toolLabel(name) {
@@ -32,8 +35,10 @@ const UI_KEY = 'nightcamp-dual:ui';
 function loadUi() {
   try {
     const raw = JSON.parse(localStorage.getItem(UI_KEY) || '{}');
-    const windows = Array.isArray(raw.windows) && raw.windows.length >= 2
-      ? raw.windows.slice(0, 2).map((box) => ({
+    // ตำแหน่งหน้าต่างจากเวอร์ชันก่อน (จำนวนจอไม่เท่ากัน) ใช้ไม่ได้ — เริ่มจากการแบ่งเท่ากันแทน
+    const layoutMatches = Number(raw.slots) === SLOT_COUNT;
+    const windows = layoutMatches && Array.isArray(raw.windows) && raw.windows.length >= SLOT_COUNT
+      ? raw.windows.slice(0, SLOT_COUNT).map((box) => ({
           x: Math.max(0, Math.min(0.9, Number(box.x) || 0)),
           y: Math.max(0, Math.min(0.9, Number(box.y) || 0)),
           w: Math.max(0.25, Math.min(1, Number(box.w) || 0.5)),
@@ -41,21 +46,28 @@ function loadUi() {
         }))
       : null;
     return {
-      names: Array.from({ length: 2 }, (_, i) => String(raw.names?.[i] || `จอ #${i + 1}`)),
-      closed: Array.from({ length: 2 }, (_, i) => Boolean(raw.closed?.[i])),
-      hidden: Array.from({ length: 2 }, (_, i) => Boolean(raw.hidden?.[i])),
+      names: Array.from({ length: SLOT_COUNT }, (_, i) => String(raw.names?.[i] || `จอ #${i + 1}`)),
+      closed: Array.from({ length: SLOT_COUNT }, (_, i) => Boolean(raw.closed?.[i])),
+      hidden: Array.from({ length: SLOT_COUNT }, (_, i) => Boolean(raw.hidden?.[i])),
       swapped: Boolean(raw.swapped),
       split: Number(raw.split) >= 20 && Number(raw.split) <= 80 ? Number(raw.split) : 50,
       windows,
       mode: ['split', 'left', 'right', 'free'].includes(raw.mode) ? raw.mode : 'split',
-      muted: Array.from({ length: 2 }, (_, i) => Boolean(raw.muted?.[i])),
+      muted: Array.from({ length: SLOT_COUNT }, (_, i) => Boolean(raw.muted?.[i])),
       selectedTool: ['wiki', 'planner', 'manual', 'help'].includes(raw.selectedTool) ? raw.selectedTool : 'wiki',
       detachedTools: { wiki: Boolean(raw.detachedTools?.wiki), planner: Boolean(raw.detachedTools?.planner), manual: Boolean(raw.detachedTools?.manual), help: Boolean(raw.detachedTools?.help) },
       toolWindows: raw.toolWindows && typeof raw.toolWindows === 'object' ? raw.toolWindows : null,
       initialized: raw.initialized === true
     };
   } catch {
-    return { names: ['จอ #1', 'จอ #2'], closed: [false, false], hidden: [false, false], swapped: false, split: 50, mode: 'split', muted: [false, false], windows: null, toolWindows: null };
+    return {
+      names: Array.from({ length: SLOT_COUNT }, (_, i) => `จอ #${i + 1}`),
+      closed: Array.from({ length: SLOT_COUNT }, () => false),
+      hidden: Array.from({ length: SLOT_COUNT }, () => false),
+      swapped: false, split: 50, mode: 'split',
+      muted: Array.from({ length: SLOT_COUNT }, () => false),
+      windows: null, toolWindows: null
+    };
   }
 }
 
@@ -63,9 +75,9 @@ const savedUi = loadUi();
 
 const state = {
   mode: savedUi.mode || 'split',
-  slots: Array.from({ length: 2 }, (_, index) => createSlotState(index)),
+  slots: Array.from({ length: SLOT_COUNT }, (_, index) => createSlotState(index)),
   totalRam: 0,
-  power: [null, null],
+  power: Array.from({ length: SLOT_COUNT }, () => null),
   version: '',
   closed: savedUi.closed,
   hidden: savedUi.hidden,
@@ -73,8 +85,10 @@ const state = {
   split: savedUi.split,
   names: savedUi.names,
   muted: savedUi.muted,
-  windows: savedUi.windows || [{ x: 0, y: 0, w: 0.5, h: 1 }, { x: 0.5, y: 0, w: 0.5, h: 1 }],
-  restoreWindows: [null, null],
+  windows: savedUi.windows || Array.from({ length: SLOT_COUNT }, (_, index) => ({
+    x: index / SLOT_COUNT, y: 0, w: 1 / SLOT_COUNT, h: 1
+  })),
+  restoreWindows: Array.from({ length: SLOT_COUNT }, () => null),
   frontWindow: 0,
   timelineOpen: false,
   helpOpen: false,
@@ -107,8 +121,8 @@ const state = {
 };
 // การเปิดครั้งแรกใช้สองจอเป็นค่าเริ่มต้น หลังจากนั้นจำตามครั้งล่าสุด
 if (!savedUi.initialized) {
-  state.closed = [false, false];
-  state.hidden = [false, false];
+  state.closed = Array.from({ length: SLOT_COUNT }, () => false);
+  state.hidden = Array.from({ length: SLOT_COUNT }, () => false);
   state.mode = 'split';
 }
 
@@ -631,6 +645,7 @@ function saveUi() {
     localStorage.setItem(
       UI_KEY,
       JSON.stringify({
+        slots: SLOT_COUNT,
         names: state.names,
         mode: state.mode,
         muted: state.muted,
@@ -838,7 +853,12 @@ function applySplit() {
   const open = state.closed
     .map((closed, index) => (closed || state.hidden[index]) ? -1 : index)
     .filter((index) => index >= 0);
-  if (state.mode === 'split' && open.length >= 2) {
+  if (state.mode === 'split' && open.length >= 3) {
+    const each = 1 / open.length;
+    open.forEach((index, position) => {
+      state.windows[index] = { x: each * position, y: 0, w: each, h: 1 };
+    });
+  } else if (state.mode === 'split' && open.length >= 2) {
     const ratio = Math.max(0.3, Math.min(0.7, state.split / 100));
     open.slice(0, 2).forEach((index, position) => {
       state.windows[index] = position === 0 ? { x: 0, y: 0, w: ratio, h: 1 } : { x: ratio, y: 0, w: 1 - ratio, h: 1 };

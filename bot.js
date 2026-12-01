@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 
-const SLOT_COUNT = 2;
+const SLOT_COUNT = 3;
 const DEFAULT_SLOT = Object.freeze({
   enabled: false,
   mode: 'monster-farm',

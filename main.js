@@ -45,7 +45,7 @@ const PLANNER_URL = 'https://zynnlolgaming.github.io/nightcamp-planner/';
 const MANUAL_URL = 'https://wikimer.pages.dev/';
 const TOOL_NAMES = ['wiki', 'planner', 'manual', 'help'];
 
-const SLOT_COUNT = 2;
+const SLOT_COUNT = 3;
 
 // โดเมนของเกมที่อนุญาตให้เปลี่ยนหน้าได้ในจอเกม
 const INTERNAL_HOSTS = new Set([
@@ -239,7 +239,7 @@ function broadcastSlots() {
 }
 
 function createSlots() {
-  // สร้างเฉพาะสองจอเกม ไม่รวมหน้าต่างวิกิและจำลองบิ้ว
+  // สร้างเฉพาะจอเกม (3 จอ) ไม่รวมหน้าต่างวิกิและจำลองบิ้ว
   for (let i = 0; i < SLOT_COUNT; i += 1) {
     createSlot(i);
   }

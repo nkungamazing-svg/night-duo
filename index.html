@@ -146,6 +146,11 @@
             <span class="chip-num">2</span>
             <span class="chip-status" data-role="chip-status">ออนไลน์</span>
           </button>
+          <button class="screen-chip is-online" data-screen="2" title="จอ #3">
+            <svg class="icon" data-role="chip-icon"><use href="#i-moon" /></svg>
+            <span class="chip-num">3</span>
+            <span class="chip-status" data-role="chip-status">ออนไลน์</span>
+          </button>
         </div>
         </div>
         <div class="top-action-group" aria-label="เครื่องมือ">
@@ -260,7 +265,7 @@
             <button class="btn small" data-action="mute" data-role="mute" title="ปิด/เปิดเสียง">
               <svg class="icon" data-role="mute-icon"><use href="#i-volume" /></svg>
             </button>
-            <button class="btn small hide" data-action="hide" title="หลับจอ (ซ่อน + ลดงานเบื้องหลัง) — ปลุกด้วยปุ่ม 1/2" aria-label="หลับจอ">
+            <button class="btn small hide" data-action="hide" title="หลับจอ (ซ่อน + ลดงานเบื้องหลัง) — ปลุกด้วยปุ่ม 1/2/3" aria-label="หลับจอ">
               <svg class="icon"><use href="#i-minimize" /></svg>
             </button>
             <button class="btn small" data-action="maximize" title="ขยายเต็มพื้นที่ (คลิกอีกครั้งเพื่อคืนขนาด)" aria-label="ขยายเต็มพื้นที่">
@@ -367,7 +372,7 @@
             <button class="btn small" data-action="mute" data-role="mute" title="ปิด/เปิดเสียง">
               <svg class="icon" data-role="mute-icon"><use href="#i-volume" /></svg>
             </button>
-            <button class="btn small hide" data-action="hide" title="หลับจอ (ซ่อน + ลดงานเบื้องหลัง) — ปลุกด้วยปุ่ม 1/2" aria-label="หลับจอ">
+            <button class="btn small hide" data-action="hide" title="หลับจอ (ซ่อน + ลดงานเบื้องหลัง) — ปลุกด้วยปุ่ม 1/2/3" aria-label="หลับจอ">
               <svg class="icon"><use href="#i-minimize" /></svg>
             </button>
             <button class="btn small" data-action="maximize" title="ขยายเต็มพื้นที่ (คลิกอีกครั้งเพื่อคืนขนาด)" aria-label="ขยายเต็มพื้นที่">
@@ -449,6 +454,112 @@
         <div class="slot-resize-handle edge-sw" data-resize-slot="1" data-edge="sw" title="ลากมุมเพื่อปรับขนาด"></div>
         <div class="slot-resize-handle edge-nw" data-resize-slot="1" data-edge="nw" title="ลากมุมเพื่อปรับขนาด"></div>
       </section>
+      <section class="slot" data-slot="2">
+        <header class="slot-head" title="ลากบริเวณว่างบนแถบหัวเพื่อย้ายหน้าต่าง · ดับเบิลคลิกเพื่อขยาย/คืนขนาด · ปล่อยชิดขอบเพื่อจัดเรียง">
+          <div class="slot-title">
+            <span class="slot-badge">3</span>
+            <div class="slot-title-text">
+              <strong class="slot-name" data-role="name" title="คลิกเพื่อเปลี่ยนชื่อจอ (Enter หรือคลิกที่อื่น = บันทึก)">จอ #3</strong>
+              <span class="slot-session">persist:slot3</span>
+            </div>
+          </div>
+          <div class="slot-meta">
+            <span class="status"><i></i><span data-role="status-text">กำลังโหลด…</span></span>
+            <span class="ram" data-role="ram">RAM – MB</span>
+            <span class="sleep-tag" data-role="sleep-tag" hidden>
+              <svg class="icon tiny"><use href="#i-moon" /></svg>
+              <span data-role="sleep-tag-text">00:00:00</span>
+            </span>
+          </div>
+          <div class="slot-actions">
+            <button class="btn small" data-action="reload" data-role="reload" title="รีเฟรชจอนี้">
+              <svg class="icon"><use href="#i-refresh" /></svg>
+            </button>
+            <button class="btn small" data-action="mute" data-role="mute" title="ปิด/เปิดเสียง">
+              <svg class="icon" data-role="mute-icon"><use href="#i-volume" /></svg>
+            </button>
+            <button class="btn small hide" data-action="hide" title="หลับจอ (ซ่อน + ลดงานเบื้องหลัง) — ปลุกด้วยปุ่ม 1/2/3" aria-label="หลับจอ">
+              <svg class="icon"><use href="#i-minimize" /></svg>
+            </button>
+            <button class="btn small" data-action="maximize" title="ขยายเต็มพื้นที่ (คลิกอีกครั้งเพื่อคืนขนาด)" aria-label="ขยายเต็มพื้นที่">
+              <svg class="icon"><use href="#i-expand" /></svg>
+            </button>
+            <button class="btn small" data-action="close" title="ปิดจอนี้ (คืนแรม)" aria-label="ปิดจอนี้">
+              <svg class="icon"><use href="#i-x" /></svg>
+            </button>
+          </div>
+        </header>
+        <div class="bot-window-bar" data-bot-window-bar>
+          <span class="bot-drag-handle" title="ลากเพื่อย้ายแผง">⠿</span><img src="build/helper-slime.png" alt="" /><strong>NightCamp Helper</strong><span data-bot-status>หยุด</span><span class="bot-version">v1</span>
+          <button class="bot-window-close" data-bot-window-close="2" title="ซ่อนแผง" aria-label="ซ่อนแผง">×</button>
+        </div>
+        <details class="bot-panel" data-bot-panel="2">
+          <summary><strong>NightCamp Helper</strong><span data-bot-status>หยุด</span><span class="bot-version">v1</span><span class="bot-summary-hint">แตะเพื่อเปิดแผง</span></summary>
+          <div class="bot-controls">
+            <label>โหมด<select data-bot-prop="mode"><option value="monster-farm">ฟาร์มมอนสเตอร์</option></select></label>
+            <label class="bot-map-search">ค้นหาแมพ<input type="search" placeholder="ชื่อแมพ" data-bot-map-search /></label>
+            <label class="bot-map-select">แมพที่เราอยู่<select data-bot-map-select data-bot-prop="currentMapId"><option value="">ยังไม่มีข้อมูลแมพ</option></select></label>
+            <label class="bot-map-select">แมพที่จะไป<select data-bot-map-select data-bot-prop="targetMapId"><option value="">ยังไม่มีข้อมูลแมพ</option></select></label>
+            <button class="btn small" data-bot-load-maps><img src="build/helper-map.png" alt="" />โหลดรายชื่อแมพจากวิกิ</button>
+            <button class="btn small" data-bot-read-weight>อ่านน้ำหนัก</button>
+            <div class="bot-options">
+              <label><input type="checkbox" data-bot-prop="sellMaterials" /> ขายวัสดุทั้งหมดเมื่อน้ำหนักถึง <input type="number" min="1" max="100" data-bot-prop="weightPercent" />%</label>
+              <label><input type="checkbox" data-bot-prop="autoRepair" /> ซ่อมอัตโนมัติเมื่ออายุของเหลือ <input type="number" min="1" max="100" data-bot-prop="durabilityPercent" />%</label>
+              <label><input type="checkbox" data-bot-prop="usePotion" /> ใช้ยาแดงระหว่างเดินทางเมื่อเลือดเหลือ <input type="number" min="1" max="100" data-bot-prop="healthPercent" />%</label>
+            </div>
+            <label class="bot-dry-run"><input type="checkbox" data-bot-dry-run checked /> โหมดทดลอง (dry-run): บันทึกแผน แต่ไม่สั่งเกม</label>
+            <div class="bot-actions"><button class="btn primary" data-bot-toggle>เริ่ม</button><button class="btn small" data-bot-inspect>ตรวจรูปแบบเกม</button><button class="btn small" data-bot-log><img src="build/helper-log.png" alt="" />ดูล็อก</button></div>
+            <span class="bot-message" data-bot-message>ตัวช่วยปิดอยู่</span>
+          </div>
+        </details>
+        <div class="slot-body">
+          <div class="stage-host" data-role="host"></div>
+
+          <div class="sleep-overlay" data-role="sleep-overlay" hidden>
+            <div class="sleep-card">
+              <div class="moon">
+                <svg class="icon big"><use href="#i-moon" /></svg>
+              </div>
+              <h2>หลับอยู่ — เกมยังทำงาน</h2>
+              <p>จอนี้ถูกซ่อน/หลับอยู่ เกมยังเชื่อมต่อเซิร์ฟเวอร์เบื้องหลัง ปิดเสียงและลดการเรนเดอร์ — กดปลุกเพื่อกลับมาเล่นต่อ</p>
+              <div class="sleep-time" data-role="sleep-time">00:00:00</div>
+              <button class="btn primary" data-action="wake">
+                <svg class="icon"><use href="#i-sun" /></svg>
+                <span>ปลุก (Wake Up)</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="error-overlay" data-role="error-overlay" hidden>
+            <div class="error-card">
+              <div class="warn">
+                <svg class="icon big"><use href="#i-alert" /></svg>
+              </div>
+              <h2>โหลดหน้าเกมไม่สำเร็จ</h2>
+              <p data-role="error-msg">ไม่สามารถเชื่อมต่อกับเซิร์ฟเวอร์เกมได้</p>
+              <code data-role="error-code"></code>
+              <div class="error-actions">
+                <button class="btn primary" data-action="reload">
+                  <svg class="icon"><use href="#i-refresh" /></svg>
+                  <span>ลองใหม่</span>
+                </button>
+                <button class="btn ghost" data-action="external">
+                  <svg class="icon"><use href="#i-external" /></svg>
+                  <span>เปิดในเบราว์เซอร์</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="slot-resize-handle edge-n" data-resize-slot="2" data-edge="n" title="ลากขอบเพื่อปรับขนาด"></div>
+        <div class="slot-resize-handle edge-e" data-resize-slot="2" data-edge="e" title="ลากขอบเพื่อปรับขนาด"></div>
+        <div class="slot-resize-handle edge-s" data-resize-slot="2" data-edge="s" title="ลากขอบเพื่อปรับขนาด"></div>
+        <div class="slot-resize-handle edge-w" data-resize-slot="2" data-edge="w" title="ลากขอบเพื่อปรับขนาด"></div>
+        <div class="slot-resize-handle edge-ne" data-resize-slot="2" data-edge="ne" title="ลากมุมเพื่อปรับขนาด"></div>
+        <div class="slot-resize-handle edge-se" data-resize-slot="2" data-edge="se" title="ลากมุมเพื่อปรับขนาด"></div>
+        <div class="slot-resize-handle edge-sw" data-resize-slot="2" data-edge="sw" title="ลากมุมเพื่อปรับขนาด"></div>
+        <div class="slot-resize-handle edge-nw" data-resize-slot="2" data-edge="nw" title="ลากมุมเพื่อปรับขนาด"></div>
+      </section>
     </main>
 
     <section class="night-panel" id="night-panel" hidden>
@@ -467,6 +578,24 @@
         <div class="night-slots">
           <article class="night-slot" data-night-slot="0">
             <div class="night-slot-top"><strong data-night-name>จอ #1</strong><span class="night-status" data-night-status>—</span></div>
+            <span class="night-ram" data-night-ram>RAM – MB</span>
+            <div class="night-power" data-night-power hidden>
+              <div class="night-power-head">
+                <strong data-power-name>—</strong>
+                <span class="night-power-auto" data-power-auto>—</span>
+              </div>
+              <div class="night-power-grid">
+                <div class="night-stat"><span class="night-stat-label">HP</span><b data-power-hp>–</b></div>
+                <div class="night-stat"><span class="night-stat-label">SP</span><b data-power-sp>–</b></div>
+                <div class="night-stat"><span class="night-stat-label">EXP</span><b data-power-exp>–</b></div>
+                <div class="night-stat night-stat-wide"><span class="night-stat-label">ยา</span><b data-power-pot>–</b></div>
+              </div>
+              <span class="night-power-stay" data-power-stay hidden></span>
+              <span class="night-power-ocr" data-power-ocr hidden></span>
+            </div>
+          </article>
+          <article class="night-slot" data-night-slot="2">
+            <div class="night-slot-top"><strong data-night-name>จอ #3</strong><span class="night-status" data-night-status>—</span></div>
             <span class="night-ram" data-night-ram>RAM – MB</span>
             <div class="night-power" data-night-power hidden>
               <div class="night-power-head">
