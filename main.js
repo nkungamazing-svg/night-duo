@@ -311,6 +311,7 @@ function createSlot(index, options = {}) {
     wc,
     sleeping: false,
     sleepingSince: 0,
+    helperRunning: false,
     loading: true,
     attached: false,
     muted: Boolean(options.muted) || Boolean(nightState.active),
@@ -333,8 +334,10 @@ function createSlot(index, options = {}) {
 function setSlotThrottling(slot) {
   if (!slot || !slot.wc || slot.wc.isDestroyed()) return;
   if (typeof slot.wc.setBackgroundThrottling !== 'function') return;
-  // ให้ MR.Camp ทำงานได้แม้จอหลับ/Night Mode: ไม่ throttle WebContents ของเกม
-  const value = false;
+  // หลับ/Night Mode ลดงานเบื้องหลังได้ตามปกติ แต่ถ้า MR.Camp กำลังทำงานอยู่
+  // ต้องไม่ throttle WebContents ของเกม ไม่งั้นตัวช่วยจะหยุดเดิน
+  const value = Boolean(slot.helperRunning) ? false
+    : Boolean(slot.sleeping || (nightState.active && nightState.throttle));
   try {
     slot.wc.setBackgroundThrottling(value);
     slot.throttled = value;
@@ -990,7 +993,7 @@ function startDiscordGateway() {
           token,
           intents: 0,
           properties: { os: process.platform, browser: 'NightCamp Dual', device: 'NightCamp Dual' },
-          presence: { status: 'online', since: null, afk: false, activities: [{ name: '/disid · /help', type: 2 }] }
+          presence: { status: 'online', since: null, afk: false, activities: [{ name: `/disid · /help · v${app.getVersion()}`.slice(0, 128), type: 2 }] }
         }
       }));
       return;
@@ -1303,6 +1306,30 @@ async function sendDiscordDM(content) {
   }
 }
 
+function maybeNotifyHelperStop(slot, data) {
+  const config = loadNotifyConfig();
+  if (!config.enabled || !notifyTokenValue(config) || !config.userId) return;
+  if (!data || data.state !== 'stopped') return;
+  const previous = slot.helperNotify || { key: '', at: 0 };
+  const now = Date.now();
+  const key = String(data.message || 'ไม่ทราบสาเหตุ');
+  if (previous.key === key && now - previous.at < POWER_SAVE_NOTIFY_COOLDOWN_MS) return;
+  slot.helperNotify = { key, at: now };
+  const lines = [`⚠️ จอ #${slot.index + 1} — MR.Camp หยุด: ${key}`];
+  const info = slot.powerSave;
+  if (info) {
+    if (info.name) lines.push(`${info.name}${info.level ? ` · Lv ${info.level}` : ''}`);
+    if (info.hp) lines.push(`HP ${info.hp.cur}/${info.hp.max}`);
+    if (info.stayText) lines.push(`อยู่ในโหมดนี้ ${info.stayText}`);
+  }
+  const at = data.at ? new Date(data.at).toLocaleTimeString('th-TH', { hour12: false }) : '';
+  lines.push(`เวลา: ${at || new Date(now).toLocaleTimeString('th-TH', { hour12: false })}`);
+  sendDiscordDM(lines.join('\n')).then((result) => {
+    appendLog('slots.log', `slot${slot.index + 1} MR.Camp stop notify: ${result.message}`);
+    if (!result.ok) notifyOnce('discord-dm', 'แจ้งเตือน Discord ไม่สำเร็จ', result.message);
+  });
+}
+
 function maybeNotifyPowerSave(slot, data) {
   const config = loadNotifyConfig();
   if (!config.enabled || !notifyTokenValue(config) || !config.userId) return;
@@ -1340,6 +1367,16 @@ function wireSlotEvents(slot) {
 
   wc.on('console-message', (event) => {
     const message = event && event.message;
+    if (typeof message === 'string' && message.startsWith('__NIGHTCAMP_HELPER_STATUS__')) {
+      let data = null;
+      try { data = JSON.parse(message.slice('__NIGHTCAMP_HELPER_STATUS__'.length)); } catch { /* ignore */ }
+      if (data && typeof data.state === 'string') {
+        slot.helperRunning = data.state === 'running';
+        setSlotThrottling(slot);
+        if (data.state === 'stopped') maybeNotifyHelperStop(slot, data);
+      }
+      return;
+    }
     if (message !== `__NIGHTCAMP_SLOT_FOCUS_${slot.index}__`) return;
     focusSlot(slot.index);
   });
@@ -4296,6 +4333,7 @@ function onReady() {
   app.setAppUserModelId('com.nightcamp.dual');
   appendLog('session.log', `start v${app.getVersion()} packaged=${app.isPackaged}`);
   discordPresence = new DiscordPresence({
+    version: app.getVersion(),
     onStatus: (message) => appendLog('discord.log', message)
   });
   discordPresence.start();

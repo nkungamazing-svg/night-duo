@@ -8,6 +8,8 @@ const path = require('node:path');
 const DIR = __dirname;
 const LOG_PATH = path.join(DIR, 'presence.log');
 const TOKEN_PATH = path.join(DIR, 'token.json');
+let VERSION = '';
+try { VERSION = String(JSON.parse(fs.readFileSync(path.join(DIR, 'package.json'), 'utf8')).version || '').trim(); } catch { VERSION = ''; }
 
 function log(message) {
   const line = `${new Date().toISOString()} ${message}\n`;
@@ -146,7 +148,7 @@ function connect() {
           token,
           intents: 0,
           properties: { os: process.platform, browser: 'NightCamp Dual', device: 'NightCamp Dual' },
-          presence: { status: 'online', since: null, afk: false, activities: [{ name: '/disid · /help', type: 2 }] }
+          presence: { status: 'online', since: null, afk: false, activities: [{ name: `/disid · /help${VERSION ? ` · v${VERSION}` : ''}`.slice(0, 128), type: 2 }] }
         }
       }));
       return;
@@ -176,7 +178,7 @@ function connect() {
       } else if (name === 'help') {
         log(`/help used by ${user.id || 'unknown'}`);
         replyToInteraction(interaction, [
-          '📖 NightCamp Dual — วิธีใช้',
+          `📖 NightCamp Dual${VERSION ? ` v${VERSION}` : ''} — วิธีใช้`,
           '',
           '**/disid** — ขอ User ID ของคุณ เอาไปใส่ในช่อง “User ID” ของแอป',
           '**/help** — แสดงข้อความนี้',

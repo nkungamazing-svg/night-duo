@@ -1174,6 +1174,16 @@ function mountNightCampHelper() {
     if (trackingFarm) recordFarmEvent(message);
   }
 
+  function reportHelperState(state, message) {
+    try {
+      console.log('__NIGHTCAMP_HELPER_STATUS__' + JSON.stringify({
+        state, message: String(message || '').slice(0, 300), at: Date.now()
+      }));
+    } catch {
+      // Console may be unavailable; the Helper keeps running.
+    }
+  }
+
   class CharacterDown extends Error {}
   class GameWaitTimeout extends Error {}
   class PotionsEmpty extends Error {}
@@ -3332,6 +3342,7 @@ function mountNightCampHelper() {
     licenseStop = null;
     trackingFarm = Boolean(farmDestination);
     if (trackingFarm) say('เริ่มฟาร์ม · ' + farmDestination);
+    reportHelperState('running', farmDestination || modeSelect.value);
     runDone = runHelper(controller, action, farmDestination);
     return runDone;
   }
@@ -3388,6 +3399,7 @@ function mountNightCampHelper() {
       }
       startedAuto = false;
       run = null;
+      reportHelperState('stopped', outcome || 'จบงาน');
       title.textContent = 'MR.Camp';
       startButton.textContent = 'เริ่ม';
       modeSelect.disabled = miningMaterials.disabled = oreSelect.disabled = mineMapSelect.disabled =

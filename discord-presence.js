@@ -8,8 +8,9 @@ const APPLICATION_ID = String(process.env.NIGHTCAMP_DISCORD_APP_ID || '157624395
 const RETRY_MS = 15000;
 
 class DiscordPresence {
-  constructor({ onStatus = () => {} } = {}) {
+  constructor({ onStatus = () => {}, version = '' } = {}) {
     this.onStatus = onStatus;
+    this.version = String(version || '').trim();
     this.pipe = null;
     this.buffer = Buffer.alloc(0);
     this.retryTimer = null;
@@ -102,8 +103,8 @@ class DiscordPresence {
     const toolLabels = openTools.map((tool) =>
       tool === 'manual' ? '🔎 คู่มือ' : tool === 'wiki' ? '🌐 Wiki' : tool === 'planner' ? '⚙️ Build' : ''
     ).filter(Boolean);
-    const details = [`🖥️ ${activeScreens}/3`, ...toolLabels].join(' · ').slice(0, 128);
-    const activityState = modeLabel;
+    const details = [`🖥️ ${activeScreens}/3`, ...toolLabels, this.version ? `v${this.version}` : ''].filter(Boolean).join(' · ').slice(0, 128);
+    const activityState = (this.version ? `${modeLabel} · v${this.version}` : modeLabel).slice(0, 128);
     const activityText = JSON.stringify([activeScreens, awakeScreens, mode, toolLabels]);
     if (activityText === this.publishedState) return;
     this.publishedState = activityText;
