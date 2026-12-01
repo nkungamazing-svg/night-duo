@@ -177,6 +177,8 @@ button {
   border-left: 1px solid var(--border);
 }
 
+.ram-pill[role="button"] { cursor: pointer; }
+.ram-pill[role="button"]:hover, .ram-pill[role="button"]:focus-visible { border-color: rgba(61, 220, 151, 0.55); background: rgba(61, 220, 151, 0.14); }
 .ram-pill {
   display: inline-flex;
   align-items: center;

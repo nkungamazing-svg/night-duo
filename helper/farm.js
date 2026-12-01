@@ -151,7 +151,8 @@ function mountNightCampHelper() {
   helperToggleStyle.textContent = 'html.nightcamp-helper-off [data-nightcamp-helper]{display:none!important}';
   document.head.append(helperToggleStyle);
   panel.style.cssText = 'position:fixed;top:166px;left:12px;z-index:2147483647;max-width:calc(100vw - 12px)';
-  const version = chrome.runtime.getManifest().version;
+  const helperPhrases = ['ยินดีรับใช้', 'วันนี้อากาศดี', 'พร้อมลุย', 'ลุยเลย!', 'ขอให้โชคดี', 'พักบ้างนะ', 'ฟาร์มสนุกดี', 'ตั้งใจทำงาน', 'คืนนี้สดใส', 'ระวังมอนนะ'];
+  const pickHelperPhrase = () => helperPhrases[Math.floor(Math.random() * helperPhrases.length)];
   const logo = chrome.runtime.getURL('nightcamp-logo.png');
   const root = panel.attachShadow({ mode: 'open' });
   root.innerHTML = `
@@ -231,11 +232,11 @@ function mountNightCampHelper() {
       .farm-loot img { width: 30px; height: 30px; object-fit: contain }
     </style>
     <details>
-      <summary aria-label="MR.Camp v${version}" title="คลิกเพื่อเปิด · ลากเพื่อย้าย">
+      <summary aria-label="MR.Camp" title="คลิกเพื่อเปิด · ลากเพื่อย้าย">
         <img src="${logo}" alt="" draggable="false">
       </summary>
       <div class="settings">
-      <header><span>MR.Camp</span> <small>v${version}</small></header>
+      <header><span>MR.Camp</span> <small data-helper-phrase>${pickHelperPhrase()}</small></header>
       <label>โหมด
         <select data-mode>
           <option value="farm">ฟาร์มมอนสเตอร์</option>
@@ -373,6 +374,10 @@ function mountNightCampHelper() {
   `;
 
   const disclosure = root.querySelector('details');
+  const helperPhrase = root.querySelector('[data-helper-phrase]');
+  disclosure.addEventListener('toggle', () => {
+    if (disclosure.open && helperPhrase) helperPhrase.textContent = pickHelperPhrase();
+  });
   const summary = root.querySelector('summary');
   const title = root.querySelector('header span');
   const historyDialog = root.querySelector('[data-history-dialog]');

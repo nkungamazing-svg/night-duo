@@ -105,6 +105,7 @@ let wikiLookupSeq = 0;
 let wikiNavigateSeq = 0;
 let lastGameLookup = null;
 let panelWindow = null;
+let processWindow = null;
 let panelLoadChain = Promise.resolve();
 const panelCache = new Map();
 const PANEL_CACHE_TTL_MS = 10 * 60 * 1000;
@@ -4000,6 +4001,85 @@ function initUpdater() {
 }
 
 /* ------------------------------------------------------------------ */
+/* App Task Manager                                                    */
+/* ------------------------------------------------------------------ */
+
+function collectProcessList() {
+  const uiPid = mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents.getOSProcessId() : 0;
+  const known = new Map();
+  for (const slot of slots) {
+    if (!slot) continue;
+    try { if (slot.wc && !slot.wc.isDestroyed()) known.set(slot.wc.getOSProcessId(), `จอเกม ${slot.index + 1}`); } catch { /* ignore */ }
+    try { if (slot.headerView && !slot.headerView.webContents.isDestroyed()) known.set(slot.headerView.webContents.getOSProcessId(), `แถบหัวจอ ${slot.index + 1}`); } catch { /* ignore */ }
+  }
+  for (const [name, entry] of Object.entries(toolViews || {})) {
+    try { if (entry?.view?.webContents && !entry.view.webContents.isDestroyed()) known.set(entry.view.webContents.getOSProcessId(), `เครื่องมือ ${name}`); } catch { /* ignore */ }
+  }
+  const labelOf = (metric) => {
+    if (metric.pid === process.pid) return 'Main process (คุมทั้งแอป)';
+    if (metric.type === 'GPU') return 'GPU process (วาดภาพเกม/UI)';
+    if (metric.pid === uiPid) return 'UI หลัก (หน้าแอป/Night Mode)';
+    if (known.has(metric.pid)) return known.get(metric.pid);
+    if (metric.type === 'Utility') return 'Utility (งานเบื้องหลัง)';
+    if (metric.type === 'Browser') return 'Main process';
+    return metric.type || 'process';
+  };
+  return app.getAppMetrics().map((metric) => ({
+    pid: metric.pid,
+    type: metric.type || '',
+    label: labelOf(metric),
+    memoryMB: Math.round((Number(metric.memory?.workingSetSize) || 0) / 1024),
+    cpu: Math.round((Number(metric.cpu?.percentCPUUsage) || 0) * 10) / 10
+  })).sort((a, b) => b.memoryMB - a.memoryMB);
+}
+
+function openProcessWindow() {
+  if (processWindow && !processWindow.isDestroyed()) {
+    processWindow.show();
+    processWindow.focus();
+    return { ok: true };
+  }
+  const list = collectProcessList();
+  const total = list.reduce((sum, entry) => sum + entry.memoryMB, 0);
+  const rows = list.map((entry) => `
+    <tr><td>${entry.label}</td><td>${entry.pid}</td><td>${entry.memoryMB} MB</td><td>${entry.cpu}%</td></tr>`).join('');
+  const html = `<!doctype html><html lang="th"><head><meta charset="utf-8"><title>Task Manager · NightCamp Dual</title>
+  <style>
+    body{margin:0;padding:18px;background:#0b111d;color:#e6ecf8;font:13px/1.5 system-ui,sans-serif}
+    h1{margin:0 0 2px;font-size:16px;color:#ffcb73}
+    p{margin:0 0 12px;color:#93a1ba;font-size:11.5px}
+    .total{color:#a7f3d0;font-weight:600}
+    table{width:100%;border-collapse:collapse;border:1px solid #273043;border-radius:8px;overflow:hidden}
+    th,td{padding:7px 9px;border-bottom:1px solid #1d2635;text-align:left}
+    th{background:#101725;color:#ffcb73;font-size:11px;position:sticky;top:0}
+    td:nth-child(2),td:nth-child(3),td:nth-child(4){white-space:nowrap;font-variant-numeric:tabular-nums}
+    tr:last-child td{border-bottom:0}
+    tr:hover td{background:#121c2d}
+    button{margin-top:14px;padding:7px 14px;border-radius:6px;border:1px solid #61749a;background:#1a2740;color:#e6ecf8;cursor:pointer}
+    button:hover{background:#243656}
+  </style></head><body>
+  <h1>Task Manager ของแอป</h1>
+  <p>ทุกแถวใน Windows Task Manager ชื่อ “NightCamp Dual” เหมือนกัน — ตารางนี้บอกว่าแถวไหนคืออะไร · รวม <span class="total">${total} MB</span></p>
+  <table><thead><tr><th>Process</th><th>PID</th><th>RAM</th><th>CPU</th></tr></thead><tbody>${rows}</tbody></table>
+  <p style="margin-top:12px">ถ้าเห็น Python/OCR แปลว่ากำลังอ่านสถานะด้วย OCR และจะปิดเองหลังอ่านเสร็จ</p>
+  <button onclick="window.close()">ปิด</button>
+  </body></html>`;
+  processWindow = new BrowserWindow({
+    width: 720,
+    height: 580,
+    parent: mainWindow || undefined,
+    modal: false,
+    alwaysOnTop: true,
+    autoHideMenuBar: true,
+    backgroundColor: '#0b111d',
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true }
+  });
+  processWindow.on('closed', () => { processWindow = null; });
+  processWindow.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+  return { ok: true };
+}
+
+/* ------------------------------------------------------------------ */
 /* IPC                                                                 */
 /* ------------------------------------------------------------------ */
 
@@ -4037,34 +4117,8 @@ function registerIpc() {
     : { ok: false, message: 'ตัวช่วยฟาร์มยังไม่พร้อม' });
   ipcMain.handle('bot:log', () => botManager ? botManager.readLog() : 'ตัวช่วยฟาร์มยังไม่พร้อม');
 
-  ipcMain.handle('process:list', () => {
-    const uiPid = mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents.getOSProcessId() : 0;
-    const known = new Map();
-    for (const slot of slots) {
-      if (!slot) continue;
-      try { if (slot.wc && !slot.wc.isDestroyed()) known.set(slot.wc.getOSProcessId(), `จอเกม ${slot.index + 1}`); } catch { /* ignore */ }
-      try { if (slot.headerView && !slot.headerView.webContents.isDestroyed()) known.set(slot.headerView.webContents.getOSProcessId(), `แถบหัวจอ ${slot.index + 1}`); } catch { /* ignore */ }
-    }
-    for (const [name, entry] of Object.entries(toolViews || {})) {
-      try { if (entry?.view?.webContents && !entry.view.webContents.isDestroyed()) known.set(entry.view.webContents.getOSProcessId(), `เครื่องมือ ${name}`); } catch { /* ignore */ }
-    }
-    const labelOf = (metric) => {
-      if (metric.pid === process.pid) return 'Main process (คุมทั้งแอป)';
-      if (metric.type === 'GPU') return 'GPU process (วาดภาพเกม/UI)';
-      if (metric.pid === uiPid) return 'UI หลัก (หน้าแอป/Night Mode)';
-      if (known.has(metric.pid)) return known.get(metric.pid);
-      if (metric.type === 'Utility') return 'Utility (งานเบื้องหลัง)';
-      if (metric.type === 'Browser') return 'Main process';
-      return metric.type || 'process';
-    };
-    return app.getAppMetrics().map((metric) => ({
-      pid: metric.pid,
-      type: metric.type || '',
-      label: labelOf(metric),
-      memoryMB: Math.round((Number(metric.memory?.workingSetSize) || 0) / 1024),
-      cpu: Math.round((Number(metric.cpu?.percentCPUUsage) || 0) * 10) / 10
-    })).sort((a, b) => b.memoryMB - a.memoryMB);
-  });
+  ipcMain.handle('process:list', () => collectProcessList());
+  ipcMain.handle('process:open', () => openProcessWindow());
 
   ipcMain.handle('power:refresh', async (_event, index) => {
     const target = Number(index);
@@ -4076,9 +4130,8 @@ function registerIpc() {
   });
   ipcMain.handle('notify:get', () => publicNotifyConfig());
   ipcMain.handle('notify:set', (_event, patch) => {
-    const before = notifyTokenValue();
     const saved = saveNotifyConfig(patch && typeof patch === 'object' ? patch : {});
-    if (notifyTokenValue() !== before) startDiscordGateway();
+    // บอทไม่ต้องออนไลน์ — การส่ง DM ใช้ REST และไม่กินแรมจาก gateway
     return saved;
   });
   ipcMain.handle('notify:test', async () => {
@@ -4427,7 +4480,7 @@ function onReady() {
     onStatus: (message) => appendLog('discord.log', message)
   });
   discordPresence.start();
-  startDiscordGateway();
+  // ไม่เปิด Discord Gateway: บอทออฟไลน์เพื่อประหยัดแรม แต่ยังส่ง DM ได้ผ่าน REST
   app.on('child-process-gone', (_event, details) => {
     const type = String((details && details.type) || 'unknown');
     const reason = String((details && details.reason) || 'unknown');

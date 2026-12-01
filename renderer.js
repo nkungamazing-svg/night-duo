@@ -144,9 +144,6 @@ const els = {
   nightPowerScan: document.getElementById('night-ocr-scan'),
   nightThrottleOff: document.getElementById('btn-night-throttle-off'),
   nightNote: document.getElementById('night-note'),
-  processButton: document.getElementById('btn-processes'),
-  processDialog: document.getElementById('process-dialog'),
-  processList: document.getElementById('process-list'),
   checkUpdate: document.getElementById('btn-check-update'),
   updateLabel: document.getElementById('update-label'),
   slotsRoot: document.getElementById('slots'),
@@ -1627,7 +1624,7 @@ if (notifyToggle && notifyUser && notifyToken && notifySave) {
     if (!notifyBotStatus) return;
     notifyBotStatus.textContent = online
       ? 'สถานะบอท: ออนไลน์ใน Discord (มีจุดเขียวที่ชื่อบอท)'
-      : 'สถานะบอท: ออฟไลน์ — เปิดโปรแกรมค้างไว้เพื่อให้บอทออนไลน์';
+      : 'สถานะบอท: ออฟไลน์ (ประหยัดแรม) — ยังส่ง DM แจ้งเตือนได้ปกติ';
   };
   bridge.onNotifyState((state) => paintBotStatus(Boolean(state && state.botOnline)));
   bridge.notifyGet().then((config) => {
@@ -1879,34 +1876,15 @@ els.checkUpdate.addEventListener('click', () => {
   else bridge.checkForUpdates();
 });
 
-let processTimer = null;
-async function refreshProcessList() {
-  if (!els.processList) return;
-  try {
-    const list = await bridge.processList();
-    if (!Array.isArray(list)) return;
-    els.processList.replaceChildren(...list.map((entry) => {
-      const row = document.createElement('tr');
-      for (const value of [entry.label, entry.pid, `${entry.memoryMB} MB`, `${entry.cpu}%`]) {
-        const cell = document.createElement('td');
-        cell.textContent = String(value);
-        row.append(cell);
-      }
-      return row;
-    }));
-  } catch {
-    // The dialog stays open; the next tick retries.
-  }
-}
-if (els.processButton && els.processDialog) {
-  els.processButton.addEventListener('click', () => {
-    els.processDialog.showModal();
-    refreshProcessList();
-    if (!processTimer) processTimer = setInterval(refreshProcessList, 2000);
-  });
-  els.processDialog.addEventListener('close', () => {
-    if (processTimer) clearInterval(processTimer);
-    processTimer = null;
+const ramPill = document.getElementById('ram-pill');
+if (ramPill) {
+  const openProcesses = () => bridge.openProcessWindow();
+  ramPill.addEventListener('click', openProcesses);
+  ramPill.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      openProcesses();
+    }
   });
 }
 

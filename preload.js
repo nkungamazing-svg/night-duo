@@ -47,6 +47,7 @@ contextBridge.exposeInMainWorld('api', {
   botLog: () => ipcRenderer.invoke('bot:log'),
 
   processList: () => ipcRenderer.invoke('process:list'),
+  openProcessWindow: () => ipcRenderer.invoke('process:open'),
   powerRefresh: () => ipcRenderer.invoke('power:refresh'),
   notifyGet: () => ipcRenderer.invoke('notify:get'),
   notifySet: (patch) => ipcRenderer.invoke('notify:set', patch),
