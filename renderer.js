@@ -144,6 +144,9 @@ const els = {
   nightPowerScan: document.getElementById('night-ocr-scan'),
   nightThrottleOff: document.getElementById('btn-night-throttle-off'),
   nightNote: document.getElementById('night-note'),
+  processButton: document.getElementById('btn-processes'),
+  processDialog: document.getElementById('process-dialog'),
+  processList: document.getElementById('process-list'),
   checkUpdate: document.getElementById('btn-check-update'),
   updateLabel: document.getElementById('update-label'),
   slotsRoot: document.getElementById('slots'),
@@ -1875,6 +1878,37 @@ els.checkUpdate.addEventListener('click', () => {
   if (state.update.status === 'downloaded') bridge.installUpdate();
   else bridge.checkForUpdates();
 });
+
+let processTimer = null;
+async function refreshProcessList() {
+  if (!els.processList) return;
+  try {
+    const list = await bridge.processList();
+    if (!Array.isArray(list)) return;
+    els.processList.replaceChildren(...list.map((entry) => {
+      const row = document.createElement('tr');
+      for (const value of [entry.label, entry.pid, `${entry.memoryMB} MB`, `${entry.cpu}%`]) {
+        const cell = document.createElement('td');
+        cell.textContent = String(value);
+        row.append(cell);
+      }
+      return row;
+    }));
+  } catch {
+    // The dialog stays open; the next tick retries.
+  }
+}
+if (els.processButton && els.processDialog) {
+  els.processButton.addEventListener('click', () => {
+    els.processDialog.showModal();
+    refreshProcessList();
+    if (!processTimer) processTimer = setInterval(refreshProcessList, 2000);
+  });
+  els.processDialog.addEventListener('close', () => {
+    if (processTimer) clearInterval(processTimer);
+    processTimer = null;
+  });
+}
 
 window.addEventListener('resize', scheduleLayout);
 

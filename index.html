@@ -172,6 +172,7 @@
             <strong id="ram-total">–</strong>
             <span>MB</span>
           </div>
+        <button class="btn ghost" id="btn-processes" title="ดูว่า process ไหนคือ Main, GPU, UI, จอเกม 1/2/3, Utility หรือ OCR">Process</button>
         <button class="btn ghost update-btn" id="btn-check-update" title="ตรวจสอบอัปเดต">
           <svg class="icon"><use href="#i-refresh" /></svg>
           <span id="update-label">ตรวจสอบอัปเดต</span>
@@ -700,6 +701,20 @@
         </div>
       </form>
       <pre id="log-timeline"></pre>
+    </dialog>
+
+    <dialog class="bot-log-dialog process-dialog" id="process-dialog">
+      <form method="dialog">
+        <strong>Task Manager ของแอป</strong>
+        <button class="btn small">ปิด</button>
+      </form>
+      <p class="process-hint">แถวใน Windows Task Manager จะชื่อ “NightCamp Dual” เหมือนกัน — ตารางนี้บอกว่า process ไหนคืออะไร · ถ้าเห็น <b>Python/OCR</b> แปลว่ากำลังอ่านสถานะด้วย OCR และจะปิดเองหลังอ่านเสร็จ</p>
+      <div class="process-table-wrap">
+        <table class="process-table">
+          <thead><tr><th>Process</th><th>PID</th><th>RAM</th><th>CPU</th></tr></thead>
+          <tbody id="process-list"></tbody>
+        </table>
+      </div>
     </dialog>
 
     <dialog class="bot-log-dialog" id="bot-log-dialog"><form method="dialog"><strong>บันทึกตัวช่วยฟาร์ม</strong><button class="btn small">ปิด</button></form><pre id="bot-log-content"></pre></dialog>

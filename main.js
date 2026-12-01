@@ -4007,6 +4007,35 @@ function registerIpc() {
     : { ok: false, message: 'ตัวช่วยฟาร์มยังไม่พร้อม' });
   ipcMain.handle('bot:log', () => botManager ? botManager.readLog() : 'ตัวช่วยฟาร์มยังไม่พร้อม');
 
+  ipcMain.handle('process:list', () => {
+    const uiPid = mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents.getOSProcessId() : 0;
+    const known = new Map();
+    for (const slot of slots) {
+      if (!slot) continue;
+      try { if (slot.wc && !slot.wc.isDestroyed()) known.set(slot.wc.getOSProcessId(), `จอเกม ${slot.index + 1}`); } catch { /* ignore */ }
+      try { if (slot.headerView && !slot.headerView.webContents.isDestroyed()) known.set(slot.headerView.webContents.getOSProcessId(), `แถบหัวจอ ${slot.index + 1}`); } catch { /* ignore */ }
+    }
+    for (const [name, entry] of Object.entries(toolViews || {})) {
+      try { if (entry?.view?.webContents && !entry.view.webContents.isDestroyed()) known.set(entry.view.webContents.getOSProcessId(), `เครื่องมือ ${name}`); } catch { /* ignore */ }
+    }
+    const labelOf = (metric) => {
+      if (metric.pid === process.pid) return 'Main process (คุมทั้งแอป)';
+      if (metric.type === 'GPU') return 'GPU process (วาดภาพเกม/UI)';
+      if (metric.pid === uiPid) return 'UI หลัก (หน้าแอป/Night Mode)';
+      if (known.has(metric.pid)) return known.get(metric.pid);
+      if (metric.type === 'Utility') return 'Utility (งานเบื้องหลัง)';
+      if (metric.type === 'Browser') return 'Main process';
+      return metric.type || 'process';
+    };
+    return app.getAppMetrics().map((metric) => ({
+      pid: metric.pid,
+      type: metric.type || '',
+      label: labelOf(metric),
+      memoryMB: Math.round((Number(metric.memory?.workingSetSize) || 0) / 1024),
+      cpu: Math.round((Number(metric.cpu?.percentCPUUsage) || 0) * 10) / 10
+    })).sort((a, b) => b.memoryMB - a.memoryMB);
+  });
+
   ipcMain.handle('power:refresh', async (_event, index) => {
     const target = Number(index);
     const list = Number.isInteger(target) && slots[target]
