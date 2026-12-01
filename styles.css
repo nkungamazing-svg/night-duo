@@ -335,6 +335,36 @@ button {
   background: rgba(14, 18, 27, 0.9);
 }
 
+.screen-step {
+  appearance: none;
+  width: 22px;
+  min-width: 22px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--dim);
+  background: transparent;
+  cursor: pointer;
+}
+
+.screen-step:hover:not(:disabled) {
+  color: #e6edf8;
+  background: rgba(196, 169, 255, 0.16);
+}
+
+.screen-step:disabled {
+  opacity: 0.32;
+  cursor: default;
+}
+
 .screen-chip {
   appearance: none;
   border: 0;

@@ -131,6 +131,8 @@ const els = {
   version: document.getElementById('version-chip'),
   swap: document.getElementById('btn-swap'),
   screenChips: Array.from(document.querySelectorAll('.screen-chip')),
+  screenMinus: document.getElementById('btn-screen-minus'),
+  screenPlus: document.getElementById('btn-screen-plus'),
   names: Array.from(document.querySelectorAll('[data-role="name"]')),
   footerVersion: document.getElementById('footer-version'),
   nightButton: document.getElementById('btn-night-mode'),
@@ -322,6 +324,10 @@ function renderPower(index) {
   if (!card) return;
   const block = card.querySelector('[data-night-power]');
   if (!block) return;
+  if (state.closed[index]) {
+    block.hidden = true;
+    return;
+  }
   const entry = state.power[index];
   const data = entry && entry.data;
   if (!data) {
@@ -388,11 +394,15 @@ function renderNight() {
     const ram = card.querySelector('[data-night-ram]');
     if (name) name.textContent = state.names[index];
     if (status) {
-      status.textContent = slot.error
-        ? 'มีปัญหา'
-        : slot.loading
-          ? 'กำลังโหลด…'
-          : 'ออนไลน์';
+      status.textContent = state.closed[index]
+        ? 'ปิดอยู่'
+        : slot.error
+          ? 'มีปัญหา'
+          : slot.sleeping
+            ? 'หลับ'
+            : slot.loading
+              ? 'กำลังโหลด…'
+              : 'ออนไลน์';
       status.title = slot.error ? (slot.error.description || slot.error.code || '') : '';
       status.classList.toggle('is-bad', Boolean(slot.error));
     }
@@ -884,12 +894,49 @@ function applySplit() {
   });
 }
 
+function openScreenCount() {
+  return state.closed.reduce((total, closed) => total + (closed ? 0 : 1), 0);
+}
+
+function renderScreenSteps() {
+  const count = openScreenCount();
+  if (els.screenMinus) {
+    els.screenMinus.disabled = count <= 1;
+    els.screenMinus.title = count <= 1 ? 'เหลือจอเดียว — ลดอีกไม่ได้' : `ลดจอ (เหลือ ${count - 1} จาก ${SLOT_COUNT})`;
+  }
+  if (els.screenPlus) {
+    els.screenPlus.disabled = count >= SLOT_COUNT;
+    els.screenPlus.title = count >= SLOT_COUNT ? `เปิดครบ ${SLOT_COUNT} จอแล้ว` : `เพิ่มจอ (${count + 1} จาก ${SLOT_COUNT})`;
+  }
+}
+
+// เปิด/ปิดจอตามลำดับ: 1 จอ → 2 จอ → 3 จอ (มากสุด SLOT_COUNT)
+function setScreenCount(target) {
+  const next = Math.max(1, Math.min(SLOT_COUNT, Number(target) || 1));
+  for (let index = 0; index < SLOT_COUNT; index += 1) {
+    const shouldOpen = index < next;
+    if (shouldOpen) {
+      if (state.closed[index]) {
+        state.closed[index] = false;
+        state.hidden[index] = false;
+        bridge.slotAction(index, 'wake');
+      }
+    } else if (!state.closed[index]) {
+      state.closed[index] = true;
+      state.hidden[index] = false;
+      bridge.slotAction(index, 'close');
+    }
+  }
+  syncScreens();
+}
+
 function syncScreens() {
   els.slots.forEach((dom, index) => {
     if (!dom) return;
     dom.root.classList.toggle('closed', Boolean(state.closed[index]));
   });
   els.screenChips.forEach((_chip, index) => renderScreenChip(index));
+  renderScreenSteps();
   els.slotsRoot.classList.toggle('single', state.closed.filter((closed, index) => closed || state.hidden[index]).length === state.closed.length - 1);
   applySplit();
   scheduleLayout();
@@ -1454,6 +1501,13 @@ els.screenChips.forEach((chip, index) => {
     }
   });
 });
+
+if (els.screenMinus) {
+  els.screenMinus.addEventListener('click', () => setScreenCount(openScreenCount() - 1));
+}
+if (els.screenPlus) {
+  els.screenPlus.addEventListener('click', () => setScreenCount(openScreenCount() + 1));
+}
 
 els.names.forEach((label, index) => {
   if (!label) return;

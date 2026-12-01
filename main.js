@@ -643,7 +643,7 @@ function registerPowerSaveMiss(slot) {
 async function refreshPowerSave(slot, options = {}) {
   const force = Boolean(options.force);
   if (!slot || !nightState.active || app.isQuitting) return null;
-  if (!botManager || !slot.wc || slot.wc.isDestroyed()) return null;
+  if (!botManager || !slot.wc || slot.wc.isDestroyed() || slot.sleeping) return null;
   if (slot.powerSaveBusy) return null;
   const now = Date.now();
   // อ่านไม่เจอติดกันหลายครั้ง (เช่นเกมยังไม่ได้ตั้งโหมดมือถือ) ให้พักสแกน 15 นาที
@@ -726,7 +726,7 @@ function startPowerSaveLoop() {
   if (!nightState.active) return;
   // สลับสแกนทีละจอ: Python ถูก spawn ครั้งเดียวต่อรอบ (แต่ละครั้งกิน RAM ชั่วครู่)
   powerSaveTimer = setInterval(() => {
-    const live = slots.filter((slot) => slot && !slot.error);
+    const live = slots.filter((slot) => slot && !slot.error && !slot.sleeping);
     if (!live.length) return;
     const slot = live[powerSaveCursor % live.length];
     powerSaveCursor += 1;
@@ -3876,7 +3876,9 @@ function registerIpc() {
 
   ipcMain.handle('power:refresh', async (_event, index) => {
     const target = Number(index);
-    const list = Number.isInteger(target) && slots[target] ? [slots[target]] : slots.filter(Boolean);
+    const list = Number.isInteger(target) && slots[target]
+      ? [slots[target]]
+      : slots.filter((slot) => slot && !slot.sleeping);
     for (const slot of list) await refreshPowerSave(slot, { force: true });
     return powerSnapshot();
   });
