@@ -1552,7 +1552,15 @@ if (ocrToggle && ocrKey && ocrSave) {
   bridge.ocrGet().then((config) => {
     if (!config) return;
     ocrToggle.checked = Boolean(config.enabled);
-    if (config.hasKey) {
+    if (config.sharedKey) {
+      ocrKey.placeholder = 'ใช้ key ที่ติดมากับโปรแกรมนี้ (ไม่ต้องใส่)';
+      ocrKey.disabled = true;
+      if (ocrStatus) {
+        ocrStatus.textContent = config.enabled
+          ? 'ใช้ OCR ออนไลน์ด้วย key ที่ติดมากับโปรแกรม'
+          : 'มี key ติดมากับโปรแกรมแล้ว — เปิดสวิตช์เพื่อใช้ OCR ออนไลน์';
+      }
+    } else if (config.hasKey) {
       ocrKey.placeholder = 'API key ถูกบันทึกไว้แล้ว (เว้นว่างเพื่อไม่เปลี่ยน)';
       if (ocrStatus) {
         ocrStatus.textContent = config.enabled

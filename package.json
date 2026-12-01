@@ -1,7 +1,7 @@
 {
   "name": "nightcamp-dual",
   "productName": "NightCamp Dual",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "description": "เปิดเกม NightCamp สองจอพร้อมกัน แต่ละจอแยก Session, โหมดหลับประหยัดพลังงาน และเครื่องมือช่วยเล่น",
   "main": "main.js",
   "author": "NightCamp Dual",
@@ -20,7 +20,7 @@
     "productName": "NightCamp Dual",
     "copyright": "Copyright © 2026 NightCamp Dual",
     "releaseInfo": {
-      "releaseNotes": "NightCamp Dual v1.6.0\n\n- เพิ่มตัวเลือก “อ่านสถานะเกมด้วย AI ออนไลน์” ในหน้า Night Mode (Typhoon OCR V2 ผ่าน API) — ฟีเจอร์เลือกใช้: ค่าเริ่มต้นยังใช้ OCR ในเครื่อง (ออฟไลน์) เหมือนเดิม\n- ถ้าต้องการความแม่นขึ้น: สมัคร API key ฟรีที่ playground.opentyphoon.ai/api-key แล้วใส่ใน Night Mode → “อ่านสถานะเกมด้วย AI ออนไลน์” → กดบันทึกและเปิดสวิตช์; ภาพจอเกมจะถูกส่งไปอ่านที่ api.opentyphoon.ai\n- ถ้า API ล่ม/เน็ตหลุด/key ผิด: โปรแกรมกลับไปใช้ OCR ในเครื่องอัตโนมัติ (มีปุ่ม “ทดสอบอ่านภาพ” ให้ลองได้ทันที)\n- ไม่มีการฝัง key ในตัวติดตั้ง: ผู้ใช้ใส่ key ของตัวเอง\n- รวมการปรับ OCR ในเครื่องจาก v1.5.5"
+      "releaseNotes": "NightCamp Dual v1.7.0\n\n- บิลด์ส่วนตัว: ฝัง API key ของ Typhoon OCR ไว้ในตัวโปรแกรมแล้ว เปิด Night Mode แล้วอ่านด้วย AI ออนไลน์ได้ทันที ไม่ต้องกรอก key\n- ค่าเริ่มต้นเปิด OCR ออนไลน์ให้อัตโนมัติ (ปิดได้จากสวิตช์ในหน้า Night Mode)\n- ถ้า API ล่ม/เน็ตหลุด จะกลับไปใช้ OCR ในเครื่องอัตโนมัติ ไม่ทำให้ค่าเดิมหาย\n- ไม่ต้องติดตั้ง Python/torch เพิ่มสำหรับโหมดออนไลน์"
     },
     "directories": {
       "output": "dist",
@@ -52,7 +52,8 @@
       "build/helper-map.png",
       "build/helper-slime.png",
       "package.json",
-      "notify-shared.json"
+      "notify-shared.json",
+      "ocr-shared.json"
     ],
     "extraResources": [
       {

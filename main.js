@@ -1005,9 +1005,33 @@ function onlineOcrConfigPath() {
   return path.join(app.getPath('userData'), 'ocr-online.json');
 }
 
+let sharedOcrKey = null;
+let sharedOcrKeyLoaded = false;
+
+// key ที่ติดมากับโปรแกรม (ocr-shared.json หรือ env NIGHTCAMP_OCR_KEY)
+// ใช้ได้ทันทีโดยไม่ต้องกรอกในหน้า Night Mode
+function loadSharedOcrKey() {
+  if (sharedOcrKeyLoaded) return sharedOcrKey;
+  sharedOcrKeyLoaded = true;
+  sharedOcrKey = String(process.env.NIGHTCAMP_OCR_KEY || '').trim();
+  if (sharedOcrKey) return sharedOcrKey;
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(app.getAppPath(), 'ocr-shared.json'), 'utf8'));
+    sharedOcrKey = String(raw.apiKey || '').trim();
+  } catch {
+    sharedOcrKey = '';
+  }
+  return sharedOcrKey;
+}
+
+function ocrKeyValue(config = loadOnlineOcrConfig()) {
+  return config.apiKey || loadSharedOcrKey();
+}
+
 function loadOnlineOcrConfig() {
   if (onlineOcrConfig) return onlineOcrConfig;
-  onlineOcrConfig = { enabled: false, apiKey: '' };
+  const shared = loadSharedOcrKey();
+  onlineOcrConfig = { enabled: Boolean(shared), apiKey: '' };
   try {
     const raw = JSON.parse(fs.readFileSync(onlineOcrConfigPath(), 'utf8'));
     onlineOcrConfig.enabled = Boolean(raw.enabled);
@@ -1026,7 +1050,8 @@ function loadOnlineOcrConfig() {
 
 function publicOnlineOcrConfig() {
   const config = loadOnlineOcrConfig();
-  return { enabled: config.enabled, hasKey: Boolean(config.apiKey) };
+  const shared = Boolean(loadSharedOcrKey());
+  return { enabled: config.enabled, hasKey: Boolean(config.apiKey) || shared, sharedKey: shared };
 }
 
 function saveOnlineOcrConfig(patch = {}) {
@@ -1093,7 +1118,8 @@ function onlineOcrContent(payload) {
 
 async function runOnlineOcr(pngBuffer, options = {}) {
   const config = loadOnlineOcrConfig();
-  if (!config.apiKey) return { ok: false, message: 'ยังไม่ได้ใส่ API key' };
+  const apiKey = ocrKeyValue(config);
+  if (!apiKey) return { ok: false, message: 'ยังไม่ได้ใส่ API key' };
   if (!options.force && !config.enabled) return null;
   const started = Date.now();
   const png = prepareOnlineOcrImage(pngBuffer);
@@ -1109,7 +1135,7 @@ async function runOnlineOcr(pngBuffer, options = {}) {
       form.append('repetition_penalty', '1.2');
       const response = await fetch(ONLINE_OCR_ENDPOINT, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${config.apiKey}` },
+        headers: { Authorization: `Bearer ${apiKey}` },
         body: form,
         signal: AbortSignal.timeout(60000)
       });
@@ -3827,7 +3853,7 @@ function registerIpc() {
   ipcMain.handle('ocr:get', () => publicOnlineOcrConfig());
   ipcMain.handle('ocr:set', (_event, patch) => saveOnlineOcrConfig(patch && typeof patch === 'object' ? patch : {}));
   ipcMain.handle('ocr:test', async () => {
-    if (!loadOnlineOcrConfig().apiKey) return { ok: false, message: 'ต้องใส่ API key แล้วกดบันทึกก่อน' };
+    if (!ocrKeyValue()) return { ok: false, message: 'ต้องใส่ API key แล้วกดบันทึกก่อน' };
     const slot = slots.find((item) => item && !item.error);
     if (!slot) return { ok: false, message: 'ยังไม่มีจอเกมที่พร้อมอ่านภาพ' };
     const image = await captureSlotImage(slot);

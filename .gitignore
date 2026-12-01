@@ -8,6 +8,7 @@ release-upload/
 .tmp-*
 dist-121/
 notify-shared.json
+ocr-shared.json
 
 __pycache__/
 *.pyc
