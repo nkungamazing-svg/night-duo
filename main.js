@@ -26,6 +26,7 @@ const { autoUpdater } = require('electron-updater');
 const { searchWiki, loadWikiData, isKnownItemName, getWikiStatus, getWikiMaps } = require('./wiki-data');
 const { BotManager } = require('./bot');
 const { DiscordPresence } = require('./discord-presence');
+const helperBridge = require('./helper-bridge');
 
 // Keep the npm-start test build separate from the installed app. Electron scopes its
 // single-instance lock and session data to userData, so sharing it would focus the
@@ -251,6 +252,8 @@ function createSlot(index, options = {}) {
   const partition = `persist:slot${index + 1}`;
   // แต่ละจอมี session แยกกัน: cookie / localStorage / login ไม่ปะปนกัน
   const slotSession = session.fromPartition(partition, { cache: true });
+  // ตัวช่วย Night Camp: ผูก nightcamp:// ให้ session ของจอนี้ก่อนโหลดเกม
+  helperBridge.registerSession(slotSession);
 
   const allowedPermissions = new Set([
     'media',
@@ -323,6 +326,7 @@ function createSlot(index, options = {}) {
   setSlotThrottling(slot);
   wireSlotEvents(slot);
   attachWikiShortcut(wc, () => index);
+  helperBridge.attach(wc);
   loadGame(slot);
 }
 
@@ -4285,6 +4289,7 @@ function registerIpc() {
 /* ------------------------------------------------------------------ */
 
 function onReady() {
+  helperBridge.registerAssets();
   app.setAppUserModelId('com.nightcamp.dual');
   appendLog('session.log', `start v${app.getVersion()} packaged=${app.isPackaged}`);
   discordPresence = new DiscordPresence({

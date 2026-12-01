@@ -1,0 +1,59 @@
+{
+  "manifest_version": 3,
+  "name": "MR.Camp",
+  "version": "1.0.77",
+  "description": "เลือกแร่และเหมือง เดินขุด จำจุดที่ขุดได้ และเลือกเก็บหรือขายวัสดุ (เวอร์ชันไม่ต้องใช้คีย์)",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArdBNZYzZTr7+Du+3vwJEy/qgozjo2UWsKpu1M4RSM2vcyoqZK9sLN4Q0R86PRoQnJKAxKlwMt55T/NAKTwWnGAtChsPHgNiSRioMksSUQJQ6LSjFiD0Uj8E0dw5eSkoHHCaytrtEYkgR8ksL5cbgHoGwcW3edex1TYPyDn+gjKvc9QwiZnIjF89M73KeItx1ez4remWclkdqcWjFiIV5zTS6h9xnxVfMel6pvt+O9GTh/GM+d5hI5HmeN/0Gzy30hJEyZNd1qNJPFe6MUC1/5Br8IsNbmGkMl+o4ZLLoiVXoppc0tBMBmHkMfU1rmQIhbEhVSVDVvVx0/7OvuCvD3wIDAQAB",
+  "permissions": [
+    "storage"
+  ],
+  "action": {
+    "default_title": "MR.Camp",
+    "default_popup": "license.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://play.nightcamp.app/*"
+      ],
+      "exclude_matches": [
+        "https://play.nightcamp.app/wiki/*"
+      ],
+      "js": [
+        "license-gate.js",
+        "mining-catalog.js",
+        "mining-vision.js",
+        "mining-spots.js",
+        "mining.js",
+        "farm.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://play.nightcamp.app/*"
+      ],
+      "exclude_matches": [
+        "https://play.nightcamp.app/wiki/*"
+      ],
+      "js": [
+        "farm-spot-page.js",
+        "farm-loot-page.js"
+      ],
+      "run_at": "document_idle",
+      "world": "MAIN"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "nightcamp-logo.png",
+        "license.html",
+        "farm-stopped-th.wav"
+      ],
+      "matches": [
+        "https://play.nightcamp.app/*"
+      ]
+    }
+  ]
+}

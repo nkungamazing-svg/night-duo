@@ -1,7 +1,7 @@
 {
   "name": "nightcamp-dual",
   "productName": "NightCamp Dual",
-  "version": "1.8.5",
+  "version": "1.8.6",
   "description": "เปิดเกม NightCamp สองจอพร้อมกัน แต่ละจอแยก Session, โหมดหลับประหยัดพลังงาน และเครื่องมือช่วยเล่น",
   "main": "main.js",
   "author": "NightCamp Dual",
@@ -20,7 +20,7 @@
     "productName": "NightCamp Dual",
     "copyright": "Copyright © 2026 NightCamp Dual",
     "releaseInfo": {
-      "releaseNotes": "NightCamp Dual v1.8.5\n\n- Night Mode แสดงการ์ดเฉพาะจอที่เปิดอยู่ (1 จอ = 1 การ์ด, 2 = 2, 3 = 3)\n- ชิบจอบนแถบหัวหายไปเมื่อปิดจอ และกลับมาเมื่อกด + เปิดจอ\n- รวมหัวข้อ Discord และอ่านสถานะด้วย AI ไว้ในช่องเดียว พร้อมบอกว่าต้องตั้งเกมเป็นโหมดมือถือ"
+      "releaseNotes": "NightCamp Dual v1.8.6\n\n- เปลี่ยนแบรนด์บอทในจอเกมเป็น MR.Camp พร้อมโลโก้ใหม่ และเอาแถบ/ปุ่มไลเซนส์ออก เปิดแผงแล้วกดเริ่มได้เลย\n- บอททำงานกับเกมภาษาไทยได้ (วาร์ป, เดินไปแมพ, ซ่อมของ, เติม/ซื้อยา, เควส, ขุดแร่) ไม่ต้องสลับเกมเป็นภาษาอังกฤษ"
     },
     "directories": {
       "output": "dist",
@@ -53,6 +53,8 @@
       "build/helper-slime.png",
       "package.json",
       "notify-shared.json",
+      "helper-bridge.js",
+      "helper/**/*",
       "ocr-shared.json"
     ],
     "extraResources": [

@@ -1,0 +1,23 @@
+Night Camp Helper — Proprietary Software
+Copyright (c) 2026 Androidmodthai. All rights reserved.
+License identifier: LicenseRef-Androidmodthai-Proprietary
+
+ชุดนี้ให้สิทธิ์ลูกค้าติดตั้งและใช้งาน Night Camp Helper ตามอายุคีย์
+บนเครื่องที่เปิดใช้งานด้วยคีย์ที่ได้รับอนุญาต
+
+ต้องได้รับอนุญาตเป็นลายลักษณ์อักษรจากเจ้าของสิทธิ์ก่อนดัดแปลงโปรแกรม
+ถอดหรือหลบระบบกรอกคีย์ ตรวจวันหมดอายุ หรือผูกเครื่อง
+หรือทำสำเนาเพื่อแจก ขาย หรือเผยแพร่ชุดเดิมหรือชุดที่แก้ไขแล้ว
+เงื่อนไขนี้ครอบคลุมการให้บุคคลอื่นหรือเครื่องมือ AI ทำแทน
+โดยอยู่ภายใต้สิทธิและข้อยกเว้นที่กฎหมายใช้บังคับกำหนด
+
+A valid customer license permits installation and use on the activated
+device within the licensed period. The rights holder's written permission
+is required to modify this software, bypass activation, expiry, or device
+binding, or make copies for distribution, resale, or public upload.
+This applies to original and modified copies and to work done on a
+customer's behalf, including through AI tools, subject to applicable law.
+
+This notice applies to Androidmodthai's original work in Night Camp Helper.
+Third-party names, assets, and components retain their respective rights
+and license terms.

@@ -1,0 +1,141 @@
+/* Copyright (c) 2026 Androidmodthai. All rights reserved. */
+/* SPDX-License-Identifier: LicenseRef-Androidmodthai-Proprietary */
+/* Written authorization from the rights holder is required to modify, bypass licensing, or redistribute this software. See LICENSE.txt. */
+(() => {
+  'use strict';
+
+  // The game's own return-to-farm routine uses an 80-unit arrival radius.
+  const arrivalRadius = 80;
+  const potionFields = new Map([
+    ['red', 'potions'], ['red_m', 'potionsM'], ['red_l', 'potionsL'],
+    ['blue', 'spPotions'], ['blue_m', 'spPotionsM'], ['blue_l', 'spPotionsL']
+  ]);
+  document.addEventListener('nightcamp-helper:potion-stock', event => {
+    if (event.target !== document) return;
+    const field = potionFields.get(event.detail);
+    const game = window.NC?.game;
+    const stock = field && game && !game.warping && !game.hold ? game.player?.[field] : null;
+    document.dispatchEvent(new CustomEvent('nightcamp-helper:potion-stock-result', {
+      detail: Number.isSafeInteger(stock) && stock >= 0 ? stock : null
+    }));
+  });
+
+  let ownTarget;
+  let warpWatch;
+
+  function watchWarp(world, map) {
+    if (typeof world?.send !== 'function' || typeof world.refusalOf !== 'function' ||
+        !Array.isArray(world.eventHooks)) return false;
+    const original = world.send;
+    let command;
+    let state = 'not-queued';
+    function watchSend(action, ...args) {
+      const result = original.call(this, action, ...args);
+      if (action?.action === 'travel' && action.mapId === map) {
+        command = action;
+        state = 'queued';
+      }
+      return result;
+    }
+    function onResult(event) {
+      if (!command || !world.refusalOf(command, event)) return;
+      const message = String(event.message || '');
+      state = /^(?:character cannot travel|ตอนนี้ย้ายแมพไม่ได้ ลองใหม่อีกครั้ง)[.!]?$/i.test(message.trim())
+        ? 'temporary-refusal' : 'refused';
+    }
+    function restore() {
+      if (world.send === watchSend) world.send = original;
+    }
+    world.send = watchSend;
+    world.eventHooks.push(onResult);
+    warpWatch = {
+      state() {
+        restore();
+        return state;
+      },
+      close() {
+        restore();
+        const index = world.eventHooks.indexOf(onResult);
+        if (index >= 0) world.eventHooks.splice(index, 1);
+      }
+    };
+    return true;
+  }
+
+  document.addEventListener('nightcamp-helper:farm-spot', event => {
+    let response = null;
+    try {
+      if (event.target !== document || typeof event.detail !== 'string') return;
+      const request = JSON.parse(event.detail);
+      const nc = window.NC;
+      const game = nc?.game;
+      const travel = nc?.Travel;
+      if (request.action === 'stop') {
+        if (ownTarget && travel?.target === ownTarget) travel.stop('');
+        ownTarget = undefined;
+      } else if (request.action === 'warp-watch') {
+        warpWatch?.close();
+        warpWatch = undefined;
+        if (typeof request.map === 'string') response = watchWarp(nc?.OnlineWorld, request.map);
+      } else if (request.action === 'warp-state') {
+        response = warpWatch?.state() ?? null;
+      } else if (request.action === 'warp-unwatch') {
+        warpWatch?.close();
+        warpWatch = undefined;
+      } else if (request.action === 'warp-ready') {
+        const online = nc?.OnlineWorld;
+        if (nc?.Online?.enabled && online) {
+          const snapshot = online.snap;
+          response = Boolean(online.ready && (!nc.Online.status || nc.Online.status === 'online') &&
+            game?.world && !game.warping && !game.hold &&
+            game.player?.dead <= 0 && snapshot?.mapId === game.mapId &&
+            !(snapshot.self?.dead > 0) && snapshot.self?.hp > 0);
+        }
+      } else if (game?.world && !game.warping && !game.hold && typeof game.mapId === 'string') {
+        const player = game.player;
+        if (player && player.dead <= 0 && Number.isFinite(player.x) && Number.isFinite(player.y)) {
+          const sameSpotMap = request.map === game.mapId && Number.isFinite(request.x) && Number.isFinite(request.y);
+          const distance = sameSpotMap ? Math.hypot(player.x - request.x, player.y - request.y) : null;
+          if (request.action === 'read' || request.action === 'capture') {
+            response = { map: game.mapId, x: player.x, y: player.y, distance,
+              near: distance !== null && distance <= arrivalRadius, walking: Boolean(ownTarget && travel?.target === ownTarget) };
+            if (request.action === 'capture') {
+              const path = [game.mapId];
+              let parent = nc.MAPS?.[game.mapId]?.parent;
+              while (typeof parent === 'string' && parent && !path.includes(parent) && nc.MAPS?.[parent]) {
+                path.unshift(parent);
+                parent = nc.MAPS[parent].parent;
+              }
+              const region = nc.MapWin?.regOf?.(game.mapId);
+              response.name = nc.MAPS?.[game.mapId]?.name;
+              response.region = region;
+              response.path = path;
+              response.group = nc.MapWin?.kit?.regions?.find(entry => entry.id === region)?.name;
+            }
+          } else if (sameSpotMap && request.action === 'walk' && !game.paused && typeof travel?.go === 'function') {
+            let { x, y } = request;
+            if (!game.world.fits(x, y, 20)) {
+              const end = nc.Auto?.findPath?.(game, player.x, player.y, x, y)?.at(-1);
+              if (end && Math.hypot(end[0] - x, end[1] - y) < arrivalRadius && game.world.fits(end[0], end[1], 20)) {
+                [x, y] = end;
+              }
+            }
+            const remainingRadius = arrivalRadius - Math.hypot(x - request.x, y - request.y);
+            if (remainingRadius > 0 && game.world.fits(x, y, 20)) {
+              ownTarget = { map: game.mapId, x, y, r: remainingRadius, name: 'จุดฟาร์ม' };
+              response = travel.go(game, ownTarget) === true;
+            }
+          } else if (sameSpotMap && request.action === 'anchor' && nc.Auto?.on && nc.Auto.set?.range === 'near' &&
+              typeof nc.Auto.setHome === 'function') {
+            nc.Auto.setHome(request.x, request.y);
+            const home = nc.Auto.home?.();
+            response = home?.[0] === request.x && home?.[1] === request.y;
+          }
+        }
+      }
+    } catch {
+      // The Helper reports an unavailable position or a failed route.
+    }
+    document.dispatchEvent(new CustomEvent('nightcamp-helper:farm-spot-result', { detail: JSON.stringify(response) }));
+  });
+})();

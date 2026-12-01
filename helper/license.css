@@ -1,0 +1,14 @@
+/* Copyright (c) 2026 Androidmodthai. All rights reserved. */
+/* SPDX-License-Identifier: LicenseRef-Androidmodthai-Proprietary */
+/* Written authorization from the rights holder is required to modify, bypass licensing, or redistribute this software. See LICENSE.txt. */
+:root { color-scheme: dark; font: 14px system-ui, sans-serif; background: #172841; color: #f3f6fb; }
+body { min-width: 220px; max-width: 286px; margin: 12px auto; padding: 0 12px; }
+h1 { color: #ffd377; font-size: 18px; margin: 0 0 10px; }
+p { margin: 0 0 12px; min-height: 1.4em; }
+label { display: block; margin-bottom: 4px; }
+input, button { box-sizing: border-box; width: 100%; border: 1px solid #6581ab; border-radius: 6px; font: inherit; padding: 8px; }
+input { background: #f4f7fb; color: #152337; }
+button { margin-top: 6px; cursor: pointer; background: #253e5e; color: #fff; }
+button[type=submit] { background: #ffd377; color: #152337; font-weight: 700; }
+button:disabled { opacity: .55; cursor: wait; }
+[hidden] { display: none !important; }
