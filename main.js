@@ -333,8 +333,8 @@ function createSlot(index, options = {}) {
 function setSlotThrottling(slot) {
   if (!slot || !slot.wc || slot.wc.isDestroyed()) return;
   if (typeof slot.wc.setBackgroundThrottling !== 'function') return;
-  // หลับรายจอและ Night Mode ลดงานเบื้องหลัง แต่คง WebContents / Session เดิมไว้
-  const value = Boolean(slot.sleeping || (nightState.active && nightState.throttle));
+  // ให้ MR.Camp ทำงานได้แม้จอหลับ/Night Mode: ไม่ throttle WebContents ของเกม
+  const value = false;
   try {
     slot.wc.setBackgroundThrottling(value);
     slot.throttled = value;
