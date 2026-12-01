@@ -1,7 +1,7 @@
 {
   "name": "nightcamp-dual",
   "productName": "NightCamp Dual",
-  "version": "1.8.4",
+  "version": "1.8.5",
   "description": "เปิดเกม NightCamp สองจอพร้อมกัน แต่ละจอแยก Session, โหมดหลับประหยัดพลังงาน และเครื่องมือช่วยเล่น",
   "main": "main.js",
   "author": "NightCamp Dual",
@@ -20,7 +20,7 @@
     "productName": "NightCamp Dual",
     "copyright": "Copyright © 2026 NightCamp Dual",
     "releaseInfo": {
-      "releaseNotes": "NightCamp Dual v1.8.4\n\n- ยืดรอบ OCR จาก 2 นาทีเป็น 5 นาที (สแกนทีละจอ) ลดภาระเครื่อง\n- Night Mode อัปเดต RAM/metrics ทุก 30 วินาที (ปกติ 10 วินาที)\n- OCR อ่านจอที่หลับได้ด้วย และมีสวิตช์ \"อ่านสถานะด้วย OCR\" ปิดได้ทั้งระบบ\n- ย่อข้อมูลด้านล่างของ Night Mode ให้กระชับ"
+      "releaseNotes": "NightCamp Dual v1.8.5\n\n- Night Mode แสดงการ์ดเฉพาะจอที่เปิดอยู่ (1 จอ = 1 การ์ด, 2 = 2, 3 = 3)\n- ชิบจอบนแถบหัวหายไปเมื่อปิดจอ และกลับมาเมื่อกด + เปิดจอ\n- รวมหัวข้อ Discord และอ่านสถานะด้วย AI ไว้ในช่องเดียว พร้อมบอกว่าต้องตั้งเกมเป็นโหมดมือถือ"
     },
     "directories": {
       "output": "dist",

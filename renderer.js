@@ -228,6 +228,8 @@ function renderScreenChip(index) {
   const info = screenChipInfo(index);
   const isClosed = Boolean(state.closed[index]);
   const isHidden = Boolean(state.hidden[index]);
+  // จอที่ปิดอยู่ไม่ต้องมีชิบค้างบนแถบหัว (เปิดจอใหม่แล้วชิบกลับมาเอง)
+  chip.hidden = isClosed;
   chip.classList.toggle('active', !isHidden && !isClosed);
   for (const name of ['is-online', 'is-loading', 'is-sleeping', 'is-error', 'is-off']) chip.classList.remove(name);
   chip.classList.add(`is-${info.cls}`);
@@ -395,9 +397,16 @@ function renderNight() {
   }
   if (!night.active) return;
 
+  // แสดงการ์ดเฉพาะจอที่เปิดอยู่ (เปิด 1 จอ = 1 การ์ด, 2 = 2, 3 = 3)
+  const openCount = state.closed.reduce((total, closed) => total + (closed ? 0 : 1), 0);
+  const grid = document.querySelector('.night-slots');
+  if (grid) grid.style.setProperty('--night-cols', String(Math.max(1, openCount)));
+
   state.slots.forEach((slot, index) => {
     const card = document.querySelector(`[data-night-slot="${index}"]`);
     if (!card) return;
+    card.hidden = Boolean(state.closed[index]);
+    if (card.hidden) return;
     const name = card.querySelector('[data-night-name]');
     const status = card.querySelector('[data-night-status]');
     const ram = card.querySelector('[data-night-ram]');
@@ -953,6 +962,8 @@ function syncScreens() {
   applySplit();
   scheduleLayout();
   saveUi();
+  // ปิด/เปิดจอระหว่าง Night Mode: การ์ดต้องอัปเดตตามจำนวนจอที่เปิด
+  if (state.night.active) renderNight();
 }
 
 function setName(index, name) {

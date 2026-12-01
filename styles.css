@@ -1601,7 +1601,7 @@ body.night-mode .night-toggle.is-on {
 
 .night-slots {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--night-cols, 3), minmax(0, 1fr));
   gap: 10px;
   margin-top: 18px;
 }
@@ -1973,4 +1973,39 @@ body.night-mode .night-toggle.is-on {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* ---------------- Night Mode 1.8.5: การ์ด/ชิบตามจอที่เปิด + ฟอร์มรวม ---------------- */
+
+.night-slot[hidden],
+.screen-chip[hidden] {
+  display: none !important;
+}
+
+.night-block {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed #1b2433;
+}
+
+.night-notify-fields .night-input {
+  flex: 0 1 240px;
+  min-width: 140px;
+  max-width: 260px;
+}
+
+.night-status-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 14px;
+}
+
+.night-status-row .night-note {
+  margin-top: 4px;
+}
+
+.night-note-hint {
+  margin-top: 6px;
+  color: #ffd184;
 }

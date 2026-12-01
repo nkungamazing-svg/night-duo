@@ -642,34 +642,38 @@
             <span>อ่านสถานะด้วย OCR <em>ปิด = ไม่จับภาพ/ไม่ OCR เลย</em></span>
           </label>
         </div>
-        <details class="night-notify" id="night-notify">
-          <summary>แจ้งเตือน Discord เมื่อ AUTO ไม่ได้ฟาร์ม</summary>
-          <label class="night-switch">
-            <input type="checkbox" id="night-notify-enabled" />
-            <span>ส่ง DM มาหาฉันเมื่อสถานะ AUTO ไม่ใช่ “กำลังฟาร์ม”</span>
-          </label>
-          <div class="night-notify-fields">
-            <input class="night-input" type="text" id="night-notify-user" inputmode="numeric" placeholder="Discord User ID (ตัวเลข)" />
-            <input class="night-input" type="password" id="night-notify-token" placeholder="Bot Token — เก็บแบบเข้ารหัสในเครื่อง" autocomplete="off" />
-            <button class="btn small" id="btn-night-notify-save">บันทึก</button>
-            <button class="btn small" id="btn-night-notify-test" title="ส่ง DM ทดสอบด้วยค่าที่บันทึกไว้ (ไม่ต้องรอ AUTO หลุดฟาร์ม)">ทดสอบส่งข้อความ</button>
+        <details class="night-notify" id="night-extras">
+          <summary>แจ้งเตือน Discord และอ่านสถานะด้วย AI</summary>
+          <p class="night-note night-note-hint">ใช้ได้เฉพาะตอนตั้งค่าเกมเป็นโหมดมือถือ (แนวตั้ง) — ถ้าเกมเป็นโหมดปกติจะอ่านสถานะไม่ได้</p>
+          <div class="night-block">
+            <label class="night-switch">
+              <input type="checkbox" id="night-notify-enabled" />
+              <span>Discord: ส่ง DM เมื่อ AUTO ไม่ใช่ “กำลังฟาร์ม”</span>
+            </label>
+            <div class="night-notify-fields">
+              <input class="night-input" type="text" id="night-notify-user" inputmode="numeric" placeholder="Discord User ID (ตัวเลข)" />
+              <input class="night-input" type="password" id="night-notify-token" placeholder="Bot Token (ไม่ต้องใส่ถ้ามีในโปรแกรม)" autocomplete="off" />
+              <button class="btn small" id="btn-night-notify-save">บันทึก</button>
+              <button class="btn small" id="btn-night-notify-test" title="ส่ง DM ทดสอบด้วยค่าที่บันทึกไว้ (ไม่ต้องรอ AUTO หลุดฟาร์ม)">ทดสอบส่งข้อความ</button>
+            </div>
+            <div class="night-status-row">
+              <p class="night-note" id="night-notify-status">ต้องมีบอทของตัวเองและอยู่ในเซิร์ฟเวอร์เดียวกับคุณ</p>
+              <p class="night-note" id="night-bot-status">สถานะบอท: กำลังเชื่อมต่อ…</p>
+            </div>
+            <p class="night-note" id="night-notify-help" title="User ID: Discord → Settings → Advanced → เปิด Developer Mode → คลิกขวาชื่อตัวเอง → Copy User ID · Bot Token: discord.com/developers → New Application → Bot → Reset Token">วิธีหา User ID / Token (ชี้เมาส์ที่นี่)</p>
           </div>
-          <p class="night-note" id="night-notify-status">ต้องมีบอทของตัวเอง (สร้างที่ Discord Developer Portal) และบอทต้องอยู่ในเซิร์ฟเวอร์เดียวกับคุณ</p>
-          <p class="night-note" id="night-bot-status">สถานะบอท: กำลังเชื่อมต่อ…</p>
-          <p class="night-note" id="night-notify-help" title="User ID: Discord → Settings → Advanced → เปิด Developer Mode → คลิกขวาชื่อตัวเอง → Copy User ID · Bot Token: discord.com/developers → New Application → Bot → Reset Token">วิธีหา User ID / Token (ชี้เมาส์ที่นี่)</p>
-        </details>
-        <details class="night-notify" id="night-ocr">
-          <summary>อ่านสถานะเกมด้วย AI ออนไลน์ (แม่นขึ้น แต่ต้องมีเน็ต)</summary>
-          <label class="night-switch">
-            <input type="checkbox" id="night-ocr-enabled" />
-            <span>ใช้ Typhoon OCR ผ่าน API <em>ส่งเฉพาะภาพจอเกมไปที่ api.opentyphoon.ai</em></span>
-          </label>
-          <div class="night-notify-fields">
-            <input class="night-input" type="password" id="night-ocr-key" placeholder="API key จาก playground.opentyphoon.ai/api-key" autocomplete="off" />
-            <button class="btn small" id="btn-night-ocr-save">บันทึก</button>
-            <button class="btn small" id="btn-night-ocr-test" title="ลองอ่านภาพจอเกมด้วย API ทันที">ทดสอบอ่านภาพ</button>
+          <div class="night-block">
+            <label class="night-switch">
+              <input type="checkbox" id="night-ocr-enabled" />
+              <span>AI: ใช้ Typhoon OCR อ่านภาพจอ <em>แม่นขึ้นแต่ต้องมีเน็ต · ส่งภาพไปที่ api.opentyphoon.ai</em></span>
+            </label>
+            <div class="night-notify-fields">
+              <input class="night-input" type="password" id="night-ocr-key" placeholder="API key (เว้นว่าง = OCR ในเครื่อง)" autocomplete="off" />
+              <button class="btn small" id="btn-night-ocr-save">บันทึก</button>
+              <button class="btn small" id="btn-night-ocr-test" title="ลองอ่านภาพจอเกมด้วย API ทันที">ทดสอบอ่านภาพ</button>
+            </div>
+            <p class="night-note" id="night-ocr-status">เว้นว่าง = OCR ในเครื่อง · API ล่ม = กลับไปใช้ในเครื่องอัตโนมัติ</p>
           </div>
-          <p class="night-note" id="night-ocr-status">เว้นว่าง = OCR ในเครื่อง · API ล่ม = กลับไปใช้ในเครื่องอัตโนมัติ</p>
         </details>
         <p class="night-note" id="night-note">เกมไม่รีโหลด · RAM อัปเดตทุก 30 วิ · OCR ทุก 5 นาที</p>
       </div>
