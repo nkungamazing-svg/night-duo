@@ -1,7 +1,7 @@
 {
   "name": "nightcamp-dual",
   "productName": "NightCamp Dual",
-  "version": "1.8.1",
+  "version": "1.8.2",
   "description": "เปิดเกม NightCamp สองจอพร้อมกัน แต่ละจอแยก Session, โหมดหลับประหยัดพลังงาน และเครื่องมือช่วยเล่น",
   "main": "main.js",
   "author": "NightCamp Dual",
@@ -20,7 +20,7 @@
     "productName": "NightCamp Dual",
     "copyright": "Copyright © 2026 NightCamp Dual",
     "releaseInfo": {
-      "releaseNotes": "NightCamp Dual v1.8.1\n\n- Night Mode: ย้ายข้อความ \"อยู่ในโหมดนี้ … นาที\" ไปอยู่ในช่อง ยา ทางขวา (ไม่กินบรรทัดเพิ่ม)\n- คงการ์ด Night Mode 3 ใบและเลย์เอาต์จอ 3 ช่องจาก v1.8.0 ไว้เหมือนเดิม"
+      "releaseNotes": "NightCamp Dual v1.8.2\n\n- Night Mode: การ์ด 3 จอเรียงแนวนอนเป็นแถวเดียว (จอ 1 → 2 → 3) ไม่ต้องเลื่อนขึ้นลงแล้ว\n- แก้ลำดับการ์ดที่ก่อนหน้านี้สลับเป็น จอ 1 → 3 → 2 ทำให้เข้าใจว่าจอ 2 ไม่มีข้อมูล OCR\n- OCR อ่านครบทั้ง 3 จอตามรอบสแกนเดิม (สลับทีละจอทุก 2 นาที) และกด \"อ่านสถานะเกม\" เพื่ออ่านทั้งสามจอทันทีได้"
     },
     "directories": {
       "output": "dist",

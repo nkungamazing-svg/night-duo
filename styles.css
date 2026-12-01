@@ -1533,7 +1533,7 @@ body.night-mode .night-toggle.is-on {
 }
 
 .night-card {
-  width: min(760px, 100%);
+  width: min(1100px, 100%);
   padding: 22px 24px;
   border: 1px solid rgba(196, 169, 255, 0.28);
   border-radius: 16px;
@@ -1571,9 +1571,16 @@ body.night-mode .night-toggle.is-on {
 
 .night-slots {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
   margin-top: 18px;
+}
+
+/* หน้าต่างแคบ: กลับไปเรียงเป็นแถวอัตโนมัติ ไม่ให้การ์ดบี้จนอ่านไม่ออก */
+@media (max-width: 900px) {
+  .night-slots {
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  }
 }
 
 .night-slot {
