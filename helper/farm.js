@@ -762,7 +762,8 @@ function mountNightCampHelper() {
       ? [...new Set([...ores.values()].flatMap(ore => ore.maps))]
       : ores.get(oreSelect.value).maps;
     mineMapSelect.replaceChildren(new Option('แผนที่ที่อยู่ตอนนี้', 'here'));
-    for (const name of available) mineMapSelect.append(new Option(name, name));
+    // value ต้องเป็นชื่ออังกฤษ (ใช้ค้น entry) แต่ข้อความที่แสดงแปลตามภาษาเกม
+    for (const name of available) mineMapSelect.append(new Option(mapLabel(name), name));
     mineMapSelect.value = selected === 'here' || available.includes(selected) ? selected : available[0];
     recordButton.hidden = oreSelect.value === 'all';
     recordButton.textContent = oreSamples[oreSelect.value] ? 'บันทึกรูปสายแร่ใหม่' : 'จำรูปสายแร่';
@@ -1537,8 +1538,11 @@ function mountNightCampHelper() {
     const entry = maps.get(destination);
     let targetMap = spot?.map || entry?.path?.at(-1);
     const arrived = departure => {
-      const actualMap = (spot || afterRevive) && farmSpotGame('read')?.map;
-      if (spot || (actualMap && targetMap)) return actualMap === targetMap;
+      // ยืนยันด้วย map ID จากเกมก่อนเสมอ: ชื่อโซนในเกมไทยอาจเป็น "ลานหินเล็ก"
+      // หรือ "ทางเข้า..." ทำให้การเทียบชื่อพลาดแล้ว MC เข้าใจว่ายังเดินทางอยู่
+      const live = farmSpotGame('read');
+      const actualMap = live?.map;
+      if (targetMap && actualMap) return actualMap === targetMap;
       if (actualMap === 'camp' && !forestCampZone.test(destination)) return false;
       return atDestination(destination, departure);
     };
@@ -1554,7 +1558,8 @@ function mountNightCampHelper() {
       } else {
         let id = await selectMap(signal, map, destination, entry);
         if (spot && id !== spot.map) throw new Error('แผนที่หรือชั้นที่เลือกไม่ตรงกับจุดฟาร์มที่บันทึกไว้');
-        if (afterRevive) targetMap = id;
+        // ใช้ id จริงที่เกมเลือก เพื่อยืนยันการวาร์ปโดยไม่ต้องพึ่งชื่อโซนภาษาไทย
+        targetMap = id;
         const warpButton = () => {
           const panel = mapWindow();
           return panel && visible(`button[data-warp="${CSS.escape(id)}"]`, panel);
@@ -1569,7 +1574,7 @@ function mountNightCampHelper() {
         const readWarpOffer = async () => {
           const offer = warpOffer();
           if (offer || !afterRevive || !warpButton()) return offer;
-          say('กำลังรอราคาและปุ่มวาร์ปไป ' + destination);
+          say('กำลังรอราคาและปุ่มวาร์ปไป ' + mapLabel(destination));
           try {
             return await waitFor(signal, warpOffer, 1800, 'ปุ่มวาร์ปยังใช้งานไม่ได้', 100, false, assistBeforeAuto);
           } catch (error) {
@@ -1587,7 +1592,7 @@ function mountNightCampHelper() {
           const watching = afterRevive && farmSpotGame('warp-watch', { map: id }) === true;
           let outcome;
           try {
-            pressWarp(signal, offer.button, 'กดวาร์ปไป ' + destination + ' ไม่ได้');
+            pressWarp(signal, offer.button, 'กดวาร์ปไป ' + mapLabel(destination) + ' ไม่ได้');
             warpPlan.sent = true; // Recovering an unconfirmed route must never resubmit a paid warp.
             if (watching) farmSpotGame('warp-state'); // Restore the native send function immediately after the click.
             outcome = await confirmFarmWarp(signal, destination, departure, arrived, spot,
@@ -2054,7 +2059,7 @@ function mountNightCampHelper() {
       return Number.isFinite(percent) && percent <= 20;
     });
     if (worn) return true;
-    const durability = /(?:Weapon durability|ความทนทาน(?:ของ)?อาวุธ|ทนทาน(?:ของ)?อาวุธ|อายุ(?:ของ|อาวุธ)?|ทน(?:ทาน)?)\s*[:：]?\s*(\d{1,3})\s*%/i;
+    const durability = /(?:Weapon durability|อาวุธ[\s\t]*ทน(?:ทาน)?|ความทนทาน(?:ของ)?อาวุธ|ทนทาน(?:ของ)?อาวุธ)\s*[:：]?\s*(\d{1,3})\s*%/i;
     return [...document.querySelectorAll('button')].some(button => {
       // Thai build labels the button "ซ่อม" / "ซ่อมทั้งหมด".
       if (!ThaiPatterns.repairLabel.test(button.innerText.trim()) ||
@@ -2674,6 +2679,12 @@ function mountNightCampHelper() {
       checkFarmNeeds();
       const zone = currentZone();
       if (!spot && zone && zone !== arrivalZone && !atDestination(destination)) return false;
+      // กัน AUTO เริ่มก่อนถึงแผนที่จริง (เช่นระหว่างเดินหรือเพิ่งใช้ยา)
+      if (!spot) {
+        const target = maps.get(destination)?.path?.at(-1);
+        const live = farmSpotGame('read')?.map;
+        if (target && live && live !== target) return false;
+      }
 
       if (autoOn() || reopenAutoPanel) {
         closeWindow(signal, 'auto');
@@ -2686,9 +2697,9 @@ function mountNightCampHelper() {
       if (!autoOn()) {
         reopenAutoPanel = autoRestartToggle.checked;
         if (spot) await walkToSavedFarmSpot(signal, spot, onPoll);
-        say('ถึง ' + destination + ' แล้ว · กำลังเปิด AUTO');
+        say('ถึง ' + mapLabel(destination) + ' แล้ว · กำลังเปิด AUTO');
         await startFarming(signal, onPoll, spot);
-        say('กำลังฟาร์มที่ ' + destination + (spot ? ' · จุดที่บันทึก' : ''));
+        say('กำลังฟาร์มที่ ' + mapLabel(destination) + (spot ? ' · จุดที่บันทึก' : ''));
       }
       reopenAutoPanel = false;
       return true;
@@ -2727,7 +2738,7 @@ function mountNightCampHelper() {
           recheckShopOnReturn = false;
           if (shopWindowKeys.some(gameWindow)) await dismissSaleWindows(signal);
         }
-        say('กำลังฟาร์มที่ ' + destination + (spot ? ' · จุดที่บันทึก' : ''));
+        say('กำลังฟาร์มที่ ' + mapLabel(destination) + (spot ? ' · จุดที่บันทึก' : ''));
         const recordLoot = event => recordFarmLoot(event, signal, destination);
         document.addEventListener('nightcamp-helper:farm-loot', recordLoot);
         document.dispatchEvent(new CustomEvent('nightcamp-helper:farm-loot-listen', { detail: true }));
@@ -3062,10 +3073,10 @@ function mountNightCampHelper() {
     try {
       // Life-skill tabs carry data-s; the Thai build labels them "ขุดแร่ Lv 3+", the English one "Mining Lv 3".
       const tab = await waitFor(signal, () => visible('[data-s="mine"]', life) ||
-        gameButton(/^(?:Mining|ขุดแร่)\b[^\n]*Lv/i, life),
+        gameButton(/^(?:Mining|ขุดแร่)/i, life),
       2000, 'อ่าน Mining Lv ไม่ได้ · เปิด Life Skill → Mining');
       const label = tab.innerText;
-      const level = Number(label.match(/Lv\.?\s*(\d+)/i)?.[1] ?? label.match(/\d+/)?.[0]);
+      const level = Number(label.match(/(?:Lv\.?|เลเวล|ระดับ)\s*(\d+)/i)?.[1] ?? label.match(/\d+/)?.[0]);
       press(signal, tab, 'เปิดแท็บ Mining ไม่ได้');
       const toolNames = ['Iron', 'Steel', 'Moonsilver', 'Meteor'];
       const toolThai = ['อีเต้อเหล็ก', 'อีเต้อเหล็กกล้า', 'อีเต้อเงินจันทร์', 'อีเต้อดาวตก'];
@@ -3214,8 +3225,9 @@ function mountNightCampHelper() {
     closeWindow(signal, 'map');
     const beforeWalk = currentZone();
     if (yard) {
-      await waitFor(signal, () => currentZone() === destination, 150000,
-        'ยังเดินไม่ถึง Little Stone Yard', 55);
+      // เกมไทยรายงานโซนเป็น "ลานหินเล็ก" ไม่ใช่ "Little Stone Yard"
+      await waitFor(signal, () => mapMatches(currentZone(), destination), 150000,
+        'ยังเดินไม่ถึง ' + mapLabel(destination), 55);
       const canvas = visible('canvas#view');
       if (!canvas) throw new Error('ไม่พบภาพเกมสำหรับหยุดเดิน');
       await nightCampMining.holdKeys(canvas, ['a'], 85, signal);

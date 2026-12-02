@@ -1,7 +1,7 @@
 {
   "name": "nightcamp-dual",
   "productName": "NightCamp Dual",
-  "version": "1.9.2",
+  "version": "1.9.3",
   "description": "เปิดเกม NightCamp สองจอพร้อมกัน แต่ละจอแยก Session, โหมดหลับประหยัดพลังงาน และเครื่องมือช่วยเล่น",
   "main": "main.js",
   "author": "NightCamp Dual",
@@ -22,7 +22,7 @@
     "productName": "NightCamp Dual",
     "copyright": "Copyright © 2026 NightCamp Dual",
     "releaseInfo": {
-      "releaseNotes": "NightCamp Dual v1.9.2\n\n- แก้ MR.Camp ภาษาไทย: อ่านรายละเอียดแผนที่และ EXP (+5%) ได้ และแผงรายละเอียดแผนที่ไม่ค้างอีก\n- เอาความลับออกจากตัวติดตั้ง: ไม่มี Discord token หรือ API key ฝังมา ผู้ใช้ใส่ของตัวเอง\n- แก้เอกสารให้ตรงความจริง: MR.Camp เป็นตัวช่วยอัตโนมัติ ปิดค่าเริ่มต้น และต้องยอมรับความเสี่ยงก่อนเปิด\n- เพิ่มเทสต์อัตโนมัติ 18 ข้อ (แพตเทิร์นไทย, OCR, URL, เวอร์ชัน, การไม่ bundle secret) และแยกโมดูลหลัก"
+      "releaseNotes": "NightCamp Dual v1.9.3\n\n- แก้ปัญหาซ่อมอาวุธ: อ่าน durability แบบ Thai (อาวุธ ทน xx%)\n- แก้ navigation แผนที่ไทย: ยืนยันด้วย map ID ก่อนเริ่ม AUTO/ฟาร์ม\n- ปรับปรุง regex Mining: รับ 'ขุดแร่' โดยไม่ต้องมี Lv และรับ 'Lv/เลเวล/ระดับ'\n- เพิ่มการ test อัตโนมัติและแก้ไข bugs ตามข้อเรียกร้องของผู้ใช้\n- อัปเดตไฟล์ config และเวอร์ชันให้ตรงตามนโยบาย release"
     },
     "directories": {
       "output": "dist",
