@@ -25,6 +25,7 @@
         "mining-vision.js",
         "mining-spots.js",
         "mining.js",
+        "thai-patterns.js",
         "farm.js"
       ],
       "run_at": "document_idle"

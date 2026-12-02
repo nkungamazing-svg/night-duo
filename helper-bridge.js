@@ -38,6 +38,7 @@ const ISOLATED_FILES = [
   'mining-vision.js',
   'mining-spots.js',
   'mining.js',
+  'thai-patterns.js',
   'farm.js'
 ];
 

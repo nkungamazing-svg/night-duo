@@ -1645,12 +1645,12 @@ if (notifyToggle && notifyUser && notifyToken && notifySave) {
     notifyToggle.checked = Boolean(config.enabled);
     notifyUser.value = config.userId || '';
     if (config.sharedToken) {
-      notifyToken.placeholder = 'ใช้ token ที่ติดมากับโปรแกรมนี้ (ไม่ต้องใส่)';
+      notifyToken.placeholder = 'ใช้ token จาก environment ของเครื่องนี้';
       notifyToken.disabled = true;
       if (notifyStatus) {
         notifyStatus.textContent = config.userId
-          ? 'โปรแกรมนี้มี token ของบอทอยู่แล้ว — ใส่แค่ Discord User ID ของคุณ'
-          : 'ไม่ต้องใส่ Bot Token — ใส่แค่ Discord User ID ของคุณแล้วกดบันทึก';
+          ? 'เครื่องนี้มี token จาก environment — ใส่แค่ Discord User ID ของคุณ'
+          : 'ใส่ Discord User ID ของคุณแล้วกดบันทึก';
       }
     } else if (config.hasToken) {
       notifyToken.placeholder = 'Bot Token ถูกบันทึกไว้แล้ว (เว้นว่างเพื่อไม่เปลี่ยน)';
@@ -1670,7 +1670,7 @@ if (notifyToggle && notifyUser && notifyToken && notifySave) {
         } else if (config.sharedToken && !config.userId) {
           notifyStatus.textContent = 'บันทึกแล้ว — ใส่ Discord User ID ของคุณเพื่อให้ DM ไปถึง';
         } else if (config.sharedToken) {
-          notifyStatus.textContent = 'บันทึกแล้ว — ใช้ token ที่ติดมากับโปรแกรม ลองกด “ทดสอบส่งข้อความ” ได้เลย';
+          notifyStatus.textContent = 'บันทึกแล้ว — ใช้ token จาก environment ของเครื่องนี้ ลองกด “ทดสอบส่งข้อความ” ได้เลย';
         } else if (config.enabled) {
           notifyStatus.textContent = 'เปิดแจ้งเตือนแล้ว — จะ DM เมื่อ AUTO ไม่ใช่ “กำลังฟาร์ม”';
         } else {
@@ -1715,12 +1715,12 @@ if (ocrToggle && ocrKey && ocrSave) {
     if (!config) return;
     ocrToggle.checked = Boolean(config.enabled);
     if (config.sharedKey) {
-      ocrKey.placeholder = 'ใช้ key ที่ติดมากับโปรแกรมนี้ (ไม่ต้องใส่)';
+      ocrKey.placeholder = 'ใช้ key จาก environment ของเครื่องนี้';
       ocrKey.disabled = true;
       if (ocrStatus) {
         ocrStatus.textContent = config.enabled
-          ? 'ใช้ OCR ออนไลน์ด้วย key ที่ติดมากับโปรแกรม'
-          : 'มี key ติดมากับโปรแกรมแล้ว — เปิดสวิตช์เพื่อใช้ OCR ออนไลน์';
+          ? 'ใช้ OCR ออนไลน์ด้วย key จาก environment ของเครื่องนี้'
+          : 'มี key จาก environment แล้ว — เปิดสวิตช์เพื่อใช้ OCR ออนไลน์';
       }
     } else if (config.hasKey) {
       ocrKey.placeholder = 'API key ถูกบันทึกไว้แล้ว (เว้นว่างเพื่อไม่เปลี่ยน)';

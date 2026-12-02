@@ -45,9 +45,9 @@ function mountNightCampHelper() {
     'exp-desc': { field: 'exp', direction: -1 }
   };
   const mapFitStates = {
-    fit: { text: 'เหมาะกับเลเวล', pattern: /Level fits you right now|เลเวล(?:เหมาะ|พอดี)/i },
-    hard: { text: 'ยังยาก', pattern: /Monsters still outclass you|มอน(?:สเตอร์)?(?:ยัง)?(?:เก่ง|แข็ง)กว่า/i },
-    easy: { text: 'ง่ายไป EXP น้อย', pattern: /Too easy, low EXP|ง่ายไป|EXP น้อย/i }
+    fit: { text: 'เหมาะกับเลเวล', pattern: ThaiPatterns.mapFit.fit },
+    hard: { text: 'ยังยาก', pattern: ThaiPatterns.mapFit.hard },
+    easy: { text: 'ง่ายไป EXP น้อย', pattern: ThaiPatterns.mapFit.easy }
   };
   const starterMaps = [
     { name: 'Pumpkin Patch', region: 'woods' },
@@ -64,7 +64,7 @@ function mountNightCampHelper() {
     ['Rope Bridge End', 'Cliff Rope Bridge']
   ]);
   const learnedFarmAreas = readFarmAreas();
-  const forestCampZone = /^(?:(?:Forest Camp|Campfire Yard|Market Square|Guild Yard|Training Yard|Meeting Yard|Stargazing Hill|ค่ายกลางป่า|ค่ายป่ากลาง|ลานกองไฟ|ลานตลาด|ลานกิลด์|ลานสมาคม|ลานฝึกซ้อม|ลานประชุม|ลานชุมนุม|เนินดูดาว)(?:\s*[·(].*)?)$/i;
+  const forestCampZone = ThaiPatterns.forestCampZone;
   const farmPotions = ['ยาแดง', 'ยาฟ้า'];
   const potionColors = ['Red', 'Blue'];
   const potionSettingsOrder = [1, 0];
@@ -905,7 +905,8 @@ function mountNightCampHelper() {
   }
 
   function normalizeMapName(value) {
-    return value.toLowerCase().replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim();
+    return value.toLowerCase().replace(/[‘’]/g, "'").replace(/[\u200B-\u200D\uFEFF]/g, '')
+      .replace(/\s+/g, ' ').trim();
   }
 
   function farmCharacterLevel() {
@@ -1207,7 +1208,7 @@ function mountNightCampHelper() {
       this.shortage = shortage;
     }
   }
-  const returnToCamp = () => gameButton(/^(?:Return to Camp|กลับค่าย|กลับไปที่ค่าย|กลับสู่ค่าย|กลับแคมป์)(?=$|[\s(\d])/i,
+  const returnToCamp = () => gameButton(ThaiPatterns.returnToCamp,
     document, { includeDisabled: true });
 
   function checkAlive() {
@@ -1348,25 +1349,31 @@ function mountNightCampHelper() {
     return mapLabelName(label);
   }
 
-  async function openMapDetails(signal, map, button, onPoll) {
+  async   function openMapDetails(signal, map, button, onPoll) {
     const expected = mapName(button);
     const normalized = normalizeMapName(expected);
+    const startedAt = performance.now();
     press(signal, button, 'เลือกแผนที่ไม่ได้');
     return waitFor(signal, () => {
       if (mapWindow() !== map) throw new Error('แผนที่ถูกปิด');
-      const heading = map.querySelector('[data-f="info"] > :first-child > .th');
+      const info = map.querySelector('[data-f="info"]');
+      const heading = info?.querySelector(':scope > :first-child > .th') || info?.querySelector('.th');
       if (!heading) return null;
-      const name = mapLabelName([...heading.childNodes].filter(node => node.nodeType === 3)
-        .map(node => node.textContent).join(''));
-      return normalizeMapName(name) === normalized ? name : null;
-    }, 2500, 'รายละเอียดแผนที่ยังไม่ขึ้น · ' + expected, 50, false, onPoll);
+      // เกมไทยอาจห่อชื่อแผนที่ด้วย <b>/<span>; อ่าน textContent ทั้งก้อนแทน text node ตรง ๆ
+      const name = mapLabelName((heading.textContent || '').trim());
+      if (!name) return null;
+      if (!normalized || normalizeMapName(name) === normalized || mapMatches(name, expected)) return name;
+      // ชื่อจากปุ่มกับหัวแผงอาจต่าง suffix กัน (เช่น ชั้น/พื้นที่) — ถ้าแผงวาดเสร็จแล้ว
+      // ให้เชื่อปุ่มที่เพิ่งคลิก เพราะนั่นคือแผนที่ที่เกมเลือกจริง
+      return performance.now() - startedAt >= 900 ? expected : null;
+    }, 5000, 'รายละเอียดแผนที่ยังไม่ขึ้น · ' + expected, 50, false, onPoll);
   }
 
   function readFarmMapStats(map) {
     const tags = [...map.querySelectorAll('[data-f="info"] > :first-child .tag')]
       .map(tag => tag.textContent.trim());
-    const range = tags.map(label => label.match(/^(?:Lv\.?|เลเวล|ระดับ)\s*(\d+(?:\s*[-–—]\s*\d+|\+)?)/i)?.[1]).find(Boolean);
-    const percent = tags.map(label => label.match(/^EXP\s+(?:here|ที่นี่|ณ ที่นี้|ในพื้นที่)\s*(\d+(?:\.\d+)?)\s*%$/i)?.[1]).find(Boolean);
+    const range = tags.map(label => label.match(ThaiPatterns.mapLevel)?.[1]).find(Boolean);
+    const percent = tags.map(label => label.match(ThaiPatterns.mapExp)?.[1]).find(Boolean);
     const fit = Object.keys(mapFitStates).find(state => tags.some(tag => mapFitStates[state].pattern.test(tag)));
     return {
       level: range ? 'Lv ' + range.replace(/\s*[-–—]\s*/, '–') : undefined,
@@ -1751,7 +1758,7 @@ function mountNightCampHelper() {
       if (selected?.dataset.mdmap !== id) return null;
       return [...map.querySelectorAll('button[data-go]')].find(button =>
         button.dataset.go !== 'drops' && button.getClientRects().length) ||
-        gameButton(/^(?:Go there|ไปที่นั่น|ไปที่นี่|ไปตรงนั้น)$/i, map);
+        gameButton(ThaiPatterns.goThere, map);
     }, 3500, 'ไม่พบปุ่มเดินอัตโนมัติไปแผนที่ที่เลือก');
     press(signal, walk, 'เริ่มเดินทางไม่ได้');
   }
@@ -1814,7 +1821,7 @@ function mountNightCampHelper() {
     }
   }
 
-  const walkToCocoButton = shop => gameButton(/Walk to Uncle Coco|โกโก้/i,
+  const walkToCocoButton = shop => gameButton(ThaiPatterns.walkToCoco,
     shop, { includeDisabled: true });
 
   async function openUncleCocoShop(signal, selectSell = false, onTravelPoll) {
@@ -2050,7 +2057,7 @@ function mountNightCampHelper() {
     const durability = /(?:Weapon durability|ความทนทาน(?:ของ)?อาวุธ|ทนทาน(?:ของ)?อาวุธ|อายุ(?:ของ|อาวุธ)?|ทน(?:ทาน)?)\s*[:：]?\s*(\d{1,3})\s*%/i;
     return [...document.querySelectorAll('button')].some(button => {
       // Thai build labels the button "ซ่อม" / "ซ่อมทั้งหมด".
-      if (!/^(?:Repair|ซ่อม)/i.test(button.innerText.trim()) ||
+      if (!ThaiPatterns.repairLabel.test(button.innerText.trim()) ||
           !button.getClientRects().length || getComputedStyle(button).visibility !== 'visible') return false;
       let context = button.parentElement;
       for (let depth = 0; context && depth < 4; depth++, context = context.parentElement) {

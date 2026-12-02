@@ -1,7 +1,7 @@
 {
   "name": "nightcamp-dual",
   "productName": "NightCamp Dual",
-  "version": "1.9.1",
+  "version": "1.9.2",
   "description": "เปิดเกม NightCamp สองจอพร้อมกัน แต่ละจอแยก Session, โหมดหลับประหยัดพลังงาน และเครื่องมือช่วยเล่น",
   "main": "main.js",
   "author": "NightCamp Dual",
@@ -12,6 +12,8 @@
     "build": "electron-builder --win",
     "build:installer": "electron-builder --win nsis",
     "build:portable": "electron-builder --win portable",
+    "test": "node --test test/night-power.test.js test/thai-patterns.test.js test/urls.test.js test/versions.test.js",
+    "check": "npm test",
     "publish:release": "electron-builder --win nsis --publish always",
     "release": "powershell -NoProfile -ExecutionPolicy Bypass -File ./publish.ps1"
   },
@@ -20,7 +22,7 @@
     "productName": "NightCamp Dual",
     "copyright": "Copyright © 2026 NightCamp Dual",
     "releaseInfo": {
-      "releaseNotes": "NightCamp Dual v1.8.6\n\n- เปลี่ยนแบรนด์บอทในจอเกมเป็น MR.Camp พร้อมโลโก้ใหม่ และเอาแถบ/ปุ่มไลเซนส์ออก เปิดแผงแล้วกดเริ่มได้เลย\n- บอททำงานกับเกมภาษาไทยได้ (วาร์ป, เดินไปแมพ, ซ่อมของ, เติม/ซื้อยา, เควส, ขุดแร่) ไม่ต้องสลับเกมเป็นภาษาอังกฤษ"
+      "releaseNotes": "NightCamp Dual v1.9.2\n\n- แก้ MR.Camp ภาษาไทย: อ่านรายละเอียดแผนที่และ EXP (+5%) ได้ และแผงรายละเอียดแผนที่ไม่ค้างอีก\n- เอาความลับออกจากตัวติดตั้ง: ไม่มี Discord token หรือ API key ฝังมา ผู้ใช้ใส่ของตัวเอง\n- แก้เอกสารให้ตรงความจริง: MR.Camp เป็นตัวช่วยอัตโนมัติ ปิดค่าเริ่มต้น และต้องยอมรับความเสี่ยงก่อนเปิด\n- เพิ่มเทสต์อัตโนมัติ 18 ข้อ (แพตเทิร์นไทย, OCR, URL, เวอร์ชัน, การไม่ bundle secret) และแยกโมดูลหลัก"
     },
     "directories": {
       "output": "dist",
@@ -52,10 +54,9 @@
       "build/helper-map.png",
       "build/helper-slime.png",
       "package.json",
-      "notify-shared.json",
       "helper-bridge.js",
       "helper/**/*",
-      "ocr-shared.json"
+      "lib/**/*"
     ],
     "extraResources": [
       {
