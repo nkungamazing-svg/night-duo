@@ -17,7 +17,7 @@ class DiscordPresence {
     this.pipeIndex = 0;
     this.stopped = false;
     this.ready = false;
-    this.activityState = { nightMode: false, awakeScreens: 0, activeScreens: 0, openTools: [] };
+    this.activityState = { nightMode: false, awakeScreens: 0, activeScreens: 0, openTools: [], helperActive: false };
     this.publishedState = '';
     this.startedAt = Math.floor(Date.now() / 1000);
   }
@@ -97,15 +97,19 @@ class DiscordPresence {
 
   publish() {
     if (!this.pipe || !this.ready) return;
-    const { nightMode, awakeScreens, activeScreens, openTools } = this.activityState;
-    const mode = nightMode ? 'nightmode' : awakeScreens > 0 ? 'playing' : 'sleep';
-    const modeLabel = mode === 'nightmode' ? 'Night Mode' : mode === 'playing' ? 'Playing' : 'Sleep';
+    const { nightMode, awakeScreens, activeScreens, openTools, helperActive } = this.activityState;
+    const mode = nightMode ? 'nightmode' : awakeScreens > 0 ? 'playing' : 'idle';
+    const modeLabel = mode === 'nightmode' ? 'Night Mode' : mode === 'playing' ? 'Playing' : 'Enjoy!';
     const toolLabels = openTools.map((tool) =>
-      tool === 'manual' ? '🔎 คู่มือ' : tool === 'wiki' ? '🌐 Wiki' : tool === 'planner' ? '⚙️ Build' : ''
+      tool === 'manual' ? '📖 คู่มือ' : tool === 'wiki' ? '🌐 Wiki' : tool === 'planner' ? '⚙️ Build' : ''
     ).filter(Boolean);
-    const details = [`🖥️ ${activeScreens}/3`, ...toolLabels, this.version ? `v${this.version}` : ''].filter(Boolean).join(' · ').slice(0, 128);
-    const activityState = (this.version ? `${modeLabel} · v${this.version}` : modeLabel).slice(0, 128);
-    const activityText = JSON.stringify([activeScreens, awakeScreens, mode, toolLabels]);
+    // หลังจำนวนจอ: เว้นที่ให้ Wiki / Build / คู่มือ และ MR.Camp (ไม่ใส่เวอร์ชันตรงนี้)
+    const details = [`🖥️ ${activeScreens}/3`, ...toolLabels, helperActive ? '🔥 MR.Camp' : '']
+      .filter(Boolean).join(' · ').slice(0, 128);
+    // เวอร์ชันอยู่บรรทัดล่างหลัง Playing/Night Mode — ตอนไม่ได้ใช้จะแสดง Enjoy!
+    const activityState = (mode === 'idle' ? 'Enjoy!' :
+      this.version ? `${modeLabel} · v${this.version}` : modeLabel).slice(0, 128);
+    const activityText = JSON.stringify([activeScreens, awakeScreens, mode, toolLabels, Boolean(helperActive)]);
     if (activityText === this.publishedState) return;
     this.publishedState = activityText;
     this.writeFrame(1, {
@@ -119,7 +123,7 @@ class DiscordPresence {
           assets: {
             large_image: 'nc_test_logo',
             large_text: 'MarshmallowCamp',
-            small_image: `status_${mode}`,
+            small_image: `status_${mode === 'idle' ? 'sleep' : mode}`,
             small_text: modeLabel
           },
           timestamps: { start: this.startedAt }
@@ -135,6 +139,7 @@ class DiscordPresence {
       nightMode: state.nightMode == null ? this.activityState.nightMode : Boolean(state.nightMode),
       awakeScreens: state.awakeScreens == null ? this.activityState.awakeScreens : Math.max(0, Number(state.awakeScreens) || 0),
       activeScreens: state.activeScreens == null ? this.activityState.activeScreens : Math.max(0, Number(state.activeScreens) || 0),
+      helperActive: state.helperActive == null ? this.activityState.helperActive : Boolean(state.helperActive),
       openTools: Array.isArray(state.openTools) ? state.openTools.filter((tool) => ['wiki', 'planner', 'manual'].includes(tool)) : this.activityState.openTools
     };
     this.publish();

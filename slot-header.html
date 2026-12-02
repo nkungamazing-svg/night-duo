@@ -32,7 +32,9 @@
     button.max-btn:hover { color: #c8ffe4; border-color: #3ddc97; background: #163226; }
     button.close { color: #ffb1bc; border-color: #6b2f3a; background: #2b1420; }
     button.close:hover { color: #ffd7dd; border-color: #fb7185; background: #512632; }
-    button.helper-btn.is-active { color: #ffe0a3; border-color: #ffbe5c; background: #3a2a10; box-shadow: 0 0 0 2px #ffbe5c55, 0 0 10px #ffbe5c99; }
+    button.helper-btn { color: #ff97a1; border-color: #7a2b36; background: #2a1218; }
+    button.helper-btn:hover { color: #ffd2d7; border-color: #ff5c72; background: #4a1a24; }
+    button.helper-btn.is-active { color: #fff; border-color: #ff3b52; background: #b01e33; box-shadow: 0 0 0 2px #ff3b5255, 0 0 11px #ff3b52aa; }
     .icon { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
     .bar.dragging { border-color: #ffbe5c; box-shadow: 0 0 0 2px #ffbe5c88, 0 3px 10px #0008; }
     .title { cursor: text; }
@@ -89,8 +91,9 @@
         <line x1="5" y1="12" x2="19" y2="12" />
       </symbol>
       <symbol id="i-helper" viewBox="0 0 24 24">
-        <path d="M12 3c1.8 2.7 1.2 3.9 2.8 5.6 1.7 1.8 1.2 4.4-1 5.4.1-1.8-.7-3-1.8-4-1 1-1.9 2.2-1.9 4-2.2-1-2.7-3.6-1-5.4C10.8 6.9 10.2 5.7 12 3z" />
-        <path d="M6 21h12" />
+        <path d="M12 2.7 22.2 20.4H1.8L12 2.7z" />
+        <path d="M12 8.6v5.2" />
+        <path d="M12 17.2v.1" />
       </symbol>
     </defs>
   </svg>
@@ -106,7 +109,7 @@
       <button data-action="mute" title="ปิด/เปิดเสียง">
         <svg class="icon" data-role="mute-icon"><use href="#i-volume" /></svg>
       </button>
-      <button class="helper-btn" data-action="helper" title="เปิด/ปิด MR.Camp" aria-label="เปิด/ปิด MR.Camp">
+      <button class="helper-btn" data-action="helper" title="เปิด MR.Camp · เสี่ยงโดนแบน" aria-label="เปิด MR.Camp · เสี่ยงโดนแบน">
         <svg class="icon"><use href="#i-helper" /></svg>
       </button>
       <button class="hide-btn" data-action="hide" title="หลับจอ (ซ่อน + ลดงานเบื้องหลัง) — ปลุกด้วยปุ่ม 1/2" aria-label="หลับจอ">
@@ -233,8 +236,11 @@
       mute.title = state.muted ? 'เปิดเสียง' : 'ปิดเสียง';
       const helper = document.querySelector('[data-action="helper"]');
       if (helper) {
-        helper.classList.toggle('is-active', Boolean(state.helperRunning));
-        helper.title = state.helperRunning ? 'MR.Camp กำลังทำงาน · กดเพื่อซ่อน/แสดง' : 'เปิด/ปิด MR.Camp';
+        helper.classList.toggle('is-active', Boolean(state.helperRunning || state.helperEnabled));
+        helper.title = state.helperRunning ? 'MR.Camp กำลังทำงาน · กดเพื่อปิดและรีเกม'
+          : state.helperEnabled ? 'MR.Camp เปิดอยู่ · กดเพื่อปิดและรีเกม'
+            : 'เปิด MR.Camp · เสี่ยงโดนแบน';
+        helper.setAttribute('aria-label', helper.title);
       }
       document.querySelector('[data-action="reload"]').disabled = Boolean(state.sleeping);
     });

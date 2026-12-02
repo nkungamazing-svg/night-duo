@@ -57,7 +57,8 @@ function loadUi() {
       selectedTool: ['wiki', 'planner', 'manual', 'help'].includes(raw.selectedTool) ? raw.selectedTool : 'wiki',
       detachedTools: { wiki: Boolean(raw.detachedTools?.wiki), planner: Boolean(raw.detachedTools?.planner), manual: Boolean(raw.detachedTools?.manual), help: Boolean(raw.detachedTools?.help) },
       toolWindows: raw.toolWindows && typeof raw.toolWindows === 'object' ? raw.toolWindows : null,
-      initialized: raw.initialized === true
+      initialized: raw.initialized === true,
+      screenLayoutVersion: raw.screenLayoutVersion === 2 ? 2 : 1
     };
   } catch {
     return {
@@ -72,6 +73,12 @@ function loadUi() {
 }
 
 const savedUi = loadUi();
+// อัปเดตครั้งนี้เริ่มด้วยจอเดียวเพื่อประหยัดแรม — คนที่ใช้หลายจอกด + เพิ่มได้ตามเดิม
+if (savedUi.screenLayoutVersion !== 2) {
+  savedUi.closed = [false, true, true];
+  savedUi.hidden = Array.from({ length: SLOT_COUNT }, () => false);
+  savedUi.mode = 'split';
+}
 
 const state = {
   mode: savedUi.mode || 'split',
@@ -119,9 +126,9 @@ const state = {
   workspace: 'games',
   night: { active: false, throttle: false, powerScan: true, metricsIntervalMs: 10000 }
 };
-// การเปิดครั้งแรกใช้สองจอเป็นค่าเริ่มต้น หลังจากนั้นจำตามครั้งล่าสุด
+// การเปิดครั้งแรกใช้จอเดียวเป็นค่าเริ่มต้น หลังจากนั้นจำตามครั้งล่าสุด
 if (!savedUi.initialized) {
-  state.closed = Array.from({ length: SLOT_COUNT }, () => false);
+  state.closed = Array.from({ length: SLOT_COUNT }, (_value, index) => index > 0);
   state.hidden = Array.from({ length: SLOT_COUNT }, () => false);
   state.mode = 'split';
 }
@@ -139,6 +146,7 @@ const els = {
   nightIcon: document.querySelector('#btn-night-mode use'),
   nightLabel: document.getElementById('night-mode-label'),
   nightPanel: document.getElementById('night-panel'),
+  nightCard: document.querySelector('.night-card'),
   nightExit: document.getElementById('btn-night-exit'),
   nightToggle: document.getElementById('night-throttle'),
   nightPowerScan: document.getElementById('night-ocr-scan'),
@@ -436,6 +444,9 @@ function renderNight() {
   const openCount = state.closed.reduce((total, closed) => total + (closed ? 0 : 1), 0);
   const grid = document.querySelector('.night-slots');
   if (grid) grid.style.setProperty('--night-cols', String(Math.max(1, openCount)));
+  if (els.nightCard) {
+    els.nightCard.style.width = `min(${openCount >= 3 ? 1040 : openCount === 2 ? 820 : 560}px, 100%)`;
+  }
 
   state.slots.forEach((slot, index) => {
     const card = document.querySelector(`[data-night-slot="${index}"]`);
@@ -726,7 +737,8 @@ function saveUi() {
         toolWindows: state.toolWindows,
         selectedTool: state.selectedTool,
         detachedTools: state.detachedTools,
-        initialized: true
+        initialized: true,
+        screenLayoutVersion: 2
       })
     );
   } catch {

@@ -157,12 +157,15 @@ function isGameUrl(rawUrl) {
  * - isolated world: ตัวบอททั้งหมด
  * คืนฟังก์ชันสำหรับถอด listener
  */
-function attach(contents) {
-  if (!contents || contents.isDestroyed?.() || attachedContents.has(contents)) return () => {};
+function attach(contents, { enabled = () => true } = {}) {
+  if (!contents || contents.isDestroyed?.() || attachedContents.has(contents)) {
+    return { run: () => {}, detach: () => {} };
+  }
   attachedContents.add(contents);
 
   const run = () => {
-    if (contents.isDestroyed() || !isGameUrl(contents.getURL())) return;
+    // เกมเริ่มโดยไม่มี MR.Camp จริง ๆ: ฉีดเฉพาะเมื่อผู้ใช้ยืนยันเปิดแล้วเท่านั้น
+    if (!enabled() || contents.isDestroyed() || !isGameUrl(contents.getURL())) return;
     let mainScript;
     let isolatedScript;
     try {
@@ -183,9 +186,13 @@ function attach(contents) {
   // เกมเปลี่ยนหน้าด้วย history API (ไม่โหลดใหม่) จึงดักอีกจุด — guard กัน mount ซ้ำ
   contents.on('did-navigate-in-page', run);
 
-  return () => {
-    contents.off('dom-ready', run);
-    contents.off('did-navigate-in-page', run);
+  return {
+    run,
+    detach: () => {
+      contents.off('dom-ready', run);
+      contents.off('did-navigate-in-page', run);
+      attachedContents.delete(contents);
+    }
   };
 }
 

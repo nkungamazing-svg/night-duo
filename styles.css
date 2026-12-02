@@ -1540,9 +1540,23 @@ body.night-mode .bot-window-bar {
   display: none !important;
 }
 
+/* Night Mode: ซ่อนแถบเครื่องมือทั้งหมด (wiki/build/คู่มือ/แถบจอ) เหลือเพียงหน้าสรุปกลางจอ */
 body.night-mode .topbar {
-  background: #070a11 !important;
-  box-shadow: none !important;
+  display: none !important;
+}
+
+body.night-mode .night-options,
+body.night-mode .night-card > .night-note,
+body.night-mode .night-helper-history {
+  display: none !important;
+}
+
+body.night-mode .night-panel {
+  padding: 32px 16px;
+}
+
+body.night-mode .night-card {
+  box-shadow: none;
 }
 
 body.night-mode .topbar .brand-mark,

@@ -214,6 +214,7 @@ function slotSnapshot(slot) {
     ramOwn: slot.ramOwn || 0,
     ramShared: slot.ramShared || 0,
     helperRunning: Boolean(slot.helperRunning),
+    helperEnabled: Boolean(slot.helperEnabled),
     helperMessage: slot.helperMessage || '',
     helperHistory: Array.isArray(slot.helperHistory) ? slot.helperHistory.slice(0, 12) : [],
     error: slot.error
@@ -231,6 +232,7 @@ function broadcastSlots() {
       nightMode: nightState.active,
       awakeScreens: runningScreens,
       activeScreens: runningScreens,
+      helperActive: slots.some((slot) => slot && !slot.sleeping && slot.helperRunning),
       openTools: Object.keys(visibleTools).filter((name) => visibleTools[name])
     });
   }
@@ -246,10 +248,9 @@ function broadcastSlots() {
 }
 
 function createSlots() {
-  // สร้างเฉพาะจอเกม (3 จอ) ไม่รวมหน้าต่างวิกิและจำลองบิ้ว
-  for (let i = 0; i < SLOT_COUNT; i += 1) {
-    createSlot(i);
-  }
+  // เริ่มด้วยจอแรกเท่านั้น — จอ 2/3 จะถูกสร้างเมื่อผู้ใช้กดเปิดจริง
+  // ลด RAM/GPU อย่างมากบนเครื่องที่ไม่มีการ์ดจอ เพราะไม่ต้องโหลด WebGL 3 ตัวพร้อมกัน
+  createSlot(0);
 }
 
 function createSlot(index, options = {}) {
@@ -316,6 +317,9 @@ function createSlot(index, options = {}) {
     sleeping: false,
     sleepingSince: 0,
     helperRunning: false,
+    helperEnabled: false,
+    helperPrompt: false,
+    helperInject: null,
     helperMessage: '',
     helperHistory: [],
     loading: true,
@@ -334,7 +338,7 @@ function createSlot(index, options = {}) {
   applySlotAudio(slot);
   wireSlotEvents(slot);
   attachWikiShortcut(wc, () => index);
-  helperBridge.attach(wc);
+  slot.helperInject = helperBridge.attach(wc, { enabled: () => Boolean(slot.helperEnabled) });
   loadGame(slot);
 }
 
@@ -1645,6 +1649,62 @@ function reloadSlot(slot) {
   } catch {
     loadGame(slot);
   }
+}
+
+async function setSlotHelper(slot, enabled) {
+  if (!slot || slot.sleeping || !slot.wc || slot.wc.isDestroyed()) return;
+  const next = Boolean(enabled);
+  if (next === Boolean(slot.helperEnabled) || slot.helperPrompt) return;
+
+  if (!next) {
+    slot.helperEnabled = false;
+    slot.helperRunning = false;
+    slot.helperMessage = '';
+    setSlotThrottling(slot);
+    appendLog('session.log', `slot${slot.index + 1} MR.Camp disabled; reloading to unload it`);
+    // ซ่อนอย่างเดียวไม่พอ: ต้องรีเกมเพื่อถอดโค้ดที่ฉีดเข้าไปออกจริง
+    try {
+      slot.wc.reload();
+    } catch {
+      loadGame(slot);
+    }
+    broadcastSlots();
+    refreshTray(true);
+    return;
+  }
+
+  const options = {
+    type: 'warning',
+    title: 'คำเตือนก่อนเปิด MR.Camp',
+    message: 'MR.Camp อาจทำให้บัญชีเกมถูกแบน',
+    detail: 'MR.Camp เป็นตัวช่วยอัตโนมัติที่ไม่ได้มาจากผู้พัฒนาเกม การใช้งานอาจผิดเงื่อนไขของเกมและทำให้บัญชีถูกแบน\nผู้พัฒนาแอปไม่รับผิดชอบต่อความเสียหาย การถูกแบน หรือผลกระทบใด ๆ ที่เกิดจากการใช้งาน\n\nกดยอมรับเพื่อเปิด MR.Camp ในจอนี้',
+    buttons: ['ยอมรับความเสี่ยงและเปิด MR.Camp', 'ยกเลิก'],
+    defaultId: 1,
+    cancelId: 1,
+    noLink: true
+  };
+  slot.helperPrompt = true;
+  let response = 1;
+  try {
+    ({ response } = mainWindow && !mainWindow.isDestroyed()
+      ? await dialog.showMessageBox(mainWindow, options)
+      : await dialog.showMessageBox(options));
+  } finally {
+    slot.helperPrompt = false;
+  }
+  if (response !== 0) return;
+  if (slot.sleeping || !slot.wc || slot.wc.isDestroyed()) return;
+
+  slot.helperEnabled = true;
+  appendLog('session.log', `slot${slot.index + 1} MR.Camp enabled (user accepted ban risk)`);
+  try {
+    // ถ้าเกมยังโหลดไม่เสร็จ ปล่อยให้ dom-ready ฉีดให้เอง
+    if (!slot.wc.isLoading()) slot.helperInject?.run();
+  } catch {
+    // หน้าเกมยังโหลดไม่เสร็จ; dom-ready จะฉีดให้เองเมื่อโหลดครบ
+  }
+  broadcastSlots();
+  refreshTray(true);
 }
 
 function setSlotMuted(slot, muted) {
@@ -4247,9 +4307,7 @@ function registerIpc() {
 
     if (action === 'reload' && !slot.sleeping) reloadSlot(slot);
     else if (action === 'mute' && !slot.sleeping) setSlotMuted(slot, !slot.muted);
-    else if (action === 'helper' && !slot.sleeping && slot.wc && !slot.wc.isDestroyed()) {
-      slot.wc.executeJavaScript("document.documentElement.classList.toggle('nightcamp-helper-off')").catch(() => {});
-    }
+    else if (action === 'helper') void setSlotHelper(slot, !slot.helperEnabled);
     else if (action === 'sleep') setSlotSleep(slot, true);
     else if (action === 'hide') {
       // ซ่อนจาก header แยกจากสถานะหลับ เพื่อให้ซ่อนแถบที่ค้างอยู่ตอนหลับได้ด้วย
