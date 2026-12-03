@@ -2063,10 +2063,12 @@ body.night-mode .night-toggle.is-on {
 
 .night-card {
   width: min(1100px, 100%);
-  padding: 22px 24px;
-  border: 1px solid rgba(196, 169, 255, 0.28);
-  border-radius: 16px;
-  background: #0b0f18;
+  padding: 24px 26px;
+  border: 1px solid rgba(196, 169, 255, 0.32);
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(196, 169, 255, 0.06), rgba(8, 11, 17, 0.85));
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.4);
+  backdrop-filter: blur(8px);
 }
 
 .night-head {
@@ -2078,18 +2080,21 @@ body.night-mode .night-toggle.is-on {
 .night-head .icon {
   margin-top: 2px;
   color: #c4a9ff;
+  filter: drop-shadow(0 0 8px rgba(196, 169, 255, 0.6));
 }
 
 .night-head h2 {
   margin: 0 0 4px;
-  font-size: 18px;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: .2px;
 }
 
 .night-head p {
   margin: 0;
   max-width: 46ch;
-  color: #93a0b8;
-  font-size: 12px;
+  color: #a8b3c8;
+  font-size: 12.5px;
   line-height: 1.55;
 }
 
@@ -2114,11 +2119,17 @@ body.night-mode .night-toggle.is-on {
 
 .night-slot {
   display: grid;
-  gap: 4px;
-  padding: 12px 14px;
-  border: 1px solid #1e2637;
-  border-radius: 11px;
-  background: #070a11;
+  gap: 6px;
+  padding: 14px 16px;
+  border: 1px solid rgba(196, 169, 255, 0.18);
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(196, 169, 255, 0.05), rgba(7, 10, 17, 0.9));
+  transition: border-color .18s ease, transform .18s ease;
+}
+
+.night-slot:hover {
+  border-color: rgba(196, 169, 255, 0.4);
+  transform: translateY(-1px);
 }
 
 .night-slot strong {
