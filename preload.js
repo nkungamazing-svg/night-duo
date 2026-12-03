@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld('api', {
   focusSlot: (index) => ipcRenderer.send('slot:focus', index),
 
   openTool: (tool) => ipcRenderer.send('tool:open', tool),
+  showToolsMenu: () => ipcRenderer.send('tools:show-menu'),
   setToolVisible: (tool, visible) => ipcRenderer.send('tool:visible', { tool, visible }),
   focusTool: (tool) => ipcRenderer.send('tool:focus', tool),
   activateWorkspace: (workspace) => ipcRenderer.send('workspace:activate', workspace),
@@ -60,11 +61,13 @@ contextBridge.exposeInMainWorld('api', {
   openLogFolder: () => ipcRenderer.send('logs:open-folder'),
   showWindow: () => ipcRenderer.send('app:window-show'),
   hideWindow: () => ipcRenderer.send('app:window-hide'),
+  showToast: (title, body) => ipcRenderer.invoke('toast:show', { title, body }),
 
   onSlots: (callback) => subscribe('slots:state', callback),
   onSlotFocus: (callback) => subscribe('slot:focus-state', callback),
   onSlotOverlayPointer: (callback) => subscribe('slot:overlay-pointer', callback),
   onSlotOverlayAction: (callback) => subscribe('slot:overlay-action', callback),
+  onToastInline: (callback) => subscribe('toast:inline', callback),
   onToolOverlayPointer: (callback) => subscribe('tool:overlay-pointer', callback),
   onToolOverlayAction: (callback) => subscribe('tool:overlay-action', callback),
   onToolFocus: (callback) => subscribe('tool:focus-state', callback),

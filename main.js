@@ -1,5 +1,4 @@
 'use strict';
-
 const path = require('node:path');
 const fs = require('node:fs');
 const {
@@ -24,6 +23,8 @@ const {
   protocol,
   net
 } = require('electron');
+// เปิด GC สำหรับเคลียร์แรมเมื่อจำเป็น (ต้องเรียกก่อน app ready)
+app.commandLine.appendSwitch('js-flags', '--expose-gc');
 const { pathToFileURL } = require('node:url');
 const { autoUpdater } = require('electron-updater');
 const { searchWiki, loadWikiData, isKnownItemName, getWikiStatus, getWikiMaps } = require('./wiki-data');
@@ -160,12 +161,13 @@ function readBuildExportSource() {
 async function exportSlotBuild(slot, target = 'lab') {
   if (!slot || !slot.wc || slot.wc.isDestroyed()) return;
   if (slot.sleeping) {
-    showSlotToast(slot, 'จอหลับอยู่ · ปลุกจอก่อนส่งบิลด์');
+    sendToMain('toast:inline', 'จอหลับอยู่ · ปลุกจอก่อนส่งบิลด์');
     return;
   }
-  const source = readBuildExportSource();
+    const source = readBuildExportSource();
   if (!source) {
     notifyUser('ส่งบิลด์ไม่สำเร็จ', 'ไม่พบสคริปต์อ่านข้อมูลบิลด์');
+    sendToMain('toast:inline', 'ส่งบิลด์ไม่สำเร็จ · ไม่พบสคริปต์อ่านข้อมูลบิลด์');
     return;
   }
   const script = '(() => {\n'
@@ -182,7 +184,7 @@ async function exportSlotBuild(slot, target = 'lab') {
     if (!result || !result.ok || !result.code) {
       const message = (result && result.message) || 'อ่านข้อมูลบิลด์ไม่ได้ · เข้าเกมด้วยตัวละครก่อน';
       appendLog('slots.log', `slot${slot.index + 1} build export: ${message}`);
-      showSlotToast(slot, message);
+      sendToMain('toast:inline', message);
       return;
     }
     const url = target === 'wiki'
@@ -190,11 +192,11 @@ async function exportSlotBuild(slot, target = 'lab') {
       : 'https://wikimer.pages.dev/lab/#m=' + result.code;
     openExternalSafe(url);
     appendLog('slots.log', `slot${slot.index + 1} build export (${target}): ${result.name || ''}`);
-    showSlotToast(slot, (target === 'wiki' ? 'ส่งบิลด์ไปวิกิ' : 'ส่งบิลด์เข้าห้องแล็บ')
+        sendToMain('toast:inline', (target === 'wiki' ? 'ส่งบิลด์ไปวิกิ' : 'ส่งบิลด์เข้าห้องแล็บ')
       + (result.name ? ' · ' + result.name : '') + ' แล้ว');
   } catch (error) {
     appendLog('slots.log', `slot${slot.index + 1} build export failed: ${error && error.message}`);
-    showSlotToast(slot, 'ส่งบิลด์ไม่สำเร็จ · ลองรีเฟรชจอเกม');
+    sendToMain('toast:inline', 'ส่งบิลด์ไม่สำเร็จ · ลองรีเฟรชจอเกม');
   }
 }
 
@@ -1212,15 +1214,6 @@ async function sendDiscordDM(content) {
   }
 }
 
-function showSlotToast(slot, message) {
-  if (!slot || !slot.wc || slot.wc.isDestroyed()) return;
-  const text = String(message || '').slice(0, 220);
-  slot.wc.executeJavaScript(
-    `document.dispatchEvent(new CustomEvent('nightcamp-helper:toast', { detail: ${JSON.stringify(text)} }))`,
-    true
-  ).catch(() => {});
-}
-
 function pushHelperHistory(slot, message, at) {
   if (!slot) return;
   const text = String(message || '').trim().slice(0, 300);
@@ -1314,7 +1307,7 @@ function wireSlotEvents(slot) {
       const config = loadNotifyConfig();
       if (!config.userId) {
         pushHelperHistory(slot, 'ทดสอบ Discord: ยังไม่ได้ใส่ User ID');
-        showSlotToast(slot, 'ทดสอบ Discord: ยังไม่ได้ใส่ User ID');
+        sendToMain('toast:inline', 'ทดสอบ Discord: ยังไม่ได้ใส่ User ID');
         broadcastSlots();
         return;
       }
@@ -1322,7 +1315,7 @@ function wireSlotEvents(slot) {
         .then((result) => {
           appendLog('slots.log', `slot${slot.index + 1} MR.Camp discord test: ${result.message}`);
           pushHelperHistory(slot, 'ทดสอบ Discord: ' + result.message);
-          showSlotToast(slot, 'ทดสอบ Discord: ' + result.message);
+          sendToMain('toast:inline', 'ทดสอบ Discord: ' + result.message);
           broadcastSlots();
         });
       return;
@@ -1599,8 +1592,8 @@ async function setSlotHelper(slot, enabled) {
   const options = {
     type: 'warning',
     title: 'คำเตือนก่อนเปิด MR.Camp',
-    message: 'MR.Camp อาจทำให้บัญชีเกมถูกแบน',
-    detail: 'MR.Camp เป็นตัวช่วยอัตโนมัติที่ไม่ได้มาจากผู้พัฒนาเกม การใช้งานอาจผิดเงื่อนไขของเกมและทำให้บัญชีถูกแบน\nผู้พัฒนาแอปไม่รับผิดชอบต่อความเสียหาย การถูกแบน หรือผลกระทบใด ๆ ที่เกิดจากการใช้งาน\n\nกดยอมรับเพื่อเปิด MR.Camp ในจอนี้',
+        message: 'MR.Camp อาจทำให้บัญชีเกมถูกแบน',
+    detail: 'MR.Camp เป็นตัวช่วยอัตโนมัติ\nที่ไม่ได้มาจากผู้พัฒนาเกม\n\nการใช้งานอาจผิดเงื่อนไขของเกม\nและทำให้บัญชีถูกแบน\n\nผู้พัฒนาแอปไม่รับผิดชอบต่อ\nความเสียหาย การถูกแบน\nหรือผลกระทบใด ๆ ที่เกิดจากการใช้งาน\n\nกด “ยอมรับ” เพื่อเปิด MR.Camp ในจอนี้',
     buttons: ['ยอมรับความเสี่ยงและเปิด MR.Camp', 'ยกเลิก'],
     defaultId: 1,
     cancelId: 1,
@@ -1674,9 +1667,15 @@ function releaseSlotView(slot) {
   } catch {
     /* ignore */
   }
-  slot.wc = null;
+    slot.wc = null;
   slot.view = null;
   slot.headerView = null;
+  // คืนแรม: เคลียร์ cache ของ session นี้
+  try {
+    if (slot.session && typeof slot.session.clearCache === 'function') {
+      slot.session.clearCache().catch(() => {});
+    }
+  } catch { /* ignore */ }
 }
 
 function setSlotSleep(slot, sleeping) {
@@ -2373,7 +2372,7 @@ function createMainWindow() {
       noLink: true,
       title: 'NightCamp Dual',
       message: 'จะปิดหน้าต่างนี้อย่างไร?',
-      detail: 'ซ่อนลงถาด — เกมและบอทในเกมยังทำงานต่อ\nปิดโปรแกรม — หยุดทุกจอและคืนแรม',
+      detail: 'ซ่อนลงถาด — เกมและบอทในเกมยังทำงานต่อ\nปิดโปรแกรม — หยุดทุกจอและคืนแรม\n\nเลือก “จำการเลือกนี้” เพื่อไม่ให้ถามอีก',
       checkboxLabel: 'จำการเลือกนี้ (เปลี่ยนได้จากเมนูถาด)'
     }).then((result) => {
       closeDialogOpen = false;
@@ -4028,38 +4027,149 @@ function openProcessWindow() {
   }
   const list = collectProcessList();
   const total = list.reduce((sum, entry) => sum + entry.memoryMB, 0);
-  const rows = list.map((entry) => `
-    <tr><td>${entry.label}</td><td>${entry.pid}</td><td>${entry.memoryMB} MB</td><td>${entry.cpu}%</td></tr>`).join('');
+  const totalCpu = list.reduce((sum, entry) => sum + entry.cpu, 0);
   const html = `<!doctype html><html lang="th"><head><meta charset="utf-8"><title>Task Manager · NightCamp Dual</title>
   <style>
-    body{margin:0;padding:18px;background:#0b111d;color:#e6ecf8;font:13px/1.5 system-ui,sans-serif}
-    h1{margin:0 0 2px;font-size:16px;color:#ffcb73}
-    p{margin:0 0 12px;color:#93a1ba;font-size:11.5px}
-    .total{color:#a7f3d0;font-weight:600}
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{background:#0b111d;color:#e6ecf8;font:13px/1.5 system-ui,sans-serif;padding:16px;overflow:hidden}
+    .head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+    h1{font-size:18px;color:#ffcb73;font-weight:700}
+    .sub{color:#93a1ba;font-size:11.5px;margin-top:2px}
+    .stats{display:flex;gap:16px;margin-bottom:12px}
+    .stat{background:#101725;border:1px solid #273043;border-radius:8px;padding:8px 14px;flex:1}
+    .stat-label{color:#93a1ba;font-size:10px;text-transform:uppercase;letter-spacing:.5px}
+    .stat-value{font-size:20px;font-weight:700;margin-top:2px}
+    .stat-value.ram{color:#a7f3d0}
+    .stat-value.cpu{color:#ffcb73}
+    .stat-value.proc{color:#8fe8ff}
+    .bar-chart{display:flex;align-items:flex-end;gap:2px;height:60px;margin-bottom:12px;padding:0 2px}
+    .bar-col{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0}
+    .bar-fill{width:100%;border-radius:3px 3px 0 0;transition:height .3s ease;min-height:2px}
+    .bar-label{font-size:8px;color:#6b7a94;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;text-align:center}
     table{width:100%;border-collapse:collapse;border:1px solid #273043;border-radius:8px;overflow:hidden}
-    th,td{padding:7px 9px;border-bottom:1px solid #1d2635;text-align:left}
-    th{background:#101725;color:#ffcb73;font-size:11px;position:sticky;top:0}
-    td:nth-child(2),td:nth-child(3),td:nth-child(4){white-space:nowrap;font-variant-numeric:tabular-nums}
+    th,td{padding:7px 9px;border-bottom:1px solid #1d2635;text-align:left;font-size:12px}
+    th{background:#101725;color:#ffcb73;font-size:10.5px;position:sticky;top:0;cursor:pointer;user-select:none}
+    th:hover{background:#1a2740}
+    th .sort{margin-left:4px;opacity:.5}
+    th.sorted .sort{opacity:1}
+    td:nth-child(2),td:nth-child(3),td:nth-child(4){white-space:nowrap;font-variant-numeric:tabular-nums;text-align:right}
     tr:last-child td{border-bottom:0}
     tr:hover td{background:#121c2d}
-    button{margin-top:14px;padding:7px 14px;border-radius:6px;border:1px solid #61749a;background:#1a2740;color:#e6ecf8;cursor:pointer}
+    .type-badge{display:inline-block;padding:1px 6px;border-radius:4px;font-size:9.5px;font-weight:600}
+    .type-badge.game{background:#1a3a2a;color:#3ddc97}
+    .type-badge.header{background:#1a2a3a;color:#8fe8ff}
+    .type-badge.tool{background:#2a1a3a;color:#c4a9ff}
+    .type-badge.gpu{background:#3a2a1a;color:#ffcb73}
+    .type-badge.main{background:#3a1a1a;color:#ff7a7a}
+    .type-badge.util{background:#1a1a2a;color:#93a1ba}
+    .mem-bar{height:4px;border-radius:2px;background:#1d2635;margin-top:3px;overflow:hidden}
+    .mem-bar-fill{height:100%;border-radius:2px;transition:width .3s ease}
+    .refresh-row{display:flex;justify-content:space-between;align-items:center;margin-top:10px}
+    button{padding:6px 14px;border-radius:6px;border:1px solid #61749a;background:#1a2740;color:#e6ecf8;cursor:pointer;font-size:12px}
     button:hover{background:#243656}
+    button:active{transform:translateY(1px)}
+    .auto{color:#93a1ba;font-size:10.5px}
+    .auto input{margin-right:4px;accent-color:#ffcb73}
   </style></head><body>
-  <h1>Task Manager ของแอป</h1>
-  <p>ทุกแถวใน Windows Task Manager ชื่อ “NightCamp Dual” เหมือนกัน — ตารางนี้บอกว่าแถวไหนคืออะไร · รวม <span class="total">${total} MB</span></p>
-  <table><thead><tr><th>Process</th><th>PID</th><th>RAM</th><th>CPU</th></tr></thead><tbody>${rows}</tbody></table>
-  <p style="margin-top:12px">ถ้าเห็น Python/OCR แปลว่ากำลังอ่านสถานะด้วย OCR และจะปิดเองหลังอ่านเสร็จ</p>
-  <button onclick="window.close()">ปิด</button>
+  <div class="head">
+    <div><h1>Task Manager</h1><div class="sub">ทุกแถวใน Windows Task Manager ชื่อ “NightCamp Dual” — ตารางนี้บอกว่าแถวไหนคืออะไร</div></div>
+  </div>
+  <div class="stats">
+    <div class="stat"><div class="stat-label">RAM รวม</div><div class="stat-value ram" id="totalRam">${total} MB</div></div>
+    <div class="stat"><div class="stat-label">CPU รวม</div><div class="stat-value cpu" id="totalCpu">${totalCpu}%</div></div>
+    <div class="stat"><div class="stat-label">Process</div><div class="stat-value proc" id="procCount">${list.length}</div></div>
+  </div>
+  <div class="bar-chart" id="barChart"></div>
+  <table><thead><tr>
+    <th onclick="sortBy('label')">Process <span class="sort" id="sort-label">↕</span></th>
+    <th onclick="sortBy('pid')">PID <span class="sort" id="sort-pid">↕</span></th>
+    <th onclick="sortBy('memoryMB')">RAM <span class="sort" id="sort-memoryMB">↕</span></th>
+    <th onclick="sortBy('cpu')">CPU <span class="sort" id="sort-cpu">↕</span></th>
+  </tr></thead><tbody id="tbody"></tbody></table>
+  <div class="refresh-row">
+    <label class="auto"><input type="checkbox" id="autoRefresh" checked> อัปเดตอัตโนมัติทุก 2 วินาที</label>
+    <div style="display:flex;gap:6px"><button id="btnClearCache">ล้างแคช</button><button id="btnRefresh">รีเฟรช</button><button onclick="window.close()">ปิด</button></div>
+  </div>
+  <script>
+    let data = ${JSON.stringify(list)};
+    let sortKey = 'memoryMB';
+    let sortDir = -1;
+    const typeOf = (label) => {
+      if (label.includes('จอเกม')) return 'game';
+      if (label.includes('แถบหัว')) return 'header';
+      if (label.includes('เครื่องมือ')) return 'tool';
+      if (label.includes('GPU')) return 'gpu';
+      if (label.includes('Main process')) return 'main';
+      return 'util';
+    };
+    const typeLabel = (t) => ({game:'เกม',header:'หัว',tool:'เครื่องมือ',gpu:'GPU',main:'หลัก',util:'ยูทิล'}[t]||t);
+    function render() {
+      const sorted = [...data].sort((a,b) => sortDir*(a[sortKey]-b[sortKey]) || 0);
+      // fix string sort
+      if (sortKey==='label') sorted.sort((a,b)=>sortDir*a.label.localeCompare(b.label));
+      document.getElementById('tbody').innerHTML = sorted.map(e => {
+        const t = typeOf(e.label);
+        const pct = Math.round(e.memoryMB / ${total || 1} * 100);
+        return '<tr><td><span class="type-badge '+t+'">'+typeLabel(t)+'</span> '+e.label+'</td><td>'+e.pid+'</td><td>'+e.memoryMB+' MB<div class="mem-bar"><div class="mem-bar-fill" style="width:'+pct+'%;background:'+(pct>40?'#ff5d73':pct>20?'#ffcb73':'#3ddc97')+'"></div></div></td><td>'+e.cpu+'%</td></tr>';
+      }).join('');
+      document.getElementById('totalRam').textContent = data.reduce((s,e)=>s+e.memoryMB,0)+' MB';
+      document.getElementById('totalCpu').textContent = data.reduce((s,e)=>s+e.cpu,0).toFixed(1)+'%';
+      document.getElementById('procCount').textContent = data.length;
+      // bar chart
+      const maxMem = Math.max(...data.map(e=>e.memoryMB),1);
+      document.getElementById('barChart').innerHTML = sorted.map(e => {
+        const h = Math.max(2, Math.round(e.memoryMB/maxMem*56));
+        const t = typeOf(e.label);
+        const colors = {game:'#3ddc97',header:'#8fe8ff',tool:'#c4a9ff',gpu:'#ffcb73',main:'#ff7a7a',util:'#93a1ba'};
+        return '<div class="bar-col"><div class="bar-fill" style="height:'+h+'px;background:'+(colors[t]||'#93a1ba')+'"></div><div class="bar-label">'+e.label.replace(/[^ก-๙a-zA-Z0-9]/g,'').slice(0,6)+'</div></div>';
+      }).join('');
+      // sort indicators
+      document.querySelectorAll('th').forEach(th=>th.classList.remove('sorted'));
+      const th = document.querySelector('th:nth-child('+( ['label','pid','memoryMB','cpu'].indexOf(sortKey)+1)+')');
+      if(th){th.classList.add('sorted');document.getElementById('sort-'+sortKey).textContent=sortDir>0?'↑':'↓';}
+    }
+    function sortBy(key) {
+      if (sortKey===key) sortDir*=-1; else {sortKey=key;sortDir=key==='label'?1:-1;}
+      document.querySelectorAll('.sort').forEach(s=>s.textContent='↕');
+      render();
+    }
+    let timer = null;
+    async function refreshData() {
+      try {
+        const fresh = await window.processApi.refresh();
+        if (fresh && Array.isArray(fresh)) { data = fresh; render(); }
+      } catch(e){}
+    }
+    function startAuto() {
+      if (timer) clearInterval(timer);
+      if (document.getElementById('autoRefresh').checked) {
+        timer = setInterval(refreshData, 2000);
+      }
+    }
+    document.getElementById('autoRefresh').addEventListener('change', startAuto);
+    document.getElementById('btnRefresh').addEventListener('click', refreshData);
+    document.getElementById('btnClearCache').addEventListener('click', async () => {
+      const btn = document.getElementById('btnClearCache');
+      btn.textContent = 'กำลังล้าง...';
+      btn.disabled = true;
+      try { await window.processApi.clearCache(); } catch(e){}
+      await refreshData();
+      btn.textContent = 'ล้างแคช';
+      btn.disabled = false;
+    });
+    startAuto();
+    render();
+  </script>
   </body></html>`;
   processWindow = new BrowserWindow({
-    width: 720,
-    height: 580,
+    width: 760,
+    height: 640,
     parent: mainWindow || undefined,
     modal: false,
     alwaysOnTop: true,
     autoHideMenuBar: true,
     backgroundColor: '#0b111d',
-    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true }
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: path.join(__dirname, 'process-window-preload.js') }
   });
   processWindow.on('closed', () => { processWindow = null; });
   processWindow.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
@@ -4104,8 +4214,27 @@ function registerIpc() {
     : { ok: false, message: 'ตัวช่วยฟาร์มยังไม่พร้อม' });
   ipcMain.handle('bot:log', () => botManager ? botManager.readLog() : 'ตัวช่วยฟาร์มยังไม่พร้อม');
 
-  ipcMain.handle('process:list', () => collectProcessList());
+    ipcMain.handle('process:list', () => collectProcessList());
   ipcMain.handle('process:open', () => openProcessWindow());
+  ipcMain.handle('process:clear-cache', async () => {
+    try {
+      for (const slot of slots) {
+        if (slot?.session) await slot.session.clearCache().catch(() => {});
+      }
+      if (mainWindow?.webContents?.session) await mainWindow.webContents.session.clearCache().catch(() => {});
+      // กระตุ้น GC
+      if (global.gc) global.gc();
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, message: String(e) };
+    }
+  });
+  ipcMain.handle('toast:show', (_event, payload) => {
+    const title = String(payload?.title || 'NightCamp Dual');
+    const body = String(payload?.body || '');
+    notifyUser(title, body);
+    return { ok: true };
+  });
 
   ipcMain.handle('power:refresh', async (_event, index) => {
     const target = Number(index);
@@ -4244,7 +4373,7 @@ function registerIpc() {
     const slot = slots[index];
     if (!slot) return;
 
-    if (action === 'reload' && !slot.sleeping) reloadSlot(slot);
+        if (action === 'reload' && !slot.sleeping) reloadSlot(slot);
     else if (action === 'mute' && !slot.sleeping) setSlotMuted(slot, !slot.muted);
     else if (action === 'helper') void setSlotHelper(slot, !slot.helperEnabled);
     else if (action === 'sleep') setSlotSleep(slot, true);
@@ -4401,6 +4530,17 @@ function registerIpc() {
 
   ipcMain.on('tool:open', (_event, tool) => {
     openTool(tool);
+  });
+
+  // native menu for tools (appears above BrowserViews)
+  ipcMain.on('tools:show-menu', () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    const labels = { wiki: 'วิกิเกม', planner: 'จำลองบิ้ว', manual: 'คู่มือ by JAMESMER', help: 'คู่มือการใช้งาน', telemetry: 'เทเลเมทรี' };
+    const menu = Menu.buildFromTemplate(TOOL_NAMES.map((name) => ({
+      label: labels[name] || name,
+      click: () => sendToMain('tool:tab-select', name)
+    })));
+    menu.popup({ window: mainWindow });
   });
 
   ipcMain.on('tool:visible', (_event, payload) => {

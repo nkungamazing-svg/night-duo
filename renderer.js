@@ -148,6 +148,7 @@ const els = {
   nightIcon: document.querySelector('#btn-night-mode use'),
   nightLabel: document.getElementById('night-mode-label'),
   nightPanel: document.getElementById('night-panel'),
+  emptyState: document.getElementById('empty-state'),
   nightCard: document.querySelector('.night-card'),
   nightExit: document.getElementById('btn-night-exit'),
   nightToggle: document.getElementById('night-throttle'),
@@ -407,8 +408,15 @@ function renderHelper(index, slot) {
     status.textContent = slot.helperRunning ? 'กำลังทำงาน' : 'หยุด';
     status.classList.toggle('is-bad', !slot.helperRunning);
   }
-  const list = card.querySelector('[data-night-helper-history]');
+    const list = card.querySelector('[data-night-helper-history]');
   if (!list) return;
+  if (!history.length) {
+    const empty = document.createElement('li');
+    empty.className = 'night-helper-empty';
+    empty.textContent = 'ยังไม่มีประวัติ — MR.Camp จะบันทึกเมื่อทำงาน';
+    list.replaceChildren(empty);
+    return;
+  }
   list.replaceChildren(...history.slice(0, 8).map((entry) => {
     const item = document.createElement('li');
     const time = document.createElement('time');
@@ -443,6 +451,7 @@ function renderNight() {
       ? 'MR.Camp กำลังทำงานอยู่ — OCR อัตโนมัติปิดชั่วคราว'
       : 'ปิด = ไม่จับภาพและไม่ OCR เลย';
   }
+  renderEmptyState();
   if (!night.active) return;
 
   // แสดงการ์ดเฉพาะจอที่เปิดอยู่ (เปิด 1 จอ = 1 การ์ด, 2 = 2, 3 = 3)
@@ -532,6 +541,7 @@ function renderAll() {
   renderUpdate();
   renderSlot(0);
   renderSlot(1);
+  renderEmptyState();
 }
 
 function renderBot(bot) {
@@ -825,6 +835,7 @@ function renderToolWindows() {
     if (visible && state.toolWindows[name]) applyToolWindowBox(name, state.toolWindows[name]);
   }
   const toolsButton = document.getElementById('btn-tools');
+
   if (toolsButton) toolsButton.classList.toggle('active', anyOpen);
   scheduleLayout();
 }
@@ -850,6 +861,7 @@ function selectToolTab(name) {
   state.frontTool = name;
   state.frontWindow = -1;
   renderToolWindows();
+  updateToolsButton();
   saveUi();
 }
 
@@ -867,6 +879,7 @@ function setToolOpen(name, open, focus = true) {
   }
   bridge.setToolVisible(name, Boolean(open));
   renderToolWindows();
+  updateToolsButton();
   saveUi();
 }
 
@@ -989,6 +1002,7 @@ function renderScreenSteps() {
 // เปิด/ปิดจอตามลำดับ: 1 จอ → 2 จอ → 3 จอ (มากสุด SLOT_COUNT)
 function setScreenCount(target) {
   const next = Math.max(1, Math.min(SLOT_COUNT, Number(target) || 1));
+  const prevOpen = openScreenCount();
   for (let index = 0; index < SLOT_COUNT; index += 1) {
     const shouldOpen = index < next;
     if (shouldOpen) {
@@ -1004,6 +1018,11 @@ function setScreenCount(target) {
     }
   }
   syncScreens();
+  if (next > prevOpen) {
+    showToast(`เปิดจอเพิ่มเป็น ${next} จอ`, 'success');
+  } else if (next < prevOpen) {
+    showToast(`ลดเหลือ ${next} จอ`, 'info');
+  }
 }
 
 function syncScreens() {
@@ -1019,6 +1038,14 @@ function syncScreens() {
   saveUi();
   // ปิด/เปิดจอระหว่าง Night Mode: การ์ดต้องอัปเดตตามจำนวนจอที่เปิด
   if (state.night.active) renderNight();
+  renderEmptyState();
+}
+
+function renderEmptyState() {
+  if (!els.emptyState) return;
+  // แสดงเมื่อไม่มีจอเกมเปิดอยู่ (ทุก slot ถูกปิด) และไม่ได้อยู่ใน Night Mode
+  const anyOpen = state.closed.some((closed, index) => !closed && !state.hidden[index]);
+  els.emptyState.hidden = anyOpen || (state.night && state.night.active);
 }
 
 function setName(index, name) {
@@ -1030,6 +1057,7 @@ function setName(index, name) {
   const label = els.names[index];
   if (label) label.textContent = state.names[index];
   saveUi();
+  showToast(`เปลี่ยนชื่อเป็น "${state.names[index]}"`, 'info');
 }
 
 function startRename(index) {
@@ -1191,103 +1219,6 @@ function updateDragPreview(operation, rects) {
   if (operation.previewKey === key) return;
   operation.previewKey = key;
   bridge.showSnapPreview({ rects });
-}
-
-function setupToolToolbarDrag(name, button) {
-  let operation = null;
-  let suppressClick = false;
-  button.title = 'เลือกแท็บ · ลากแท็บลงเพื่อแยกเป็นหน้าต่าง';
-  button.addEventListener('pointerdown', (event) => {
-    if (event.button !== 0) return;
-    const tool = name === 'selected' ? state.selectedTool : name;
-    operation = {
-      tool,
-      pointer: event.pointerId,
-      x: event.clientX,
-      y: event.clientY,
-      box: { ...(state.toolWindows[tool] || { x: 0.08, y: 0.08, w: 0.48, h: 0.72 }) },
-      moved: false,
-      previewKey: ''
-    };
-    button.setPointerCapture(event.pointerId);
-  });
-  button.addEventListener('pointermove', (event) => {
-    if (!operation || event.pointerId !== operation.pointer) return;
-    const tool = operation.tool;
-    const dx = event.clientX - operation.x;
-    const dy = event.clientY - operation.y;
-    if (!operation.moved && Math.abs(dx) < 5 && Math.abs(dy) < 5) return;
-    if (!operation.moved) {
-      operation.moved = true;
-      suppressClick = true;
-      if (!state.tools[tool]) {
-        state.tools[tool] = true;
-        if (state.tools[state.selectedTool] && state.selectedTool !== tool && !state.detachedTools[state.selectedTool]) {
-          state.tools[state.selectedTool] = false;
-          state.selectedTool = tool;
-        }
-      }
-      if (state.tools[tool] && !state.detachedTools[tool] && tool === state.selectedTool) {
-        state.toolWindows[tool] = { ...(state.toolWindows[state.selectedTool] || operation.box) };
-      }
-      state.detachedTools[tool] = true;
-      state.frontTool = tool;
-      state.frontWindow = -1;
-      bridge.setToolVisible(tool, true);
-      renderToolWindows();
-      state.frontTool = tool;
-      bridge.focusTool(tool);
-      operation.area = els.toolHost.getBoundingClientRect();
-    }
-    const { area, box } = operation;
-    if (!area || area.width < 1 || area.height < 1) return;
-    applyToolWindowBox(tool, {
-      ...box,
-      x: (operation.x - area.left + dx - 24) / area.width,
-      y: (operation.y - area.top + dy - 18) / area.height
-    });
-    updateDragPreview(operation, toolPreviewRects(tool, area, state.toolWindows[tool], event.clientX, event.clientY));
-  });
-  const stop = (event) => {
-    if (!operation || event.pointerId !== operation.pointer) return;
-    const tool = operation.tool;
-    if (operation.moved) {
-      const { area } = operation;
-      const placement = getSnapPlacement(event.clientX, event.clientY, area);
-      if (placement) {
-        applyToolWindowBox(tool, placement.box);
-        const partner = TOOL_KEYS.find((candidate) => candidate !== tool && state.tools[candidate] && state.detachedTools[candidate]);
-        if (placement.partner && partner) applyToolWindowBox(partner, placement.partner);
-      }
-      const topbar = document.querySelector('.topbar');
-      const topbarBounds = topbar && topbar.getBoundingClientRect();
-      if (state.detachedTools[tool] && topbarBounds && event.clientY <= topbarBounds.bottom + 12) {
-        const previous = state.selectedTool;
-        state.detachedTools[tool] = false;
-        state.tools[tool] = true;
-        if (previous !== tool && !state.detachedTools[previous]) state.tools[previous] = false;
-        if (previous !== tool && state.toolWindows[previous]) state.toolWindows[tool] = { ...state.toolWindows[previous] };
-        state.selectedTool = tool;
-        state.frontTool = tool;
-        bridge.setToolVisible(previous, Boolean(state.tools[previous]));
-        bridge.setToolVisible(tool, true);
-        renderToolWindows();
-      }
-      saveUi();
-      scheduleLayout();
-      bridge.hideSnapPreview();
-      setTimeout(() => { suppressClick = false; }, 0);
-    }
-    operation = null;
-  };
-  button.addEventListener('pointerup', stop);
-  button.addEventListener('pointercancel', stop);
-  button.addEventListener('click', (event) => {
-    if (!suppressClick) return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    suppressClick = false;
-  }, true);
 }
 
 function snapGameWindow(index, pointerX, pointerY) {
@@ -1527,11 +1458,13 @@ els.slots.forEach((dom, index) => {
       bridge.slotAction(index, 'wake');
       applySplit();
       scheduleLayout();
+      showToast(`ปลุกจอ #${index + 1} แล้ว`, 'info');
     } else if (action === 'close') {
       state.closed[index] = true;
       state.hidden[index] = false;
       bridge.slotAction(index, 'close');
       syncScreens();
+      showToast(`ปิดจอ #${index + 1} แล้ว`, 'success');
     } else if (action === 'maximize') {
       toggleMaximize(index);
     } else if (action === 'hide') {
@@ -1539,6 +1472,7 @@ els.slots.forEach((dom, index) => {
       applySplit();
       scheduleLayout();
       bridge.slotAction(index, 'hide');
+      showToast(`หลับจอ #${index + 1} แล้ว`, 'info');
     } else {
       bridge.slotAction(index, action);
     }
@@ -1546,44 +1480,16 @@ els.slots.forEach((dom, index) => {
 });
 
 const toolsButton = document.getElementById('btn-tools');
-setupToolToolbarDrag('selected', toolsButton);
-toolsButton.addEventListener('click', () => {
-  const name = state.selectedTool;
-  if (state.tools[name] && !state.detachedTools[name]) setToolOpen(name, false);
-  else selectToolTab(name);
-});
 
-const toolsMenu = document.getElementById('tool-menu');
-function closeToolsMenu() {
-  if (!toolsMenu || toolsMenu.hidden) return;
-  toolsMenu.hidden = true;
-  toolsButton.setAttribute('aria-expanded', 'false');
-}
-if (toolsMenu) {
+
+// เปิดเมนูเครื่องมือแบบ native (แสดงเหนือ BrowserViews)
+if (toolsButton) {
   toolsButton.addEventListener('click', (event) => {
     event.stopPropagation();
-    const willOpen = toolsMenu.hidden;
-    if (willOpen) {
-      const rect = toolsButton.getBoundingClientRect();
-      toolsMenu.style.top = `${Math.round(rect.bottom + 6)}px`;
-      toolsMenu.style.right = `${Math.round(window.innerWidth - rect.right)}px`;
-    }
-    toolsMenu.hidden = !willOpen;
-    toolsButton.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
-  });
-  toolsMenu.addEventListener('click', (event) => {
-    const item = event.target.closest('[data-tool-menu]');
-    if (!item) return;
-    selectToolTab(item.dataset.toolMenu);
-    closeToolsMenu();
-  });
-  document.addEventListener('pointerdown', (event) => {
-    if (!toolsMenu.hidden && !event.target.closest('.tool-menu-group')) closeToolsMenu();
-  });
-  document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') closeToolsMenu();
+    bridge.showToolsMenu();
   });
 }
+
 
 if (els.swap) {
   els.swap.addEventListener('click', () => {
@@ -1618,6 +1524,25 @@ if (els.screenMinus) {
 if (els.screenPlus) {
   els.screenPlus.addEventListener('click', () => setScreenCount(openScreenCount() + 1));
 }
+
+// Empty state: เปิดจอ #1
+const emptyOpenScreen = document.getElementById('empty-open-screen');
+if (emptyOpenScreen) {
+  emptyOpenScreen.addEventListener('click', () => setScreenCount(1));
+}
+// Empty state: เปิด 2 จอ
+const emptyOpenTwo = document.getElementById('empty-open-two');
+if (emptyOpenTwo) {
+  emptyOpenTwo.addEventListener('click', () => setScreenCount(2));
+}
+// Empty state: เปิดเครื่องมือ
+Array.from(document.querySelectorAll('[data-empty-tool]')).forEach((button) => {
+  button.addEventListener('click', () => {
+    const name = button.dataset.emptyTool;
+    if (!name) return;
+    selectToolTab(name);
+  });
+});
 
 els.names.forEach((label, index) => {
   if (!label) return;
@@ -2035,11 +1960,12 @@ bridge.onSlotOverlayPointer((payload) => {
 bridge.onSlotOverlayAction((payload) => {
   if (!payload || !Number.isInteger(payload.index) || !els.slots[payload.index]) return;
   const { index, action } = payload;
-  if (action === 'close') {
+    if (action === 'close') {
     state.closed[index] = true;
     state.hidden[index] = false;
     bridge.slotAction(index, 'close');
     syncScreens();
+    showToast(`ปิดจอ #${index + 1} แล้ว`, 'success');
     return;
   }
   if (action === 'maximize') {
@@ -2055,15 +1981,26 @@ bridge.onSlotOverlayAction((payload) => {
   }
   if (action === 'sleep') {
     bridge.slotAction(index, state.slots[index].sleeping ? 'wake' : 'sleep');
-  } else if (action === 'reload' || action === 'mute' || action === 'helper') {
-    bridge.slotAction(index, action);
+  } else   if (action === 'reload') {
+    bridge.slotAction(index, 'reload');
+    showToast(`รีเฟรชจอ #${index + 1} แล้ว`, 'info');
+  } else if (action === 'mute') {
+    const wasMuted = state.slots[index]?.muted;
+    bridge.slotAction(index, 'mute');
+    showToast((wasMuted ? 'เปิดเสียง' : 'ปิดเสียง') + `จอ #${index + 1} แล้ว`, 'info');
+  } else if (action === 'helper') {
+    bridge.slotAction(index, 'helper');
   }
 });
 
 bridge.onNight((night) => {
   if (!night || typeof night !== 'object') return;
+  const wasActive = state.night.active;
   state.night = { ...state.night, ...night };
   renderNight();
+  if (state.night.active !== wasActive) {
+    showToast(state.night.active ? 'เปิด Night Mode แล้ว' : 'ปิด Night Mode แล้ว', 'info');
+  }
   if (!state.night.active) scheduleLayout();
 });
 
@@ -2106,6 +2043,11 @@ bridge.onUpdate((update) => {
 
 bridge.onBot(renderBot);
 bridge.onWorkspace(renderWorkspace);
+bridge.onToastInline((msg) => {
+  if (!msg) return;
+  if (typeof msg === 'string') { showToast(msg, 'info'); return; }
+  showToast(String(msg.message || msg.text || ''), msg.type || 'info', msg.duration || 3000);
+});
 bridge.onTools((tools) => {
   const open = new Set((tools && tools.open) || []);
   state.tools = Object.fromEntries(TOOL_KEYS.map((name) => [name, open.has(name)]));
@@ -2290,4 +2232,65 @@ setInterval(() => {
     scheduleLayout();
   }
 }, 1000);
+}
+
+// Toast notification system (inline toast อยู่ใน topbar ซึ่งไม่โดน BrowserViews บัง)
+// รองรับ queue: toast ใหม่จะรอให้ toast เดิมหายก่อน แล้วค่อยแสดง; robust ต่อ rapid calls
+const toastQueue = [];
+let toastBusy = false;
+let toastFadeTimer = null;
+function showToast(message, type = 'info', duration = 3000) {
+  const safeDuration = Math.max(0, Number(duration) || 0);
+  toastQueue.push({ message: String(message ?? ''), type: type || 'info', duration: safeDuration });
+  if (!toastBusy) processToastQueue();
+}
+function resetToastState(toast) {
+  if (toast) {
+    if (toast._timer) { clearTimeout(toast._timer); toast._timer = null; }
+    if (toastFadeTimer) { clearTimeout(toastFadeTimer); toastFadeTimer = null; }
+    toast.classList.remove('is-leaving');
+    toast.hidden = true;
+  }
+  toastBusy = false;
+}
+function processToastQueue() {
+  const toast = document.getElementById('toast-inline');
+  if (!toast) { toastQueue.length = 0; toastBusy = false; return; }
+  if (toastQueue.length === 0) { resetToastState(toast); return; }
+  // clear any pending timers from a previous toast
+  if (toast._timer) { clearTimeout(toast._timer); toast._timer = null; }
+  if (toastFadeTimer) { clearTimeout(toastFadeTimer); toastFadeTimer = null; }
+  toastBusy = true;
+  const { message, type, duration } = toastQueue.shift();
+  toast.textContent = message;
+  toast.className = `toast-inline ${type}`;
+  toast.hidden = false;
+  // restart fade-in
+  toast.style.animation = 'none';
+  // force reflow
+  void toast.offsetWidth;
+  toast.style.animation = '';
+  if (duration <= 0) {
+    // immediate dismiss path
+    toastFadeTimer = setTimeout(() => {
+      toast.classList.add('is-leaving');
+      toastFadeTimer = setTimeout(() => {
+        toast.classList.remove('is-leaving');
+        toast.hidden = true;
+        toastFadeTimer = null;
+        processToastQueue();
+      }, 220);
+    }, 0);
+    return;
+  }
+  toast._timer = setTimeout(() => {
+    toast._timer = null;
+    toast.classList.add('is-leaving');
+    toastFadeTimer = setTimeout(() => {
+      toast.classList.remove('is-leaving');
+      toast.hidden = true;
+      toastFadeTimer = null;
+      processToastQueue();
+    }, 220);
+  }, duration);
 }

@@ -264,6 +264,11 @@ function mountNightCampHelper() {
       .tab-hint { margin: 2px 0 9px; color: #93a6c2; font-size: 11.5px; line-height: 1.5; }
       .test-actions { display: grid; gap: 7px; }
       .test-actions button { width: 100%; min-height: 32px; }
+      .test-log { list-style: none; margin: 4px 0 6px; padding: 0; max-height: 90px; overflow-y: auto;
+        border: 1px solid #2b3d5a; border-radius: 6px; background: #0d1929; padding: 4px 6px; font-size: 10.5px; }
+      .test-log li { padding: 2px 0; border-bottom: 1px dashed #1f2f4a; color: #a9c6e5; }
+      .test-log li:last-child { border-bottom: 0; }
+      .test-log time { color: #7c8aa4; margin-right: 4px; font-variant-numeric: tabular-nums; }
       button[data-map-picker] { background: #22344f; color: #eaf1ff; border: 1px solid #3a4e6f; }
       button[data-map-picker]:hover { background: #2c4463; }
       .map-picker-actions select { background: #0e1a2b; color: #eaf1ff; border: 1px solid #3a4e6f; }
@@ -377,6 +382,9 @@ function mountNightCampHelper() {
         <label class="discord-mute"><input type="checkbox" data-no-discord> ไม่ส่งข้อความ Discord</label>
         <small>สถานะล่าสุด</small>
         <p role="status" data-test-status>พร้อม</p>
+        <small>บันทึกทดสอบ (ล่าสุด 5 รายการ)</small>
+        <ul class="test-log" data-test-log></ul>
+        <button type="button" data-test-copy title="คัดลอกสถานะและบันทึกทดสอบทั้งหมด">คัดลอกบันทึก</button>
       </div>
       <div class="tab-panel" data-helper-panel="history" hidden>
         <p class="tab-hint">ประวัติฟาร์ม สถานะล่าสุด และเสียงแจ้งเตือนเมื่อบอทหยุดเอง</p>
@@ -513,9 +521,29 @@ function mountNightCampHelper() {
   const testSellButton = root.querySelector('[data-test-sell]');
   const testDiscordButton = root.querySelector('[data-test-discord]');
   const goShopButton = root.querySelector('[data-go-shop]');
+  const testLogEntries = [];
+  function renderTestLog() {
+    if (!testLogList) return;
+    const items = testLogEntries.slice(-5).reverse();
+    testLogList.replaceChildren(...items.map(entry => {
+      const li = document.createElement('li');
+      const time = document.createElement('time');
+      const at = new Date(entry.at);
+      time.textContent = at.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+      li.append(time, document.createTextNode(entry.message));
+      return li;
+    }));
+    if (!items.length) {
+      const li = document.createElement('li');
+      li.textContent = 'ยังไม่มีบันทึก';
+      testLogList.replaceChildren(li);
+    }
+  }
   const loadButton = root.querySelector('[data-load-maps]');
   const status = root.querySelector('[role="status"]');
   const testStatus = root.querySelector('[data-test-status]');
+  const testLogList = root.querySelector('[data-test-log]');
+  const testCopyButton = root.querySelector('[data-test-copy]');
   const maps = new Map(starterMaps.map(entry => [entry.name, entry]));
   const cachedMaps = Array.isArray(preferences.catalog) ? preferences.catalog : [];
   for (const entry of cachedMaps) {
@@ -1406,7 +1434,11 @@ function mountNightCampHelper() {
 
   function say(message) {
     status.textContent = message;
-    if (testStatus) testStatus.textContent = message;
+    const stamped = `${new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })} · ${message}`;
+    if (testStatus) testStatus.textContent = stamped;
+    testLogEntries.push({ at: Date.now(), message: String(message || '') });
+    if (testLogEntries.length > 50) testLogEntries.shift();
+    renderTestLog();
     title.textContent = run ? 'MR.Camp · ทำงานอยู่' : 'MR.Camp';
     if (trackingFarm) recordFarmEvent(message);
   }
@@ -3705,24 +3737,29 @@ function mountNightCampHelper() {
     return startHelper(signal => farm(signal, destination, sellToggle.checked), destination);
   });
 
-  document.addEventListener('nightcamp-helper:toast', event => {
-    if (event.target !== document || typeof event.detail !== 'string') return;
-    say(event.detail.slice(0, 220));
-  });
-
   testRepairButton.addEventListener('click', () => {
     if (!nightCampLicense.allowed() || run || scanning || recording) return;
+    console.log('__NIGHTCAMP_HELPER_TEST_START__' + JSON.stringify({ at: Date.now(), action: 'repair' }));
     void startHelper(async signal => {
       await repairAtCamp(signal, farmStepRunner(signal));
+      console.log('__NIGHTCAMP_HELPER_TEST_DONE__' + JSON.stringify({ at: Date.now(), action: 'repair', result: 'ok' }));
       return 'ทดสอบซ่อมอาวุธเสร็จ';
+    }).catch(err => {
+      console.log('__NIGHTCAMP_HELPER_TEST_ERROR__' + JSON.stringify({ at: Date.now(), action: 'repair', error: String(err && err.message || err) }));
+      say('ทดสอบซ่อมอาวุธไม่สำเร็จ');
     });
   });
 
   testSellButton.addEventListener('click', () => {
     if (!nightCampLicense.allowed() || run || scanning || recording) return;
+    console.log('__NIGHTCAMP_HELPER_TEST_START__' + JSON.stringify({ at: Date.now(), action: 'sell' }));
     void startHelper(async signal => {
       await sellMaterials(signal);
+      console.log('__NIGHTCAMP_HELPER_TEST_DONE__' + JSON.stringify({ at: Date.now(), action: 'sell', result: 'ok' }));
       return 'ทดสอบขายของเสร็จ';
+    }).catch(err => {
+      console.log('__NIGHTCAMP_HELPER_TEST_ERROR__' + JSON.stringify({ at: Date.now(), action: 'sell', error: String(err && err.message || err) }));
+      say('ทดสอบขายของไม่สำเร็จ');
     });
   });
 
@@ -3735,10 +3772,36 @@ function mountNightCampHelper() {
     try {
       console.log('__NIGHTCAMP_HELPER_DISCORD_TEST__' + JSON.stringify({ at: Date.now() }));
       say('ส่งคำขอทดสอบ Discord แล้ว · ดู DM');
-    } catch {
+    } catch (err) {
+      console.log('__NIGHTCAMP_HELPER_TEST_ERROR__' + JSON.stringify({ at: Date.now(), action: 'discord', error: String(err && err.message || err) }));
       say('ส่งคำขอทดสอบ Discord ไม่ได้');
     }
   });
+
+  if (testCopyButton) {
+    testCopyButton.addEventListener('click', async () => {
+      const lines = [
+        `MR.Camp test log — ${new Date().toLocaleString('th-TH')}`,
+        `สถานะล่าสุด: ${testStatus ? testStatus.textContent : ''}`,
+        '',
+        ...testLogEntries.map(e => `${new Date(e.at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })} · ${e.message}`)
+      ];
+      const text = lines.join('\n');
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text);
+          say('คัดลอกบันทึกแล้ว');
+        } else {
+          say('ไม่รองรับการคัดลอกในเบราว์เซอร์นี้');
+        }
+      } catch (err) {
+        console.log('__NIGHTCAMP_HELPER_TEST_ERROR__' + JSON.stringify({ at: Date.now(), action: 'copy', error: String(err && err.message || err) }));
+        say('คัดลอกไม่สำเร็จ');
+      }
+    });
+  }
+
+
 
   goShopButton.addEventListener('click', async () => {
     if (!nightCampLicense.allowed() || scanning || recording || shopTripPending || modeSelect.value !== 'farm') return;

@@ -38,6 +38,26 @@
     .hero h1 span { color: var(--gold); }
     .hero p { margin: 5px 0 0; color: var(--muted); font-size: 12px; }
     .hero-badges { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+
+    .quick-nav {
+      display: flex; flex-wrap: wrap; gap: 6px;
+      margin: 0 0 16px; padding: 8px 10px;
+      border: 1px solid var(--line); border-radius: 10px;
+      background: rgba(13, 19, 32, 0.8);
+      backdrop-filter: blur(4px);
+      position: sticky; top: 0; z-index: 10;
+    }
+    .quick-nav a {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 4px 10px; border-radius: 6px;
+      color: #b9c7dc; font-size: 11px; font-weight: 600;
+      text-decoration: none; transition: all .15s ease;
+      border: 1px solid transparent;
+    }
+    .quick-nav a:hover {
+      color: var(--gold); background: var(--gold-soft);
+      border-color: rgba(255, 179, 71, .3);
+    }
     .pill {
       display: inline-flex; align-items: center; gap: 6px;
       padding: 4px 9px; border-radius: 999px;
@@ -155,7 +175,16 @@
       </div>
     </header>
 
-    <section class="card accent">
+    <nav class="quick-nav">
+      <a href="#settings">⚙️ ตั้งค่า</a>
+      <a href="#buttons">🔘 ปุ่ม</a>
+      <a href="#hotkeys">⌨️ คีย์ลัด</a>
+      <a href="#features">✨ ฟีเจอร์</a>
+      <a href="#taskmanager">📊 Task Manager</a>
+      <a href="#gamekeys">🎮 ปุ่มในเกม</a>
+    </nav>
+
+    <section class="card accent" id="settings">
       <h2>ตั้งค่าการเชื่อมต่อ</h2>
       <p class="lead">กรอกครั้งเดียวแล้วกดบันทึก — ใช้ร่วมกับ Night Mode และ MR.Camp</p>
       <div class="settings-grid">
@@ -179,14 +208,14 @@
       <p class="note">ค่าเหล่านี้เก็บไว้ในเครื่องนี้แบบเข้ารหัส · ช่อง Token/Key เว้นว่าง = ไม่เปลี่ยนค่าเดิม</p>
     </section>
 
-    <section class="card">
+    <section class="card" id="buttons">
       <h2>ปุ่มที่ใช้บ่อย</h2>
       <div class="grid">
         <div><span class="face">☾ หลับ</span><span><b>หลับ</b> — พักจอ ลดงานและเสียง เกมไม่หลุด</span></div>
         <div><span class="face">☀ ตื่น</span><span><b>ตื่น</b> — กลับมาเล่นต่อทันที</span></div>
         <div><span class="face">—</span><span><b>ซ่อน</b> — ซ่อนจอชั่วคราว เกมยังทำงาน</span></div>
         <div><span class="face">⤢</span><span><b>ขยาย</b> — เต็มพื้นที่ / คืนขนาด</span></div>
-        <div><span class="face">✕</span><span><b>ปิดจอ</b> — คืน RAM เปิดใหม่ได้ (กด 2 ครั้งเพื่อยืนยัน)</span></div>
+        <div><span class="face">✕</span><span><b>ปิดจอ</b> — คืน RAM เปิดใหม่ได้ (กดครั้งเดียว)</span></div>
         <div><span class="face">⋯</span><span><b>เพิ่มเติม</b> — รีเฟรช · เสียง · ส่งบิลด์ · MR.Camp</span></div>
         <div><span class="face">📖</span><span>วิกิ / บิ้ว / คู่มือ และเทเลเมทรี</span></div>
         <div><span class="face">☾ Night Mode</span><span>พักทั้งสองจอพร้อมกัน</span></div>
@@ -194,13 +223,13 @@
       <p class="note">สีเลขจอ — เขียว ออนไลน์ · เหลือง กำลังโหลด · ม่วง หลับ · แดง มีปัญหา</p>
     </section>
 
-    <section class="card">
+    <section class="card" id="hotkeys">
       <h2>คีย์ลัดของ NightCamp Dual</h2>
       <div class="hotkeys" id="hotkey-list"></div>
       <div id="hotkey-message"></div>
     </section>
 
-    <section class="card">
+    <section class="card" id="features">
       <h2>โปรแกรมทำอะไรได้</h2>
       <p>• เล่นสองจอพร้อมกัน คนละเซสชัน<br />
          • หลับ/Night Mode ประหยัดไฟและ RAM โดยไม่รีโหลดเกม<br />
@@ -217,7 +246,7 @@
          • คีย์ลัด — กด “เปลี่ยน” ด้านบน</p>
     </section>
 
-    <section class="card">
+    <section class="card" id="taskmanager">
       <h2>Task Manager: แต่ละ NightCamp Dual คืออะไร</h2>
       <p>Task Manager จะขึ้นชื่อ “NightCamp Dual” เหมือนกันทุกแถว เพราะเป็น process ลูกของ Electron — แยกได้จากขนาด RAM และประเภทงาน:</p>
       <div class="grid">
@@ -231,7 +260,7 @@
       <p class="note">ถ้าเห็นแถว RAM สูงผิดปกติ ให้ดูว่าเป็นจอเกมจอไหน แล้วปิดจอนั้นหรือกดหลับเพื่อคืน RAM</p>
     </section>
 
-    <section class="card">
+    <section class="card" id="gamekeys">
       <h2>ปุ่มในเกม</h2>
       <div class="keys">
         <div><kbd>W A S D</kbd><span>เดิน</span></div>

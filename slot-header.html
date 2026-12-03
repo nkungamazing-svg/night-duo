@@ -226,27 +226,11 @@
     document.addEventListener('pointerup', finish, true);
     document.addEventListener('pointercancel', finish, true);
     const closeButton = document.querySelector('[data-action="close"]');
-    let closeConfirmTimer = 0;
-    const resetCloseConfirm = () => {
-      clearTimeout(closeConfirmTimer);
-      closeConfirmTimer = 0;
-      closeButton.classList.remove('confirming');
-      closeButton.title = 'ปิดจอนี้ (คืนแรม)';
-      closeButton.setAttribute('aria-label', 'ปิดจอนี้');
-    };
-    // ปิดจอต้องกดสองครั้ง: ครั้งแรกเปลี่ยนเป็นโหมดยืนยัน ครั้งที่สองจึงปิดจริง
+    // ปิดจอครั้งเดียว
     closeButton.addEventListener('click', (event) => {
       event.preventDefault();
       event.stopImmediatePropagation();
-      if (closeButton.classList.contains('confirming')) {
-        resetCloseConfirm();
-        api.action(index, 'close');
-        return;
-      }
-      closeButton.classList.add('confirming');
-      closeButton.title = 'กดอีกครั้งเพื่อยืนยันปิดจอ';
-      closeButton.setAttribute('aria-label', 'กดอีกครั้งเพื่อยืนยันปิดจอ');
-      closeConfirmTimer = setTimeout(resetCloseConfirm, 2600);
+      api.action(index, 'close');
     }, true);
     document.querySelector('[data-menu]').addEventListener('click', () => api.menu(index));
     document.querySelectorAll('[data-action]:not([data-action="close"])').forEach((button) => {
