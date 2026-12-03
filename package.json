@@ -15,7 +15,8 @@
     "test": "node --test test/night-power.test.js test/thai-patterns.test.js test/urls.test.js test/versions.test.js",
     "check": "npm test",
     "publish:release": "electron-builder --win nsis --publish always",
-    "release": "powershell -NoProfile -ExecutionPolicy Bypass -File ./publish.ps1"
+    "release": "powershell -NoProfile -ExecutionPolicy Bypass -File ./publish.ps1",
+    "announce": "node scripts/announce-discord.js"
   },
   "build": {
     "appId": "com.nightcamp.dual",
@@ -30,7 +31,6 @@
     },
     "files": [
       "main.js",
-      "discord-presence.js",
       "slot-header.html",
       "slot-header-preload.js",
       "tool-header.html",

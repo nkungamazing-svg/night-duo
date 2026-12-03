@@ -42,6 +42,11 @@ if ($code -ne 0) {
 }
 
 Write-Host ''
+Write-Host ' กำลังประกาศใน Discord (ถ้าตั้งค่าไว้)...' -ForegroundColor Cyan
+npm run announce 2>&1 | ForEach-Object { Write-Host "   $_" }
+if ($LASTEXITCODE -ne 0) { Write-Host '   (ข้าม: ยังไม่ได้ตั้งค่า Discord announce)' -ForegroundColor Yellow }
+
+Write-Host ''
 Write-Host ' อัปโหลดเสร็จแล้ว! ตรวจ draft release ได้ที่:' -ForegroundColor Green
 Write-Host ' https://github.com/nkungamazing-svg/night-duo/releases'
 Start-Process 'https://github.com/nkungamazing-svg/night-duo/releases'
