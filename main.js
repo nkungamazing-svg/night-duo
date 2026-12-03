@@ -29,7 +29,6 @@ const { pathToFileURL } = require('node:url');
 const { autoUpdater } = require('electron-updater');
 const { searchWiki, loadWikiData, isKnownItemName, getWikiStatus, getWikiMaps } = require('./wiki-data');
 const { BotManager } = require('./bot');
-const { DiscordPresence } = require('./discord-presence');
 const helperBridge = require('./helper-bridge');
 const telemetryHost = require('./telemetry/host');
 const { createLogger } = require('./lib/logger');
@@ -4658,11 +4657,8 @@ function onReady() {
   helperBridge.registerAssets();
   app.setAppUserModelId('com.nightcamp.dual');
   appendLog('session.log', `start v${app.getVersion()} packaged=${app.isPackaged}`);
-  discordPresence = new DiscordPresence({
-    version: app.getVersion(),
-    onStatus: (message) => appendLog('discord.log', message)
-  });
-  discordPresence.start();
+  // Discord Presence ปิดไว้เพื่อประหยัดแรม (ไม่เชื่อม Discord IPC)
+  // ยังส่ง DM แจ้งเตือนได้ผ่าน REST ด้วย Bot Token
   // ไม่เปิด Discord Gateway: บอทออฟไลน์เพื่อประหยัดแรม แต่ยังส่ง DM ได้ผ่าน REST
   app.on('child-process-gone', (_event, details) => {
     const type = String((details && details.type) || 'unknown');
