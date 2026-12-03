@@ -381,9 +381,16 @@ function renderWorkspaceTabs() {
     item.setAttribute('role', 'button');
     item.setAttribute('tabindex', '0');
     item.setAttribute('aria-pressed', isActive ? 'true' : 'false');
-    const dot = document.createElement('span');
-    dot.className = 'ws-tab-dot' + (tab.sleeping ? ' is-sleeping' : ' is-awake') + (tab.id === 'tools' ? ' is-tool' : '');
-    item.append(dot);
+    if (tab.sleeping) {
+      const moon = document.createElement('span');
+      moon.className = 'ws-tab-moon';
+      moon.textContent = '☽'; // ☽
+      item.append(moon);
+    } else {
+      const dot = document.createElement('span');
+      dot.className = 'ws-tab-dot' + (tab.id === 'tools' ? ' is-tool' : ' is-awake');
+      item.append(dot);
+    }
     const label = document.createElement('span');
     label.textContent = tab.label;
     item.append(label);
@@ -1269,7 +1276,8 @@ function syncScreens() {
 function renderEmptyState() {
   if (!els.emptyState) return;
   // แสดงเมื่อไม่มีจอเกมเปิดอยู่ (ทุก slot ถูกปิด/ซ่อน) และไม่ได้อยู่ใน Night Mode
-  const anyOpen = state.closed.some((closed, index) => !closed && !state.hidden[index]);
+  const anyToolOpen = Object.values(state.tools).some(Boolean);
+  const anyOpen = anyToolOpen || state.closed.some((closed, index) => !closed && !state.hidden[index]);
   const night = state.night && state.night.active;
   els.emptyState.hidden = anyOpen || night;
   // ปิด/ซ่อนทุกจอแล้ว ไม่ต้องเหลือแผงจอค้างอยู่ด้านหลัง
