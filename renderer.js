@@ -1339,7 +1339,8 @@ function renderEmptyState() {
   if (!els.emptyState) return;
   // แสดงเมื่อไม่มีจอเกมเปิดอยู่ (ทุก slot ถูกปิด/ซ่อน) และไม่ได้อยู่ใน Night Mode
   const anyToolOpen = Object.values(state.tools).some(Boolean);
-  const anyOpen = anyToolOpen || state.closed.some((closed, index) => !closed && !state.hidden[index]);
+  // จอที่หลับ (hidden) ยัง "มีอยู่" (ปลุกได้จากแท็บ) → ไม่ถือว่าเป็นหน้าว่าง
+  const anyOpen = anyToolOpen || state.closed.some((closed) => !closed);
   const night = state.night && state.night.active;
   els.emptyState.hidden = anyOpen || night;
   // ปิด/ซ่อนทุกจอแล้ว ไม่ต้องเหลือแผงจอค้างอยู่ด้านหลัง
