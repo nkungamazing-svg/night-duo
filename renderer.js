@@ -446,8 +446,16 @@ function renderWorkspaceTabs() {
         const closeId = closeTarget.dataset.tabClose;
         if (closeId === 'tools') {
           for (const name of [...state.openTools]) {
-            if (TOOL_KEYS.includes(name)) bridge.closeTool(name);
+            if (TOOL_KEYS.includes(name)) {
+              state.tools[name] = false;
+              if (state.selectedTool === name) state.selectedTool = null;
+              state.openTools = state.openTools.filter((n) => n !== name);
+              bridge.closeTool(name);
+            }
           }
+          renderToolWindows();
+          updateToolsButton();
+          saveUi();
           return;
         }
         if (closeId && closeId.startsWith('game')) {
@@ -1611,8 +1619,20 @@ function setupToolWindowControls() {
       resize.addEventListener('pointercancel', stop);
     });
   }
-  document.querySelectorAll('[data-tool-hide],[data-tool-close]').forEach((button) => {
-    button.addEventListener('click', () => setToolOpen(button.dataset.toolHide || button.dataset.toolClose, false));
+  document.querySelectorAll('[data-tool-hide]').forEach((button) => {
+    button.addEventListener('click', () => setToolOpen(button.dataset.toolHide, false));
+  });
+  document.querySelectorAll('[data-tool-close]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const name = button.dataset.toolClose;
+      state.tools[name] = false;
+      if (state.selectedTool === name) state.selectedTool = null;
+      state.openTools = (state.openTools || []).filter((n) => n !== name);
+      bridge.closeTool(name);
+      renderToolWindows();
+      updateToolsButton();
+      saveUi();
+    });
   });
   document.querySelectorAll('[data-tool-maximize]').forEach((button) => {
     button.addEventListener('click', () => toggleToolMaximize(button.dataset.toolMaximize));
@@ -2349,8 +2369,18 @@ bridge.onToolOverlayAction((payload) => {
     toggleToolMaximize(payload.tool);
     return;
   }
+  if (payload.action === 'hide') {
+    setToolOpen(payload.tool, false);
+    return;
+  }
   // ปุ่ม ✕ บนหัวหน้าต่าง = ปิดจริง (ทำลาย WebContents) ไม่ใช่แค่ซ่อน
+  state.tools[payload.tool] = false;
+  if (state.selectedTool === payload.tool) state.selectedTool = null;
+  state.openTools = (state.openTools || []).filter((n) => n !== payload.tool);
   bridge.closeTool(payload.tool);
+  renderToolWindows();
+  updateToolsButton();
+  saveUi();
 });
 setupBotPanels();
 setupGameWindowControls();
