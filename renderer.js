@@ -348,7 +348,7 @@ function renderWorkspaceTabs() {
     if (state.closed[index]) continue;
     const slot = state.slots[index];
     const sleeping = Boolean(state.hidden[index] || (slot && slot.sleeping));
-    tabs.push({ id: `game${index + 1}`, label: sleeping ? `จอ #${index + 1} · หลับ` : `จอ #${index + 1}`, closable: true, sleeping });
+    tabs.push({ id: `game${index + 1}`, label: `จอ #${index + 1}`, closable: true, sleeping });
   }
   const anyToolOpen = (Array.isArray(state.openTools) && state.openTools.some((name) => TOOL_KEYS.includes(name))) || Object.values(state.tools).some(Boolean);
   if (anyToolOpen) {

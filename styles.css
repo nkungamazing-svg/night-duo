@@ -148,9 +148,9 @@ button {
 }
 
 .ws-tab.is-sleeping {
-  color: #4a5568;
-  font-style: italic;
-  opacity: 0.75;
+  color: #7dd3fc;
+  font-style: normal;
+  opacity: 1;
 }
 
 .ws-tab-dot {
