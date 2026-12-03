@@ -412,11 +412,14 @@ function renderWorkspaceTabs() {
         if (sleeping) {
           state.hidden[idx] = false;
           state.closed[idx] = false;
+          if (state.slots[idx]) state.slots[idx].sleeping = false;
           bridge.slotAction(idx, 'wake');
           bridge.activateWorkspace(`game${idx + 1}`);
+          setTimeout(() => { try { scheduleLayout(); } catch {} }, 120);
         } else {
           state.hidden[idx] = true;
           state.closed[idx] = false;
+          if (state.slots[idx]) state.slots[idx].sleeping = true;
           bridge.slotAction(idx, 'hide');
           if (state.workspace === `game${idx + 1}`) bridge.activateWorkspace('games');
         }
@@ -1238,15 +1241,25 @@ function setScreenCount(target) {
       if (state.closed[index] || (state.hidden[index] && newlyAdded)) {
         state.closed[index] = false;
         state.hidden[index] = false;
+        if (state.slots[index]) state.slots[index].sleeping = false;
         bridge.slotAction(index, 'wake');
+      } else if (state.hidden[index] && !newlyAdded) {
+        // จอหลับอยู่แล้ว: คงหลับ แต่ sync state.slots ให้ตรง
+        if (state.slots[index]) state.slots[index].sleeping = true;
+      } else {
+        if (state.slots[index]) state.slots[index].sleeping = false;
       }
     } else if (!state.closed[index]) {
       state.closed[index] = true;
       state.hidden[index] = false;
+      if (state.slots[index]) state.slots[index].sleeping = false;
       bridge.slotAction(index, 'close');
     }
   }
   syncScreens();
+  // บังคับ push layout ซ้ำหลัง wake (async) เพื่อให้จอใหม่ได้ bounds แน่นอน
+  setTimeout(() => { try { scheduleLayout(); } catch {} }, 120);
+  setTimeout(() => { try { scheduleLayout(); } catch {} }, 400);
   if (next > prevOpen) {
     showToast(`เปิดจอเพิ่มเป็น ${next} จอ`, 'success');
   } else if (next < prevOpen) {
