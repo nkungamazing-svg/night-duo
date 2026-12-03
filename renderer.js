@@ -350,7 +350,9 @@ function renderWorkspaceTabs() {
     const sleeping = Boolean(state.hidden[index] || (slot && slot.sleeping));
     tabs.push({ id: `game${index + 1}`, label: `จอ #${index + 1}`, closable: true, sleeping });
   }
-  const anyToolOpen = (Array.isArray(state.openTools) && state.openTools.some((name) => TOOL_KEYS.includes(name))) || Object.values(state.tools).some(Boolean);
+  // แท็บเครื่องมือแสดงตาม state.tools (renderer-owned) เท่านั้น
+  // เพื่อไม่ให้ main ส่ง workspace:state ที่ค้าง (stale) ทำให้แท็บกลับมาหลังกด ×
+  const anyToolOpen = Object.values(state.tools).some(Boolean);
   if (anyToolOpen) {
     tabs.push({ id: 'tools', label: '⚙ เครื่องมือ', closable: true, sleeping: false });
   }
@@ -534,7 +536,7 @@ function reorderTab(draggedId, targetId) {
     if (state.closed[index]) continue;
     push(`game${index + 1}`);
   }
-  if ((Array.isArray(state.openTools) && state.openTools.some((name) => TOOL_KEYS.includes(name))) || Object.values(state.tools).some(Boolean)) push('tools');
+  if (Object.values(state.tools).some(Boolean)) push('tools');
   const from = current.indexOf(draggedId);
   const to = current.indexOf(targetId);
   if (from < 0 || to < 0) return;
@@ -931,7 +933,16 @@ function pushLayout() {
 function renderWorkspace(workspace) {
   const active = workspace && ['games', 'game1', 'game2', 'game3', 'game4', ...TOOL_KEYS].includes(workspace.active) ? workspace.active : 'games';
   state.workspace = active;
-  if (workspace && Array.isArray(workspace.opened)) state.openTools = workspace.opened;
+  if (workspace && Array.isArray(workspace.opened)) {
+    state.openTools = workspace.opened;
+    // sync renderer-owned tool state from main's open views (wiki/planner/manual)
+    // so the tools tab reflects reality even after async workspace:state
+    state.tools.wiki = workspace.opened.includes('wiki');
+    state.tools.planner = workspace.opened.includes('planner');
+    state.tools.manual = workspace.opened.includes('manual');
+    if (!state.tools.wiki) { state.tools.help = false; state.tools.telemetry = false; }
+    if (state.tools.wiki && !state.selectedTool) state.selectedTool = 'wiki';
+  }
   const gameWorkspace = active === 'games' || /^game[1-4]$/.test(active);
   els.slotsRoot.hidden = !gameWorkspace;
   renderToolWindows();
