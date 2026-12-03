@@ -445,28 +445,7 @@ function renderWorkspaceTabs() {
         event.stopPropagation();
         const closeId = closeTarget.dataset.tabClose;
         if (closeId === 'tools') {
-          for (const name of [...state.openTools]) {
-            if (TOOL_KEYS.includes(name)) {
-              state.tools[name] = false;
-              if (name === 'wiki') {
-                state.tools.wiki = false;
-                state.tools.help = false;
-                state.tools.telemetry = false;
-              }
-              if (state.selectedTool === name) state.selectedTool = null;
-              state.openTools = state.openTools.filter((n) => n !== name);
-              bridge.closeTool(name);
-            }
-          }
-          if (!state.openTools.some((n) => TOOL_KEYS.includes(n))) {
-            for (const k of TOOL_KEYS) state.tools[k] = false;
-            state.selectedTool = null;
-          }
-          renderToolWindows();
-          renderWorkspaceTabs();
-          renderEmptyState();
-          updateToolsButton();
-          saveUi();
+          closeAllTools();
           return;
         }
 
@@ -922,7 +901,7 @@ function pushLayout() {
 function renderWorkspace(workspace) {
   const active = workspace && ['games', 'game1', 'game2', 'game3', 'game4', ...TOOL_KEYS].includes(workspace.active) ? workspace.active : 'games';
   state.workspace = active;
-  if (workspace && Array.isArray(workspace.opened)) state.openTools = workspace.opened;
+  if (workspace && Array.isArray(workspace.opened) && !_closingAllTools) state.openTools = workspace.opened;
   const gameWorkspace = active === 'games' || /^game[1-4]$/.test(active);
   els.slotsRoot.hidden = !gameWorkspace;
   renderToolWindows();
@@ -1087,6 +1066,26 @@ function setToolOpen(name, open, focus = true) {
   }
   bridge.setToolVisible(name, Boolean(open));
   renderToolWindows();
+  updateToolsButton();
+  saveUi();
+}
+
+// ปิดเครื่องมือทั้งหมด (ทุก view) ให้แท็บ "เครื่องมือ" หายไปด้วย
+let _closingAllTools = false;
+function closeAllTools() {
+  _closingAllTools = true;
+  setTimeout(() => { _closingAllTools = false; }, 1000);
+  for (const name of [...(state.openTools || [])]) {
+    if (TOOL_KEYS.includes(name)) {
+      bridge.closeTool(name === 'help' || name === 'telemetry' ? 'wiki' : name);
+    }
+  }
+  for (const k of TOOL_KEYS) state.tools[k] = false;
+  state.selectedTool = null;
+  state.openTools = [];
+  renderToolWindows();
+  renderWorkspaceTabs();
+  renderEmptyState();
   updateToolsButton();
   saveUi();
 }
@@ -1639,34 +1638,8 @@ function setupToolWindowControls() {
   });
   document.querySelectorAll('[data-tool-close]').forEach((button) => {
     button.addEventListener('click', () => {
-      const name = button.dataset.toolClose;
-      // pseudo-tools (help/telemetry) ride on the wiki view — close the backing view too
-      const realView = (name === 'help' || name === 'telemetry') ? 'wiki' : name;
-      state.tools[name] = false;
-      if (name === 'help' || name === 'telemetry') {
-        state.tools.wiki = false;
-        state.tools.help = false;
-        state.tools.telemetry = false;
-      }
-      if (realView === 'wiki') {
-        state.tools.wiki = false;
-        state.tools.help = false;
-        state.tools.telemetry = false;
-      }
-      if (state.selectedTool === name || (realView === 'wiki' && ['wiki','help','telemetry'].includes(state.selectedTool))) {
-        state.selectedTool = null;
-      }
-      state.openTools = (state.openTools || []).filter((n) => n !== name && n !== realView);
-      bridge.closeTool(realView);
-      if (!state.openTools.some((n) => TOOL_KEYS.includes(n))) {
-        for (const k of TOOL_KEYS) state.tools[k] = false;
-        state.selectedTool = null;
-      }
-      renderToolWindows();
-      renderWorkspaceTabs();
-      renderEmptyState();
-      updateToolsButton();
-      saveUi();
+      // ปุ่ม ✕ = ปิดเครื่องมือทั้งหมด (แท็บหายไปด้วย)
+      closeAllTools();
     });
   });
   document.querySelectorAll('[data-tool-maximize]').forEach((button) => {
@@ -2408,27 +2381,8 @@ bridge.onToolOverlayAction((payload) => {
     setToolOpen(payload.tool, false);
     return;
   }
-  // ปุ่ม ✕ บนหัวหน้าต่าง = ปิดจริง (ทำลาย WebContents) ไม่ใช่แค่ซ่อน
-  const _tool = payload.tool;
-  const _realView = (_tool === 'help' || _tool === 'telemetry') ? 'wiki' : _tool;
-  state.tools[_tool] = false;
-  if (_realView === 'wiki') {
-    state.tools.wiki = false;
-    state.tools.help = false;
-    state.tools.telemetry = false;
-  }
-  if (state.selectedTool === _tool || (_realView === 'wiki' && ['wiki','help','telemetry'].includes(state.selectedTool))) state.selectedTool = null;
-  state.openTools = (state.openTools || []).filter((n) => n !== _tool && n !== _realView);
-  bridge.closeTool(_realView);
-  if (!state.openTools.some((n) => TOOL_KEYS.includes(n))) {
-    for (const k of TOOL_KEYS) state.tools[k] = false;
-    state.selectedTool = null;
-  }
-  renderToolWindows();
-  renderWorkspaceTabs();
-  renderEmptyState();
-  updateToolsButton();
-  saveUi();
+  // ปุ่ม ✕ บนหัวหน้าต่าง = ปิดเครื่องมือทั้งหมด (แท็บหายไปด้วย)
+  closeAllTools();
 });
 setupBotPanels();
 setupGameWindowControls();
