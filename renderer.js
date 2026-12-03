@@ -424,11 +424,15 @@ function renderWorkspaceTabs() {
           bridge.activateWorkspace('games');
           setTimeout(() => { try { scheduleLayout(); } catch {} }, 120);
         } else {
-          state.hidden[idx] = true;
-          state.closed[idx] = false;
-          if (state.slots[idx]) state.slots[idx].sleeping = true;
-          bridge.slotAction(idx, 'hide');
-          if (state.workspace === `game${idx + 1}`) bridge.activateWorkspace('games');
+          // แท็บ = นำจอนั้นมาบนสุด (ไม่ซ่อน) — ซ่อนทำผ่านปุ่ม หลับ บนหัวจอ
+          state.frontWindow = idx;
+          if (state.workspace !== 'games' && state.workspace !== 'free') {
+            state.workspace = 'games';
+            els.slotsRoot.hidden = false;
+            els.toolHost.hidden = true;
+            bridge.activateWorkspace('games');
+          }
+          focusGameWindow(idx);
         }
         syncScreens();
         return;
