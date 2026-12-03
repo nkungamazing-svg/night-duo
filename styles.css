@@ -775,13 +775,6 @@ body.night-mode .workspace-tabs {
   grid-template-columns: minmax(0, 1fr);
 }
 
-.slots.mode-single .slot:not(.is-single) {
-  display: none;
-}
-
-.slots.mode-single {
-  grid-template-columns: minmax(0, 1fr);
-}
 
 .slot.closed {
   display: none;

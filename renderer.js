@@ -83,7 +83,6 @@ if (savedUi.screenLayoutVersion !== 2) {
 
 const state = {
   mode: savedUi.mode || 'split',
-  singleIndex: 0,
   slots: Array.from({ length: SLOT_COUNT }, (_, index) => createSlotState(index)),
   totalRam: 0,
   power: Array.from({ length: SLOT_COUNT }, () => null),
@@ -340,19 +339,23 @@ function renderTopbar() {
 
 const TOOL_LABELS = { wiki: 'วิกิเกม', planner: 'จำลองบิ้ว', manual: 'คู่มือ by JAMESMER', help: 'คู่มือการใช้งาน', telemetry: 'เทเลเมทรี' };
 
+function awakeScreenIndices() {
+  const out = [];
+  state.closed.forEach((closed, index) => {
+    const slot = state.slots[index];
+    if (closed || state.hidden[index] || (slot && slot.sleeping)) return;
+    out.push(index);
+  });
+  return out;
+}
+
 function renderWorkspaceTabs() {
   const root = els.workspaceTabs;
   if (!root) return;
-  const awakeIndices = [];
-  state.closed.forEach((closed, index) => {
-    const slot = state.slots[index];
-    const asleep = closed || state.hidden[index] || (slot && slot.sleeping);
-    if (!asleep) awakeIndices.push(index);
-  });
-  const awakeCount = awakeIndices.length;
+  const awakeIndices = awakeScreenIndices();
   const tabs = [];
   for (const index of awakeIndices) {
-    tabs.push({ id: `game${index + 1}`, label: `จอ #${index + 1}`, closable: true, gameIndex: index });
+    tabs.push({ id: `game${index + 1}`, label: `จอ #${index + 1}`, closable: true });
   }
   for (const name of state.openTools) {
     if (TOOL_KEYS.includes(name)) tabs.push({ id: name, label: TOOL_LABELS[name] || name, closable: true });
@@ -361,9 +364,8 @@ function renderWorkspaceTabs() {
   for (let index = 0; index < state.closed.length; index += 1) {
     if (state.closed[index]) continue;
     const slot = state.slots[index];
-    const asleep = Boolean(state.hidden[index] || (slot && slot.sleeping));
-    if (!asleep) continue;
-    tabs.push({ id: `wake:${index}`, label: `จอ #${index + 1} · หลับ`, closable: false, wakeIndex: index });
+    if (!(state.hidden[index] || (slot && slot.sleeping))) continue;
+    tabs.push({ id: `wake:${index}`, label: `จอ #${index + 1} · หลับ`, closable: false });
   }
   const order = state.tabOrder;
   tabs.sort((a, b) => {
@@ -374,10 +376,8 @@ function renderWorkspaceTabs() {
   root.replaceChildren(...tabs.map((tab) => {
     const toolOpen = Object.entries(state.tools).some(([name, open]) => open && (state.detachedTools[name] || name === state.selectedTool));
     let isActive;
-    if (tab.id === 'games') {
-      isActive = !toolOpen && state.workspace === 'games' && awakeCount > 1;
-    } else if (tab.id.startsWith('game')) {
-      isActive = !toolOpen && (state.workspace === tab.id || (state.workspace === 'games' && (awakeCount === 1 || tab.gameIndex === state.frontWindow)));
+    if (tab.id.startsWith('game')) {
+      isActive = !toolOpen && (state.workspace === tab.id || (state.workspace === 'games' && awakeIndices.length === 1));
     } else if (tab.id.startsWith('wake:')) {
       isActive = false;
     } else {
@@ -415,9 +415,9 @@ function renderWorkspaceTabs() {
         }
         return;
       }
-      if (tab.id === 'games' || tab.id.startsWith('game')) {
-        for (const name of state.openTools) bridge.setToolVisible(name, false);
-        bridge.activateWorkspace(tab.id);
+      if (tab.id.startsWith('game')) {
+        const idx = Number(tab.id.slice(4)) - 1;
+        if (Number.isInteger(idx) && idx >= 0) focusGameWindow(idx);
         return;
       }
       selectToolTab(tab.id);
@@ -427,7 +427,7 @@ function renderWorkspaceTabs() {
       if (closeTarget) {
         event.stopPropagation();
         const closeId = closeTarget.dataset.tabClose;
-        if (closeId && closeId.startsWith('game') && closeId !== 'games') {
+        if (closeId && closeId.startsWith('game')) {
           const idx = Number(closeId.slice(4)) - 1;
           if (Number.isInteger(idx) && idx >= 0) {
             state.closed[idx] = true;
@@ -472,14 +472,7 @@ function reorderTab(draggedId, targetId) {
   const seen = new Set();
   const push = (id) => { if (id && !seen.has(id)) { seen.add(id); current.push(id); } };
   for (const id of state.tabOrder) push(id);
-  const awakeIndices = [];
-  state.closed.forEach((closed, index) => {
-    if (closed) return;
-    const slot = state.slots[index];
-    if (state.hidden[index] || (slot && slot.sleeping)) return;
-    awakeIndices.push(index);
-  });
-  for (const index of awakeIndices) push(`game${index + 1}`);
+  for (const index of awakeScreenIndices()) push(`game${index + 1}`);
   for (const name of state.openTools) push(name);
   const from = current.indexOf(draggedId);
   const to = current.indexOf(targetId);
@@ -880,12 +873,6 @@ function renderWorkspace(workspace) {
   if (workspace && Array.isArray(workspace.opened)) state.openTools = workspace.opened;
   const gameWorkspace = active === 'games' || /^game[1-4]$/.test(active);
   els.slotsRoot.hidden = !gameWorkspace;
-  if (/^game\d+$/.test(active)) {
-    state.mode = 'single';
-    state.singleIndex = Math.max(0, Number(active.slice(4)) - 1);
-  } else if (active === 'games' && state.mode === 'single') {
-    state.mode = 'split';
-  }
   renderToolWindows();
   applyMode();
   scheduleLayout();
@@ -1140,12 +1127,9 @@ function applySplit() {
   }
   els.slots.forEach((dom, index) => {
     // เหลือจอเดียวในโหมดแบ่งจอ = เต็มพื้นที่; โหมดอิสระยังย่อ/ย้าย/ปรับขนาดได้
-    const singleFull = state.mode === 'single' && index === state.singleIndex;
-    const box = singleFull
+    const box = open.length === 1 && open[0] === index && state.mode !== 'free'
       ? { x: 0, y: 0, w: 1, h: 1 }
-      : (open.length === 1 && open[0] === index && state.mode !== 'free'
-        ? { x: 0, y: 0, w: 1, h: 1 }
-        : state.windows[index]);
+      : state.windows[index];
     if (!box) return;
     dom.root.style.left = `${box.x * 100}%`;
     dom.root.style.top = `${box.y * 100}%`;
@@ -1267,11 +1251,8 @@ function startRename(index) {
 }
 
 function applyMode() {
-  els.slotsRoot.classList.remove('mode-split', 'mode-left', 'mode-right', 'mode-single');
+  els.slotsRoot.classList.remove('mode-split', 'mode-left', 'mode-right');
   els.slotsRoot.classList.add(`mode-${state.mode}`);
-  els.slots.forEach((dom, index) => {
-    dom.root.classList.toggle('is-single', state.mode === 'single' && index === state.singleIndex);
-  });
 
   document.querySelectorAll('.segmented [data-mode]').forEach((button) => {
     button.classList.toggle('active', button.dataset.mode === state.mode);
