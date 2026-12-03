@@ -593,13 +593,20 @@
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
             <span>แท็บ Workspace: sleep / close / นำขึ้นบน</span>
           </div>
+          <div class="empty-feature">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+            <span>หลับ = ปลุกได้ · ปิด = เปิดใหม่</span>
+          </div>
+          <div class="empty-feature">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M6 12h.01M10 12h.01M14 12h.01M18 12h.01M6 16h12"/></svg>
+            <span>คีย์ลัดปรับได้ · เครื่องมือ 5 ตัว</span>
+          </div>
         </div>
-        <div class="empty-actions" id="empty-open-actions">
-          <button class="btn primary" id="empty-open-screen" type="button">เปิดจอ #1</button>
-          <button class="btn ghost" id="empty-open-two" type="button">เปิด 2 จอ</button>
-          <button class="btn ghost" id="empty-open-three" type="button">เปิด 3 จอ</button>
+        <div class="empty-actions" id="empty-screen-actions">
+          <button class="btn primary" data-empty-screen="0" type="button">เปิดจอ1</button>
+          <button class="btn primary" data-empty-screen="1" type="button">เปิดจอ2</button>
+          <button class="btn primary" data-empty-screen="2" type="button">เปิดจอ3</button>
         </div>
-        <div class="empty-actions" id="empty-wake-actions" hidden></div>
         <p class="empty-hint" id="empty-hint">หลับ = ซ่อนชั่วคราว (ปลุกได้จากแท็บ) · ปิด = ทำลาย view (เปิดใหม่)</p>
         <div class="empty-tools">
           <span class="empty-tools-label">เปิดเครื่องมือ</span>

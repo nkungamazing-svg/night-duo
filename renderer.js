@@ -1351,40 +1351,32 @@ function renderEmptyState() {
     const gameWorkspace = state.workspace === 'games' || /^game[1-4]$/.test(state.workspace);
     els.slotsRoot.hidden = !gameWorkspace || !awakeExists;
   }
-  // ปุ่ม: ถ้ามีจอหลับ → ปลุกได้; ถ้าไม่มี → เปิดจอใหม่
-  const openActions = document.getElementById('empty-open-actions');
-  const wakeActions = document.getElementById('empty-wake-actions');
+  const screenActions = document.getElementById('empty-screen-actions');
   const subtitle = els.emptyState ? els.emptyState.querySelector('.empty-subtitle') : null;
-  if (openActions && wakeActions) {
-    if (sleepingIndices.length > 0) {
-      openActions.hidden = true;
-      wakeActions.hidden = false;
-      wakeActions.innerHTML = '';
-      sleepingIndices.forEach((idx) => {
-        const b = document.createElement('button');
-        b.className = 'btn wake';
-        b.type = 'button';
-        b.textContent = `☀ ปลุกจอ #${idx + 1}`;
-        b.addEventListener('click', () => {
-          state.hidden[idx] = false;
-          state.closed[idx] = false;
-          if (state.slots[idx]) state.slots[idx].sleeping = false;
-          bridge.slotAction(idx, 'wake');
-          state.workspace = 'games';
-          els.slotsRoot.hidden = false;
-          els.toolHost.hidden = true;
-          bridge.activateWorkspace('games');
-          setTimeout(() => { try { scheduleLayout(); } catch {} }, 120);
-          syncScreens();
-        });
-        wakeActions.append(b);
-      });
-      if (subtitle) subtitle.textContent = 'มีจอที่หลับอยู่ — ปลุกเพื่อเล่นต่อ';
-    } else {
-      openActions.hidden = false;
-      wakeActions.hidden = true;
-      wakeActions.innerHTML = '';
-      if (subtitle) subtitle.textContent = 'ยังไม่มีจอเกมที่เปิดอยู่';
+  if (screenActions) {
+    Array.from(screenActions.querySelectorAll('[data-empty-screen]')).forEach((btn) => {
+      const idx = Number(btn.dataset.emptyScreen);
+      if (!Number.isInteger(idx) || idx < 0 || idx >= SLOT_COUNT) return;
+      const sleeping = !state.closed[idx] && state.hidden[idx];
+      const closed = state.closed[idx];
+      const awake = !closed && !state.hidden[idx];
+      btn.disabled = false;
+      btn.classList.remove('primary', 'wake', 'opened');
+      if (awake) {
+        btn.classList.add('opened');
+        btn.textContent = `● เปิดแล้ว จอ${idx + 1}`;
+        btn.disabled = true;
+      } else if (sleeping) {
+        btn.classList.add('wake');
+        btn.textContent = `☀ ปลุกจอ${idx + 1}`;
+      } else {
+        btn.classList.add('primary');
+        btn.textContent = `เปิดจอ${idx + 1}`;
+      }
+    });
+    if (subtitle) {
+      if (sleepingIndices.length > 0) subtitle.textContent = 'มีจอที่หลับอยู่ — ปลุกเพื่อเล่นต่อ';
+      else subtitle.textContent = 'ยังไม่มีจอเกมที่เปิดอยู่';
     }
   }
 }
@@ -1876,19 +1868,32 @@ if (els.screenPlus) {
 }
 
 // Empty state: เปิดจอ #1
-const emptyOpenScreen = document.getElementById('empty-open-screen');
-if (emptyOpenScreen) {
-  emptyOpenScreen.addEventListener('click', () => setScreenCount(1));
-}
-// Empty state: เปิด 2 จอ
-const emptyOpenTwo = document.getElementById('empty-open-two');
-if (emptyOpenTwo) {
-  emptyOpenTwo.addEventListener('click', () => setScreenCount(2));
-}
-const emptyOpenThree = document.getElementById('empty-open-three');
-if (emptyOpenThree) {
-  emptyOpenThree.addEventListener('click', () => setScreenCount(3));
-}
+Array.from(document.querySelectorAll('[data-empty-screen]')).forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const idx = Number(btn.dataset.emptyScreen);
+    if (!Number.isInteger(idx) || idx < 0 || idx >= SLOT_COUNT) return;
+    if (state.closed[idx]) {
+      // เปิดจอเดียว (ไม่ปิดจออื่น)
+      state.closed[idx] = false;
+      state.hidden[idx] = false;
+      if (state.slots[idx]) state.slots[idx].sleeping = false;
+      bridge.slotAction(idx, 'wake');
+      showToast(`เปิดจอ ${idx + 1}`, 'success', 1200);
+    } else if (state.hidden[idx]) {
+      state.hidden[idx] = false;
+      state.closed[idx] = false;
+      if (state.slots[idx]) state.slots[idx].sleeping = false;
+      bridge.slotAction(idx, 'wake');
+      showToast(`ปลุกจอ ${idx + 1}`, 'success', 1200);
+    }
+    state.workspace = 'games';
+    els.slotsRoot.hidden = false;
+    els.toolHost.hidden = true;
+    bridge.activateWorkspace('games');
+    setTimeout(() => { try { scheduleLayout(); } catch {} }, 120);
+    syncScreens();
+  });
+});
 // Empty state: เปิดเครื่องมือ
 Array.from(document.querySelectorAll('[data-empty-tool]')).forEach((button) => {
   button.addEventListener('click', () => {

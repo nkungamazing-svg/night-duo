@@ -583,6 +583,14 @@ body.night-mode .workspace-tabs {
   filter: brightness(1.09);
 }
 
+.btn.opened {
+  border-color: transparent;
+  background: rgba(255, 255, 255, 0.08);
+  color: #9aa6c0;
+  cursor: default;
+  box-shadow: none;
+}
+
 .btn.ghost {
   background: rgba(255, 255, 255, 0.03);
 }
