@@ -350,7 +350,8 @@ function renderWorkspaceTabs() {
     const sleeping = Boolean(state.hidden[index] || (slot && slot.sleeping));
     tabs.push({ id: `game${index + 1}`, label: sleeping ? `จอ #${index + 1} · หลับ` : `จอ #${index + 1}`, closable: true, sleeping });
   }
-  if (Array.isArray(state.openTools) && state.openTools.some((name) => TOOL_KEYS.includes(name))) {
+  const anyToolOpen = (Array.isArray(state.openTools) && state.openTools.some((name) => TOOL_KEYS.includes(name))) || Object.values(state.tools).some(Boolean);
+  if (anyToolOpen) {
     tabs.push({ id: 'tools', label: 'เครื่องมือ', closable: true, sleeping: false });
   }
   const order = state.tabOrder;
@@ -504,7 +505,7 @@ function reorderTab(draggedId, targetId) {
     if (state.closed[index]) continue;
     push(`game${index + 1}`);
   }
-  if (Array.isArray(state.openTools) && state.openTools.some((name) => TOOL_KEYS.includes(name))) push('tools');
+  if ((Array.isArray(state.openTools) && state.openTools.some((name) => TOOL_KEYS.includes(name))) || Object.values(state.tools).some(Boolean)) push('tools');
   const from = current.indexOf(draggedId);
   const to = current.indexOf(targetId);
   if (from < 0 || to < 0) return;
@@ -901,7 +902,7 @@ function pushLayout() {
 function renderWorkspace(workspace) {
   const active = workspace && ['games', 'game1', 'game2', 'game3', 'game4', ...TOOL_KEYS].includes(workspace.active) ? workspace.active : 'games';
   state.workspace = active;
-  if (workspace && Array.isArray(workspace.opened) && !_closingAllTools) state.openTools = workspace.opened;
+  if (workspace && Array.isArray(workspace.opened)) state.openTools = workspace.opened;
   const gameWorkspace = active === 'games' || /^game[1-4]$/.test(active);
   els.slotsRoot.hidden = !gameWorkspace;
   renderToolWindows();
@@ -1071,10 +1072,7 @@ function setToolOpen(name, open, focus = true) {
 }
 
 // ปิดเครื่องมือทั้งหมด (ทุก view) ให้แท็บ "เครื่องมือ" หายไปด้วย
-let _closingAllTools = false;
 function closeAllTools() {
-  _closingAllTools = true;
-  setTimeout(() => { _closingAllTools = false; }, 1000);
   for (const name of [...(state.openTools || [])]) {
     if (TOOL_KEYS.includes(name)) {
       bridge.closeTool(name === 'help' || name === 'telemetry' ? 'wiki' : name);
