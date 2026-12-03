@@ -87,9 +87,9 @@ button {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   height: 100%;
-  padding: 0 4px;
+  padding: 0 6px;
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: thin;
@@ -104,29 +104,31 @@ button {
   align-items: center;
   gap: 6px;
   height: 100%;
-  padding: 0 10px;
+  padding: 0 14px;
   border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
-  background: transparent;
-  color: var(--muted);
-  font-size: 12px;
+  border-bottom: 3px solid transparent;
+  border-radius: 6px 6px 0 0;
+  background: rgba(255, 255, 255, 0.04);
+  color: #c9d1e0;
+  font-size: 13px;
   font-family: inherit;
-  font-weight: 500;
+  font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
   flex: none;
   user-select: none;
-  transition: color 0.12s ease, border-color 0.12s ease;
+  transition: color 0.12s ease, border-color 0.12s ease, background 0.12s ease;
 }
 
 .ws-tab:hover {
-  color: var(--text);
+  color: #ffd184;
+  background: rgba(255, 179, 71, 0.08);
 }
 
 .ws-tab.is-active {
   color: #ffd184;
   border-bottom-color: #ffb347;
+  background: rgba(255, 179, 71, 0.12);
 }
 
 .ws-tab-add {
