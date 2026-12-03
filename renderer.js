@@ -417,7 +417,14 @@ function renderWorkspaceTabs() {
       }
       if (tab.id.startsWith('game')) {
         const idx = Number(tab.id.slice(4)) - 1;
-        if (Number.isInteger(idx) && idx >= 0) focusGameWindow(idx);
+        if (Number.isInteger(idx) && idx >= 0) {
+          // กดแท็บจอที่เปิดอยู่ = ซ่อน (ไม่ใช่ขยาย/โฟกัส)
+          state.hidden[idx] = true;
+          state.closed[idx] = false;
+          bridge.slotAction(idx, 'hide');
+          if (state.workspace === `game${idx + 1}`) bridge.activateWorkspace('games');
+          syncScreens();
+        }
         return;
       }
       selectToolTab(tab.id);
