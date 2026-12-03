@@ -31,7 +31,6 @@
     </defs>
   </svg>
   <header class="bar" id="bar">
-    <strong class="title" id="title">วิกิเกม NightCamp</strong>
     <nav class="tabs" aria-label="แท็บเครื่องมือ">
       <button class="tab" data-tab="wiki">วิกิเกม</button>
       <button class="tab" data-tab="planner">จำลองบิ้ว</button>
@@ -57,7 +56,6 @@
     const api = window.toolHeader;
     const bar = document.getElementById('bar');
     let suppressTabClick = false;
-    document.getElementById('title').textContent = tool === 'wiki' ? 'วิกิเกม NightCamp' : tool === 'planner' ? 'จำลองบิ้ว' : tool === 'help' ? 'คู่มือการใช้งาน' : tool === 'telemetry' ? 'เทเลเมทรี' : 'คู่มือ by JAMESMER';
     document.querySelectorAll('[data-tab]').forEach((tab) => {
       tab.classList.toggle('active', tab.dataset.tab === tool);
       tab.addEventListener('click', (event) => {

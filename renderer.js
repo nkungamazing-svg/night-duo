@@ -339,33 +339,19 @@ function renderTopbar() {
 
 const TOOL_LABELS = { wiki: 'วิกิเกม', planner: 'จำลองบิ้ว', manual: 'คู่มือ by JAMESMER', help: 'คู่มือการใช้งาน', telemetry: 'เทเลเมทรี' };
 
-function awakeScreenIndices() {
-  const out = [];
-  state.closed.forEach((closed, index) => {
-    const slot = state.slots[index];
-    if (closed || state.hidden[index] || (slot && slot.sleeping)) return;
-    out.push(index);
-  });
-  return out;
-}
-
 function renderWorkspaceTabs() {
   const root = els.workspaceTabs;
   if (!root) return;
-  const awakeIndices = awakeScreenIndices();
   const tabs = [];
-  for (const index of awakeIndices) {
-    tabs.push({ id: `game${index + 1}`, label: `จอ #${index + 1}`, closable: true });
-  }
-  if (Array.isArray(state.openTools) && state.openTools.some((name) => TOOL_KEYS.includes(name))) {
-    tabs.push({ id: 'tools', label: 'เครื่องมือ', closable: true });
-  }
-  // จอที่ถูก "ซ่อน/หลับ" (ไม่ใช่ปิด) แสดงเป็นแท็บเพื่อกดปลุกกลับมา
+  // จอเกม: แท็บอยู่ที่เดิม (ไม่เลื่อนไปหลัง) — สถานะหลับ/ตื่นแสดงด้วยข้อความ/สไตล์
   for (let index = 0; index < state.closed.length; index += 1) {
     if (state.closed[index]) continue;
     const slot = state.slots[index];
-    if (!(state.hidden[index] || (slot && slot.sleeping))) continue;
-    tabs.push({ id: `wake:${index}`, label: `จอ #${index + 1} · หลับ`, closable: false });
+    const sleeping = Boolean(state.hidden[index] || (slot && slot.sleeping));
+    tabs.push({ id: `game${index + 1}`, label: sleeping ? `จอ #${index + 1} · หลับ` : `จอ #${index + 1}`, closable: true, sleeping });
+  }
+  if (Array.isArray(state.openTools) && state.openTools.some((name) => TOOL_KEYS.includes(name))) {
+    tabs.push({ id: 'tools', label: 'เครื่องมือ', closable: true, sleeping: false });
   }
   const order = state.tabOrder;
   tabs.sort((a, b) => {
@@ -377,16 +363,18 @@ function renderWorkspaceTabs() {
     const toolOpen = Object.entries(state.tools).some(([name, open]) => open && (state.detachedTools[name] || name === state.selectedTool));
     let isActive;
     if (tab.id.startsWith('game')) {
-      isActive = !toolOpen && (state.workspace === tab.id || (state.workspace === 'games' && awakeIndices.length === 1));
+      const idx = Number(tab.id.slice(4)) - 1;
+      const slot = state.slots[idx];
+      const sleeping = Boolean(tab.sleeping || state.hidden[idx] || (slot && slot.sleeping));
+      const awakeCount = tabs.filter((t) => t.id.startsWith('game') && !t.sleeping).length;
+      isActive = !sleeping && !toolOpen && (state.workspace === tab.id || (state.workspace === 'games' && awakeCount === 1));
     } else if (tab.id === 'tools') {
       isActive = Object.values(state.tools).some(Boolean);
-    } else if (tab.id.startsWith('wake:')) {
-      isActive = false;
     } else {
       isActive = Boolean(state.tools[tab.id]) && (state.detachedTools[tab.id] || state.selectedTool === tab.id);
     }
     const item = document.createElement('div');
-    item.className = 'ws-tab' + (isActive ? ' is-active' : '');
+    item.className = 'ws-tab' + (isActive ? ' is-active' : '') + (tab.sleeping ? ' is-sleeping' : '');
     item.dataset.tabId = tab.id;
     item.draggable = true;
     item.setAttribute('role', 'button');
@@ -405,28 +393,23 @@ function renderWorkspaceTabs() {
       item.append(close);
     }
     const activate = () => {
-      if (tab.id.startsWith('wake:')) {
-        const idx = Number(tab.id.split(':')[1]);
-        if (Number.isInteger(idx)) {
+      if (tab.id.startsWith('game')) {
+        const idx = Number(tab.id.slice(4)) - 1;
+        if (!Number.isInteger(idx) || idx < 0) return;
+        const slot = state.slots[idx];
+        const sleeping = Boolean(state.hidden[idx] || (slot && slot.sleeping));
+        if (sleeping) {
           state.hidden[idx] = false;
           state.closed[idx] = false;
           bridge.slotAction(idx, 'wake');
-          bridge.activateWorkspace('games');
-          renderWorkspaceTabs();
-          renderEmptyState();
-        }
-        return;
-      }
-      if (tab.id.startsWith('game')) {
-        const idx = Number(tab.id.slice(4)) - 1;
-        if (Number.isInteger(idx) && idx >= 0) {
-          // กดแท็บจอที่เปิดอยู่ = ซ่อน (ไม่ใช่ขยาย/โฟกัส)
+          bridge.activateWorkspace(`game${idx + 1}`);
+        } else {
           state.hidden[idx] = true;
           state.closed[idx] = false;
           bridge.slotAction(idx, 'hide');
           if (state.workspace === `game${idx + 1}`) bridge.activateWorkspace('games');
-          syncScreens();
         }
+        syncScreens();
         return;
       }
       if (tab.id === 'tools') {
@@ -439,7 +422,7 @@ function renderWorkspaceTabs() {
             }
           }
         } else {
-          const target = state.selectedTool && state.openTools.includes(state.selectedTool)
+          const target = state.selectedTool && Array.isArray(state.openTools) && state.openTools.includes(state.selectedTool)
             ? state.selectedTool
             : (Array.isArray(state.openTools) ? state.openTools.find((n) => TOOL_KEYS.includes(n)) : null);
           if (target) {
@@ -473,11 +456,8 @@ function renderWorkspaceTabs() {
             state.closed[idx] = true;
             state.hidden[idx] = false;
             bridge.slotAction(idx, 'close');
-            if (state.workspace === `game${idx + 1}`) bridge.activateWorkspace('games');
             syncScreens();
           }
-        } else if (closeId) {
-          bridge.closeTool(closeId);
         }
         return;
       }
@@ -486,7 +466,8 @@ function renderWorkspaceTabs() {
     item.addEventListener('keydown', (event) => {
       if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
-        activate();
+        const closeTarget = event.target.closest('[data-tab-close]');
+        if (!closeTarget) activate();
       }
     });
     item.addEventListener('dragstart', (event) => {
@@ -494,17 +475,25 @@ function renderWorkspaceTabs() {
       event.dataTransfer.setData('text/plain', tab.id);
       item.classList.add('dragging');
     });
-    item.addEventListener('dragend', () => item.classList.remove('dragging'));
-    item.addEventListener('dragover', (event) => event.preventDefault());
+    item.addEventListener('dragend', () => {
+      item.classList.remove('dragging');
+      document.querySelectorAll('.ws-tab.drag-over').forEach((el) => el.classList.remove('drag-over'));
+    });
+    item.addEventListener('dragover', (event) => {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'move';
+      item.classList.add('drag-over');
+    });
+    item.addEventListener('dragleave', () => item.classList.remove('drag-over'));
     item.addEventListener('drop', (event) => {
       event.preventDefault();
-      const dragged = event.dataTransfer.getData('text/plain');
-      if (!dragged || dragged === tab.id) return;
-      reorderTab(dragged, tab.id);
+      item.classList.remove('drag-over');
+      const draggedId = event.dataTransfer.getData('text/plain');
+      if (draggedId && draggedId !== tab.id) reorderTab(draggedId, tab.id);
     });
     return item;
   }));
-  root.hidden = tabs.length === 0;
+  renderEmptyState();
 }
 
 function reorderTab(draggedId, targetId) {
@@ -512,7 +501,10 @@ function reorderTab(draggedId, targetId) {
   const seen = new Set();
   const push = (id) => { if (id && !seen.has(id)) { seen.add(id); current.push(id); } };
   for (const id of state.tabOrder) push(id);
-  for (const index of awakeScreenIndices()) push(`game${index + 1}`);
+  for (let index = 0; index < state.closed.length; index += 1) {
+    if (state.closed[index]) continue;
+    push(`game${index + 1}`);
+  }
   if (Array.isArray(state.openTools) && state.openTools.some((name) => TOOL_KEYS.includes(name))) push('tools');
   const from = current.indexOf(draggedId);
   const to = current.indexOf(targetId);
@@ -1232,6 +1224,8 @@ function syncScreens() {
   applySplit();
   scheduleLayout();
   saveUi();
+  renderWorkspaceTabs();
+  renderEmptyState();
   // ปิด/เปิดจอระหว่าง Night Mode: การ์ดต้องอัปเดตตามจำนวนจอที่เปิด
   if (state.night.active) renderNight();
   renderWorkspaceTabs();
@@ -1689,7 +1683,10 @@ const toolsButton = document.getElementById('btn-tools');
 if (toolsButton) {
   toolsButton.addEventListener('click', (event) => {
     event.stopPropagation();
-    bridge.showToolsMenu();
+    const target = state.selectedTool && Array.isArray(state.openTools) && state.openTools.includes(state.selectedTool)
+      ? state.selectedTool
+      : 'wiki';
+    bridge.openTool(target);
   });
 }
 

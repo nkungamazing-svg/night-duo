@@ -129,6 +129,11 @@ button {
   border-bottom-color: #ffb347;
 }
 
+.ws-tab.is-sleeping {
+  color: #7a8699;
+  font-style: italic;
+}
+
 .ws-tab.dragging {
   opacity: 0.45;
 }
