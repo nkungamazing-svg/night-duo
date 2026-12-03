@@ -1916,6 +1916,16 @@ body.helper-window {
 .empty-tools-buttons {
   display: flex;
   gap: 6px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.empty-hint {
+  font-size: 11px;
+  color: #93a0b8;
+  text-align: center;
+  margin: 0 0 14px;
+  opacity: 0.85;
 }
 
 @keyframes empty-in {

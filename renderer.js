@@ -1342,14 +1342,50 @@ function renderEmptyState() {
   if (!els.emptyState) return;
   // แสดงเมื่อไม่มีจอเกมเปิดอยู่ (ทุก slot ถูกปิด/ซ่อน) และไม่ได้อยู่ใน Night Mode
   const anyToolOpen = Object.values(state.tools).some(Boolean);
-  // จอที่หลับ (hidden) ยัง "มีอยู่" (ปลุกได้จากแท็บ) → ไม่ถือว่าเป็นหน้าว่าง
-  const anyOpen = anyToolOpen || state.closed.some((closed) => !closed);
+  const awakeExists = state.closed.some((closed, i) => !closed && !state.hidden[i]);
+  const sleepingIndices = state.closed.map((c, i) => (!c && state.hidden[i]) ? i : -1).filter((i) => i >= 0);
+  const anyOpen = anyToolOpen || awakeExists;
   const night = state.night && state.night.active;
   els.emptyState.hidden = anyOpen || night;
-  // ปิด/ซ่อนทุกจอแล้ว ไม่ต้องเหลือแผงจอค้างอยู่ด้านหลัง
   if (els.slotsRoot && !night) {
     const gameWorkspace = state.workspace === 'games' || /^game[1-4]$/.test(state.workspace);
-    els.slotsRoot.hidden = !gameWorkspace || !anyOpen;
+    els.slotsRoot.hidden = !gameWorkspace || !awakeExists;
+  }
+  // ปุ่ม: ถ้ามีจอหลับ → ปลุกได้; ถ้าไม่มี → เปิดจอใหม่
+  const openActions = document.getElementById('empty-open-actions');
+  const wakeActions = document.getElementById('empty-wake-actions');
+  const subtitle = els.emptyState ? els.emptyState.querySelector('.empty-subtitle') : null;
+  if (openActions && wakeActions) {
+    if (sleepingIndices.length > 0) {
+      openActions.hidden = true;
+      wakeActions.hidden = false;
+      wakeActions.innerHTML = '';
+      sleepingIndices.forEach((idx) => {
+        const b = document.createElement('button');
+        b.className = 'btn primary';
+        b.type = 'button';
+        b.textContent = `ปลุกจอ #${idx + 1}`;
+        b.addEventListener('click', () => {
+          state.hidden[idx] = false;
+          state.closed[idx] = false;
+          if (state.slots[idx]) state.slots[idx].sleeping = false;
+          bridge.slotAction(idx, 'wake');
+          state.workspace = 'games';
+          els.slotsRoot.hidden = false;
+          els.toolHost.hidden = true;
+          bridge.activateWorkspace('games');
+          setTimeout(() => { try { scheduleLayout(); } catch {} }, 120);
+          syncScreens();
+        });
+        wakeActions.append(b);
+      });
+      if (subtitle) subtitle.textContent = 'มีจอที่หลับอยู่ — ปลุกเพื่อเล่นต่อ';
+    } else {
+      openActions.hidden = false;
+      wakeActions.hidden = true;
+      wakeActions.innerHTML = '';
+      if (subtitle) subtitle.textContent = 'ยังไม่มีจอเกมที่เปิดอยู่';
+    }
   }
 }
 
@@ -1848,6 +1884,10 @@ if (emptyOpenScreen) {
 const emptyOpenTwo = document.getElementById('empty-open-two');
 if (emptyOpenTwo) {
   emptyOpenTwo.addEventListener('click', () => setScreenCount(2));
+}
+const emptyOpenThree = document.getElementById('empty-open-three');
+if (emptyOpenThree) {
+  emptyOpenThree.addEventListener('click', () => setScreenCount(3));
 }
 // Empty state: เปิดเครื่องมือ
 Array.from(document.querySelectorAll('[data-empty-tool]')).forEach((button) => {

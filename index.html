@@ -587,13 +587,20 @@
           </div>
           <div class="empty-feature">
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-            <span>วิกิ · บิ้ว · คู่มือ · เทเลเมทรี</span>
+            <span>วิกิ · บิ้ว · คู่มือ · เทเลเมทรี · ช่วยเหลือ</span>
+          </div>
+          <div class="empty-feature">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+            <span>แท็บ Workspace: sleep / close / นำขึ้นบน</span>
           </div>
         </div>
-        <div class="empty-actions">
+        <div class="empty-actions" id="empty-open-actions">
           <button class="btn primary" id="empty-open-screen" type="button">เปิดจอ #1</button>
-          <button class="btn ghost small" id="empty-open-two" type="button">+2 จอ</button>
+          <button class="btn ghost" id="empty-open-two" type="button">เปิด 2 จอ</button>
+          <button class="btn ghost" id="empty-open-three" type="button">เปิด 3 จอ</button>
         </div>
+        <div class="empty-actions" id="empty-wake-actions" hidden></div>
+        <p class="empty-hint" id="empty-hint">หลับ = ซ่อนชั่วคราว (ปลุกได้จากแท็บ) · ปิด = ทำลาย view (เปิดใหม่)</p>
         <div class="empty-tools">
           <span class="empty-tools-label">เปิดเครื่องมือ</span>
           <div class="empty-tools-buttons">
