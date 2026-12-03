@@ -357,8 +357,8 @@ function renderWorkspaceTabs() {
   for (const index of awakeIndices) {
     tabs.push({ id: `game${index + 1}`, label: `จอ #${index + 1}`, closable: true });
   }
-  for (const name of state.openTools) {
-    if (TOOL_KEYS.includes(name)) tabs.push({ id: name, label: TOOL_LABELS[name] || name, closable: true });
+  if (Array.isArray(state.openTools) && state.openTools.some((name) => TOOL_KEYS.includes(name))) {
+    tabs.push({ id: 'tools', label: 'เครื่องมือ', closable: true });
   }
   // จอที่ถูก "ซ่อน/หลับ" (ไม่ใช่ปิด) แสดงเป็นแท็บเพื่อกดปลุกกลับมา
   for (let index = 0; index < state.closed.length; index += 1) {
@@ -378,6 +378,8 @@ function renderWorkspaceTabs() {
     let isActive;
     if (tab.id.startsWith('game')) {
       isActive = !toolOpen && (state.workspace === tab.id || (state.workspace === 'games' && awakeIndices.length === 1));
+    } else if (tab.id === 'tools') {
+      isActive = Object.values(state.tools).some(Boolean);
     } else if (tab.id.startsWith('wake:')) {
       isActive = false;
     } else {
@@ -427,6 +429,31 @@ function renderWorkspaceTabs() {
         }
         return;
       }
+      if (tab.id === 'tools') {
+        const anyVisible = Object.values(state.tools).some(Boolean);
+        if (anyVisible) {
+          for (const name of TOOL_KEYS) {
+            if (state.tools[name]) {
+              state.tools[name] = false;
+              bridge.setToolVisible(name, false);
+            }
+          }
+        } else {
+          const target = state.selectedTool && state.openTools.includes(state.selectedTool)
+            ? state.selectedTool
+            : (Array.isArray(state.openTools) ? state.openTools.find((n) => TOOL_KEYS.includes(n)) : null);
+          if (target) {
+            for (const other of TOOL_KEYS) if (other !== target && !state.detachedTools[other]) state.tools[other] = false;
+            state.tools[target] = true;
+            state.selectedTool = target;
+            bridge.setToolVisible(target, true);
+          }
+        }
+        renderToolWindows();
+        updateToolsButton();
+        saveUi();
+        return;
+      }
       selectToolTab(tab.id);
     };
     item.addEventListener('click', (event) => {
@@ -434,6 +461,12 @@ function renderWorkspaceTabs() {
       if (closeTarget) {
         event.stopPropagation();
         const closeId = closeTarget.dataset.tabClose;
+        if (closeId === 'tools') {
+          for (const name of [...state.openTools]) {
+            if (TOOL_KEYS.includes(name)) bridge.closeTool(name);
+          }
+          return;
+        }
         if (closeId && closeId.startsWith('game')) {
           const idx = Number(closeId.slice(4)) - 1;
           if (Number.isInteger(idx) && idx >= 0) {
@@ -480,7 +513,7 @@ function reorderTab(draggedId, targetId) {
   const push = (id) => { if (id && !seen.has(id)) { seen.add(id); current.push(id); } };
   for (const id of state.tabOrder) push(id);
   for (const index of awakeScreenIndices()) push(`game${index + 1}`);
-  for (const name of state.openTools) push(name);
+  if (Array.isArray(state.openTools) && state.openTools.some((name) => TOOL_KEYS.includes(name))) push('tools');
   const from = current.indexOf(draggedId);
   const to = current.indexOf(targetId);
   if (from < 0 || to < 0) return;
