@@ -24,6 +24,7 @@ contextBridge.exposeInMainWorld('api', {
   openTool: (tool) => ipcRenderer.send('tool:open', tool),
   showToolsMenu: () => ipcRenderer.send('tools:show-menu'),
   setToolVisible: (tool, visible) => ipcRenderer.send('tool:visible', { tool, visible }),
+  closeTool: (tool) => ipcRenderer.send('tool:close', tool),
   focusTool: (tool) => ipcRenderer.send('tool:focus', tool),
   activateWorkspace: (workspace) => ipcRenderer.send('workspace:activate', workspace),
 

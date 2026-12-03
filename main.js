@@ -1687,6 +1687,8 @@ function setSlotSleep(slot, sleeping) {
   if (!slot.sleeping) {
     slot.lastSoftRefreshAt = Date.now();
   }
+  // แจ้ง renderer ให้รู้ว่าจอนี้ถูกซ่อน/ปลุก (ใช้กับแท็บ "จอ #N (หลับ)")
+  sendToMain('slot:visibility', { index, hidden: Boolean(slot.sleeping) });
 
 
   if (!slot.sleeping && (!slot.wc || slot.wc.isDestroyed() || slot.wc.isCrashed())) {
@@ -2807,6 +2809,14 @@ function sendToolsState() {
   sendToMain('tools:state', { open });
 }
 
+// ส่งรายการเครื่องมือที่ "เปิดอยู่จริง" (มี WebContents ค้างอยู่) ให้แถบแท็บ
+function sendWorkspaceState() {
+  sendToMain('workspace:state', {
+    active: activeWorkspace,
+    opened: Object.keys(toolViews).filter((key) => Boolean(toolViews[key]))
+  });
+}
+
 // ปิดหน้าต่างเครื่องมือ (วิกิ/บิ้ว) ที่ไม่ใช้งาน — เป็น WebContents ของแอป ไม่ใช่ของเกม
 function closeToolView(tool) {
   if (!TOOL_NAMES.includes(tool)) return;
@@ -2843,19 +2853,16 @@ function closeToolView(tool) {
   toolViews[tool] = null;
   viewOrderSignature = '';
   sendToolsState();
+  sendWorkspaceState();
   reorderContentViews();
 }
 
 function scheduleToolIdleClose(tool, hidden) {
+  // ผู้ใช้เลือก "ไม่ auto-close": ซ่อนแล้วคงเปิดไว้จนกดปิดเอง
+  // เพื่อให้แท็บ/สถานะสะท้อนว่าอะไรยังเปิดอยู่จริง
   if (!TOOL_NAMES.includes(tool)) return;
   clearTimeout(toolIdleTimers[tool]);
   toolIdleTimers[tool] = null;
-  if (!hidden) return;
-  toolIdleTimers[tool] = setTimeout(() => {
-    toolIdleTimers[tool] = null;
-    if (visibleTools[tool]) return;
-    closeToolView(tool);
-  }, TOOL_IDLE_CLOSE_MS);
 }
 
 function setToolVisible(tool, visible) {
@@ -2882,6 +2889,7 @@ function setToolVisible(tool, visible) {
     bringWindowToFront(fallbackKey);
   }
   sendToolsState();
+  sendWorkspaceState();
 }
 
 function focusToolView(tool) {
@@ -3075,6 +3083,7 @@ function createToolView(tool, targetUrl) {
   const entry = { view, headerView, attached: false, headerAttached: false };
   toolViews[tool] = entry;
   ensureWindowZOrder(`tool:${tool}`);
+  sendWorkspaceState();
   view.webContents.setBackgroundThrottling(true);
   view.webContents.on('focus', () => focusToolView(tool));
   view.webContents.setWindowOpenHandler(({ url }) => {
@@ -4031,7 +4040,9 @@ function openProcessWindow() {
   const html = `<!doctype html><html lang="th"><head><meta charset="utf-8"><title>Task Manager · NightCamp Dual</title>
   <style>
     *{box-sizing:border-box;margin:0;padding:0}
-    body{background:#0b111d;color:#e6ecf8;font:13px/1.5 system-ui,sans-serif;padding:16px;overflow:hidden}
+    body{background:#0b111d;color:#e6ecf8;font:13px/1.5 system-ui,sans-serif;padding:16px;overflow:hidden;display:flex;flex-direction:column;height:100vh}
+    .head,.stats,.bar-chart{flex:none}
+    .table-wrap{flex:1 1 auto;min-height:0;overflow:auto;border:1px solid #273043;border-radius:8px}
     .head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
     h1{font-size:18px;color:#ffcb73;font-weight:700}
     .sub{color:#93a1ba;font-size:11.5px;margin-top:2px}
@@ -4064,7 +4075,7 @@ function openProcessWindow() {
     .type-badge.util{background:#1a1a2a;color:#93a1ba}
     .mem-bar{height:4px;border-radius:2px;background:#1d2635;margin-top:3px;overflow:hidden}
     .mem-bar-fill{height:100%;border-radius:2px;transition:width .3s ease}
-    .refresh-row{display:flex;justify-content:space-between;align-items:center;margin-top:10px}
+    .refresh-row{display:flex;justify-content:space-between;align-items:center;margin-top:10px;flex:none;gap:8px;flex-wrap:wrap}
     button{padding:6px 14px;border-radius:6px;border:1px solid #61749a;background:#1a2740;color:#e6ecf8;cursor:pointer;font-size:12px}
     button:hover{background:#243656}
     button:active{transform:translateY(1px)}
@@ -4080,12 +4091,12 @@ function openProcessWindow() {
     <div class="stat"><div class="stat-label">Process</div><div class="stat-value proc" id="procCount">${list.length}</div></div>
   </div>
   <div class="bar-chart" id="barChart"></div>
-  <table><thead><tr>
+  <div class="table-wrap"><table><thead><tr>
     <th onclick="sortBy('label')">Process <span class="sort" id="sort-label">↕</span></th>
     <th onclick="sortBy('pid')">PID <span class="sort" id="sort-pid">↕</span></th>
     <th onclick="sortBy('memoryMB')">RAM <span class="sort" id="sort-memoryMB">↕</span></th>
     <th onclick="sortBy('cpu')">CPU <span class="sort" id="sort-cpu">↕</span></th>
-  </tr></thead><tbody id="tbody"></tbody></table>
+  </tr></thead><tbody id="tbody"></tbody></table></div>
   <div class="refresh-row">
     <label class="auto"><input type="checkbox" id="autoRefresh" checked> อัปเดตอัตโนมัติทุก 2 วินาที</label>
     <div style="display:flex;gap:6px"><button id="btnClearCache">ล้างแคช</button><button id="btnRefresh">รีเฟรช</button><button onclick="window.close()">ปิด</button></div>
@@ -4547,6 +4558,8 @@ function registerIpc() {
     if (!payload || typeof payload !== 'object') return;
     setToolVisible(String(payload.tool || ''), Boolean(payload.visible));
   });
+
+  ipcMain.on('tool:close', (_event, tool) => closeToolView(String(tool || '')));
 
   ipcMain.on('tool:focus', (_event, tool) => focusToolView(String(tool || '')));
 

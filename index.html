@@ -135,34 +135,12 @@
 
     <header class="topbar">
       <div class="topbar-left">
-        <div class="brand">
-          <div class="brand-mark">
-            <img src="build/icon.png" alt="NightCamp Dual" width="48" height="48" />
-          </div>
-          <div class="brand-text">
-            <h1>NightCamp <span>Dual</span></h1>
-          </div>
-        </div>
-        <div class="screen-toggles" role="group" aria-label="สถานะจอ">
+        <div class="screen-toggles" role="group" aria-label="จำนวนจอ">
           <button class="screen-step" id="btn-screen-minus" title="ลดจอ (เหลืออย่างน้อย 1 จอ)" aria-label="ลดจอ">−</button>
-          <button class="screen-chip is-online" data-screen="0" title="จอ #1">
-            <svg class="icon" data-role="chip-icon"><use href="#i-moon" /></svg>
-            <span class="chip-num">1</span>
-            <span class="chip-status" data-role="chip-status">ออนไลน์</span>
-          </button>
-          <button class="screen-chip is-online" data-screen="1" title="จอ #2">
-            <svg class="icon" data-role="chip-icon"><use href="#i-moon" /></svg>
-            <span class="chip-num">2</span>
-            <span class="chip-status" data-role="chip-status">ออนไลน์</span>
-          </button>
-          <button class="screen-chip is-online" data-screen="2" title="จอ #3">
-            <svg class="icon" data-role="chip-icon"><use href="#i-moon" /></svg>
-            <span class="chip-num">3</span>
-            <span class="chip-status" data-role="chip-status">ออนไลน์</span>
-          </button>
           <button class="screen-step" id="btn-screen-plus" title="เพิ่มจอ (สูงสุด 3 จอ)" aria-label="เพิ่มจอ">+</button>
         </div>
       </div>
+      <nav class="workspace-tabs" id="workspace-tabs" aria-label="แท็บหน้าต่าง"></nav>
       <div class="topbar-right">
         <div class="toast-inline" id="toast-inline" role="status" aria-live="polite" aria-atomic="true" hidden></div>
         <div class="top-action-group tool-menu-group" aria-label="เครื่องมือ">

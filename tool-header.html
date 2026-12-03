@@ -6,7 +6,7 @@
   <style>
     * { box-sizing: border-box; }
     html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: transparent; color: #ffd184; font: 600 12px "Segoe UI", sans-serif; user-select: none; }
-    .bar { height: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 7px 3px 8px; border: 1px solid rgba(255,179,71,.55); border-radius: 9px 9px 0 0; background: linear-gradient(120deg, rgba(50,37,22,.99), rgba(22,26,37,.99) 75%); box-shadow: 0 3px 10px #0008; }
+    .bar { height: 100%; display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 3px 7px 3px 8px; border: 1px solid rgba(255,179,71,.55); border-radius: 9px 9px 0 0; background: linear-gradient(120deg, rgba(50,37,22,.99), rgba(22,26,37,.99) 75%); box-shadow: 0 3px 10px #0008; }
     .tabs { align-self: stretch; display: flex; align-items: end; gap: 0; min-width: 0; }
     .tab { width: auto; min-width: 76px; height: 27px; margin-right: -1px; padding: 0 10px; border-radius: 7px 7px 0 0; border-bottom-color: transparent; color: #b9c1d2; background: rgba(8,11,17,.42); }
     .tab.active { color: #ffd184; background: #171b25; border-color: rgba(255,179,71,.45); }
@@ -31,13 +31,6 @@
     </defs>
   </svg>
   <header class="bar" id="bar">
-    <nav class="tabs" aria-label="แท็บเครื่องมือ">
-      <button class="tab" data-tab="wiki">วิกิเกม</button>
-      <button class="tab" data-tab="planner">จำลองบิ้ว</button>
-      <button class="tab" data-tab="manual">คู่มือ</button>
-      <button class="tab" data-tab="telemetry">เทเลเมทรี</button>
-      <button class="tab help-tab" data-tab="help" title="คู่มือปุ่มและคีย์ลัด" aria-label="เปิดคู่มือปุ่มและคีย์ลัด">?</button>
-    </nav>
     <strong class="title" id="title">วิกิเกม NightCamp</strong>
     <div class="actions">
       <button data-action="hide" title="ซ่อนหน้าต่าง" aria-label="ซ่อนหน้าต่าง">

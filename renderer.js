@@ -83,6 +83,7 @@ if (savedUi.screenLayoutVersion !== 2) {
 
 const state = {
   mode: savedUi.mode || 'split',
+  singleIndex: 0,
   slots: Array.from({ length: SLOT_COUNT }, (_, index) => createSlotState(index)),
   totalRam: 0,
   power: Array.from({ length: SLOT_COUNT }, () => null),
@@ -126,6 +127,8 @@ const state = {
   lastUpdateStatus: 'idle',
   bot: null,
   workspace: 'games',
+  openTools: [],
+  tabOrder: Array.isArray(savedUi.tabOrder) ? savedUi.tabOrder : [],
   night: { active: false, throttle: false, powerScan: true, metricsIntervalMs: 10000 }
 };
 // การเปิดครั้งแรกใช้จอเดียวเป็นค่าเริ่มต้น หลังจากนั้นจำตามครั้งล่าสุด
@@ -159,6 +162,7 @@ const els = {
   updateLabel: document.getElementById('update-label'),
   slotsRoot: document.getElementById('slots'),
   toolHost: document.getElementById('tool-host'),
+  workspaceTabs: document.getElementById('workspace-tabs'),
   toolWindows: Object.fromEntries(Array.from(document.querySelectorAll('[data-tool-window]')).map((element) => [element.dataset.toolWindow, element])),
   toolContents: Object.fromEntries(Array.from(document.querySelectorAll('[data-tool-content]')).map((element) => [element.dataset.toolContent, element])),
   slots: Array.from(document.querySelectorAll('.slot')).map((root) => ({
@@ -331,6 +335,160 @@ function renderTopbar() {
   els.ramTotal.textContent = state.totalRam ? formatMb(state.totalRam) : '–';
 
   renderUpdateButton();
+  renderWorkspaceTabs();
+}
+
+const TOOL_LABELS = { wiki: 'วิกิเกม', planner: 'จำลองบิ้ว', manual: 'คู่มือ by JAMESMER', help: 'คู่มือการใช้งาน', telemetry: 'เทเลเมทรี' };
+
+function renderWorkspaceTabs() {
+  const root = els.workspaceTabs;
+  if (!root) return;
+  const awakeIndices = [];
+  state.closed.forEach((closed, index) => {
+    const slot = state.slots[index];
+    const asleep = closed || state.hidden[index] || (slot && slot.sleeping);
+    if (!asleep) awakeIndices.push(index);
+  });
+  const awakeCount = awakeIndices.length;
+  const tabs = [];
+  for (const index of awakeIndices) {
+    tabs.push({ id: `game${index + 1}`, label: `จอ #${index + 1}`, closable: true, gameIndex: index });
+  }
+  for (const name of state.openTools) {
+    if (TOOL_KEYS.includes(name)) tabs.push({ id: name, label: TOOL_LABELS[name] || name, closable: true });
+  }
+  // จอที่ถูก "ซ่อน/หลับ" (ไม่ใช่ปิด) แสดงเป็นแท็บเพื่อกดปลุกกลับมา
+  for (let index = 0; index < state.closed.length; index += 1) {
+    if (state.closed[index]) continue;
+    const slot = state.slots[index];
+    const asleep = Boolean(state.hidden[index] || (slot && slot.sleeping));
+    if (!asleep) continue;
+    tabs.push({ id: `wake:${index}`, label: `จอ #${index + 1} · หลับ`, closable: false, wakeIndex: index });
+  }
+  const order = state.tabOrder;
+  tabs.sort((a, b) => {
+    const ia = order.indexOf(a.id);
+    const ib = order.indexOf(b.id);
+    return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib);
+  });
+  root.replaceChildren(...tabs.map((tab) => {
+    const toolOpen = Object.entries(state.tools).some(([name, open]) => open && (state.detachedTools[name] || name === state.selectedTool));
+    let isActive;
+    if (tab.id === 'games') {
+      isActive = !toolOpen && state.workspace === 'games' && awakeCount > 1;
+    } else if (tab.id.startsWith('game')) {
+      isActive = !toolOpen && (state.workspace === tab.id || (state.workspace === 'games' && (awakeCount === 1 || tab.gameIndex === state.frontWindow)));
+    } else if (tab.id.startsWith('wake:')) {
+      isActive = false;
+    } else {
+      isActive = Boolean(state.tools[tab.id]) && (state.detachedTools[tab.id] || state.selectedTool === tab.id);
+    }
+    const item = document.createElement('div');
+    item.className = 'ws-tab' + (isActive ? ' is-active' : '');
+    item.dataset.tabId = tab.id;
+    item.draggable = true;
+    item.setAttribute('role', 'button');
+    item.setAttribute('tabindex', '0');
+    item.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+    const label = document.createElement('span');
+    label.textContent = tab.label;
+    item.append(label);
+    if (tab.closable) {
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'ws-tab-close';
+      close.dataset.tabClose = tab.id;
+      close.setAttribute('aria-label', `ปิด ${tab.label}`);
+      close.textContent = '✕';
+      item.append(close);
+    }
+    const activate = () => {
+      if (tab.id.startsWith('wake:')) {
+        const idx = Number(tab.id.split(':')[1]);
+        if (Number.isInteger(idx)) {
+          state.hidden[idx] = false;
+          state.closed[idx] = false;
+          bridge.slotAction(idx, 'wake');
+          bridge.activateWorkspace('games');
+          renderWorkspaceTabs();
+          renderEmptyState();
+        }
+        return;
+      }
+      if (tab.id === 'games' || tab.id.startsWith('game')) {
+        for (const name of state.openTools) bridge.setToolVisible(name, false);
+        bridge.activateWorkspace(tab.id);
+        return;
+      }
+      selectToolTab(tab.id);
+    };
+    item.addEventListener('click', (event) => {
+      const closeTarget = event.target.closest('[data-tab-close]');
+      if (closeTarget) {
+        event.stopPropagation();
+        const closeId = closeTarget.dataset.tabClose;
+        if (closeId && closeId.startsWith('game') && closeId !== 'games') {
+          const idx = Number(closeId.slice(4)) - 1;
+          if (Number.isInteger(idx) && idx >= 0) {
+            state.closed[idx] = true;
+            state.hidden[idx] = false;
+            bridge.slotAction(idx, 'close');
+            if (state.workspace === `game${idx + 1}`) bridge.activateWorkspace('games');
+            syncScreens();
+          }
+        } else if (closeId) {
+          bridge.closeTool(closeId);
+        }
+        return;
+      }
+      activate();
+    });
+    item.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        activate();
+      }
+    });
+    item.addEventListener('dragstart', (event) => {
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', tab.id);
+      item.classList.add('dragging');
+    });
+    item.addEventListener('dragend', () => item.classList.remove('dragging'));
+    item.addEventListener('dragover', (event) => event.preventDefault());
+    item.addEventListener('drop', (event) => {
+      event.preventDefault();
+      const dragged = event.dataTransfer.getData('text/plain');
+      if (!dragged || dragged === tab.id) return;
+      reorderTab(dragged, tab.id);
+    });
+    return item;
+  }));
+  root.hidden = tabs.length === 0;
+}
+
+function reorderTab(draggedId, targetId) {
+  const current = [];
+  const seen = new Set();
+  const push = (id) => { if (id && !seen.has(id)) { seen.add(id); current.push(id); } };
+  for (const id of state.tabOrder) push(id);
+  const awakeIndices = [];
+  state.closed.forEach((closed, index) => {
+    if (closed) return;
+    const slot = state.slots[index];
+    if (state.hidden[index] || (slot && slot.sleeping)) return;
+    awakeIndices.push(index);
+  });
+  for (const index of awakeIndices) push(`game${index + 1}`);
+  for (const name of state.openTools) push(name);
+  const from = current.indexOf(draggedId);
+  const to = current.indexOf(targetId);
+  if (from < 0 || to < 0) return;
+  current.splice(from, 1);
+  current.splice(to, 0, draggedId);
+  state.tabOrder = current;
+  saveUi();
+  renderWorkspaceTabs();
 }
 
 function renderPower(index) {
@@ -719,11 +877,20 @@ function pushLayout() {
 function renderWorkspace(workspace) {
   const active = workspace && ['games', 'game1', 'game2', 'game3', 'game4', ...TOOL_KEYS].includes(workspace.active) ? workspace.active : 'games';
   state.workspace = active;
+  if (workspace && Array.isArray(workspace.opened)) state.openTools = workspace.opened;
   const gameWorkspace = active === 'games' || /^game[1-4]$/.test(active);
   els.slotsRoot.hidden = !gameWorkspace;
+  if (/^game\d+$/.test(active)) {
+    state.mode = 'single';
+    state.singleIndex = Math.max(0, Number(active.slice(4)) - 1);
+  } else if (active === 'games' && state.mode === 'single') {
+    state.mode = 'split';
+  }
   renderToolWindows();
   applyMode();
   scheduleLayout();
+  renderWorkspaceTabs();
+  renderEmptyState();
 }
 
 function scheduleLayout() {
@@ -752,6 +919,7 @@ function saveUi() {
         toolWindows: state.toolWindows,
         selectedTool: state.selectedTool,
         detachedTools: state.detachedTools,
+        tabOrder: state.tabOrder,
         initialized: true,
         screenLayoutVersion: 2
       })
@@ -837,6 +1005,7 @@ function renderToolWindows() {
   const toolsButton = document.getElementById('btn-tools');
 
   if (toolsButton) toolsButton.classList.toggle('active', anyOpen);
+  renderWorkspaceTabs();
   scheduleLayout();
 }
 
@@ -965,6 +1134,9 @@ function applySplit() {
   } else if (state.mode === 'left' || state.mode === 'right') {
     const selected = state.mode === 'left' ? 0 : 1;
     state.windows[selected] = { x: 0, y: 0, w: 1, h: 1 };
+  } else if (state.mode === 'single') {
+    const selected = Math.max(0, Math.min(SLOT_COUNT - 1, Number(state.singleIndex) || 0));
+    state.windows[selected] = { x: 0, y: 0, w: 1, h: 1 };
   } else if (open.length === 1 && state.mode !== 'free') {
     const selected = open[0];
     state.windows[selected] = { x: 0, y: 0, w: 1, h: 1 };
@@ -1006,7 +1178,7 @@ function setScreenCount(target) {
   for (let index = 0; index < SLOT_COUNT; index += 1) {
     const shouldOpen = index < next;
     if (shouldOpen) {
-      if (state.closed[index]) {
+      if (state.closed[index] || state.hidden[index]) {
         state.closed[index] = false;
         state.hidden[index] = false;
         bridge.slotAction(index, 'wake');
@@ -1038,14 +1210,21 @@ function syncScreens() {
   saveUi();
   // ปิด/เปิดจอระหว่าง Night Mode: การ์ดต้องอัปเดตตามจำนวนจอที่เปิด
   if (state.night.active) renderNight();
+  renderWorkspaceTabs();
   renderEmptyState();
 }
 
 function renderEmptyState() {
   if (!els.emptyState) return;
-  // แสดงเมื่อไม่มีจอเกมเปิดอยู่ (ทุก slot ถูกปิด) และไม่ได้อยู่ใน Night Mode
+  // แสดงเมื่อไม่มีจอเกมเปิดอยู่ (ทุก slot ถูกปิด/ซ่อน) และไม่ได้อยู่ใน Night Mode
   const anyOpen = state.closed.some((closed, index) => !closed && !state.hidden[index]);
-  els.emptyState.hidden = anyOpen || (state.night && state.night.active);
+  const night = state.night && state.night.active;
+  els.emptyState.hidden = anyOpen || night;
+  // ปิด/ซ่อนทุกจอแล้ว ไม่ต้องเหลือแผงจอค้างอยู่ด้านหลัง
+  if (els.slotsRoot && !night) {
+    const gameWorkspace = state.workspace === 'games' || /^game[1-4]$/.test(state.workspace);
+    els.slotsRoot.hidden = !gameWorkspace || !anyOpen;
+  }
 }
 
 function setName(index, name) {
@@ -1088,8 +1267,11 @@ function startRename(index) {
 }
 
 function applyMode() {
-  els.slotsRoot.classList.remove('mode-split', 'mode-left', 'mode-right');
+  els.slotsRoot.classList.remove('mode-split', 'mode-left', 'mode-right', 'mode-single');
   els.slotsRoot.classList.add(`mode-${state.mode}`);
+  els.slots.forEach((dom, index) => {
+    dom.root.classList.toggle('is-single', state.mode === 'single' && index === state.singleIndex);
+  });
 
   document.querySelectorAll('.segmented [data-mode]').forEach((button) => {
     button.classList.toggle('active', button.dataset.mode === state.mode);
@@ -2052,6 +2234,7 @@ bridge.onTools((tools) => {
   const open = new Set((tools && tools.open) || []);
   state.tools = Object.fromEntries(TOOL_KEYS.map((name) => [name, open.has(name)]));
   renderToolWindows();
+  renderWorkspaceTabs();
 });
 bridge.onToolTabSelect((tool) => selectToolTab(tool));
 bridge.onWikiItemOpen(() => {

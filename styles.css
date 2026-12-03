@@ -1,5 +1,6 @@
 :root {
   color-scheme: dark;
+  --topbar-h: 42px;
   --bg: #080a0f;
   --panel: #10141c;
   --panel-2: #141926;
@@ -54,7 +55,9 @@ button {
   align-items: center;
   gap: 10px;
   padding: 5px 10px;
-  min-height: 42px;
+  height: var(--topbar-h);
+  min-height: var(--topbar-h);
+  flex: 0 0 auto;
   border-bottom: 1px solid var(--border-soft);
   background: rgba(9, 12, 18, 0.82);
   flex-wrap: nowrap;
@@ -65,7 +68,7 @@ button {
   display: flex;
   align-items: center;
   gap: 10px;
-  flex: 1 1 auto;
+  flex: 0 0 auto;
   min-width: 0;
 }
 
@@ -73,7 +76,91 @@ button {
   display: flex;
   align-items: center;
   gap: 10px;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: auto;
+}
+
+/* ---------------- Workspace tabs ---------------- */
+.workspace-tabs {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 100%;
+  padding: 0 4px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+
+.workspace-tabs[hidden] {
+  display: none;
+}
+
+.ws-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  padding: 0 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-family: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  flex: none;
+  user-select: none;
+  transition: color 0.12s ease, border-color 0.12s ease;
+}
+
+.ws-tab:hover {
+  color: var(--text);
+}
+
+.ws-tab.is-active {
+  color: #ffd184;
+  border-bottom-color: #ffb347;
+}
+
+.ws-tab.dragging {
+  opacity: 0.45;
+}
+
+.ws-tab .ws-tab-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0;
+}
+
+.ws-tab .ws-tab-close:hover {
+  background: rgba(255, 93, 115, 0.25);
+  color: #ff8a9b;
+}
+
+.ws-tab:focus-visible {
+  outline: 2px solid rgba(255, 179, 71, 0.7);
+  outline-offset: -2px;
+}
+
+body.night-mode .workspace-tabs {
+  display: none;
 }
 
 .brand-layout {
@@ -688,6 +775,14 @@ button {
   grid-template-columns: minmax(0, 1fr);
 }
 
+.slots.mode-single .slot:not(.is-single) {
+  display: none;
+}
+
+.slots.mode-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .slot.closed {
   display: none;
 }
@@ -966,7 +1061,7 @@ body.helper-window {
   position: absolute;
   z-index: 10;
   /* ให้หน้าต่างวิกิ/บิ้วขยายได้จนถึงขอบล่างของพื้นที่ทำงาน */
-  top: 42px;
+  top: var(--topbar-h);
   right: 0;
   bottom: 0;
   left: 0;
@@ -1627,15 +1722,15 @@ body.helper-window {
 
 @container game-slot (max-width: 480px) {
   .slot-session { display: none; }
-  .slot-meta .status { font-size: 11px; }
-  .slot-meta .ram { padding-right: 5px; padding-left: 5px; font-size: 11px; }
-  .sleep-tag { padding-right: 5px; padding-left: 5px; font-size: 11px; }
+  .slot-meta .status { font-size: 10px; }
+  .slot-meta .ram { padding-right: 5px; padding-left: 5px; font-size: 10px; }
+  .sleep-tag { padding-right: 5px; padding-left: 5px; font-size: 10px; }
 }
 
 /* ---------------- Empty state ---------------- */
 .empty-state {
   position: absolute;
-  inset: 42px 0 0 0;
+  inset: var(--topbar-h) 0 0 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2399,6 +2494,11 @@ body.night-mode .night-toggle.is-on {
   color: var(--text);
   font-size: 11px;
   white-space: nowrap;
+  max-width: min(40vw, 360px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  flex: 0 1 auto;
   animation: toast-in 0.2s ease-out;
 }
 
