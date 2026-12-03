@@ -115,10 +115,12 @@ button {
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
-  flex: 0 0 150px;
-  width: 150px;
+  flex: 0 0 120px;
+  width: 120px;
   justify-content: center;
   user-select: none;
+  font-size: 12px;
+  padding: 0 8px;
   transition: color 0.12s ease, border-color 0.12s ease, background 0.12s ease;
 }
 
@@ -136,15 +138,15 @@ button {
 
 .ws-tab-add {
   flex: 0 0 auto;
-  min-width: 32px;
-  padding: 0 10px;
-  margin-left: 10px;
-  font-size: 18px;
+  min-width: 28px;
+  padding: 0 6px;
+  margin-left: 8px;
+  font-size: 16px;
   font-weight: 700;
   line-height: 1;
-  color: #ffd184;
-  border: 1px solid rgba(255, 179, 71, 0.5);
-  background: rgba(255, 179, 71, 0.1);
+  color: var(--muted);
+  border: 1px solid rgba(255, 179, 71, 0.35);
+  background: rgba(255, 179, 71, 0.06);
   border-radius: 6px;
 }
 .ws-tab-add:hover:not(:disabled) {
