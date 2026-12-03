@@ -1195,6 +1195,14 @@ async function sendDiscordDM(content) {
       headers,
       body: JSON.stringify({ recipient_id: config.userId })
     });
+    if (channelResponse.status === 429) {
+      let retryAfter = 1;
+      try { const d = await channelResponse.json(); retryAfter = Number(d.retry_after) || 1; } catch { /* ignore */ }
+      return { ok: false, message: `Discord rate limit: ลองใหม่ใน ${retryAfter}s` };
+    }
+    if (channelResponse.status === 403) {
+      return { ok: false, message: 'บอทไม่สามารถเปิด DM ได้ (ผู้ใช้ปิด DM หรือไม่ได้อยู่ server เดียวกัน)' };
+    }
     if (!channelResponse.ok) {
       return { ok: false, message: `Discord ปฏิเสธการเปิด DM (${channelResponse.status})` };
     }
@@ -1204,6 +1212,11 @@ async function sendDiscordDM(content) {
       headers,
       body: JSON.stringify({ content: String(content).slice(0, 1900) })
     });
+    if (messageResponse.status === 429) {
+      let retryAfter = 1;
+      try { const d = await messageResponse.json(); retryAfter = Number(d.retry_after) || 1; } catch { /* ignore */ }
+      return { ok: false, message: `Discord rate limit: ลองใหม่ใน ${retryAfter}s` };
+    }
     if (!messageResponse.ok) {
       return { ok: false, message: `ส่ง DM ไม่สำเร็จ (${messageResponse.status})` };
     }
