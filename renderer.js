@@ -396,6 +396,17 @@ function renderWorkspaceTabs() {
     const label = document.createElement('span');
     label.textContent = tab.label;
     item.append(label);
+    // ปุ่ม หลับ (เฉพาะแท็บจอเกม) — อยู่ซ้ายของกากบาท
+    if (tab.id.startsWith('game')) {
+      const idx = Number(tab.id.slice(4)) - 1;
+      const sleepBtn = document.createElement('button');
+      sleepBtn.type = 'button';
+      sleepBtn.className = 'ws-tab-sleep';
+      sleepBtn.dataset.tabSleep = tab.id;
+      sleepBtn.setAttribute('aria-label', `หลับจอ #${idx + 1}`);
+      sleepBtn.textContent = '☾';
+      item.append(sleepBtn);
+    }
     if (tab.closable) {
       const close = document.createElement('button');
       close.type = 'button';
@@ -468,6 +479,24 @@ function renderWorkspaceTabs() {
       selectToolTab(tab.id);
     };
     item.addEventListener('click', (event) => {
+      const sleepTarget = event.target.closest('[data-tab-sleep]');
+      if (sleepTarget) {
+        event.stopPropagation();
+        const sleepId = sleepTarget.dataset.tabSleep;
+        if (sleepId && sleepId.startsWith('game')) {
+          const idx = Number(sleepId.slice(4)) - 1;
+          if (Number.isInteger(idx) && idx >= 0) {
+            state.hidden[idx] = true;
+            state.closed[idx] = false;
+            if (state.slots[idx]) state.slots[idx].sleeping = true;
+            bridge.slotAction(idx, 'hide');
+            if (state.workspace === `game${idx + 1}`) bridge.activateWorkspace('games');
+            showToast(`หลับจอ #${idx + 1} แล้ว`, 'info', 1200);
+            syncScreens();
+          }
+        }
+        return;
+      }
       const closeTarget = event.target.closest('[data-tab-close]');
       if (closeTarget) {
         event.stopPropagation();
