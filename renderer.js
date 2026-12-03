@@ -381,6 +381,9 @@ function renderWorkspaceTabs() {
     item.setAttribute('role', 'button');
     item.setAttribute('tabindex', '0');
     item.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+    const dot = document.createElement('span');
+    dot.className = 'ws-tab-dot' + (tab.sleeping ? ' is-sleeping' : ' is-awake') + (tab.id === 'tools' ? ' is-tool' : '');
+    item.append(dot);
     const label = document.createElement('span');
     label.textContent = tab.label;
     item.append(label);
