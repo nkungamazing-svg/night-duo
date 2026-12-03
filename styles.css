@@ -129,6 +129,21 @@ button {
   border-bottom-color: #ffb347;
 }
 
+.ws-tab-add {
+  min-width: 28px;
+  padding: 0 8px;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--muted);
+}
+.ws-tab-add:hover:not(:disabled) {
+  color: #ffd184;
+}
+.ws-tab-add:disabled {
+  opacity: .35;
+  cursor: default;
+}
+
 .ws-tab.is-sleeping {
   color: #7a8699;
   font-style: italic;

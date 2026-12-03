@@ -493,6 +493,17 @@ function renderWorkspaceTabs() {
     });
     return item;
   }));
+  // ปุ่ม + เพิ่มจอ (เหมือนแท็บเว็บจริง)
+  const plusBtn = document.createElement('button');
+  plusBtn.type = 'button';
+  plusBtn.className = 'ws-tab ws-tab-add';
+  plusBtn.textContent = '+';
+  plusBtn.title = openScreenCount() >= SLOT_COUNT ? `เปิดครบ ${SLOT_COUNT} จอแล้ว` : `เพิ่มจอ (${openScreenCount() + 1} จาก ${SLOT_COUNT})`;
+  plusBtn.disabled = openScreenCount() >= SLOT_COUNT;
+  plusBtn.addEventListener('click', () => {
+    if (openScreenCount() < SLOT_COUNT) setScreenCount(openScreenCount() + 1);
+  });
+  root.appendChild(plusBtn);
   renderEmptyState();
 }
 
