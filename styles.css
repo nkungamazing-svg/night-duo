@@ -148,13 +148,14 @@ button {
   font-weight: 700;
   line-height: 1;
   color: #c9d1e0;
-  border: 0;
-  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.06);
   border-radius: 6px;
   align-self: center;
 }
 .ws-tab-add:hover:not(:disabled) {
   color: #ffd184;
+  border-color: rgba(255, 179, 71, 0.5);
   background: rgba(255, 179, 71, 0.12);
 }
 .ws-tab-add:disabled {
