@@ -440,11 +440,14 @@ function renderWorkspaceTabs() {
       if (tab.id === 'tools') {
         const anyVisible = Object.values(state.tools).some(Boolean);
         if (anyVisible) {
-          for (const name of TOOL_KEYS) {
-            if (state.tools[name]) {
-              state.tools[name] = false;
-              bridge.setToolVisible(name, false);
-            }
+          // นำเครื่องมือที่เปิดอยู่มาบนสุด (ไม่ซ่อน) — ซ่อนทำผ่านปุ่ม หลับ บนหัวหน้าต่าง
+          const front = state.frontTool && state.tools[state.frontTool] ? state.frontTool
+            : (Object.keys(state.tools).find((n) => state.tools[n]) || null);
+          if (front) {
+            state.frontTool = front;
+            state.frontWindow = -1;
+            applyWindowZ();
+            bridge.focusTool(front);
           }
         } else {
           const target = state.selectedTool && Array.isArray(state.openTools) && state.openTools.includes(state.selectedTool)
