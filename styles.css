@@ -137,12 +137,14 @@ button {
 
 .ws-tab-add {
   flex: 0 0 auto;
-  width: 24px;
-  min-width: 24px;
-  height: 24px;
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
   padding: 0;
   margin-left: 6px;
-  font-size: 16px;
+  display: grid;
+  place-items: center;
+  font-size: 18px;
   font-weight: 700;
   line-height: 1;
   color: #c9d1e0;
