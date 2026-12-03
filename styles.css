@@ -572,6 +572,17 @@ body.night-mode .workspace-tabs {
   filter: brightness(1.09);
 }
 
+.btn.wake {
+  border-color: transparent;
+  background: linear-gradient(135deg, #2fb37a, #4fd9a0);
+  color: #0b1a14;
+  box-shadow: 0 10px 24px -12px rgba(47, 179, 122, 0.95);
+}
+
+.btn.wake:hover {
+  filter: brightness(1.09);
+}
+
 .btn.ghost {
   background: rgba(255, 255, 255, 0.03);
 }

@@ -1362,9 +1362,9 @@ function renderEmptyState() {
       wakeActions.innerHTML = '';
       sleepingIndices.forEach((idx) => {
         const b = document.createElement('button');
-        b.className = 'btn primary';
+        b.className = 'btn wake';
         b.type = 'button';
-        b.textContent = `ปลุกจอ #${idx + 1}`;
+        b.textContent = `☀ ปลุกจอ #${idx + 1}`;
         b.addEventListener('click', () => {
           state.hidden[idx] = false;
           state.closed[idx] = false;
