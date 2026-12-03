@@ -186,16 +186,8 @@ button {
   box-shadow: 0 0 4px rgba(138, 116, 249, 0.6);
 }
 .ws-tab-dot.is-sleeping {
-  background: #4a5568;
-  box-shadow: none;
-}
-
-.ws-tab-moon {
-  font-size: 13px;
-  line-height: 1;
-  color: #7dd3fc;
-  text-shadow: 0 0 6px rgba(125, 211, 252, 0.7);
-  flex: 0 0 auto;
+  background: #7dd3fc;
+  box-shadow: 0 0 4px rgba(125, 211, 252, 0.7);
 }
 
 .ws-tab.is-tool {

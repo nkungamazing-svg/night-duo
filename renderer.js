@@ -384,10 +384,9 @@ function renderWorkspaceTabs() {
     item.setAttribute('tabindex', '0');
     item.setAttribute('aria-pressed', isActive ? 'true' : 'false');
     if (tab.sleeping) {
-      const moon = document.createElement('span');
-      moon.className = 'ws-tab-moon';
-      moon.textContent = '☽'; // ☽
-      item.append(moon);
+      const dot = document.createElement('span');
+      dot.className = 'ws-tab-dot is-sleeping';
+      item.append(dot);
     } else {
       const dot = document.createElement('span');
       dot.className = 'ws-tab-dot' + (tab.id === 'tools' ? ' is-tool' : ' is-awake');
