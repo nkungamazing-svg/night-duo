@@ -15,7 +15,14 @@
       --gold: #ffd184;
       --gold-soft: rgba(255, 179, 71, .13);
       --green: #7ee2b8;
-      --radius: 12px;
+      --radius: 14px;
+      --blue: #7dd3fc;
+      --purple: #c084fc;
+      --red: #f87171;
+      --surface: rgba(18, 25, 38, .72);
+      --surface-2: rgba(15, 21, 33, .55);
+      --border: rgba(36, 48, 66, .8);
+      --border-strong: rgba(255, 179, 71, .35);
     }
     * { box-sizing: border-box; }
     html, body {
@@ -41,22 +48,24 @@
 
     .quick-nav {
       display: flex; flex-wrap: wrap; gap: 6px;
-      margin: 0 0 16px; padding: 8px 10px;
-      border: 1px solid var(--line); border-radius: 10px;
-      background: rgba(13, 19, 32, 0.8);
-      backdrop-filter: blur(4px);
+      margin: 0 0 18px; padding: 10px 12px;
+      border: 1px solid var(--border); border-radius: 12px;
+      background: rgba(13, 19, 32, .72);
+      backdrop-filter: blur(8px);
       position: sticky; top: 0; z-index: 10;
+      box-shadow: 0 6px 18px rgba(0,0,0,.2);
     }
     .quick-nav a {
-      display: inline-flex; align-items: center; gap: 4px;
-      padding: 4px 10px; border-radius: 6px;
-      color: #b9c7dc; font-size: 11px; font-weight: 600;
-      text-decoration: none; transition: all .15s ease;
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 6px 12px; border-radius: 8px;
+      color: #c9d4e6; font-size: 11.5px; font-weight: 600;
+      text-decoration: none; transition: all .18s ease;
       border: 1px solid transparent;
     }
     .quick-nav a:hover {
       color: var(--gold); background: var(--gold-soft);
-      border-color: rgba(255, 179, 71, .3);
+      border-color: rgba(255, 179, 71, .35);
+      transform: translateY(-1px);
     }
     .pill {
       display: inline-flex; align-items: center; gap: 6px;
@@ -67,12 +76,18 @@
     .pill i { width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
 
     section.card {
-      margin-bottom: 12px;
-      padding: 14px 16px 16px;
-      border: 1px solid var(--line);
+      margin-bottom: 14px;
+      padding: 16px 18px 18px;
+      border: 1px solid var(--border);
       border-radius: var(--radius);
-      background: linear-gradient(180deg, rgba(255,255,255,.035), rgba(255,255,255,.012));
-      box-shadow: 0 8px 24px rgba(0,0,0,.22);
+      background: linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,.015));
+      box-shadow: 0 10px 30px rgba(0,0,0,.28);
+      backdrop-filter: blur(6px);
+      transition: border-color .18s ease, box-shadow .18s ease;
+    }
+    section.card:hover {
+      border-color: var(--border-strong);
+      box-shadow: 0 12px 34px rgba(0,0,0,.32);
     }
     section.card.accent {
       border-color: rgba(255, 179, 71, .38);
@@ -226,14 +241,14 @@
     <section class="card" id="buttons">
       <h2>ปุ่มที่ใช้บ่อย</h2>
       <div class="grid">
-        <div><span class="face">☾ หลับ</span><span><b>หลับ</b> — พักจอ ลดงานและเสียง เกมไม่หลุด</span></div>
-        <div><span class="face">☀ ตื่น</span><span><b>ตื่น</b> — กลับมาเล่นต่อทันที</span></div>
-        <div><span class="face">—</span><span><b>ซ่อน</b> — ซ่อนจอชั่วคราว เกมยังทำงาน</span></div>
+        <div><span class="face">☾</span><span><b>หลับ (header)</b> — พักจอ ลดงานและเสียง เกมไม่หลุด</span></div>
         <div><span class="face">⤢</span><span><b>ขยาย</b> — เต็มพื้นที่ / คืนขนาด</span></div>
-        <div><span class="face">✕</span><span><b>ปิดจอ</b> — คืน RAM เปิดใหม่ได้ (กดครั้งเดียว)</span></div>
+        <div><span class="face">✕</span><span><b>ปิดจอ</b> — คืน RAM เปิดใหม่ได้</span></div>
         <div><span class="face">⋯</span><span><b>เพิ่มเติม</b> — รีเฟรช · เสียง · ส่งบิลด์ · MR.Camp</span></div>
-        <div><span class="face">📖</span><span>วิกิ / บิ้ว / คู่มือ และเทเลเมทรี</span></div>
-        <div><span class="face">☾ Night Mode</span><span>พักทั้งสองจอพร้อมกัน</span></div>
+        <div><span class="face">📖</span><span>วิกิ / บิ้ว / คู่มือ / เทเลเมทรี / ช่วยเหลือ</span></div>
+        <div><span class="face">☾ Night Mode</span><span>พักทุกจอพร้อมกัน</span></div>
+        <div><span class="face">🗂️</span><span><b>แท็บ</b> — คลิกเพื่อนำมาบนสุด · ☾ หลับ · ✕ ปิด</span></div>
+        <div><span class="face">+</span><span><b>เพิ่มจอ</b> — ปุ่ม + บนแท็บบาร์</span></div>
       </div>
       <p class="note">สถานะแท็บ — จุดเขียว = ตื่น · จุดน้ำเงิน = หลับ · จุดม่วง = เครื่องมือ · แดง = มีปัญหา</p>
     </section>
