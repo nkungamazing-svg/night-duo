@@ -1134,18 +1134,18 @@ function applySplit() {
   } else if (state.mode === 'left' || state.mode === 'right') {
     const selected = state.mode === 'left' ? 0 : 1;
     state.windows[selected] = { x: 0, y: 0, w: 1, h: 1 };
-  } else if (state.mode === 'single') {
-    const selected = Math.max(0, Math.min(SLOT_COUNT - 1, Number(state.singleIndex) || 0));
-    state.windows[selected] = { x: 0, y: 0, w: 1, h: 1 };
   } else if (open.length === 1 && state.mode !== 'free') {
     const selected = open[0];
     state.windows[selected] = { x: 0, y: 0, w: 1, h: 1 };
   }
   els.slots.forEach((dom, index) => {
     // เหลือจอเดียวในโหมดแบ่งจอ = เต็มพื้นที่; โหมดอิสระยังย่อ/ย้าย/ปรับขนาดได้
-    const box = open.length === 1 && open[0] === index && state.mode !== 'free'
+    const singleFull = state.mode === 'single' && index === state.singleIndex;
+    const box = singleFull
       ? { x: 0, y: 0, w: 1, h: 1 }
-      : state.windows[index];
+      : (open.length === 1 && open[0] === index && state.mode !== 'free'
+        ? { x: 0, y: 0, w: 1, h: 1 }
+        : state.windows[index]);
     if (!box) return;
     dom.root.style.left = `${box.x * 100}%`;
     dom.root.style.top = `${box.y * 100}%`;
@@ -2331,7 +2331,8 @@ bridge.onToolOverlayAction((payload) => {
     toggleToolMaximize(payload.tool);
     return;
   }
-  setToolOpen(payload.tool, false);
+  // ปุ่ม ✕ บนหัวหน้าต่าง = ปิดจริง (ทำลาย WebContents) ไม่ใช่แค่ซ่อน
+  bridge.closeTool(payload.tool);
 });
 setupBotPanels();
 setupGameWindowControls();
