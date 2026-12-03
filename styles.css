@@ -105,10 +105,10 @@ button {
   gap: 6px;
   height: 100%;
   padding: 0 14px;
-  border: 0;
+  border: 1px solid rgba(255, 179, 71, 0.28);
   border-bottom: 3px solid transparent;
   border-radius: 6px 6px 0 0;
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(255, 255, 255, 0.05);
   color: #c9d1e0;
   font-size: 13px;
   font-family: inherit;
@@ -122,7 +122,8 @@ button {
 
 .ws-tab:hover {
   color: #ffd184;
-  background: rgba(255, 179, 71, 0.08);
+  background: rgba(255, 179, 71, 0.1);
+  border-color: rgba(255, 179, 71, 0.5);
 }
 
 .ws-tab.is-active {
@@ -132,18 +133,24 @@ button {
 }
 
 .ws-tab-add {
-  min-width: 28px;
-  padding: 0 8px;
+  min-width: 32px;
+  padding: 0 10px;
   margin-left: 10px;
-  font-size: 16px;
+  font-size: 18px;
+  font-weight: 700;
   line-height: 1;
-  color: var(--muted);
+  color: #ffd184;
+  border: 1px solid rgba(255, 179, 71, 0.5);
+  background: rgba(255, 179, 71, 0.1);
+  border-radius: 6px;
 }
 .ws-tab-add:hover:not(:disabled) {
-  color: #ffd184;
+  color: #fff3d6;
+  background: rgba(255, 179, 71, 0.22);
+  border-color: rgba(255, 179, 71, 0.8);
 }
 .ws-tab-add:disabled {
-  opacity: .35;
+  opacity: 0.3;
   cursor: default;
 }
 
