@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <link rel="stylesheet" href="../styles.css" />
+  <style>
+    html, body { margin: 0; }
+    body { background: var(--bg); color: var(--text); font-family: system-ui, sans-serif; }
+    .mock-slot { width: 460px; margin: 16px 0 0 16px; height: 240px; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="screen-toggles" role="group" aria-label="จ่านวนจอ">
+        <button class="screen-step" type="button">−</button>
+        <button class="screen-step" type="button">+</button>
+      </div>
+    </div>
+    <nav class="workspace-tabs" id="workspace-tabs" aria-label="แท็บหน้าต่าง">
+      <div class="ws-tab is-active">จอเกม (1)</div>
+      <div class="ws-tab">วิกิเกม<button class="ws-tab-close" type="button" aria-label="ปิด">✕</button></div>
+      <div class="ws-tab">จำลองบิ้ว<button class="ws-tab-close" type="button" aria-label="ปิด">✕</button></div>
+    </nav>
+    <div class="topbar-right">
+      <button class="btn small" type="button">ปิดเสียง</button>
+      <div class="toast-inline info" id="toast">ข้อความทดสอบที่ยาวมาก ๆ เพื่อดูว่ามันจะบีบแถบบนหรือไม่ — 0123456789 0123456789 0123456789</div>
+    </div>
+  </header>
+
+  <div class="empty-state" id="empty">
+    <div class="empty-card">
+      <div class="empty-logo"><img src="../build/icon.png" alt="" width="48" height="48" /></div>
+      <h2>เริ่มต้นใช้งาน <span>NightCamp Dual</span></h2>
+      <p class="empty-subtitle">ยังไม่มีจอที่เปิดอยู่</p>
+      <div class="empty-actions">
+        <button class="btn primary" type="button">เปิดจอ #1</button>
+        <button class="btn ghost" type="button">+2 จอ</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="slot mock-slot" id="slot">
+    <header class="slot-head">
+      <div class="slot-title">
+        <span class="slot-badge">1</span>
+        <div class="slot-title-text">
+          <strong class="slot-name">จอ #1</strong>
+          <span class="slot-session">persist:slot1</span>
+        </div>
+      </div>
+      <div class="slot-meta">
+        <span class="status"><i></i><span>กำลังโหลด…</span></span>
+        <span class="ram">RAM 1,234 MB</span>
+        <span class="sleep-tag">หลับ 00:12:34</span>
+      </div>
+      <div class="slot-actions">
+        <button class="btn small" type="button" aria-label="ซ่อน">–</button>
+        <button class="btn small" type="button" aria-label="ขยาย">□</button>
+        <button class="btn small" type="button" aria-label="ปิด">✕</button>
+      </div>
+    </header>
+  </div>
+</body>
+</html>

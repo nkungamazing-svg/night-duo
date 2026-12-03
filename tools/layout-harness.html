@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <title>Layout harness — overflow check</title>
+  <style>
+    body { margin: 0; padding: 12px; background: #0b0e14; color: #e9edf7; font: 13px/1.5 system-ui, sans-serif; }
+    h1 { font-size: 16px; margin: 0 0 8px; }
+    #host { display: flex; flex-direction: column; gap: 8px; overflow-x: auto; }
+    iframe { border: 1px solid #2a3346; background: #0b0e14; }
+    pre { margin-top: 12px; padding: 10px; background: #0f1622; border: 1px solid #223049; border-radius: 8px; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h1>Layout harness — overflow check (4 widths)</h1>
+  <div id="host"></div>
+  <pre id="out">running…</pre>
+  <script>
+    const widths = [1280, 900, 640, 480];
+    const host = document.getElementById('host');
+    const out = document.getElementById('out');
+    const results = [];
+    let done = 0;
+
+    widths.forEach((w) => {
+      const frame = document.createElement('iframe');
+      frame.src = 'layout-mock.html';
+      frame.width = w;
+      frame.height = 430;
+      frame.style.display = 'block';
+      frame.dataset.w = String(w);
+      host.appendChild(frame);
+
+      frame.addEventListener('load', () => {
+        try {
+          const d = frame.contentDocument;
+          const topbar = d.querySelector('.topbar');
+          const empty = d.querySelector('#empty');
+          const toast = d.querySelector('#toast');
+          const tr = d.querySelector('.topbar-right');
+          const tl = d.querySelector('.topbar-left');
+          const tabsEl = d.querySelector('#workspace-tabs');
+          const head = d.querySelector('.slot-head');
+          const meta = d.querySelector('.slot-meta');
+          const tb = topbar.getBoundingClientRect();
+          const eb = empty.getBoundingClientRect();
+          const rows = [
+            ['topbar overflow', topbar.scrollWidth <= topbar.clientWidth + 1, `scroll=${topbar.scrollWidth} client=${topbar.clientWidth}`],
+            ['empty top == topbar bottom', Math.abs(eb.top - tb.bottom) <= 1, `emptyTop=${eb.top.toFixed(1)} topbarBottom=${tb.bottom.toFixed(1)}`],
+            ['tabs width > 0', tabsEl.clientWidth > 0, `${tabsEl.clientWidth}px`],
+            ['topbar-left or tabs visible', tl.clientWidth > 0 || tabsEl.clientWidth > 0, `left=${tl.clientWidth} tabs=${tabsEl.clientWidth}`],
+            ['toast fits topbar-right', tr.scrollWidth <= tr.clientWidth + 1, `scroll=${tr.scrollWidth} client=${tr.clientWidth}`],
+            ['toast max-width capped', toast.getBoundingClientRect().width <= Math.min(0.4 * w, 360) + 2, `toastW=${toast.getBoundingClientRect().width.toFixed(1)}`],
+            ['slot-head no overflow', head.scrollWidth <= head.clientWidth + 1, `scroll=${head.scrollWidth} client=${head.clientWidth}`],
+            ['slot-meta no overflow', meta.scrollWidth <= meta.clientWidth + 1, `scroll=${meta.scrollWidth} client=${meta.clientWidth}`],
+          ];
+          results.push({ w, rows });
+        } catch (err) {
+          results.push({ w, rows: [['error', false, String(err)]] });
+        }
+        done += 1;
+        if (done === widths.length) render();
+      });
+    });
+
+    function render() {
+      const lines = [];
+      results.sort((a, b) => b.w - a.w).forEach((r) => {
+        lines.push(`=== ${r.w}px ===`);
+        r.rows.forEach(([name, ok, detail]) => {
+          lines.push(`${ok ? 'PASS' : 'FAIL'}  ${name}  (${detail})`);
+        });
+        lines.push('');
+      });
+      const fails = results.flatMap((r) => r.rows).filter((x) => !x[1]).length;
+      lines.push(fails ? `TOTAL: ${fails} FAIL` : 'TOTAL: ALL PASS');
+      out.textContent = lines.join('\n');
+      out.dataset.fails = String(fails);
+    }
+  </script>
+</body>
+</html>

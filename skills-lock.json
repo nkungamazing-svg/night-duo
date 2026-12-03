@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "skills": {
+    "agent-browser": {
+      "source": "vercel-labs/agent-browser",
+      "sourceType": "github",
+      "skillPath": "skills/agent-browser/SKILL.md",
+      "computedHash": "bb10760ef4a133f773d663dcf6085af2e4b45846822e8f1794daefe01efa1821"
+    },
+    "design-taste-frontend": {
+      "source": "leonxlnx/taste-skill",
+      "sourceType": "github",
+      "skillPath": "skills/taste-skill/SKILL.md",
+      "computedHash": "d13b35e15d208d4e97794e99cc8a5c731f57c02de79a9ead573a46914872a313"
+    },
+    "electron-live-test": {
+      "source": "instructa/agent-skills",
+      "sourceType": "github",
+      "skillPath": "skills/electron/electron-live-test/SKILL.md",
+      "computedHash": "df0216f97dc542d549550abf7461351615322864eb7d1ff741638bb80a32b0f1"
+    },
+    "impeccable": {
+      "source": "pbakaus/impeccable",
+      "sourceType": "github",
+      "skillPath": ".agents/skills/impeccable/SKILL.md",
+      "computedHash": "18808f47db0be71745f75693a949c5c23155329696509519c7e35e4d2fd81084"
+    },
+    "ocrmypdf-batch": {
+      "source": "full-stack-skills/ocrmypdf-skills",
+      "sourceType": "github",
+      "skillPath": "skills/ocrmypdf-batch/SKILL.md",
+      "computedHash": "4928871b2bce358eadd5cca960c4971a610c7789a74d37d7e2b7bd8683d18dec"
+    },
+    "ui-ux-pro-max": {
+      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "sourceType": "github",
+      "skillPath": ".claude/skills/ui-ux-pro-max/SKILL.md",
+      "computedHash": "51e385dc19d731c2e7c717466789fcd0a97537057a9cfc30b85cda6d130b6b73"
+    },
+    "web-design-guidelines": {
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github",
+      "skillPath": "skills/web-design-guidelines/SKILL.md",
+      "computedHash": "c0a42a031832ef356aa550855ab608eb36f919d0e6460bbca6958f516b022424"
+    }
+  }
+}
