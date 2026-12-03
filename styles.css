@@ -117,7 +117,6 @@ button {
   white-space: nowrap;
   flex: 0 0 120px;
   width: 120px;
-  justify-content: center;
   user-select: none;
   font-size: 12px;
   padding: 0 8px;
@@ -146,14 +145,14 @@ button {
   font-size: 15px;
   font-weight: 700;
   line-height: 1;
-  color: var(--dim);
+  color: #c9d1e0;
   border: 0;
   background: transparent;
   border-radius: 6px;
 }
 .ws-tab-add:hover:not(:disabled) {
-  color: #e6edf8;
-  background: rgba(196, 169, 255, 0.16);
+  color: #ffd184;
+  background: rgba(255, 179, 71, 0.12);
 }
 .ws-tab-add:disabled {
   opacity: 0.32;
@@ -218,6 +217,7 @@ button {
   justify-content: center;
   width: 16px;
   height: 16px;
+  margin-left: auto;
   border: 0;
   border-radius: 4px;
   background: transparent;
