@@ -50,10 +50,11 @@ function postJson(urlOrOpts, body) {
   return new Promise((resolve, reject) => {
     const data = JSON.stringify(body);
     const extraHeaders = (urlOrOpts && urlOrOpts.headers) || {};
-    const req = https.request(urlOrOpts, {
+    const opts = Object.assign({}, urlOrOpts, {
       method: 'POST',
       headers: Object.assign({ 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) }, extraHeaders)
-    }, (res) => {
+    });
+    const req = https.request(opts, (res) => {
       let buf = '';
       res.on('data', (c) => (buf += c));
       res.on('end', () => {
