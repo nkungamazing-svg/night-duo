@@ -1202,7 +1202,10 @@ function setScreenCount(target) {
   for (let index = 0; index < SLOT_COUNT; index += 1) {
     const shouldOpen = index < next;
     if (shouldOpen) {
-      if (state.closed[index] || state.hidden[index]) {
+      // เฉพาะจอที่ "ปิดจริง" (closed) หรือจอที่เพิ่งเพิ่มเข้ามา (index >= prevOpen) เท่านั้นที่ปลุก
+      // จอที่ "หลับ" (hidden) อยู่แล้วต้องคงสถานะหลับ ไม่บังคับตื่น
+      const newlyAdded = index >= prevOpen;
+      if (state.closed[index] || (state.hidden[index] && newlyAdded)) {
         state.closed[index] = false;
         state.hidden[index] = false;
         bridge.slotAction(index, 'wake');
