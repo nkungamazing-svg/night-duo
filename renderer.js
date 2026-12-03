@@ -2259,6 +2259,7 @@ bridge.onSlotVisibility((payload) => {
   if (!state.hidden[index]) state.closed[index] = false;
   renderSlot(index);
   syncScreens();
+  renderEmptyState();
 });
 
 bridge.onSlotFocus((index) => {
