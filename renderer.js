@@ -414,7 +414,12 @@ function renderWorkspaceTabs() {
           state.closed[idx] = false;
           if (state.slots[idx]) state.slots[idx].sleeping = false;
           bridge.slotAction(idx, 'wake');
-          bridge.activateWorkspace(`game${idx + 1}`);
+          // ปลุกแล้วต้องคงมุมมองรวม (games) เพื่อให้จออื่นที่เปิดอยู่ยังเห็นได้
+          // ไม่ใช่สลับไปจอเดียว (gameN) ซึ่งทำให้จออื่นหาย
+          state.workspace = 'games';
+          els.slotsRoot.hidden = false;
+          els.toolHost.hidden = true;
+          bridge.activateWorkspace('games');
           setTimeout(() => { try { scheduleLayout(); } catch {} }, 120);
         } else {
           state.hidden[idx] = true;
