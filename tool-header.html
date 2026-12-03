@@ -13,6 +13,7 @@
     .title { display: none; }
     .actions { display: flex; gap: 4px; flex: 0 0 auto; }
     .actions button { display: grid; place-items: center; padding: 0; }
+    .more-btn { font-size: 15px; line-height: 1; }
     .actions button.close:hover { border-color: #fb7185; background: #512632; }
     .icon { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
     button { min-width: 27px; height: 26px; padding: 0 8px; border: 1px solid #384158; border-radius: 7px; background: #1b2231; color: #edf0f8; font: inherit; cursor: pointer; }
@@ -26,6 +27,7 @@
       <symbol id="i-minimize" viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12" /></symbol>
       <symbol id="i-expand" viewBox="0 0 24 24"><path d="M9 4H4v5" /><path d="M4 4l6 6" /><path d="M15 20h5v-5" /><path d="M20 20l-6-6" /></symbol>
       <symbol id="i-close" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></symbol>
+      <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2" /><circle cx="12" cy="12" r="1.2" /><circle cx="19" cy="12" r="1.2" /></symbol>
     </defs>
   </svg>
   <header class="bar" id="bar">
@@ -33,6 +35,7 @@
       <button class="tab" data-tab="wiki">วิกิเกม</button>
       <button class="tab" data-tab="planner">จำลองบิ้ว</button>
       <button class="tab" data-tab="manual">คู่มือ</button>
+      <button class="tab" data-tab="telemetry">เทเลเมทรี</button>
       <button class="tab help-tab" data-tab="help" title="คู่มือปุ่มและคีย์ลัด" aria-label="เปิดคู่มือปุ่มและคีย์ลัด">?</button>
     </nav>
     <strong class="title" id="title">วิกิเกม NightCamp</strong>
@@ -50,11 +53,11 @@
   </header>
   <script>
     const requestedTool = new URLSearchParams(location.search).get('tool');
-    const tool = ['wiki', 'planner', 'manual', 'help'].includes(requestedTool) ? requestedTool : 'wiki';
+    const tool = ['wiki', 'planner', 'manual', 'help', 'telemetry'].includes(requestedTool) ? requestedTool : 'wiki';
     const api = window.toolHeader;
     const bar = document.getElementById('bar');
     let suppressTabClick = false;
-    document.getElementById('title').textContent = tool === 'wiki' ? 'วิกิเกม NightCamp' : tool === 'planner' ? 'จำลองบิ้ว' : tool === 'help' ? 'คู่มือการใช้งาน' : 'คู่มือ by JAMESMER';
+    document.getElementById('title').textContent = tool === 'wiki' ? 'วิกิเกม NightCamp' : tool === 'planner' ? 'จำลองบิ้ว' : tool === 'help' ? 'คู่มือการใช้งาน' : tool === 'telemetry' ? 'เทเลเมทรี' : 'คู่มือ by JAMESMER';
     document.querySelectorAll('[data-tab]').forEach((tab) => {
       tab.classList.toggle('active', tab.dataset.tab === tool);
       tab.addEventListener('click', (event) => {

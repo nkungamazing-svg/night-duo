@@ -1,7 +1,7 @@
 {
   "name": "nightcamp-dual",
   "productName": "NightCamp Dual",
-  "version": "1.9.3",
+  "version": "1.9.4",
   "description": "เปิดเกม NightCamp สองจอพร้อมกัน แต่ละจอแยก Session, โหมดหลับประหยัดพลังงาน และเครื่องมือช่วยเล่น",
   "main": "main.js",
   "author": "NightCamp Dual",
@@ -22,7 +22,7 @@
     "productName": "NightCamp Dual",
     "copyright": "Copyright © 2026 NightCamp Dual",
     "releaseInfo": {
-      "releaseNotes": "NightCamp Dual v1.9.3\n\n- แก้ปัญหาซ่อมอาวุธ: อ่าน durability แบบ Thai (อาวุธ ทน xx%)\n- แก้ navigation แผนที่ไทย: ยืนยันด้วย map ID ก่อนเริ่ม AUTO/ฟาร์ม\n- ปรับปรุง regex Mining: รับ 'ขุดแร่' โดยไม่ต้องมี Lv และรับ 'Lv/เลเวล/ระดับ'\n- เพิ่มการ test อัตโนมัติและแก้ไข bugs ตามข้อเรียกร้องของผู้ใช้\n- อัปเดตไฟล์ config และเวอร์ชันให้ตรงตามนโยบาย release"
+      "releaseNotes": "NightCamp Dual v1.9.4\n\n- เพิ่มเทเลเมทรี: DPS, EXP, สกิล/รูน, ธาตุ และเศรษฐกิจ (อ่านอย่างเดียว)\n- รวมปุ่มเครื่องมือไว้ที่เดียว: วิกิเกม · จำลองบิ้ว · เทเลเมทรี · คู่มือ\n- ปรับ MR.Camp: แท็บเครื่องมือ/ทดสอบ, ยุบเข้าขอบจอ และสถานะล่าสุด\n- Night Mode แสดงเฉพาะการ์ดข้อมูลที่ใช้งานจริง (OCR / MR.Camp) ไม่มีการ์ดว่าง\n- จัดหน้า “คู่มือการใช้งาน” ใหม่ ให้ตั้งค่าการเชื่อมต่ออยู่บนสุด\n- แก้ warning module ของเทเลเมทรี และปรับเสถียรภาพการโหลดแผงเทเลเมทรี"
     },
     "directories": {
       "output": "dist",
@@ -56,6 +56,7 @@
       "package.json",
       "helper-bridge.js",
       "helper/**/*",
+      "telemetry/**/*",
       "lib/**/*"
     ],
     "extraResources": [

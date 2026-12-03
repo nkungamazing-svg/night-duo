@@ -35,6 +35,13 @@
     button.helper-btn { color: #ff97a1; border-color: #7a2b36; background: #2a1218; }
     button.helper-btn:hover { color: #ffd2d7; border-color: #ff5c72; background: #4a1a24; }
     button.helper-btn.is-active { color: #fff; border-color: #ff3b52; background: #b01e33; box-shadow: 0 0 0 2px #ff3b5255, 0 0 11px #ff3b52aa; }
+    button.build-btn { color: #8fe8ff; border-color: #1d5566; background: #0e2730; }
+    button.build-btn:hover { color: #d4f7ff; border-color: #3fd3f2; background: #143a46; }
+    button.more-btn { color: #b9c9e2; font-size: 15px; line-height: 1; padding: 0 7px; }
+    button.more-btn:hover { color: #eef4ff; }
+    button.close.confirming { color: #ff4d6a; border-color: #ff5c72; background: #3d121c;
+      box-shadow: 0 0 0 2px #ff5c7240; }
+    button.close.confirming:hover { color: #fff; background: #b01e33; }
     .icon { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
     .bar.dragging { border-color: #ffbe5c; box-shadow: 0 0 0 2px #ffbe5c88, 0 3px 10px #0008; }
     .title { cursor: text; }
@@ -95,6 +102,20 @@
         <path d="M12 8.6v5.2" />
         <path d="M12 17.2v.1" />
       </symbol>
+      <symbol id="i-send" viewBox="0 0 24 24">
+        <path d="M22 2 11 13" />
+        <path d="M22 2 15 22 11 13 2 9 22 2z" />
+      </symbol>
+      <symbol id="i-more" viewBox="0 0 24 24">
+        <circle cx="5" cy="12" r="1.2" />
+        <circle cx="12" cy="12" r="1.2" />
+        <circle cx="19" cy="12" r="1.2" />
+      </symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24">
+        <path d="M12 3 2.5 20h19L12 3z" />
+        <path d="M12 9v5" />
+        <path d="M12 17.2v.1" />
+      </symbol>
     </defs>
   </svg>
   <header class="bar" id="bar">
@@ -103,14 +124,8 @@
     <span class="status loading" id="status">กำลังโหลด</span>
     <span class="ram" id="ram">RAM – MB</span>
     <div class="actions">
-      <button data-action="reload" title="รีเฟรชจอนี้">
-        <svg class="icon"><use href="#i-refresh" /></svg>
-      </button>
-      <button data-action="mute" title="ปิด/เปิดเสียง">
-        <svg class="icon" data-role="mute-icon"><use href="#i-volume" /></svg>
-      </button>
-      <button class="helper-btn" data-action="helper" title="เปิด MR.Camp · เสี่ยงโดนแบน" aria-label="เปิด MR.Camp · เสี่ยงโดนแบน">
-        <svg class="icon"><use href="#i-helper" /></svg>
+      <button class="more-btn" data-menu title="คำสั่งเพิ่มเติม: รีเฟรช · เสียง · ส่งบิลด์ · MR.Camp" aria-label="คำสั่งเพิ่มเติม" aria-haspopup="menu">
+        <svg class="icon"><use href="#i-more" /></svg>
       </button>
       <button class="hide-btn" data-action="hide" title="หลับจอ (ซ่อน + ลดงานเบื้องหลัง) — ปลุกด้วยปุ่ม 1/2" aria-label="หลับจอ">
         <svg class="icon"><use href="#i-minimize" /></svg>
@@ -210,7 +225,31 @@
     };
     document.addEventListener('pointerup', finish, true);
     document.addEventListener('pointercancel', finish, true);
-    document.querySelectorAll('[data-action]').forEach((button) => {
+    const closeButton = document.querySelector('[data-action="close"]');
+    let closeConfirmTimer = 0;
+    const resetCloseConfirm = () => {
+      clearTimeout(closeConfirmTimer);
+      closeConfirmTimer = 0;
+      closeButton.classList.remove('confirming');
+      closeButton.title = 'ปิดจอนี้ (คืนแรม)';
+      closeButton.setAttribute('aria-label', 'ปิดจอนี้');
+    };
+    // ปิดจอต้องกดสองครั้ง: ครั้งแรกเปลี่ยนเป็นโหมดยืนยัน ครั้งที่สองจึงปิดจริง
+    closeButton.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (closeButton.classList.contains('confirming')) {
+        resetCloseConfirm();
+        api.action(index, 'close');
+        return;
+      }
+      closeButton.classList.add('confirming');
+      closeButton.title = 'กดอีกครั้งเพื่อยืนยันปิดจอ';
+      closeButton.setAttribute('aria-label', 'กดอีกครั้งเพื่อยืนยันปิดจอ');
+      closeConfirmTimer = setTimeout(resetCloseConfirm, 2600);
+    }, true);
+    document.querySelector('[data-menu]').addEventListener('click', () => api.menu(index));
+    document.querySelectorAll('[data-action]:not([data-action="close"])').forEach((button) => {
       button.addEventListener('click', () => api.action(index, button.dataset.action));
     });
     api.onState((state) => {
@@ -231,9 +270,6 @@
       ram.title = (ramOwn >= 2600 ? 'RAM สูงมาก — ' : 'RAM ของจอนี้ = ')
         + `หน้าเกม ${ramOwn} MB + ส่วนแบ่ง GPU/utility ${ramShared} MB`
         + (ramOwn >= 2600 ? ' · ถ้าเกมสะดุด ให้ปิดจอนี้แล้วเปิดใหม่' : '');
-      const mute = document.querySelector('[data-action="mute"]');
-      useHref('[data-action="mute"]', state.muted ? 'i-volume-x' : 'i-volume');
-      mute.title = state.muted ? 'เปิดเสียง' : 'ปิดเสียง';
       const helper = document.querySelector('[data-action="helper"]');
       if (helper) {
         helper.classList.toggle('is-active', Boolean(state.helperRunning || state.helperEnabled));
@@ -242,7 +278,7 @@
             : 'เปิด MR.Camp · เสี่ยงโดนแบน';
         helper.setAttribute('aria-label', helper.title);
       }
-      document.querySelector('[data-action="reload"]').disabled = Boolean(state.sleeping);
+      closeButton.disabled = false;
     });
   </script>
 </body>

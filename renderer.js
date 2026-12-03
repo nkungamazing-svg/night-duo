@@ -7,9 +7,10 @@ const bridge = window.api;
 const helperQuery = new URLSearchParams(location.search);
 const helperPanelMode = helperQuery.get('helper') === '1';
 const helperPanelIndex = Math.max(0, Math.min(SLOT_COUNT - 1, Number(helperQuery.get('slot')) || 0));
-const TOOL_KEYS = ['wiki', 'planner', 'manual', 'help'];
+const TOOL_KEYS = ['wiki', 'planner', 'manual', 'help', 'telemetry'];
 
 function toolLabel(name) {
+  if (name === 'telemetry') return 'เทเลเมทรี';
   return name === 'wiki' ? 'วิกิ' : name === 'planner' ? 'จำลองบิ้ว' : name === 'help' ? 'คู่มือการใช้งาน' : 'คู่มือ';
 }
 
@@ -54,8 +55,8 @@ function loadUi() {
       windows,
       mode: ['split', 'left', 'right', 'free'].includes(raw.mode) ? raw.mode : 'split',
       muted: Array.from({ length: SLOT_COUNT }, (_, i) => Boolean(raw.muted?.[i])),
-      selectedTool: ['wiki', 'planner', 'manual', 'help'].includes(raw.selectedTool) ? raw.selectedTool : 'wiki',
-      detachedTools: { wiki: Boolean(raw.detachedTools?.wiki), planner: Boolean(raw.detachedTools?.planner), manual: Boolean(raw.detachedTools?.manual), help: Boolean(raw.detachedTools?.help) },
+      selectedTool: ['wiki', 'planner', 'manual', 'help', 'telemetry'].includes(raw.selectedTool) ? raw.selectedTool : 'wiki',
+      detachedTools: { wiki: Boolean(raw.detachedTools?.wiki), planner: Boolean(raw.detachedTools?.planner), manual: Boolean(raw.detachedTools?.manual), help: Boolean(raw.detachedTools?.help), telemetry: Boolean(raw.detachedTools?.telemetry) },
       toolWindows: raw.toolWindows && typeof raw.toolWindows === 'object' ? raw.toolWindows : null,
       initialized: raw.initialized === true,
       screenLayoutVersion: raw.screenLayoutVersion === 2 ? 2 : 1
@@ -100,14 +101,15 @@ const state = {
   timelineOpen: false,
   helpOpen: false,
   overlayDrag: null,
-  tools: { wiki: false, planner: false, manual: false, help: false },
+  tools: { wiki: false, planner: false, manual: false, help: false, telemetry: false },
   selectedTool: savedUi.selectedTool || 'wiki',
-  detachedTools: { wiki: false, planner: false, manual: false, help: false, ...(savedUi.detachedTools || {}) },
+  detachedTools: { wiki: false, planner: false, manual: false, help: false, telemetry: false, ...(savedUi.detachedTools || {}) },
   toolWindows: {
     wiki: { x: 0.08, y: 0.08, w: 0.48, h: 0.72 },
     planner: { x: 0.28, y: 0.13, w: 0.6, h: 0.7 },
     manual: { x: 0.18, y: 0.08, w: 0.64, h: 0.82 },
     help: { x: 0.14, y: 0.08, w: 0.56, h: 0.76 },
+    telemetry: { x: 0.06, y: 0.06, w: 0.5, h: 0.86 },
     ...(savedUi.toolWindows || {})
   },
   frontTool: 'wiki',
@@ -335,25 +337,27 @@ function renderPower(index) {
   if (!card) return;
   const block = card.querySelector('[data-night-power]');
   if (!block) return;
-  if (state.night && state.night.powerScan === false) {
-    block.hidden = true;
-    return;
-  }
-  if (state.closed[index]) {
-    block.hidden = true;
-    return;
-  }
-  const entry = state.power[index];
-  const data = entry && entry.data;
-  if (!data) {
+  const slot = state.slots[index];
+  const scanning = !(state.night && state.night.powerScan === false);
+  // MR.Camp กำลังทำงาน = OCR อัตโนมัติถูกพัก: ให้เห็นข้อมูลของ MR.Camp แทน
+  const helperActive = state.slots.some((other, i) => other && !state.closed[i] && other.helperRunning);
+  // ใช้ OCR อยู่ = แสดงการ์ดนี้ (รอผลลัพธ์ได้); ปิด OCR / MR.Camp ทำงาน / จอมีปัญหา = ไม่แสดง
+  if (!scanning || helperActive || state.closed[index] || (slot && slot.error)) {
     block.hidden = true;
     return;
   }
   block.hidden = false;
+  const entry = state.power[index];
+  const data = entry && entry.data;
   const put = (selector, text) => {
     const element = card.querySelector(selector);
     if (element) element.textContent = text;
   };
+  // ยังไม่มีข้อมูล OCR = ไม่ได้ใช้ OCR กับจอนี้ จึงไม่ต้องแสดงการ์ดว่าง
+  if (!data) {
+    block.hidden = true;
+    return;
+  }
   put('[data-power-name]', data.name ? `${data.name}${data.level ? ` · Lv ${data.level}` : ''}` : 'โหมดประหยัดพลังงาน');
   put('[data-power-auto]', data.autoText || '—');
   const autoElement = card.querySelector('[data-power-auto]');
@@ -392,6 +396,7 @@ function renderHelper(index, slot) {
   const block = card.querySelector('[data-night-helper]');
   if (!block) return;
   const history = Array.isArray(slot.helperHistory) ? slot.helperHistory : [];
+  // ไม่ได้ใช้ MR.Camp และไม่เคยมีประวัติ = ไม่ต้องแสดงการ์ด
   if (!slot.helperRunning && !history.length) {
     block.hidden = true;
     return;
@@ -1547,6 +1552,38 @@ toolsButton.addEventListener('click', () => {
   if (state.tools[name] && !state.detachedTools[name]) setToolOpen(name, false);
   else selectToolTab(name);
 });
+
+const toolsMenu = document.getElementById('tool-menu');
+function closeToolsMenu() {
+  if (!toolsMenu || toolsMenu.hidden) return;
+  toolsMenu.hidden = true;
+  toolsButton.setAttribute('aria-expanded', 'false');
+}
+if (toolsMenu) {
+  toolsButton.addEventListener('click', (event) => {
+    event.stopPropagation();
+    const willOpen = toolsMenu.hidden;
+    if (willOpen) {
+      const rect = toolsButton.getBoundingClientRect();
+      toolsMenu.style.top = `${Math.round(rect.bottom + 6)}px`;
+      toolsMenu.style.right = `${Math.round(window.innerWidth - rect.right)}px`;
+    }
+    toolsMenu.hidden = !willOpen;
+    toolsButton.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+  });
+  toolsMenu.addEventListener('click', (event) => {
+    const item = event.target.closest('[data-tool-menu]');
+    if (!item) return;
+    selectToolTab(item.dataset.toolMenu);
+    closeToolsMenu();
+  });
+  document.addEventListener('pointerdown', (event) => {
+    if (!toolsMenu.hidden && !event.target.closest('.tool-menu-group')) closeToolsMenu();
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') closeToolsMenu();
+  });
+}
 
 if (els.swap) {
   els.swap.addEventListener('click', () => {

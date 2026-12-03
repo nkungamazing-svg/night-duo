@@ -20,13 +20,17 @@ const {
   nativeImage,
   webContents,
   dialog,
-  safeStorage
+  safeStorage,
+  protocol,
+  net
 } = require('electron');
+const { pathToFileURL } = require('node:url');
 const { autoUpdater } = require('electron-updater');
 const { searchWiki, loadWikiData, isKnownItemName, getWikiStatus, getWikiMaps } = require('./wiki-data');
 const { BotManager } = require('./bot');
 const { DiscordPresence } = require('./discord-presence');
 const helperBridge = require('./helper-bridge');
+const telemetryHost = require('./telemetry/host');
 const { createLogger } = require('./lib/logger');
 const { loadBotToken, loadOcrKey } = require('./lib/shared-credentials');
 const { parsePowerSaveText } = require('./lib/night-power');
@@ -43,12 +47,17 @@ if (!app.isPackaged) {
 /* ค่าคงที่                                                            */
 /* ------------------------------------------------------------------ */
 
+// แผงเทเลเมทรีใช้ ES module จึงต้องเสิร์ฟผ่าน custom protocol (file:// โหลด module ไม่ได้)
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'nc-telemetry', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }
+]);
+
 const GAME_URL = 'https://play.nightcamp.app/';
 const WIKI_URL = 'https://play.nightcamp.app/wiki/index.html';
 const WIKI_LOREBOOK_URL = 'https://play.nightcamp.app/wiki/lorebook.html';
 const PLANNER_URL = 'https://zynnlolgaming.github.io/nightcamp-planner/';
 const MANUAL_URL = 'https://wikimer.pages.dev/';
-const TOOL_NAMES = ['wiki', 'planner', 'manual', 'help'];
+const TOOL_NAMES = ['wiki', 'planner', 'manual', 'help', 'telemetry'];
 
 const SLOT_COUNT = 3;
 
@@ -135,6 +144,60 @@ function openExternalSafe(url) {
   });
 }
 
+// ปุ่ม "ส่งบิลด์" บนแถบหัวจอ: รันตัวอ่านบิลด์ใน main world ของจอเกมนั้น
+// แล้วเปิดห้องแล็บบิลด์ในเบราว์เซอร์ด้วยข้อมูลของตัวละครจอนั้น
+let buildExportSource;
+function readBuildExportSource() {
+  if (typeof buildExportSource === 'string') return buildExportSource;
+  try {
+    buildExportSource = fs.readFileSync(path.join(__dirname, 'helper', 'farm-build-page.js'), 'utf8');
+  } catch {
+    buildExportSource = '';
+  }
+  return buildExportSource;
+}
+
+async function exportSlotBuild(slot, target = 'lab') {
+  if (!slot || !slot.wc || slot.wc.isDestroyed()) return;
+  if (slot.sleeping) {
+    showSlotToast(slot, 'จอหลับอยู่ · ปลุกจอก่อนส่งบิลด์');
+    return;
+  }
+  const source = readBuildExportSource();
+  if (!source) {
+    notifyUser('ส่งบิลด์ไม่สำเร็จ', 'ไม่พบสคริปต์อ่านข้อมูลบิลด์');
+    return;
+  }
+  const script = '(() => {\n'
+    + 'try {' + source + '\n} catch (error) {}\n'
+    + 'let result = null;\n'
+    + 'const receive = event => { try { result = JSON.parse(event.detail); } catch {} };\n'
+    + "document.addEventListener('nightcamp-helper:build-result', receive, { once: true });\n"
+    + "document.dispatchEvent(new CustomEvent('nightcamp-helper:build-request'));\n"
+    + "document.removeEventListener('nightcamp-helper:build-result', receive);\n"
+    + 'return result;\n'
+    + '})()';
+  try {
+    const result = await slot.wc.executeJavaScript(script, true);
+    if (!result || !result.ok || !result.code) {
+      const message = (result && result.message) || 'อ่านข้อมูลบิลด์ไม่ได้ · เข้าเกมด้วยตัวละครก่อน';
+      appendLog('slots.log', `slot${slot.index + 1} build export: ${message}`);
+      showSlotToast(slot, message);
+      return;
+    }
+    const url = target === 'wiki'
+      ? 'https://wikimer.pages.dev/#m=' + result.code
+      : 'https://wikimer.pages.dev/lab/#m=' + result.code;
+    openExternalSafe(url);
+    appendLog('slots.log', `slot${slot.index + 1} build export (${target}): ${result.name || ''}`);
+    showSlotToast(slot, (target === 'wiki' ? 'ส่งบิลด์ไปวิกิ' : 'ส่งบิลด์เข้าห้องแล็บ')
+      + (result.name ? ' · ' + result.name : '') + ' แล้ว');
+  } catch (error) {
+    appendLog('slots.log', `slot${slot.index + 1} build export failed: ${error && error.message}`);
+    showSlotToast(slot, 'ส่งบิลด์ไม่สำเร็จ · ลองรีเฟรชจอเกม');
+  }
+}
+
 /* ------------------------------------------------------------------ */
 /* จอเกมสูงสุด 3 จอ (แยก Session)                                      */
 /* ------------------------------------------------------------------ */
@@ -217,6 +280,7 @@ function createSlot(index, options = {}) {
   const view = new WebContentsView({
     webPreferences: {
       session: slotSession,
+      preload: path.join(__dirname, 'telemetry', 'game-preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -277,6 +341,19 @@ function createSlot(index, options = {}) {
   setSlotThrottling(slot);
   applySlotAudio(slot);
   wireSlotEvents(slot);
+  // เทเลเมทรี: ฉีด hook แบบ read-only เข้า MAIN world ของหน้าเกม (เฉพาะหน้านี้)
+  // ฉีดตอน dom-ready เพื่อไม่ผูกกับข้อจำกัดของ preload แบบ sandbox
+  let telemetryHookInjected = false;
+  wc.on('dom-ready', () => {
+    if (wc.isDestroyed() || telemetryHookInjected) return;
+    telemetryHookInjected = true;
+    wc.executeJavaScript(telemetryHost.hookSourceText(), true).catch(() => {});
+  });
+  // เทเลเมทรี: หน้าเกมโหลดใหม่ = กลับสู่สแตนด์บาย ไม่ค้างสถิติเดิม
+  wc.on('did-navigate', () => {
+    telemetryHookInjected = false;
+    telemetryHost.resetSlot(index);
+  });
   attachWikiShortcut(wc, () => index);
   slot.helperInject = helperBridge.attach(wc, { enabled: () => Boolean(slot.helperEnabled) });
   loadGame(slot);
@@ -1135,6 +1212,15 @@ async function sendDiscordDM(content) {
   }
 }
 
+function showSlotToast(slot, message) {
+  if (!slot || !slot.wc || slot.wc.isDestroyed()) return;
+  const text = String(message || '').slice(0, 220);
+  slot.wc.executeJavaScript(
+    `document.dispatchEvent(new CustomEvent('nightcamp-helper:toast', { detail: ${JSON.stringify(text)} }))`,
+    true
+  ).catch(() => {});
+}
+
 function pushHelperHistory(slot, message, at) {
   if (!slot) return;
   const text = String(message || '').trim().slice(0, 300);
@@ -1149,6 +1235,9 @@ function maybeNotifyHelperStop(slot, data) {
   const config = loadNotifyConfig();
   if (!config.enabled || !notifyTokenValue(config) || !config.userId) return;
   if (!data || data.state !== 'stopped') return;
+  // ผู้ใช้กดหยุด/ไปร้านเองในโปรแกรม: ไม่ต้องเตือนว่า MR.Camp หยุด
+  if (data.userStopped) return;
+  if (data.noDiscordNotify) return;
   const previous = slot.helperNotify || { key: '', at: 0 };
   const now = Date.now();
   const key = String(data.message || 'ไม่ทราบสาเหตุ');
@@ -1219,6 +1308,23 @@ function wireSlotEvents(slot) {
         broadcastSlots();
         if (data.state === 'stopped') maybeNotifyHelperStop(slot, data);
       }
+      return;
+    }
+    if (typeof message === 'string' && message.startsWith('__NIGHTCAMP_HELPER_DISCORD_TEST__')) {
+      const config = loadNotifyConfig();
+      if (!config.userId) {
+        pushHelperHistory(slot, 'ทดสอบ Discord: ยังไม่ได้ใส่ User ID');
+        showSlotToast(slot, 'ทดสอบ Discord: ยังไม่ได้ใส่ User ID');
+        broadcastSlots();
+        return;
+      }
+      sendDiscordDM(`🔔 ทดสอบจาก MR.Camp จอ #${slot.index + 1} — การแจ้งเตือนใช้งานได้`)
+        .then((result) => {
+          appendLog('slots.log', `slot${slot.index + 1} MR.Camp discord test: ${result.message}`);
+          pushHelperHistory(slot, 'ทดสอบ Discord: ' + result.message);
+          showSlotToast(slot, 'ทดสอบ Discord: ' + result.message);
+          broadcastSlots();
+        });
       return;
     }
     if (typeof message === 'string' && message.startsWith('__NIGHTCAMP_HELPER_EVENT__')) {
@@ -2941,7 +3047,7 @@ function activateWorkspace(workspace) {
 function createToolView(tool, targetUrl) {
   if (!TOOL_NAMES.includes(tool)) return null;
   if (toolViews[tool]) return toolViews[tool];
-  const destination = tool === 'help'
+  const destination = tool === 'help' || tool === 'telemetry'
     ? ''
     : tool === 'planner'
       ? PLANNER_URL
@@ -2949,7 +3055,9 @@ function createToolView(tool, targetUrl) {
         ? MANUAL_URL
         : isWikiPageUrl(targetUrl) ? targetUrl : WIKI_URL;
   const view = new WebContentsView({ webPreferences: {
-    preload: path.join(__dirname, tool === 'help' ? 'help-preload.js' : 'tool-content-preload.js'),
+    preload: path.join(__dirname, tool === 'help'
+      ? 'help-preload.js'
+      : tool === 'telemetry' ? path.join('telemetry', 'panel-preload.js') : 'tool-content-preload.js'),
     contextIsolation: true,
     nodeIntegration: false,
     sandbox: true
@@ -2979,7 +3087,9 @@ function createToolView(tool, targetUrl) {
   });
   entry.loadPromise = (tool === 'help'
     ? view.webContents.loadFile(path.join(__dirname, 'help.html'))
-    : view.webContents.loadURL(destination)).catch(() => {
+    : tool === 'telemetry'
+      ? view.webContents.loadURL('nc-telemetry://app/panel.html')
+      : view.webContents.loadURL(destination)).catch(() => {
     /* หน้าเว็บโหลดไม่ขึ้น: ปล่อยให้หน้า error ของ Chromium แสดงในแท็บ */
   });
   return entry;
@@ -4018,6 +4128,18 @@ function registerIpc() {
     }
     return sendDiscordDM('🔔 ทดสอบจาก NightCamp Dual — ถ้าเห็นข้อความนี้ การแจ้งเตือนใช้งานได้');
   });
+  // --- Night Camp Telemetry (ในแอป): hook ในจอเกม + แผงเทเลเมทรี ---
+  telemetryHost.init({ getSlots: () => slots });
+  ipcMain.on('telemetry:batch', (event, batch) => {
+    const slot = telemetryHost.slotForSender(event.sender);
+    if (slot) telemetryHost.ingest(slot.index, batch);
+  });
+  ipcMain.on('telemetry:panel:cmd', (event, msg) => {
+    const panel = toolViews.telemetry;
+    if (!panel || !panel.view || panel.view.webContents.isDestroyed()) return;
+    if (event.sender.id !== panel.view.webContents.id) return;
+    void telemetryHost.handleCommand(event.sender, msg);
+  });
   ipcMain.handle('ocr:get', () => publicOnlineOcrConfig());
   ipcMain.handle('ocr:set', (_event, patch) => saveOnlineOcrConfig(patch && typeof patch === 'object' ? patch : {}));
   ipcMain.handle('ocr:test', async () => {
@@ -4194,7 +4316,39 @@ function registerIpc() {
     const slot = slots[index];
     if (!slot || !slot.headerView || event.sender !== slot.headerView.webContents) return;
     focusSlot(index);
-    sendToMain('slot:overlay-action', { index, action: String(payload.action || '') });
+    const action = String(payload.action || '');
+    if (action === 'export-build' || action === 'export-build:wiki') {
+      void exportSlotBuild(slot, action.endsWith(':wiki') ? 'wiki' : 'lab');
+      return;
+    }
+    sendToMain('slot:overlay-action', { index, action });
+  });
+
+  // เมนูคำสั่งของแถบหัวจอ (native menu จึงไม่ล้นขอบจอ และกด Esc/นอกเมนูเพื่อปิดได้เอง)
+  ipcMain.on('slot-header:menu', (event, payload) => {
+    const index = Number(payload && payload.index);
+    const slot = slots[index];
+    if (!slot || !slot.headerView || event.sender !== slot.headerView.webContents) return;
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    focusSlot(index);
+    const canBuild = !slot.sleeping && !slot.error;
+    const menu = Menu.buildFromTemplate([
+      { label: 'รีเฟรชจอนี้', enabled: !slot.sleeping, click: () => sendToMain('slot:overlay-action', { index, action: 'reload' }) },
+      { type: 'separator' },
+      {
+        label: slot.muted || slot.sleeping ? 'เปิดเสียง' : 'ปิดเสียง',
+        enabled: !slot.sleeping,
+        click: () => sendToMain('slot:overlay-action', { index, action: 'mute' })
+      },
+      { label: 'ส่งบิลด์ → ห้องแล็บบิลด์', enabled: canBuild, click: () => { void exportSlotBuild(slot, 'lab'); } },
+      { label: 'ส่งบิลด์ → วิกิ', enabled: canBuild, click: () => { void exportSlotBuild(slot, 'wiki'); } },
+      { type: 'separator' },
+      {
+        label: slot.helperRunning || slot.helperEnabled ? 'ปิด MR.Camp' : 'เปิด MR.Camp',
+        click: () => sendToMain('slot:overlay-action', { index, action: 'helper' })
+      }
+    ]);
+    menu.popup({ window: mainWindow });
   });
 
   ipcMain.on('tool-header:pointer', (event, payload) => {
@@ -4235,7 +4389,7 @@ function registerIpc() {
     const entry = toolViews[tool];
     if (!TOOL_NAMES.includes(tool) || !entry || !entry.headerView || event.sender !== entry.headerView.webContents) return;
     const action = String(payload.action || '');
-    const tabMatch = action.match(/^tab:(wiki|planner|manual|help)$/);
+    const tabMatch = action.match(/^tab:(wiki|planner|manual|help|telemetry)$/);
     if (tabMatch) {
       sendToMain('tool:tab-select', tabMatch[1]);
       return;
@@ -4243,6 +4397,7 @@ function registerIpc() {
     focusToolView(tool);
     sendToMain('tool:overlay-action', { tool, action });
   });
+
 
   ipcMain.on('tool:open', (_event, tool) => {
     openTool(tool);
@@ -4387,6 +4542,17 @@ function onReady() {
     },
     slots,
     onState: sendBotStateToWindows
+  });
+  // เสิร์ฟไฟล์เทเลเมทรี (panel + engine) ให้โหลดเป็น ES module ได้
+  protocol.handle('nc-telemetry', (request) => {
+    const url = new URL(request.url);
+    const root = path.join(__dirname, 'telemetry');
+    const rel = decodeURIComponent(url.pathname).replace(/^\/+/, '') || 'panel.html';
+    const filePath = path.normalize(path.join(root, rel));
+    if (filePath !== root && !filePath.startsWith(root + path.sep)) {
+      return new Response('Not found', { status: 404 });
+    }
+    return net.fetch(pathToFileURL(filePath).toString());
   });
   registerIpc();
   globalShortcut.register('F9', () => {

@@ -123,6 +123,7 @@ function mountNightCampHelper() {
   }
   let restockEnabled = preferences.restockEnabled === true;
   let restockMethod = preferences.restockMethod === 'buy' ? 'buy' : 'brew';
+  let noDiscordNotify = preferences.noDiscordNotify === true;
   const savedMinimumPotionsBeforeSale = preferences.minimumPotionsBeforeSale;
   let minimumPotionsBeforeSale = Number.isSafeInteger(savedMinimumPotionsBeforeSale) &&
     savedMinimumPotionsBeforeSale >= 0 ? savedMinimumPotionsBeforeSale : 300;
@@ -160,12 +161,14 @@ function mountNightCampHelper() {
     <style>
       :host { font: 14px/1.45 system-ui, sans-serif; color: #f4f6fc }
       details { width: max-content; max-width: calc(100vw - 12px) }
-      summary { display: grid; place-content: center; width: 56px; height: 56px;
-        border: 1px solid #61749a; border-radius: 12px; background: #101a30ed;
-        box-shadow: 0 4px 12px #0008; cursor: grab; touch-action: none; user-select: none }
+      :host(.dock-right) details { display: flex; flex-direction: column; align-items: flex-end; }
+      summary { display: block; box-sizing: border-box; width: 54px; height: 54px; padding: 0;
+        overflow: hidden; border: 1px solid #42587c; border-radius: 14px; background: #0d1929;
+        box-shadow: 0 3px 10px #0007, inset 0 0 0 1px #ffffff0d;
+        cursor: grab; touch-action: none; user-select: none }
       summary::-webkit-details-marker { display: none }
       summary:active { cursor: grabbing }
-      summary img { display: block; width: 48px; height: auto; pointer-events: none }
+      summary img { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none }
       .settings { width: 208px; max-width: calc(100vw - 34px); max-height: calc(100vh - 70px);
         overflow-y: auto; margin-top: 5px; border: 1px solid #61749a; border-radius: 9px;
         padding: 7px 9px; background: #172841; box-shadow: 0 5px 16px #0007; font-size: 12.5px }
@@ -231,6 +234,53 @@ function mountNightCampHelper() {
       .history-views button[aria-pressed="false"] { background: #283f60; color: #f4f6fc }
       .farm-loot li { display: grid; grid-template-columns: 30px minmax(0, 1fr); align-items: center; gap: 8px }
       .farm-loot img { width: 30px; height: 30px; object-fit: contain }
+      /* --- compact dark layout + tabs --- */
+      .settings { width: 226px; max-width: calc(100vw - 30px); padding: 8px 9px 9px;
+        border-color: #3b4f70; border-radius: 12px;
+        background: linear-gradient(180deg, #182b46, #132136); }
+      .settings header { display: flex; align-items: baseline; justify-content: space-between;
+        gap: 6px; margin: 0 0 2px; font-size: 12.5px; }
+      .settings label { margin-top: 5px; font-size: 12px; color: #c9d7ea; }
+      .settings label > select, .settings label > input { margin-top: 3px; }
+      .settings select, .settings input[type="search"], .settings input[type="number"] {
+        background: #0e1a2b; color: #eaf1ff; border: 1px solid #3a4e6f; }
+      .settings select option { background: #132136; color: #eaf1ff; }
+      .settings button { border: 1px solid #3a4e6f; background: #22344f; color: #eaf1ff;
+        font-weight: 600; border-radius: 7px; }
+      .settings button:hover { background: #2c4463; border-color: #5a7aa6; }
+      .settings button[data-start] { min-height: 34px; background: #2f6f57;
+        border-color: #3f9a77; color: #eafff6; }
+      .settings button[data-start]:hover { background: #37835f; border-color: #55c294; }
+      .settings button[data-go-shop] { background: #263c5a; }
+      .settings .tabs { display: flex; gap: 4px; margin: 5px 0 9px; padding: 3px;
+        border: 1px solid #2b3d5a; border-radius: 9px; background: #0c1727; }
+      .settings .tabs button { flex: 1 1 0; width: auto; min-height: 27px; margin: 0; padding: 0 5px;
+        border: 0; border-radius: 7px; background: transparent; color: #9fb2cd;
+        font-size: 11.5px; font-weight: 600; }
+      .settings .tabs button:hover { background: #1b2c44; color: #e8f0ff; }
+      .settings .tabs button.is-active { background: #2b4466; color: #ffe0a1;
+        box-shadow: inset 0 0 0 1px #4a658c; }
+      .tab-panel[hidden] { display: none; }
+      .tab-hint { margin: 2px 0 9px; color: #93a6c2; font-size: 11.5px; line-height: 1.5; }
+      .test-actions { display: grid; gap: 7px; }
+      .test-actions button { width: 100%; min-height: 32px; }
+      button[data-map-picker] { background: #22344f; color: #eaf1ff; border: 1px solid #3a4e6f; }
+      button[data-map-picker]:hover { background: #2c4463; }
+      .map-picker-actions select { background: #0e1a2b; color: #eaf1ff; border: 1px solid #3a4e6f; }
+      .settings .map-results button { background: transparent; border: 0; color: #eaf1ff; }
+      .settings .map-results button:hover, .settings .map-results button:focus-visible { background: #2b4466; }
+      .settings .utility-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
+      .settings .utility-row > button { width: 100%; min-height: 30px; }
+      .settings .utility-row > button:only-child { grid-column: 1 / -1; }
+      .settings p[role="status"] { margin-top: 7px; padding: 6px 8px; border-radius: 7px;
+        border: 1px solid #2a3d5a; background: #0d1929; color: #a9c6e5;
+        font-size: 11.5px; min-height: 31px; }
+      .settings small { color: #93a6c2; font-size: 11px; }
+      .settings .restock-toggle { display: flex; align-items: center; gap: 6px; }
+      .settings input[type="checkbox"] { accent-color: #4fb58a; }
+      .settings .discord-mute { display: flex; align-items: center; gap: 6px; margin: 9px 0 0;
+        padding: 7px 8px; border: 1px solid #2a3d5a; border-radius: 7px;
+        background: #0d1929; font-size: 11.5px; color: #c9d7ea; }
     </style>
     <details>
       <summary aria-label="MR.Camp" title="คลิกเพื่อเปิด · ลากเพื่อย้าย">
@@ -238,6 +288,12 @@ function mountNightCampHelper() {
       </summary>
       <div class="settings">
       <header><span>MR.Camp</span> <small data-helper-phrase>${pickHelperPhrase()}</small></header>
+      <div class="tabs" role="tablist" aria-label="เมนู MR.Camp">
+        <button type="button" class="is-active" data-helper-tab="main" role="tab" aria-selected="true">หลัก</button>
+        <button type="button" data-helper-tab="test" role="tab" aria-selected="false">ทดสอบ</button>
+        <button type="button" data-helper-tab="history" role="tab" aria-selected="false">ประวัติ</button>
+      </div>
+      <div class="tab-panel" data-helper-panel="main">
       <label>โหมด
         <select data-mode>
           <option value="farm">ฟาร์มมอนสเตอร์</option>
@@ -310,8 +366,21 @@ function mountNightCampHelper() {
       </section>
       <button type="button" data-start>เริ่ม</button>
       <p role="status">พร้อม</p>
-      <div class="utility-row">
-        <button type="button" data-history-open>ประวัติ</button>
+      </div>
+      <div class="tab-panel" data-helper-panel="test" hidden>
+        <p class="tab-hint">ทดสอบการทำงานจริง 1 ครั้ง · ใช้เหรียญ/เวลาในเกมตามปกติ</p>
+        <div class="test-actions">
+          <button type="button" data-test-repair title="ทดสอบซ่อมอาวุธทันที 1 ครั้ง">ทดสอบซ่อมอาวุธ</button>
+          <button type="button" data-test-sell title="ทดสอบขายวัสดุทันที 1 ครั้ง">ทดสอบขายของ</button>
+          <button type="button" data-test-discord title="ส่ง DM ทดสอบด้วยค่าที่บันทึกไว้">ทดสอบ Discord</button>
+        </div>
+        <label class="discord-mute"><input type="checkbox" data-no-discord> ไม่ส่งข้อความ Discord</label>
+        <small>สถานะล่าสุด</small>
+        <p role="status" data-test-status>พร้อม</p>
+      </div>
+      <div class="tab-panel" data-helper-panel="history" hidden>
+        <p class="tab-hint">ประวัติฟาร์ม สถานะล่าสุด และเสียงแจ้งเตือนเมื่อบอทหยุดเอง</p>
+        <button type="button" data-history-open>เปิดประวัติ</button>
       </div>
       </div>
     </details>
@@ -391,8 +460,10 @@ function mountNightCampHelper() {
   const lootList = root.querySelector('[data-loot-list]');
   const lootEmpty = root.querySelector('[data-loot-empty]');
   const stopVoiceToggle = root.querySelector('[data-stop-voice]');
+  const noDiscordToggle = root.querySelector('[data-no-discord]');
   const voiceFeedback = root.querySelector('[data-voice-feedback]');
   stopVoiceToggle.checked = preferences.stopVoice !== false;
+  noDiscordToggle.checked = noDiscordNotify;
   const modeSelect = root.querySelector('[data-mode]');
   const farmSettings = root.querySelector('[data-farm-settings]');
   const mineSettings = root.querySelector('[data-mine-settings]');
@@ -438,9 +509,13 @@ function mountNightCampHelper() {
     ['size', 'threshold', 'quantity'].map(name => [name,
       root.querySelector(`[data-purchase-potion="${index}"] [name="${name}"]`)])));
   const startButton = root.querySelector('[data-start]');
+  const testRepairButton = root.querySelector('[data-test-repair]');
+  const testSellButton = root.querySelector('[data-test-sell]');
+  const testDiscordButton = root.querySelector('[data-test-discord]');
   const goShopButton = root.querySelector('[data-go-shop]');
   const loadButton = root.querySelector('[data-load-maps]');
   const status = root.querySelector('[role="status"]');
+  const testStatus = root.querySelector('[data-test-status]');
   const maps = new Map(starterMaps.map(entry => [entry.name, entry]));
   const cachedMaps = Array.isArray(preferences.catalog) ? preferences.catalog : [];
   for (const entry of cachedMaps) {
@@ -483,7 +558,7 @@ function mountNightCampHelper() {
     try {
       localStorage.setItem(preferencesKey, JSON.stringify({
         map: mapSelect.value, mapSort: mapSort.value, farmWarp: farmWarpToggle.checked,
-        stopVoice: stopVoiceToggle.checked,
+        stopVoice: stopVoiceToggle.checked, noDiscordNotify,
         farmSpots: [...farmSpots.values()],
         hiddenFarmMaps: [...hiddenFarmMaps],
         sell: sellToggle.checked, autoRepair: autoRepairToggle.checked,
@@ -706,6 +781,10 @@ function mountNightCampHelper() {
     historyDialog.addEventListener(type, event => event.stopPropagation());
   }
   stopVoiceToggle.addEventListener('change', saveSettings);
+  noDiscordToggle.addEventListener('change', () => {
+    noDiscordNotify = noDiscordToggle.checked;
+    saveSettings();
+  });
   root.querySelector('[data-voice-preview]').addEventListener('click', async () => {
     voiceFeedback.hidden = true;
     if (await playStopVoice()) return;
@@ -732,12 +811,20 @@ function mountNightCampHelper() {
     const y = event.clientY - drag.y;
     if (!movedPanel && Math.hypot(x, y) < 5) return;
     movedPanel = true;
+    // ลากจริงเท่านั้นจึงปลดการจัดชิดขอบ (คลิกเปิดเมนูต้องยังชิดด้านเดิม)
+    panel.classList.remove('dock-left', 'dock-right');
     positionPanel(drag.left + x, drag.top + y);
   });
   function endDrag(event) {
     if (drag?.id !== event.pointerId) return;
     drag = null;
-    if (movedPanel) saveSettings();
+    if (movedPanel) {
+      saveSettings();
+      // ปล่อยเมาส์ = พุ่งเข้าขอบที่ใกล้ที่สุดทันที
+      if (!disclosure.open) dockPanel(true);
+    } else {
+      scheduleDock(300);
+    }
   }
   summary.addEventListener('pointerup', endDrag);
   summary.addEventListener('pointercancel', event => {
@@ -756,6 +843,141 @@ function mountNightCampHelper() {
     panel.style.left = Math.max(6, Math.min(left, window.innerWidth - panel.offsetWidth - 6)) + 'px';
     panel.style.top = Math.max(6, Math.min(top, window.innerHeight - panel.offsetHeight - 6)) + 'px';
   }
+
+  /* --- แท็บ หลัก / ทดสอบ / ประวัติ --- */
+  const tabButtons = [...root.querySelectorAll('[data-helper-tab]')];
+  const tabPanels = [...root.querySelectorAll('[data-helper-panel]')];
+  const showHelperTab = name => {
+    for (const button of tabButtons) {
+      const active = button.dataset.helperTab === name;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-selected', String(active));
+    }
+    for (const tabPanel of tabPanels) tabPanel.hidden = tabPanel.dataset.helperPanel !== name;
+    positionPanel();
+  };
+  for (const button of tabButtons) {
+    button.addEventListener('click', () => showHelperTab(button.dataset.helperTab));
+  }
+
+  /* --- ยุบเข้าขอบจอเมื่อพับแผงและไม่ได้ใช้งาน --- */
+  panel.style.transition = 'transform 280ms cubic-bezier(.2, .8, .2, 1)';
+  let docked = false;
+  let pointerInside = false;
+  let focusInside = false;
+  let dockTimer = 0;
+
+  const dockDialogOpen = () => historyDialog.open || restockDialog.open;
+  const canDock = () => !disclosure.open && !drag && !dockDialogOpen()
+    && !pointerInside && !focusInside;
+
+  function dockSide() {
+    const center = panel.offsetLeft + panel.offsetWidth / 2;
+    return center <= window.innerWidth / 2 ? 'left' : 'right';
+  }
+
+  function undockPanel() {
+    clearTimeout(dockTimer);
+    dockTimer = 0;
+    if (!docked) return;
+    docked = false;
+    // เก็บ class ด้านไว้ เพื่อให้แผงเปิดออกจากขอบด้านเดิมและปุ่มยังชิดขอบ
+    panel.classList.remove('is-docked');
+    panel.style.transform = '';
+  }
+
+  // ย้ายตัวแผงไปชิดขอบจริง (ไม่ใช่แค่ translate หลบเล็กน้อย)
+  // แล้วค่อย translate ให้เหลือติ่งโผล่ — ค่า panelLeft/panelTop ที่บันทึกไว้ไม่ถูกแตะ
+  function applyDockPosition(side) {
+    panel.classList.toggle('dock-left', side === 'left');
+    panel.classList.toggle('dock-right', side === 'right');
+    const left = side === 'left' ? 0 : Math.max(0, window.innerWidth - panel.offsetWidth);
+    panel.style.left = `${left}px`;
+    const top = Math.max(6, Math.min(panel.offsetTop, window.innerHeight - panel.offsetHeight - 6));
+    panel.style.top = `${top}px`;
+    panel.style.transform = side === 'left'
+      ? 'translateX(calc(-100% + 15px))'
+      : 'translateX(calc(100% - 15px))';
+  }
+
+  function dockPanel(force = false) {
+    clearTimeout(dockTimer);
+    dockTimer = 0;
+    if (!force && !canDock()) return;
+    docked = true;
+    panel.classList.add('is-docked');
+    applyDockPosition(dockSide());
+  }
+
+  function scheduleDock(delay = 300) {
+    clearTimeout(dockTimer);
+    dockTimer = 0;
+    if (!canDock()) return;
+    dockTimer = setTimeout(dockPanel, delay);
+  }
+
+  panel.addEventListener('pointerenter', () => {
+    pointerInside = true;
+    undockPanel();
+  });
+  panel.addEventListener('pointerleave', () => {
+    pointerInside = false;
+    scheduleDock(180);
+  });
+  panel.addEventListener('focusin', () => {
+    focusInside = true;
+    undockPanel();
+  });
+  panel.addEventListener('focusout', () => {
+    focusInside = false;
+    scheduleDock(180);
+  });
+  document.addEventListener('pointermove', event => {
+    if (!docked) return;
+    const rect = panel.getBoundingClientRect();
+    const pad = 32;
+    if (event.clientX >= rect.left - pad && event.clientX <= rect.right + pad &&
+        event.clientY >= rect.top - pad && event.clientY <= rect.bottom + pad) {
+      undockPanel();
+      pointerInside = false;
+      clearTimeout(dockTimer);
+      dockTimer = setTimeout(() => { if (!pointerInside && !focusInside) dockPanel(); }, 700);
+    }
+  }, true);
+  window.addEventListener('resize', () => {
+    if (docked) applyDockPosition(dockSide());
+  });
+
+  summary.addEventListener('pointerdown', undockPanel);
+  disclosure.addEventListener('toggle', () => {
+    if (disclosure.open) {
+      undockPanel();
+    } else {
+      // ปิดเมนูแล้วปลดโฟกัสที่ค้างอยู่ในแผง ไม่งั้นแผงจะค้างไม่ยอมยุบเข้าขอบ
+      if (root.activeElement && typeof root.activeElement.blur === 'function') {
+        root.activeElement.blur();
+      }
+      focusInside = false;
+      scheduleDock(120);
+    }
+  });
+  for (const dialog of [historyDialog, restockDialog]) {
+    dialog.addEventListener('close', () => scheduleDock(180));
+  }
+  for (const selector of ['[data-history-open]', '[data-restock-edit]']) {
+    root.querySelector(selector)?.addEventListener('click', () => {
+      pointerInside = true;
+      undockPanel();
+    });
+  }
+  restockToggle.addEventListener('change', () => {
+    if (restockToggle.checked) {
+      pointerInside = true;
+      undockPanel();
+    }
+  });
+  // เริ่มต้นให้ปุ่มเกาะขอบทันที ไม่ลอยกลางจอ
+  dockPanel();
 
   function fillMiningMaps(selected) {
     const available = oreSelect.value === 'all'
@@ -1184,14 +1406,15 @@ function mountNightCampHelper() {
 
   function say(message) {
     status.textContent = message;
+    if (testStatus) testStatus.textContent = message;
     title.textContent = run ? 'MR.Camp · ทำงานอยู่' : 'MR.Camp';
     if (trackingFarm) recordFarmEvent(message);
   }
 
-  function reportHelperState(state, message) {
+  function reportHelperState(state, message, extra) {
     try {
       console.log('__NIGHTCAMP_HELPER_STATUS__' + JSON.stringify({
-        state, message: String(message || '').slice(0, 300), at: Date.now()
+        state, message: String(message || '').slice(0, 300), at: Date.now(), ...(extra || {})
       }));
     } catch {
       // Console may be unavailable; the Helper keeps running.
@@ -3415,6 +3638,7 @@ function mountNightCampHelper() {
       trackingFarm = false;
       say(licenseStop?.message || outcome);
       const changingToShop = signal.reason === switchToShop;
+      const userStopped = Boolean(controller.userStop) || changingToShop;
       const preserveMonsterAuto = signal.aborted && !changingToShop && !licenseStop && modeSelect.value === 'farm';
       const leavingAutoOn = preserveMonsterAuto && autoOn();
       if (!changingToShop && !preserveMonsterAuto && !licenseStop && startedAuto && autoOn()) hudAuto()?.click();
@@ -3446,7 +3670,7 @@ function mountNightCampHelper() {
       }
       startedAuto = false;
       run = null;
-      reportHelperState('stopped', outcome || 'จบงาน');
+      reportHelperState('stopped', outcome || 'จบงาน', { userStopped, noDiscordNotify });
       title.textContent = 'MR.Camp';
       startButton.textContent = 'เริ่ม';
       modeSelect.disabled = miningMaterials.disabled = oreSelect.disabled = mineMapSelect.disabled =
@@ -3460,7 +3684,7 @@ function mountNightCampHelper() {
         const stopMessage = stoppedByHelper ? 'บอทหยุดเอง · ' + outcome
           : changingToShop ? 'หยุดฟาร์มเพื่อไปร้าน' : 'กดหยุดฟาร์ม · ' + status.textContent;
         recordFarmEvent(stopMessage);
-        if (stoppedByHelper && stopVoiceToggle.checked) void playStopVoice();
+        if (stoppedByHelper && !userStopped && stopVoiceToggle.checked) void playStopVoice();
       }
     }
   }
@@ -3468,6 +3692,7 @@ function mountNightCampHelper() {
   startButton.addEventListener('click', () => {
     if (!nightCampLicense.allowed() || scanning || recording) return;
     if (run) {
+      run.userStop = true;
       run.abort();
       startButton.disabled = true;
       return;
@@ -3478,6 +3703,41 @@ function mountNightCampHelper() {
     if (!mapSelect.value) return say('เลือกแมพฟาร์มหรือบันทึกจุดตรงนี้ก่อนเริ่ม');
     const destination = mapSelect.value;
     return startHelper(signal => farm(signal, destination, sellToggle.checked), destination);
+  });
+
+  document.addEventListener('nightcamp-helper:toast', event => {
+    if (event.target !== document || typeof event.detail !== 'string') return;
+    say(event.detail.slice(0, 220));
+  });
+
+  testRepairButton.addEventListener('click', () => {
+    if (!nightCampLicense.allowed() || run || scanning || recording) return;
+    void startHelper(async signal => {
+      await repairAtCamp(signal, farmStepRunner(signal));
+      return 'ทดสอบซ่อมอาวุธเสร็จ';
+    });
+  });
+
+  testSellButton.addEventListener('click', () => {
+    if (!nightCampLicense.allowed() || run || scanning || recording) return;
+    void startHelper(async signal => {
+      await sellMaterials(signal);
+      return 'ทดสอบขายของเสร็จ';
+    });
+  });
+
+  testDiscordButton.addEventListener('click', () => {
+    if (!nightCampLicense.allowed()) return;
+    if (noDiscordNotify) {
+      say('ปิดการส่ง Discord อยู่ · ติ๊ก “ไม่ส่งข้อความ Discord” ออกก่อนทดสอบ');
+      return;
+    }
+    try {
+      console.log('__NIGHTCAMP_HELPER_DISCORD_TEST__' + JSON.stringify({ at: Date.now() }));
+      say('ส่งคำขอทดสอบ Discord แล้ว · ดู DM');
+    } catch {
+      say('ส่งคำขอทดสอบ Discord ไม่ได้');
+    }
   });
 
   goShopButton.addEventListener('click', async () => {

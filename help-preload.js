@@ -4,7 +4,11 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('helpApi', {
   hotkeys: () => ipcRenderer.invoke('app:hotkeys:get'),
-  setHotkey: (id, accelerator) => ipcRenderer.invoke('app:hotkeys:set', { id, accelerator })
+  setHotkey: (id, accelerator) => ipcRenderer.invoke('app:hotkeys:set', { id, accelerator }),
+  notifyGet: () => ipcRenderer.invoke('notify:get'),
+  notifySet: (patch) => ipcRenderer.invoke('notify:set', patch),
+  ocrGet: () => ipcRenderer.invoke('ocr:get'),
+  ocrSet: (patch) => ipcRenderer.invoke('ocr:set', patch)
 });
 
 // ขอบหน้าต่าง: ลากปรับขนาดได้เหมือนหน้าต่างเครื่องมืออื่น

@@ -1,4 +1,4 @@
-# NightCamp Dual v1.9.2 (MarshmallowCamp)
+# NightCamp Dual v1.9.4 (MarshmallowCamp)
 
 โปรแกรมเดสก์ท็อป Windows สำหรับเปิดเกม **NightCamp** พร้อมกันสูงสุด 3 จอ
 แต่ละจอแยก Session จริง ล็อกอินคนละไอดีได้ พร้อม Night Mode, ตัววัด RAM, วิกิ,
@@ -29,7 +29,14 @@
 
 ---
 
-## ฟีเจอร์ใน v1.9.2
+## ฟีเจอร์ใน v1.9.4
+
+### ใหม่ใน v1.9.4
+- เพิ่มแผง **เทเลเมทรี** (DPS, EXP, สกิล/รูน, ธาตุ, เศรษฐกิจ) แบบอ่านอย่างเดียว
+- รวมปุ่มเครื่องมือบนแถบบนเป็นเมนูเดียว: วิกิเกม · จำลองบิ้ว · เทเลเมทรี · คู่มือ
+- MR.Camp: แท็บเครื่องมือ/ทดสอบ, ยุบเข้าขอบจออัตโนมัติ และแสดงสถานะล่าสุด
+- Night Mode แสดงเฉพาะการ์ดที่ใช้งานจริง (OCR หรือ MR.Camp) ไม่มีการ์ดข้อมูลว่าง
+- จัดหน้า “คู่มือการใช้งาน” ใหม่ โดยยกการตั้งค่าการเชื่อมต่อขึ้นบนสุด
 
 ### จอเกมหลายจอ
 - สูงสุด 3 จอในหน้าต่างเดียว แยก `persist:slot1` / `persist:slot2` / `persist:slot3`
@@ -124,7 +131,7 @@ node tools/night-mode-test.js --baseline=10 --night=60 --interval=15
 npm run build:installer
 ```
 
-ได้ไฟล์ใน `dist/` เช่น `NightCamp Dual Setup 1.9.2.exe` และ `latest.yml`
+ได้ไฟล์ใน `dist/` เช่น `NightCamp Dual Setup 1.9.4.exe` และ `latest.yml`
 
 ถ้าต้องการ build + อัปโหลด GitHub Release ในคำสั่งเดียว:
 

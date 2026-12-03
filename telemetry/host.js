@@ -1,0 +1,395 @@
+'use strict';
+
+/* NightCamp Dual: โฮสต์ของ Night Camp Telemetry
+ * รัน TelemetryEngine (engine.js ตัวเดิมของส่วนขยาย) ต่อจอเกมใน main process
+ * รับ batch จาก game-preload.js และเสิร์ฟสรุปให้แผงเทเลเมทรีที่โหลด panel.html
+ * ทำงานเฉพาะเมื่อผู้ใช้กด "เปิด" ในแผง — ค่าเริ่มต้นคือสแตนด์บาย */
+
+const fs = require('fs');
+const path = require('path');
+const { pathToFileURL } = require('url');
+const { app } = require('electron');
+
+const HOOK_FILE = path.join(__dirname, 'main-hook.js');
+const MAX_SAVED_RUNS = 20;
+
+let hookSource = null;
+let EngineClass = null;
+let engineLoading = null;
+let runtime = { getSlots: () => [] };
+
+const entries = new Map(); // slot index -> { engine, enabled, autoStopped, connected, lastSeen }
+const panels = new Map(); // webContents.id -> { sender, selectedTabId, activeTab, visible }
+let ticker = 0;
+let idleStopTimer = 0;
+let savedRunsCache = null;
+const IDLE_STOP_MS = 5 * 60 * 1000;
+
+function loadEngine() {
+  if (!engineLoading) {
+    engineLoading = import(pathToFileURL(path.join(__dirname, 'lib', 'engine.js')).href)
+      .then((mod) => {
+        EngineClass = mod.TelemetryEngine;
+        return EngineClass;
+      });
+  }
+  return engineLoading;
+}
+
+function hookSourceText() {
+  if (hookSource === null) hookSource = fs.readFileSync(HOOK_FILE, 'utf8');
+  return hookSource;
+}
+
+function init(options = {}) {
+  if (typeof options.getSlots === 'function') runtime = { getSlots: options.getSlots };
+}
+
+function slots() {
+  const list = runtime.getSlots() || [];
+  return Array.from(list).filter(Boolean);
+}
+
+function slotForSender(sender) {
+  if (!sender) return null;
+  const id = typeof sender.id === 'number' ? sender.id : null;
+  return slots().find((slot) => slot.wc
+    && (slot.wc === sender || (id !== null && slot.wc.id === id))) || null;
+}
+
+function runsPath() {
+  return path.join(app.getPath('userData'), 'telemetry-runs.json');
+}
+
+function loadSavedRuns() {
+  if (Array.isArray(savedRunsCache)) return savedRunsCache;
+  savedRunsCache = [];
+  try {
+    const raw = JSON.parse(fs.readFileSync(runsPath(), 'utf8'));
+    if (Array.isArray(raw)) savedRunsCache = raw.slice(0, MAX_SAVED_RUNS);
+  } catch {
+    /* ยังไม่เคยบันทึก */
+  }
+  return savedRunsCache;
+}
+
+function persistSavedRuns(list) {
+  savedRunsCache = list;
+  try {
+    fs.mkdirSync(path.dirname(runsPath()), { recursive: true });
+    fs.writeFileSync(runsPath(), `${JSON.stringify(list, null, 2)}\n`, 'utf8');
+  } catch {
+    /* เขียนไม่ได้: เก็บในหน่วยความจำ */
+  }
+}
+
+function ensureEntry(index) {
+  let entry = entries.get(index);
+  if (!entry) {
+    entry = {
+      index,
+      engine: new EngineClass({ tabId: index }),
+      enabled: false,
+      autoStopped: false,
+      connected: false,
+      lastSeen: 0
+    };
+    entry.engine.setPaused(true);
+    entries.set(index, entry);
+  }
+  return entry;
+}
+
+function tabsSnapshot() {
+  return slots().map((slot) => {
+    const entry = entries.get(slot.index);
+    const engine = entry ? entry.engine : null;
+    return {
+      tabId: slot.index,
+      title: slot.headerName || `จอ #${slot.index + 1}`,
+      connected: Boolean(entry && entry.connected),
+      enabled: Boolean(entry && entry.enabled),
+      autoStopped: Boolean(entry && entry.autoStopped),
+      lastSeen: entry ? entry.lastSeen : 0,
+      heroName: engine && engine.hero ? engine.hero.name || '' : '',
+      lv: engine && engine.hero ? engine.hero.lv || 0 : 0,
+      jobName: engine && engine.hero ? engine.hero.jobName || '' : '',
+      mapName: engine && engine.meta ? (engine.meta.maps[engine.mapId] || {}).name || engine.mapId || '' : '',
+      channelId: engine ? engine.channelId || '' : '',
+      paused: engine ? Boolean(engine.paused) : true
+    };
+  });
+}
+
+function post(panel, msg) {
+  if (!panel || !panel.sender || panel.sender.isDestroyed()) return;
+  try { panel.sender.send('telemetry:panel:msg', msg); } catch { /* ignore */ }
+}
+
+function broadcastTabs() {
+  if (!panels.size) return;
+  const tabs = tabsSnapshot();
+  for (const panel of panels.values()) post(panel, { type: 'tabs', tabs });
+}
+
+function broadcastSavedRuns(justSavedId) {
+  const savedRuns = loadSavedRuns();
+  for (const panel of panels.values()) post(panel, { type: 'savedRuns', savedRuns, justSavedId });
+}
+
+function resolveSelected(panel) {
+  const tabs = tabsSnapshot();
+  let id = panel.selectedTabId;
+  if (id === null || id === undefined || !tabs.some((tab) => tab.tabId === id)) {
+    const preferred = tabs.find((tab) => tab.enabled) || tabs.find((tab) => tab.connected) || tabs[0];
+    id = preferred ? preferred.tabId : null;
+    panel.selectedTabId = id;
+  }
+  return id;
+}
+
+function sendSummary(panel, force = false) {
+  const tabs = tabsSnapshot();
+  const id = resolveSelected(panel);
+  if (id === null) {
+    if (force) post(panel, { type: 'summary', summary: null, tabs });
+    return null;
+  }
+  const entry = entries.get(id);
+  if (!entry) {
+    if (force) post(panel, { type: 'summary', summary: null, tabs });
+    return null;
+  }
+  const now = Date.now();
+  const recentlyActive = now - (entry.engine.lastActivityAt || 0) < 65000;
+  if (!force && !entry.enabled && !recentlyActive) return null;
+  let summary = null;
+  try {
+    summary = entry.engine.getSummary(now, { includeLog: panel.activeTab === 'compare' });
+  } catch {
+    summary = null;
+  }
+  if (!summary) return null;
+  summary.enabled = Boolean(entry.enabled);
+  summary.autoStopped = Boolean(entry.autoStopped);
+  post(panel, { type: 'summary', summary, tabs });
+  return entry;
+}
+
+function ensureTicker() {
+  if (ticker || !panels.size) return;
+  ticker = setInterval(() => {
+    if (!panels.size) {
+      clearInterval(ticker);
+      ticker = 0;
+      return;
+    }
+    for (const [id, panel] of panels) {
+      if (!panel.sender || panel.sender.isDestroyed()) {
+        panels.delete(id);
+        continue;
+      }
+      if (!panel.visible) continue;
+      sendSummary(panel, false);
+    }
+    if (!panels.size) scheduleIdleStop();
+  }, 1000);
+}
+
+function hasActiveCapture() {
+  for (const entry of entries.values()) if (entry.enabled) return true;
+  return false;
+}
+
+function cancelIdleStop() {
+  if (!idleStopTimer) return;
+  clearTimeout(idleStopTimer);
+  idleStopTimer = 0;
+}
+
+// ปิดแผงทิ้งไว้ 5 นาที = หยุดเก็บอัตโนมัติ (คืน CPU/RAM) เหมือนส่วนขยายต้นฉบับ
+function scheduleIdleStop() {
+  if (idleStopTimer || panels.size || !hasActiveCapture()) return;
+  idleStopTimer = setTimeout(() => {
+    idleStopTimer = 0;
+    if (panels.size || !hasActiveCapture()) return;
+    for (const [index, entry] of entries) {
+      if (entry.enabled) setCapture(index, false);
+    }
+    broadcastTabs();
+  }, IDLE_STOP_MS);
+}
+
+function attachPanel(sender) {
+  if (!panels.has(sender.id)) {
+    panels.set(sender.id, { sender, selectedTabId: null, activeTab: 'overview', visible: true });
+  }
+  cancelIdleStop();
+  ensureTicker();
+  return panels.get(sender.id);
+}
+
+function detachPanel(sender) {
+  panels.delete(sender.id);
+  if (!panels.size && ticker) {
+    clearInterval(ticker);
+    ticker = 0;
+  }
+  scheduleIdleStop();
+}
+
+function setCapture(index, enabled) {
+  const next = Boolean(enabled);
+  loadEngine().then(() => {
+    const entry = ensureEntry(index);
+    entry.enabled = next;
+    entry.autoStopped = false;
+    entry.engine.setPaused(!next);
+    entry.engine._dirty = true;
+    const slot = slots().find((item) => item.index === index);
+    if (slot && slot.wc && !slot.wc.isDestroyed()) {
+      try { slot.wc.send('telemetry:capture', next); } catch { /* ignore */ }
+    }
+  }).catch(() => {});
+}
+
+function ingest(index, batch) {
+  if (!Array.isArray(batch) || !batch.length) return;
+  loadEngine().then(() => {
+    const entry = entries.get(index);
+    if (!entry || !entry.enabled) return;
+    entry.connected = true;
+    entry.lastSeen = Date.now();
+    entry.engine.ingestBatch(batch);
+    entry.engine._dirty = true;
+  }).catch(() => {});
+}
+
+// เรียกเมื่อจอเกมโหลดใหม่: กลับสู่สแตนด์บายและล้างสถิติเดิม
+function resetSlot(index) {
+  const entry = entries.get(index);
+  if (!entry) return;
+  entry.enabled = false;
+  entry.autoStopped = false;
+  entry.connected = false;
+  entry.engine.setPaused(true);
+  entries.delete(index);
+  broadcastTabs();
+}
+
+function targetEntry(panel, tabId) {
+  const id = Number(tabId ?? panel.selectedTabId);
+  return Number.isFinite(id) ? entries.get(id) || null : null;
+}
+
+async function handleCommand(sender, msg) {
+  if (!msg || typeof msg !== 'object') return;
+  const panel = attachPanel(sender);
+
+  if (msg.cmd === 'init') {
+    if (msg.activeTab) panel.activeTab = msg.activeTab;
+    if (typeof msg.visible === 'boolean') panel.visible = msg.visible;
+    panel.selectedTabId = msg.preferTabId ? Number(msg.preferTabId) : resolveSelected(panel);
+    post(panel, {
+      type: 'init',
+      tabs: tabsSnapshot(),
+      selectedTabId: resolveSelected(panel),
+      savedRuns: loadSavedRuns()
+    });
+    sendSummary(panel, true);
+    return;
+  }
+
+  if (msg.cmd === 'refreshTabs') {
+    broadcastTabs();
+    sendSummary(panel, true);
+    return;
+  }
+
+  if (msg.cmd === 'setActiveTab') {
+    panel.activeTab = msg.activeTab || 'overview';
+    sendSummary(panel, true);
+    return;
+  }
+
+  if (msg.cmd === 'setVisible') {
+    panel.visible = msg.visible !== false;
+    if (panel.visible) sendSummary(panel, true);
+    return;
+  }
+
+  if (msg.cmd === 'selectTab') {
+    panel.selectedTabId = msg.tabId === null || msg.tabId === undefined ? null : Number(msg.tabId);
+    sendSummary(panel, true);
+    return;
+  }
+
+  await loadEngine().catch(() => {});
+  const id = Number(msg.tabId ?? panel.selectedTabId);
+  const entry = Number.isFinite(id) ? entries.get(id) || null : null;
+
+  if (msg.cmd === 'reset' && entry) {
+    entry.engine.reset();
+    entry.engine.setPaused(!entry.enabled);
+    sendSummary(panel, true);
+    return;
+  }
+
+  if (msg.cmd === 'setCapture' && Number.isFinite(id)) {
+    const next = msg.enabled === undefined ? !(entry && entry.enabled) : Boolean(msg.enabled);
+    cancelIdleStop();
+    setCapture(id, next);
+    setTimeout(() => {
+      sendSummary(panel, true);
+      broadcastTabs();
+    }, 120);
+    return;
+  }
+
+  if (msg.cmd === 'setDpsMode' && entry) {
+    entry.engine.setDpsMode(msg.mode);
+    sendSummary(panel, true);
+    return;
+  }
+
+  if (msg.cmd === 'saveRun' && entry) {
+    const snapshot = entry.engine.createRunSnapshot(msg.label || '');
+    const list = [snapshot, ...loadSavedRuns()].slice(0, MAX_SAVED_RUNS);
+    persistSavedRuns(list);
+    broadcastSavedRuns(snapshot.id);
+    return;
+  }
+
+  if (msg.cmd === 'deleteRun') {
+    const list = loadSavedRuns().filter((run) => run.id !== msg.runId);
+    persistSavedRuns(list);
+    broadcastSavedRuns();
+    return;
+  }
+
+  if (msg.cmd === 'exportData' && entry) {
+    const format = msg.format === 'csv' ? 'csv' : 'json';
+    const data = format === 'csv' ? entry.engine.exportCSV() : entry.engine.exportJSON();
+    const hero = String((entry.engine.hero && entry.engine.hero.name) || 'nightcamp')
+      .replace(/[^a-zA-Z0-9ก-๙_-]/g, '_');
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    post(panel, {
+      type: 'exportResult',
+      format,
+      filename: `nc_telemetry_${hero}_${stamp}.${format}`,
+      data
+    });
+  }
+}
+
+module.exports = {
+  init,
+  hookSourceText,
+  slotForSender,
+  ingest,
+  resetSlot,
+  setCapture,
+  handleCommand,
+  detachPanel,
+  tabsSnapshot
+};
