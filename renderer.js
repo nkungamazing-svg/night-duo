@@ -1266,9 +1266,9 @@ function setScreenCount(target) {
   setTimeout(() => { try { scheduleLayout(); } catch {} }, 120);
   setTimeout(() => { try { scheduleLayout(); } catch {} }, 400);
   if (next > prevOpen) {
-    showToast(`เปิดจอเพิ่มเป็น ${next} จอ`, 'success');
+    showToast(`เปิดจอเพิ่มเป็น ${next} จอ`, 'success', 1200);
   } else if (next < prevOpen) {
-    showToast(`ลดเหลือ ${next} จอ`, 'info');
+    showToast(`ลดเหลือ ${next} จอ`, 'info', 1200);
   }
 }
 
@@ -1721,13 +1721,13 @@ els.slots.forEach((dom, index) => {
       bridge.slotAction(index, 'wake');
       applySplit();
       scheduleLayout();
-      showToast(`ปลุกจอ #${index + 1} แล้ว`, 'info');
+      showToast(`ปลุกจอ #${index + 1} แล้ว`, 'info', 1200);
     } else if (action === 'close') {
       state.closed[index] = true;
       state.hidden[index] = false;
       bridge.slotAction(index, 'close');
       syncScreens();
-      showToast(`ปิดจอ #${index + 1} แล้ว`, 'success');
+      showToast(`ปิดจอ #${index + 1} แล้ว`, 'success', 1200);
     } else if (action === 'maximize') {
       toggleMaximize(index);
     } else if (action === 'hide') {
@@ -1735,7 +1735,7 @@ els.slots.forEach((dom, index) => {
       applySplit();
       scheduleLayout();
       bridge.slotAction(index, 'hide');
-      showToast(`หลับจอ #${index + 1} แล้ว`, 'info');
+      showToast(`หลับจอ #${index + 1} แล้ว`, 'info', 1200);
     } else {
       bridge.slotAction(index, action);
     }
@@ -2231,7 +2231,7 @@ bridge.onSlotOverlayAction((payload) => {
     state.hidden[index] = false;
     bridge.slotAction(index, 'close');
     syncScreens();
-    showToast(`ปิดจอ #${index + 1} แล้ว`, 'success');
+    showToast(`ปิดจอ #${index + 1} แล้ว`, 'success', 1200);
     return;
   }
   if (action === 'maximize') {
@@ -2513,6 +2513,14 @@ let toastBusy = false;
 let toastFadeTimer = null;
 function showToast(message, type = 'info', duration = 3000) {
   const safeDuration = Math.max(0, Number(duration) || 0);
+  const toast = document.getElementById('toast-inline');
+  // แทนที่ toast เดิมทันทีเมื่อมี toast ใหม่ เพื่อไม่ให้คิวสะสมและดีเลย์
+  if (toastBusy && toast) {
+    if (toast._timer) { clearTimeout(toast._timer); toast._timer = null; }
+    if (toastFadeTimer) { clearTimeout(toastFadeTimer); toastFadeTimer = null; }
+    toastQueue.length = 0;
+    toastBusy = false;
+  }
   toastQueue.push({ message: String(message ?? ''), type: type || 'info', duration: safeDuration });
   if (!toastBusy) processToastQueue();
 }
