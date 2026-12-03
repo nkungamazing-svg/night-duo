@@ -453,11 +453,18 @@ function renderWorkspaceTabs() {
               bridge.closeTool(name);
             }
           }
+          if (!state.openTools.some((n) => TOOL_KEYS.includes(n))) {
+            for (const k of TOOL_KEYS) state.tools[k] = false;
+            state.selectedTool = null;
+          }
           renderToolWindows();
+          renderWorkspaceTabs();
+          renderEmptyState();
           updateToolsButton();
           saveUi();
           return;
         }
+
         if (closeId && closeId.startsWith('game')) {
           const idx = Number(closeId.slice(4)) - 1;
           if (Number.isInteger(idx) && idx >= 0) {
@@ -1632,7 +1639,13 @@ function setupToolWindowControls() {
       if (state.selectedTool === name) state.selectedTool = null;
       state.openTools = (state.openTools || []).filter((n) => n !== name);
       bridge.closeTool(name);
+      if (!state.openTools.some((n) => TOOL_KEYS.includes(n))) {
+        for (const k of TOOL_KEYS) state.tools[k] = false;
+        state.selectedTool = null;
+      }
       renderToolWindows();
+      renderWorkspaceTabs();
+      renderEmptyState();
       updateToolsButton();
       saveUi();
     });
@@ -2381,7 +2394,13 @@ bridge.onToolOverlayAction((payload) => {
   if (state.selectedTool === payload.tool) state.selectedTool = null;
   state.openTools = (state.openTools || []).filter((n) => n !== payload.tool);
   bridge.closeTool(payload.tool);
+  if (!state.openTools.some((n) => TOOL_KEYS.includes(n))) {
+    for (const k of TOOL_KEYS) state.tools[k] = false;
+    state.selectedTool = null;
+  }
   renderToolWindows();
+  renderWorkspaceTabs();
+  renderEmptyState();
   updateToolsButton();
   saveUi();
 });
