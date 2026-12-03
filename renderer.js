@@ -975,8 +975,11 @@ function renderWorkspace(workspace) {
     state.tools.wiki = workspace.opened.includes('wiki');
     state.tools.planner = workspace.opened.includes('planner');
     state.tools.manual = workspace.opened.includes('manual');
-    if (!state.tools.wiki) { state.tools.help = false; state.tools.telemetry = false; }
-    if (state.tools.wiki && !state.selectedTool) state.selectedTool = 'wiki';
+    state.tools.help = workspace.opened.includes('help');
+    state.tools.telemetry = workspace.opened.includes('telemetry');
+    if (!state.selectedTool && (state.tools.wiki || state.tools.help || state.tools.telemetry)) {
+      state.selectedTool = state.tools.wiki ? 'wiki' : (state.tools.help ? 'help' : 'telemetry');
+    }
   }
   const gameWorkspace = active === 'games' || /^game[1-4]$/.test(active);
   els.slotsRoot.hidden = !gameWorkspace;
@@ -1851,7 +1854,7 @@ Array.from(document.querySelectorAll('[data-empty-tool]')).forEach((button) => {
   button.addEventListener('click', () => {
     const name = button.dataset.emptyTool;
     if (!name) return;
-    selectToolTab(name);
+    bridge.openTool(name);
   });
 });
 
