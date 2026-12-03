@@ -147,8 +147,22 @@ button {
 }
 
 .ws-tab.is-sleeping {
-  color: #7a8699;
+  color: #5a6478;
   font-style: italic;
+  opacity: 0.85;
+}
+
+.ws-tab.is-tool {
+  color: #b8a6ff;
+}
+.ws-tab.is-tool:hover {
+  color: #d4c8ff;
+  background: rgba(138, 116, 249, 0.1);
+}
+.ws-tab.is-tool.is-active {
+  color: #c9b8ff;
+  border-bottom-color: #8a74f9;
+  background: rgba(138, 116, 249, 0.14);
 }
 
 .ws-tab.dragging {

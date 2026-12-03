@@ -352,7 +352,7 @@ function renderWorkspaceTabs() {
   }
   const anyToolOpen = (Array.isArray(state.openTools) && state.openTools.some((name) => TOOL_KEYS.includes(name))) || Object.values(state.tools).some(Boolean);
   if (anyToolOpen) {
-    tabs.push({ id: 'tools', label: 'เครื่องมือ', closable: true, sleeping: false });
+    tabs.push({ id: 'tools', label: '⚙ เครื่องมือ', closable: true, sleeping: false });
   }
   const order = state.tabOrder;
   tabs.sort((a, b) => {
@@ -375,7 +375,7 @@ function renderWorkspaceTabs() {
       isActive = Boolean(state.tools[tab.id]) && (state.detachedTools[tab.id] || state.selectedTool === tab.id);
     }
     const item = document.createElement('div');
-    item.className = 'ws-tab' + (isActive ? ' is-active' : '') + (tab.sleeping ? ' is-sleeping' : '');
+    item.className = 'ws-tab' + (isActive ? ' is-active' : '') + (tab.sleeping ? ' is-sleeping' : '') + (tab.id === 'tools' ? ' is-tool' : '');
     item.dataset.tabId = tab.id;
     item.draggable = true;
     item.setAttribute('role', 'button');
