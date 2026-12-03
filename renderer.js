@@ -1148,10 +1148,8 @@ function setToolOpen(name, open, focus = true) {
 
 // ปิดเครื่องมือทั้งหมด (ทุก view) ให้แท็บ "เครื่องมือ" หายไปด้วย
 function closeAllTools() {
-  for (const name of [...(state.openTools || [])]) {
-    if (TOOL_KEYS.includes(name)) {
-      bridge.closeTool(name === 'help' || name === 'telemetry' ? 'wiki' : name);
-    }
+  for (const name of TOOL_KEYS) {
+    bridge.closeTool(name);
   }
   for (const k of TOOL_KEYS) state.tools[k] = false;
   state.selectedTool = null;
