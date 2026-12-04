@@ -316,13 +316,19 @@ function mountNightCampHelper() {
         transform: translateY(-6px); margin-top: 0;
         transition: max-height .24s ease, opacity .18s ease, transform .18s ease, margin .18s ease;
         pointer-events: none; }
-      details[open] .settings { max-height: 520px; opacity: 1; transform: translateY(0); margin-top: 5px;
+      details[open] .settings { max-height: calc(100vh - 70px); opacity: 1; transform: translateY(0); margin-top: 5px;
         pointer-events: auto; }
       /* minimize mode */
       details.is-minimized .settings { display: none !important; }
       details.is-minimized summary { width: 40px; height: 40px; border-radius: 50% !important; overflow: hidden; padding: 0; clip-path: circle(50%); }
       details.is-minimized summary img { border-radius: 50% !important; object-fit: cover; width: 100%; height: 100%; clip-path: circle(50%); display: block; }
       details.is-minimized summary::before { display: none; }
+      /* scrollbar for settings panel */
+      .settings { scrollbar-width: thin; scrollbar-color: #3a4e6f #0c1727; }
+      .settings::-webkit-scrollbar { width: 8px; }
+      .settings::-webkit-scrollbar-track { background: #0c1727; border-radius: 4px; }
+      .settings::-webkit-scrollbar-thumb { background: #3a4e6f; border-radius: 4px; }
+      .settings::-webkit-scrollbar-thumb:hover { background: #5a7aa6; }
       /* contrast bump */
       .test-log { font-size: 11.5px; }
       .test-log li { line-height: 1.45; }
