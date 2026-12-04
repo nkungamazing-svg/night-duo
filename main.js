@@ -150,7 +150,10 @@ function themeScript(name) {
     `document.documentElement.style.setProperty('--accent-rgb', ${JSON.stringify(preset.accentRgb)});`,
     `document.documentElement.style.setProperty('--accent-2', ${JSON.stringify(preset.accent2)});`,
     `document.documentElement.style.setProperty('--accent-2-rgb', ${JSON.stringify(preset.accent2Rgb)});`,
-    `document.documentElement.style.setProperty('--accent-3', ${JSON.stringify(preset.third)});`
+    `document.documentElement.style.setProperty('--accent-3', ${JSON.stringify(preset.third)});`,
+    `document.documentElement.style.setProperty('--gold', ${JSON.stringify(preset.accent)});`,
+    `document.documentElement.style.setProperty('--gold-rgb', ${JSON.stringify(preset.accentRgb)});`,
+    `document.documentElement.style.setProperty('--gold-soft', 'rgba(' + ${JSON.stringify(preset.accentRgb)} + ', 0.13)');`
   ].join('');
 }
 function applyThemeTo(target) {
