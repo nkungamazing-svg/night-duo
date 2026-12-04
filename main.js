@@ -190,13 +190,8 @@ async function exportSlotBuild(slot, target = 'lab') {
       ? 'https://wikimer.pages.dev/#m=' + result.code
       : 'https://wikimer.pages.dev/lab/#m=' + result.code;
     if (target === 'wiki') {
-      openTool('wiki', url);
-      const wikiEntry = toolViews.wiki;
-      if (wikiEntry && !wikiEntry.view.webContents.isDestroyed()) {
-        wikiEntry.view.webContents.loadURL(url).catch(() => {});
-      } else {
-        openExternalSafe(url);
-      }
+      // วิกิ: เปิดในเบราว์เซอร์ภายนอก (ไม่ทับแท็บ wiki ที่ใช้ดูวิกิ)
+      openExternalSafe(url);
     } else {
       openTool('lab', url);
     }
