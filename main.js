@@ -57,7 +57,7 @@ const WIKI_URL = 'https://play.nightcamp.app/wiki/index.html';
 const WIKI_LOREBOOK_URL = 'https://play.nightcamp.app/wiki/lorebook.html';
 const PLANNER_URL = 'https://zynnlolgaming.github.io/nightcamp-planner/';
 const MANUAL_URL = 'https://wikimer.pages.dev/';
-const TOOL_NAMES = ['wiki', 'planner', 'manual', 'help', 'telemetry'];
+const TOOL_NAMES = ['wiki', 'planner', 'manual', 'help', 'telemetry', 'lab'];
 
 const SLOT_COUNT = 3;
 
@@ -189,7 +189,17 @@ async function exportSlotBuild(slot, target = 'lab') {
     const url = target === 'wiki'
       ? 'https://wikimer.pages.dev/#m=' + result.code
       : 'https://wikimer.pages.dev/lab/#m=' + result.code;
-    openExternalSafe(url);
+    if (target === 'wiki') {
+      openTool('wiki', url);
+      const wikiEntry = toolViews.wiki;
+      if (wikiEntry && !wikiEntry.view.webContents.isDestroyed()) {
+        wikiEntry.view.webContents.loadURL(url).catch(() => {});
+      } else {
+        openExternalSafe(url);
+      }
+    } else {
+      openTool('lab', url);
+    }
     appendLog('slots.log', `slot${slot.index + 1} build export (${target}): ${result.name || ''}`);
         sendToMain('toast:inline', (target === 'wiki' ? 'ส่งบิลด์ไปวิกิ' : 'ส่งบิลด์เข้าห้องแล็บ')
       + (result.name ? ' · ' + result.name : '') + ' แล้ว');
@@ -3072,7 +3082,9 @@ function createToolView(tool, targetUrl) {
       ? PLANNER_URL
       : tool === 'manual'
         ? MANUAL_URL
-        : isWikiPageUrl(targetUrl) ? targetUrl : WIKI_URL;
+        : tool === 'lab'
+          ? (targetUrl || 'https://wikimer.pages.dev/lab/')
+          : isWikiPageUrl(targetUrl) ? targetUrl : WIKI_URL;
   const view = new WebContentsView({ webPreferences: {
     preload: path.join(__dirname, tool === 'help'
       ? 'help-preload.js'
@@ -3172,6 +3184,12 @@ function openTool(tool, targetUrl) {
     if (parseUrl(targetUrl).hash) {
       Promise.resolve(navigation).then(() => scrollWikiToItem(entry.view.webContents, targetUrl, '', sequence));
     }
+  }
+  if (tool === 'lab' && targetUrl && entry) {
+    const navigation = existing
+      ? entry.view.webContents.loadURL(targetUrl).catch(() => {})
+      : Promise.resolve(entry.loadPromise).then(() => entry.view.webContents.loadURL(targetUrl).catch(() => {}));
+    void navigation;
   }
   visibleTools[tool] = true;
   frontToolView = tool;

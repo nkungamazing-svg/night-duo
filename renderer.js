@@ -7,10 +7,11 @@ const bridge = window.api;
 const helperQuery = new URLSearchParams(location.search);
 const helperPanelMode = helperQuery.get('helper') === '1';
 const helperPanelIndex = Math.max(0, Math.min(SLOT_COUNT - 1, Number(helperQuery.get('slot')) || 0));
-const TOOL_KEYS = ['wiki', 'planner', 'manual', 'help', 'telemetry'];
+const TOOL_KEYS = ['wiki', 'planner', 'manual', 'help', 'telemetry', 'lab'];
 
 function toolLabel(name) {
   if (name === 'telemetry') return 'เทเลเมทรี';
+  if (name === 'lab') return 'Lab';
   return name === 'wiki' ? 'วิกิ' : name === 'planner' ? 'จำลองบิ้ว' : name === 'help' ? 'คู่มือการใช้งาน' : 'คู่มือ';
 }
 
@@ -337,7 +338,7 @@ function renderTopbar() {
   renderWorkspaceTabs();
 }
 
-const TOOL_LABELS = { wiki: 'วิกิเกม', planner: 'จำลองบิ้ว', manual: 'คู่มือ by JAMESMER', help: 'คู่มือการใช้งาน', telemetry: 'เทเลเมทรี' };
+const TOOL_LABELS = { wiki: 'วิกิเกม', planner: 'จำลองบิ้ว', manual: 'คู่มือ by JAMESMER', help: 'คู่มือการใช้งาน', telemetry: 'เทเลเมทรี', lab: 'Lab' };
 
 function renderWorkspaceTabs() {
   const root = els.workspaceTabs;
