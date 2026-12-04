@@ -298,13 +298,44 @@ function mountNightCampHelper() {
         backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
         border-color: rgba(97, 116, 154, 0.5); box-shadow: 0 8px 24px #0009, inset 0 1px 0 #ffffff0f; }
       header { color: #ffda82; text-shadow: 0 0 8px #ffcc5544; }
+      /* status dot on floating button */
+      summary { position: relative; }
+      summary::after { content: ''; position: absolute; right: 4px; bottom: 4px; width: 10px; height: 10px;
+        border-radius: 50%; background: #6b7a90; border: 2px solid rgba(13,25,41,0.9);
+        box-shadow: 0 0 0 0 #6b7a9066; transition: background .25s, box-shadow .25s; }
+      summary.is-running::after { background: #4ade80; animation: nightcamp-dot-pulse 1.4s ease-in-out infinite; }
+      @keyframes nightcamp-dot-pulse {
+        0%, 100% { box-shadow: 0 0 0 0 #4ade8066; }
+        50% { box-shadow: 0 0 0 5px #4ade8000; }
+      }
+      summary:hover::after { transform: scale(1.15); }
+      /* slide/fade panel open */
+      details .settings { max-height: 0; opacity: 0; overflow: hidden;
+        transform: translateY(-6px); transition: max-height .22s ease, opacity .18s ease, transform .18s ease, margin .18s ease; }
+      details[open] .settings { max-height: calc(100vh - 70px); opacity: 1; transform: translateY(0); }
+      /* minimize mode */
+      details.is-minimized .settings { display: none !important; }
+      details.is-minimized summary { width: 40px; height: 40px; border-radius: 50%; }
+      /* contrast bump */
+      .test-log { font-size: 11.5px; }
+      .test-log li { line-height: 1.45; }
+      /* minimize button */
+      .settings .min-btn { width: auto; min-height: 22px; padding: 2px 8px; font-size: 11px;
+        background: #1b2c44; color: #c9d7ea; border: 1px solid #3a4e6f; border-radius: 6px; }
+      .settings .min-btn:hover { background: #2c4463; color: #eaf1ff; }
+      /* empty state styling */
+      .test-log li:only-child { color: #7c8aa4; font-style: italic; text-align: center; }
+      /* drag affordance */
+      summary { cursor: grab; }
+      summary::before { content: '⋮⋮'; position: absolute; top: 2px; left: 50%; transform: translateX(-50%);
+        font-size: 8px; color: #6b7a90; letter-spacing: -1px; pointer-events: none; opacity: 0.6; }
     </style>
     <details>
       <summary aria-label="MR.Camp" title="คลิกเพื่อเปิด · ลากเพื่อย้าย">
         <img src="${logo}" alt="" draggable="false">
       </summary>
       <div class="settings">
-      <header><span>MR.Camp</span> <small data-helper-phrase>${pickHelperPhrase()}</small></header>
+      <header><span>MR.Camp</span> <small data-helper-phrase>${pickHelperPhrase()}</small> <button type="button" class="min-btn" data-minimize title="ย่อแผง" aria-label="ย่อแผง">−</button></header>
       <div class="tabs" role="tablist" aria-label="เมนู MR.Camp">
         <button type="button" class="is-active" data-helper-tab="main" role="tab" aria-selected="true">หลัก</button>
         <button type="button" data-helper-tab="test" role="tab" aria-selected="false">ทดสอบ</button>
@@ -470,6 +501,25 @@ function mountNightCampHelper() {
   });
   const summary = root.querySelector('summary');
   const title = root.querySelector('header span');
+  const minimizeButton = root.querySelector('[data-minimize]');
+  const MINIMIZED_KEY = 'nightcamp-helper-minimized-v1';
+  let minimized = false;
+  try { minimized = localStorage.getItem(MINIMIZED_KEY) === '1'; } catch {}
+  function applyMinimized() {
+    disclosure.classList.toggle('is-minimized', minimized);
+    if (minimizeButton) minimizeButton.textContent = minimized ? '+' : '−';
+    if (minimizeButton) minimizeButton.title = minimized ? 'ขยายแผง' : 'ย่อแผง';
+  }
+  if (minimized) applyMinimized();
+  if (minimizeButton) {
+    minimizeButton.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      minimized = !minimized;
+      try { localStorage.setItem(MINIMIZED_KEY, minimized ? '1' : '0'); } catch {}
+      applyMinimized();
+    });
+  }
   const historyDialog = root.querySelector('[data-history-dialog]');
   const historyList = root.querySelector('[data-history-list]');
   const historyEmpty = root.querySelector('[data-history-empty]');
@@ -3653,6 +3703,7 @@ function mountNightCampHelper() {
     const controller = new AbortController();
     run = controller;
     summary.classList.add('is-running');
+    summary.title = 'MR.Camp · ทำงานอยู่ — คลิกเพื่อเปิด · ลากเพื่อย้าย';
     licenseStop = null;
     trackingFarm = Boolean(farmDestination);
     document.documentElement.classList.remove('nightcamp-helper-off');
@@ -3716,6 +3767,7 @@ function mountNightCampHelper() {
       startedAuto = false;
       run = null;
       summary.classList.remove('is-running');
+      summary.title = 'MR.Camp — คลิกเพื่อเปิด · ลากเพื่อย้าย';
       reportHelperState('stopped', outcome || 'จบงาน', { userStopped, noDiscordNotify });
       title.textContent = 'MR.Camp';
       startButton.textContent = 'เริ่ม';
