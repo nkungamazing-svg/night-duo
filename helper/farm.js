@@ -520,6 +520,26 @@ function mountNightCampHelper() {
       applyMinimized();
     });
   }
+  // When minimized, clicking the floating button expands the panel again.
+  summary.addEventListener('click', (event) => {
+    if (!minimized) return;
+    event.preventDefault();
+    event.stopPropagation();
+    minimized = false;
+    try { localStorage.setItem(MINIMIZED_KEY, '0'); } catch {}
+    applyMinimized();
+    disclosure.open = true;
+  }, true);
+  // Keep tooltip in sync with minimized state.
+  const origApply = applyMinimized;
+  applyMinimized = function () {
+    origApply();
+    summary.title = minimized
+      ? 'MR.Camp (ย่อ) — คลิกเพื่อขยาย'
+      : (run ? 'MR.Camp · ทำงานอยู่ — คลิกเพื่อเปิด · ลากเพื่อย้าย'
+             : 'MR.Camp — คลิกเพื่อเปิด · ลากเพื่อย้าย');
+  };
+  applyMinimized();
   const historyDialog = root.querySelector('[data-history-dialog]');
   const historyList = root.querySelector('[data-history-list]');
   const historyEmpty = root.querySelector('[data-history-empty]');
