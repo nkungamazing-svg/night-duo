@@ -315,7 +315,9 @@ function mountNightCampHelper() {
       details[open] .settings { max-height: calc(100vh - 70px); opacity: 1; transform: translateY(0); }
       /* minimize mode */
       details.is-minimized .settings { display: none !important; }
-      details.is-minimized summary { width: 40px; height: 40px; border-radius: 50%; }
+      details.is-minimized summary { width: 40px; height: 40px; border-radius: 50%; overflow: hidden; padding: 0; }
+      details.is-minimized summary img { border-radius: 50%; object-fit: cover; width: 100%; height: 100%; }
+      details.is-minimized summary::before { display: none; }
       /* contrast bump */
       .test-log { font-size: 11.5px; }
       .test-log li { line-height: 1.45; }
