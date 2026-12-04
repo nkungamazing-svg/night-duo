@@ -9,6 +9,8 @@ release-upload/
 dist-121/
 notify-shared.json
 ocr-shared.json
+.discord-webhook
+.discord-announce-channel
 
 __pycache__/
 *.pyc
