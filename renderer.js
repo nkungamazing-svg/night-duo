@@ -400,10 +400,16 @@ function renderWorkspaceTabs() {
       const idx = Number(tab.id.slice(4)) - 1;
       const sleepBtn = document.createElement('button');
       sleepBtn.type = 'button';
-      sleepBtn.className = 'ws-tab-sleep';
+      sleepBtn.className = 'ws-tab-sleep' + (tab.sleeping ? ' is-sleeping' : ' is-awake');
       sleepBtn.dataset.tabSleep = tab.id;
-      sleepBtn.setAttribute('aria-label', `หลับจอ #${idx + 1}`);
-      sleepBtn.textContent = '☾';
+      sleepBtn.setAttribute('aria-label', tab.sleeping ? `ปลุกจอ #${idx + 1}` : `หลับจอ #${idx + 1}`);
+      const defIcon = document.createElement('span');
+      defIcon.className = 'ws-tab-sleep-default';
+      defIcon.textContent = tab.sleeping ? '☾' : '☀';
+      const hovIcon = document.createElement('span');
+      hovIcon.className = 'ws-tab-sleep-hover';
+      hovIcon.textContent = tab.sleeping ? '☀' : '☾';
+      sleepBtn.append(defIcon, hovIcon);
       item.append(sleepBtn);
     }
     if (tab.closable) {
@@ -478,24 +484,39 @@ function renderWorkspaceTabs() {
       selectToolTab(tab.id);
     };
     item.addEventListener('click', (event) => {
-      const sleepTarget = event.target.closest('[data-tab-sleep]');
-      if (sleepTarget) {
-        event.stopPropagation();
-        const sleepId = sleepTarget.dataset.tabSleep;
-        if (sleepId && sleepId.startsWith('game')) {
-          const idx = Number(sleepId.slice(4)) - 1;
-          if (Number.isInteger(idx) && idx >= 0) {
-            state.hidden[idx] = true;
-            state.closed[idx] = false;
-            if (state.slots[idx]) state.slots[idx].sleeping = true;
-            bridge.slotAction(idx, 'hide');
-            if (state.workspace === `game${idx + 1}`) bridge.activateWorkspace('games');
-            showToast(`หลับจอ #${idx + 1} แล้ว`, 'info', 1200);
-            syncScreens();
+              const sleepTarget = event.target.closest('[data-tab-sleep]');
+        if (sleepTarget) {
+          event.stopPropagation();
+          const sleepId = sleepTarget.dataset.tabSleep;
+          if (sleepId && sleepId.startsWith('game')) {
+            const idx = Number(sleepId.slice(4)) - 1;
+            if (Number.isInteger(idx) && idx >= 0) {
+              const slot = state.slots[idx];
+              const sleeping = Boolean(state.hidden[idx] || (slot && slot.sleeping));
+              if (sleeping) {
+                state.hidden[idx] = false;
+                state.closed[idx] = false;
+                if (state.slots[idx]) state.slots[idx].sleeping = false;
+                bridge.slotAction(idx, 'wake');
+                state.workspace = 'games';
+                els.slotsRoot.hidden = false;
+                els.toolHost.hidden = true;
+                bridge.activateWorkspace('games');
+                showToast(`ปลุกจอ #${idx + 1} แล้ว`, 'success', 1200);
+              } else {
+                state.hidden[idx] = true;
+                state.closed[idx] = false;
+                if (state.slots[idx]) state.slots[idx].sleeping = true;
+                bridge.slotAction(idx, 'hide');
+                if (state.workspace === `game${idx + 1}`) bridge.activateWorkspace('games');
+                showToast(`หลับจอ #${idx + 1} แล้ว`, 'info', 1200);
+              }
+              setTimeout(() => { try { scheduleLayout(); } catch {} }, 120);
+              syncScreens();
+            }
           }
+          return;
         }
-        return;
-      }
       const closeTarget = event.target.closest('[data-tab-close]');
       if (closeTarget) {
         event.stopPropagation();

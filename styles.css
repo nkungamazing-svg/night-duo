@@ -211,22 +211,30 @@ button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 16px;
-  height: 16px;
+  width: 20px;
+  height: 20px;
   margin-left: auto;
   border: 0;
-  border-radius: 4px;
-  background: transparent;
+  border-radius: 6px;
+  background: rgba(125, 211, 252, 0.08);
   color: #7dd3fc;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1;
   cursor: pointer;
   padding: 0;
+  position: relative;
+  transition: background 0.15s ease, color 0.15s ease, transform 0.15s ease;
 }
+.ws-tab .ws-tab-sleep.is-sleeping { color: #a5b4fc; background: rgba(165, 180, 252, 0.10); }
+.ws-tab .ws-tab-sleep.is-awake { color: #fcd34d; background: rgba(252, 211, 77, 0.10); }
+.ws-tab .ws-tab-sleep .ws-tab-sleep-hover { display: none; }
+.ws-tab .ws-tab-sleep:hover .ws-tab-sleep-default { display: none; }
+.ws-tab .ws-tab-sleep:hover .ws-tab-sleep-hover { display: inline; }
 .ws-tab .ws-tab-sleep:hover {
-  background: rgba(125, 211, 252, 0.18);
-  color: #bfe9ff;
+  transform: scale(1.08);
 }
+.ws-tab .ws-tab-sleep.is-sleeping:hover { background: rgba(252, 211, 77, 0.18); color: #fde68a; }
+.ws-tab .ws-tab-sleep.is-awake:hover { background: rgba(165, 180, 252, 0.18); color: #c7d2fe; }
 
 .ws-tab .ws-tab-close {
   display: inline-flex;
