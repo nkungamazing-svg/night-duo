@@ -12,44 +12,19 @@
 const https = require('https');
 const fs = require('fs');
 const path = require('path');
-const { execSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..');
-
-function git(cmd) {
-  try { return execSync(cmd, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); }
-  catch { return ''; }
-}
 
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 const version = pkg.version;
 
-// Previous tag
-const tags = git('git tag --sort=-creatordate').split('\n').filter(Boolean);
-const currentTag = `v${version}`;
-const prevTag = tags.find((t) => t !== currentTag) || tags[1] || '';
-const range = prevTag ? `${prevTag}..HEAD` : '';
-const logRaw = range ? git(`git log ${range} --pretty=format:"- %s"`) : git('git log -10 --pretty=format:"- %s"');
-const notes = logRaw.split('\n').filter(Boolean).slice(0, 20).join('\n') || '- (no changes listed)';
+// Release notes come from package.json (curated, Thai) instead of git log,
+// so the announcement is always in Thai and matches the shipped release.
+const releaseNotes = (pkg.build && pkg.build.releaseInfo && pkg.build.releaseInfo.releaseNotes) || '';
+const notes = releaseNotes || `NightCamp Dual v${version}`;
 
 // Resolve webhook URL
 let webhookUrl = process.env.DISCORD_ANNOUNCE_WEBHOOK || '';
-// Resolve optional cover image URL
-let coverImage = process.env.DISCORD_COVER_IMAGE || '';
-if (!coverImage) {
-  const f = path.join(ROOT, '.discord-cover-image');
-  if (fs.existsSync(f)) coverImage = fs.readFileSync(f, 'utf8').trim();
-}
-// Resolve optional local cover image file to attach
-let coverFile = process.env.DISCORD_COVER_FILE || '';
-if (!coverFile) {
-  const f = path.join(ROOT, '.discord-cover-file');
-  if (fs.existsSync(f)) coverFile = fs.readFileSync(f, 'utf8').trim();
-}
-if (!coverFile) {
-  const def = path.join(ROOT, 'assets', 'cover.jpg');
-  if (fs.existsSync(def)) coverFile = def;
-}
 if (!webhookUrl) {
   const f = path.join(ROOT, '.discord-webhook');
   if (fs.existsSync(f)) webhookUrl = fs.readFileSync(f, 'utf8').trim();
@@ -62,39 +37,14 @@ if (!channelId) {
   if (fs.existsSync(f)) channelId = fs.readFileSync(f, 'utf8').trim();
 }
 
-function postJson(urlOrOpts, body, attach) {
+function postJson(urlOrOpts, body) {
   return new Promise((resolve, reject) => {
     const extraHeaders = (urlOrOpts && urlOrOpts.headers) || {};
-    let opts, data, boundary;
-    if (attach) {
-      boundary = '----NightCampBoundary' + Date.now().toString(16);
-      const fileBuf = fs.readFileSync(attach.path);
-      const filename = attach.filename || path.basename(attach.path);
-      const ext = path.extname(filename).toLowerCase();
-      const mime = ext === '.jpg' || ext === '.jpeg' ? 'image/jpeg' : ext === '.gif' ? 'image/gif' : ext === '.webp' ? 'image/webp' : 'image/png';
-      const jsonPart = `--${boundary}\r\nContent-Disposition: form-data; name="payload_json"\r\nContent-Type: application/json\r\n\r\n${JSON.stringify(body)}\r\n`;
-      const fileHeader = `--${boundary}\r\nContent-Disposition: form-data; name="files[0]"; filename="${filename}"\r\nContent-Type: ${mime}\r\n\r\n`;
-      const ending = `\r\n--${boundary}--\r\n`;
-      data = Buffer.concat([
-        Buffer.from(jsonPart, 'utf8'),
-        Buffer.from(fileHeader, 'utf8'),
-        fileBuf,
-        Buffer.from(ending, 'utf8')
-      ]);
-      opts = Object.assign({}, urlOrOpts, {
-        method: 'POST',
-        headers: Object.assign({
-          'Content-Type': `multipart/form-data; boundary=${boundary}`,
-          'Content-Length': data.length
-        }, extraHeaders)
-      });
-    } else {
-      data = Buffer.from(JSON.stringify(body), 'utf8');
-      opts = Object.assign({}, urlOrOpts, {
-        method: 'POST',
-        headers: Object.assign({ 'Content-Type': 'application/json', 'Content-Length': data.length }, extraHeaders)
-      });
-    }
+    const data = Buffer.from(JSON.stringify(body), 'utf8');
+    const opts = Object.assign({}, urlOrOpts, {
+      method: 'POST',
+      headers: Object.assign({ 'Content-Type': 'application/json', 'Content-Length': data.length }, extraHeaders)
+    });
     const req = https.request(opts, (res) => {
       let buf = '';
       res.on('data', (c) => (buf += c));
@@ -116,13 +66,6 @@ const embed = {
   footer: { text: 'NightCamp Dual' },
   timestamp: new Date().toISOString()
 };
-let attach = null;
-if (coverImage) {
-  embed.image = { url: coverImage };
-} else if (coverFile) {
-  embed.image = { url: 'attachment://cover.jpg' };
-  attach = { path: coverFile, filename: 'cover.jpg' };
-}
 const payload = {
   username: 'NightCamp Dual',
   embeds: [embed],
@@ -133,7 +76,7 @@ const payload = {
   try {
     if (webhookUrl) {
       const u = new URL(webhookUrl);
-      await postJson({ hostname: u.hostname, path: u.pathname + u.search, protocol: u.protocol }, payload, attach);
+      await postJson({ hostname: u.hostname, path: u.pathname + u.search, protocol: u.protocol }, payload);
       console.log(`Announced v${version} via webhook.`);
       return;
     }
@@ -143,7 +86,7 @@ const payload = {
         path: `/api/v10/channels/${channelId}/messages`,
         protocol: 'https:',
         headers: { Authorization: `Bot ${botToken}` }
-      }, payload, attach);
+      }, payload);
       console.log(`Announced v${version} via bot to channel ${channelId}.`);
       return;
     }
