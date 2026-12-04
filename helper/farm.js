@@ -320,8 +320,8 @@ function mountNightCampHelper() {
         pointer-events: auto; }
       /* minimize mode */
       details.is-minimized .settings { display: none !important; }
-      details.is-minimized summary { width: 40px; height: 40px; border-radius: 50%; overflow: hidden; padding: 0; }
-      details.is-minimized summary img { border-radius: 50%; object-fit: cover; width: 100%; height: 100%; }
+      details.is-minimized summary { width: 40px; height: 40px; border-radius: 50% !important; overflow: hidden; padding: 0; clip-path: circle(50%); }
+      details.is-minimized summary img { border-radius: 50% !important; object-fit: cover; width: 100%; height: 100%; clip-path: circle(50%); display: block; }
       details.is-minimized summary::before { display: none; }
       /* contrast bump */
       .test-log { font-size: 11.5px; }
