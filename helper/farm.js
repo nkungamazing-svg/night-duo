@@ -262,8 +262,8 @@ function mountNightCampHelper() {
         box-shadow: inset 0 0 0 1px #4a658c; }
       .tab-panel[hidden] { display: none; }
       .tab-hint { margin: 2px 0 9px; color: #93a6c2; font-size: 11.5px; line-height: 1.5; }
-      .test-actions { display: grid; gap: 7px; }
-      .test-actions button { width: 100%; min-height: 32px; }
+      .test-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+      .test-actions button { width: 100%; min-height: 28px; font-size: 11.5px; padding: 4px 6px; }
       .test-log { list-style: none; margin: 4px 0 6px; padding: 0; max-height: 90px; overflow-y: auto;
         border: 1px solid #2b3d5a; border-radius: 6px; background: #0d1929; padding: 4px 6px; font-size: 10.5px; }
       .test-log li { padding: 2px 0; border-bottom: 1px dashed #1f2f4a; color: #a9c6e5; }
