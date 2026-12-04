@@ -264,7 +264,7 @@ function mountNightCampHelper() {
       .tab-hint { margin: 2px 0 9px; color: #93a6c2; font-size: 11.5px; line-height: 1.5; }
       .test-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
       .test-actions button { width: 100%; min-height: 28px; font-size: 11.5px; padding: 4px 6px; }
-      .test-log { list-style: none; margin: 4px 0 6px; padding: 0; max-height: 90px; overflow-y: auto;
+      .test-log { list-style: none; margin: 4px 0 6px; padding: 0; max-height: 52px; overflow-y: auto;
         border: 1px solid #2b3d5a; border-radius: 6px; background: #0d1929; padding: 4px 6px; font-size: 10.5px; }
       .test-log li { padding: 2px 0; border-bottom: 1px dashed #1f2f4a; color: #a9c6e5; }
       .test-log li:last-child { border-bottom: 0; }
@@ -335,6 +335,9 @@ function mountNightCampHelper() {
       /* minimize button */
       .settings .min-btn { width: auto; min-height: 22px; padding: 2px 8px; font-size: 11px;
         background: #1b2c44; color: #c9d7ea; border: 1px solid #3a4e6f; border-radius: 6px; }
+      /* keep copy/debug buttons visible while scrolling long test log */
+      [data-test-copy], [data-test-debug] { position: sticky; bottom: 0;
+        background: linear-gradient(180deg, #132136, #132136); z-index: 2; }
       .settings .min-btn:hover { background: #2c4463; color: #eaf1ff; }
       /* empty state styling */
       .test-log li:only-child { color: #7c8aa4; font-style: italic; text-align: center; }
