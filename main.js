@@ -31,6 +31,7 @@ const { searchWiki, loadWikiData, isKnownItemName, getWikiStatus, getWikiMaps } 
 const { BotManager } = require('./bot');
 const helperBridge = require('./helper-bridge');
 const telemetryHost = require('./telemetry/host');
+const discordRichPresence = require('./discord-rich-presence');
 const { createLogger } = require('./lib/logger');
 const { loadBotToken, loadOcrKey } = require('./lib/shared-credentials');
 const { parsePowerSaveText } = require('./lib/night-power');
@@ -256,6 +257,83 @@ function broadcastSlots() {
       });
     }
   }
+  try { updateDiscordPresence(); } catch { /* ignore */ }
+}
+
+let lastPresenceUpdate = 0;
+let lastPresenceSig = '';
+function updateDiscordPresence() {
+  if (!discordRichPresence) return;
+  if (loadNotifyConfig().richPresence === false) { try { discordRichPresence.stop(); } catch {} return; }
+  if (!discordRichPresence.isReady()) {
+    // ยังไม่ connect — พยายาม connect ถ้ามี client id
+    if (gatewayApplicationId) discordRichPresence.connect(gatewayApplicationId);
+    return;
+  }
+  const activeSlots = slots.filter((s) => s && s.wc && !s.wc.isDestroyed() && !s.sleeping && !s.error);
+  const n = activeSlots.length;
+  if (n === 0) {
+    const sig = 'idle';
+    const now = Date.now();
+    if (sig === lastPresenceSig && now - lastPresenceUpdate < 15000) return;
+    lastPresenceSig = sig;
+    lastPresenceUpdate = now;
+    discordRichPresence.setActivity({ details: 'พักอยู่', state: '⚙️1.9.8 · 0 🖥️', largeImageKey: 'nc_test_logo', smallImageKey: 'status_sleep', largeImageText: '' });
+    return;
+  }
+  const telemetryTabs = (typeof telemetryHost.tabsSnapshot === 'function') ? telemetryHost.tabsSnapshot() : [];
+  const tabById = new Map(telemetryTabs.map((t) => [t.tabId, t]));
+  const heroes = [];
+  const maps = [];
+  for (const slot of activeSlots) {
+    const t = tabById.get(slot.index);
+    const h = (typeof telemetryHost.slotHero === 'function') ? telemetryHost.slotHero(slot.index) : null;
+    if (t && t.heroName) {
+      const hpIcon = (h && h.maxHp > 0)
+        ? (h.dead ? '💀' : (h.hp / h.maxHp >= 0.7 ? '❤️' : (h.hp / h.maxHp >= 0.3 ? '🧡' : '🩸')))
+        : '';
+      heroes.push(`${t.heroName} Lv.${t.lv || '?'} (${t.jobLv || '?'})${hpIcon ? ' ' + hpIcon : ''}`);
+    } else {
+      heroes.push('—');
+    }
+    if (t && t.mapName) maps.push(t.mapName);
+  }
+  const uniqueMaps = [...new Set(maps)];
+  // small image: สถานะ (nightmode / sleep / playing) ตาม asset ที่ upload ไว้
+  let statusKey = 'status_playing';
+  if (nightState && nightState.active) statusKey = 'status_nightmode';
+  const hasHero = activeSlots.some((slot) => { const t = tabById.get(slot.index); return t && t.heroName; });
+  // details (บรรทัด 1, โดดเด่น) = ข้อมูลตัวละคร; state (บรรทัด 2) = จำนวนจอ
+  let heroText;
+  if (!hasHero) {
+    heroText = 'ไม่ได้อยู่ในเกม';
+  } else if (activeSlots.length === 1) {
+    const slot = activeSlots[0];
+    const t = tabById.get(slot.index);
+    const h = (typeof telemetryHost.slotHero === 'function') ? telemetryHost.slotHero(slot.index) : null;
+    const hpIcon = (h && h.maxHp > 0)
+      ? (h.dead ? '💀' : (h.hp / h.maxHp >= 0.7 ? '❤️' : (h.hp / h.maxHp >= 0.3 ? '🧡' : '🩸')))
+      : '';
+    const base = `${t.heroName} Lv.${t.lv || '?'} (${t.jobLv || '?'})`;
+    const extra = h ? ` · ${hpIcon} ${h.hp}/${h.maxHp}` : '';
+    heroText = base + extra;
+  } else {
+    heroText = heroes.join(' | ');
+  }
+  const details = heroText;
+  const state = uniqueMaps.length
+    ? `📌${uniqueMaps.join(' | ')} · ${activeSlots.length} 🖥️`
+    : `⚙️1.9.8 · ${activeSlots.length} 🖥️`;
+  const largeImageText = uniqueMaps.length ? uniqueMaps.join(' | ') : '';
+  const sig = `${details}|${state}|${largeImageText}`;
+  const now = Date.now();
+  if (sig === lastPresenceSig && now - lastPresenceUpdate < 15000) return;
+  lastPresenceSig = sig;
+  lastPresenceUpdate = now;
+  const activity = { details: details.slice(0, 128), state: state.slice(0, 128), largeImageKey: 'nc_test_logo', largeImageText: largeImageText.slice(0, 128) };
+  activity.smallImageKey = statusKey;
+  activity.smallImageText = state.slice(0, 128);
+  discordRichPresence.setActivity(activity);
 }
 
 function createSlots() {
@@ -768,7 +846,7 @@ let gatewayReconnect = null;
 let gatewaySeq = null;
 let gatewayOnline = false;
 let gatewayStopped = false;
-let gatewayApplicationId = '';
+let gatewayApplicationId = '1576243950690242802'; // MarshmallowCamp Discord Application ID (public, ใช้ร่วมกับเพื่อน)
 
 /* คำสั่ง slash ของบอท — ลงทะเบียนแบบ guild command ให้ขึ้นในโปรไฟล์บอททันที */
 const DISCORD_COMMANDS = [
@@ -922,6 +1000,7 @@ function startDiscordGateway() {
     if (payload.op === 0 && payload.t === 'READY') {
       setGatewayOnline(true);
       gatewayApplicationId = (data.application && data.application.id) || gatewayApplicationId;
+      if (gatewayApplicationId) discordRichPresence.connect(gatewayApplicationId);
       syncDiscordCommands();
       return;
     }
@@ -966,11 +1045,12 @@ function notifyConfigPath() {
 
 function loadNotifyConfig() {
   if (notifyConfig) return notifyConfig;
-  notifyConfig = { enabled: false, userId: '', token: '' };
+  notifyConfig = { enabled: false, userId: '', token: '', richPresence: true };
   try {
     const raw = JSON.parse(fs.readFileSync(notifyConfigPath(), 'utf8'));
     notifyConfig.enabled = Boolean(raw.enabled);
     notifyConfig.userId = String(raw.userId || '').slice(0, 32);
+    if (raw.richPresence !== undefined) notifyConfig.richPresence = Boolean(raw.richPresence);
     if (raw.token) {
       try {
         notifyConfig.token = safeStorage.decryptString(Buffer.from(String(raw.token), 'base64'));
@@ -987,17 +1067,18 @@ function loadNotifyConfig() {
 function publicNotifyConfig() {
   const config = loadNotifyConfig();
   const sharedToken = Boolean(loadSharedNotifyToken());
-  return { enabled: config.enabled, userId: config.userId, hasToken: Boolean(config.token || sharedToken), sharedToken, botOnline: gatewayOnline };
+  return { enabled: config.enabled, userId: config.userId, hasToken: Boolean(config.token || sharedToken), sharedToken, botOnline: gatewayOnline, richPresence: config.richPresence !== false };
 }
 
 function saveNotifyConfig(patch = {}) {
   const current = loadNotifyConfig();
   const next = { ...current };
   if (typeof patch.enabled === 'boolean') next.enabled = patch.enabled;
+  if (typeof patch.richPresence === 'boolean') next.richPresence = patch.richPresence;
   if (patch.userId !== undefined) next.userId = String(patch.userId || '').replace(/[^\d]/g, '').slice(0, 32);
   if (patch.token !== undefined) next.token = String(patch.token || '').trim();
   notifyConfig = next;
-  const record = { enabled: next.enabled, userId: next.userId, token: '' };
+  const record = { enabled: next.enabled, userId: next.userId, token: '', richPresence: next.richPresence !== false };
   if (next.token) {
     try {
       record.token = safeStorage.encryptString(next.token).toString('base64');
@@ -4284,7 +4365,29 @@ function registerIpc() {
   });
   ipcMain.handle('notify:get', () => publicNotifyConfig());
   ipcMain.handle('notify:set', (_event, patch) => {
-    const saved = saveNotifyConfig(patch && typeof patch === 'object' ? patch : {});
+    const p = patch && typeof patch === 'object' ? patch : {};
+    const saved = saveNotifyConfig(p);
+    // เปิด/ปิด Rich Presence ทันที
+    if (typeof p.richPresence === 'boolean') {
+      if (p.richPresence) {
+        (async () => {
+          try {
+            let appId = gatewayApplicationId;
+            if (!appId) {
+              const token = notifyTokenValue();
+              if (token) {
+                const res = await fetch('https://discord.com/api/v10/users/@me', { headers: { Authorization: `Bot ${token}` } });
+                if (res.ok) { const data = await res.json(); appId = (data.application && data.application.id) || data.id || ''; if (appId) gatewayApplicationId = appId; }
+              }
+            }
+            if (!appId) appId = discordRichPresence.DEFAULT_CLIENT_ID;
+            if (appId) { discordRichPresence.connect(appId); setTimeout(() => { try { updateDiscordPresence(); } catch {} }, 2000); }
+          } catch { /* ignore */ }
+        })();
+      } else {
+        try { discordRichPresence.stop(); } catch { /* ignore */ }
+      }
+    }
     // บอทไม่ต้องออนไลน์ — การส่ง DM ใช้ REST และไม่กินแรมจาก gateway
     return saved;
   });
@@ -4297,6 +4400,34 @@ function registerIpc() {
   });
   // --- Night Camp Telemetry (ในแอป): hook ในจอเกม + แผงเทเลเมทรี ---
   telemetryHost.init({ getSlots: () => slots });
+  // Rich Presence: อัปเดตสถานะทุก 10s (throttle 15s ภายใน) เพื่อให้แมพ/hero เปลี่ยนแล้วตามทัน
+  setInterval(() => { try { if (loadNotifyConfig().richPresence === false) { discordRichPresence.stop(); return; } updateDiscordPresence(); } catch { /* ignore */ } }, 10000);
+  // --- Discord Rich Presence: แสดง Hero/Map ใน Discord status (MarshmallowCamp) ---
+  // ดึง application id จาก bot token (ถ้ามี) แล้ว connect presence
+  setTimeout(async () => {
+    try {
+      if (loadNotifyConfig().richPresence === false) { appendLog('session.log', 'rich-presence: disabled by user'); return; }
+      let appId = gatewayApplicationId;
+      if (!appId) {
+        const token = notifyTokenValue();
+        if (token) {
+          const res = await fetch('https://discord.com/api/v10/users/@me', { headers: { Authorization: `Bot ${token}` } });
+          if (res.ok) {
+            const data = await res.json();
+            appId = (data.application && data.application.id) || data.id || '';
+            if (appId) gatewayApplicationId = appId;
+          }
+        }
+      }
+      if (appId) {
+        appendLog('session.log', `rich-presence: connecting with appId=${appId}`);
+        discordRichPresence.connect(appId);
+        setTimeout(() => { try { updateDiscordPresence(); appendLog('session.log', 'rich-presence: activity updated'); } catch (e) { appendLog('session.log', `rich-presence update error: ${e && e.message}`); } }, 4000);
+      } else {
+        appendLog('session.log', 'rich-presence: no appId, disabled');
+      }
+    } catch { /* ignore */ }
+  }, 6000);
   ipcMain.on('telemetry:batch', (event, batch) => {
     const slot = telemetryHost.slotForSender(event.sender);
     if (slot) telemetryHost.ingest(slot.index, batch);
@@ -4801,6 +4932,7 @@ if (!hasSingleInstanceLock) {
       discordPresence.stop();
       discordPresence = null;
     }
+    try { discordRichPresence.stop(); } catch { /* ignore */ }
     clearInterval(watchdogTimer);
     watchdogTimer = null;
     if (powerSaveId !== null) {

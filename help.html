@@ -223,6 +223,10 @@
           <span>API OCR (Typhoon OCR) <small>อ่านสถานะจากภาพจอ</small></span>
           <input id="cfg-ocr-key" type="password" autocomplete="off" placeholder="วาง API key" />
         </label>
+        <label class="field wide">
+          <span>Discord Rich Presence <small>แสดง Hero/Map ใน Discord status (MarshmallowCamp)</small></span>
+          <input id="cfg-rich-presence" type="checkbox" />
+        </label>
       </div>
       <div class="settings-foot">
         <button type="button" class="save-btn" id="cfg-save">บันทึก</button>
@@ -387,12 +391,14 @@
     const discordIdInput = document.getElementById('cfg-discord-id');
     const discordTokenInput = document.getElementById('cfg-discord-token');
     const ocrKeyInput = document.getElementById('cfg-ocr-key');
+    const richPresenceInput = document.getElementById('cfg-rich-presence');
     const configMessage = document.getElementById('cfg-message');
 
     async function loadConfig() {
       try {
         const [notify, ocr] = await Promise.all([api.notifyGet(), api.ocrGet()]);
         discordIdInput.value = (notify && notify.userId) || '';
+        if (richPresenceInput) richPresenceInput.checked = notify ? notify.richPresence !== false : true;
         discordTokenInput.placeholder = notify && notify.hasToken
           ? 'บันทึกไว้แล้ว (เว้นว่าง = ไม่เปลี่ยน)'
           : 'วาง Bot Token';
@@ -407,7 +413,7 @@
     document.getElementById('cfg-save').addEventListener('click', async () => {
       configMessage.textContent = '';
       try {
-        const notifyPatch = { userId: discordIdInput.value.trim() };
+        const notifyPatch = { userId: discordIdInput.value.trim(), richPresence: !!(richPresenceInput && richPresenceInput.checked) };
         const token = discordTokenInput.value.trim();
         if (token) notifyPatch.token = token;
         await api.notifySet(notifyPatch);

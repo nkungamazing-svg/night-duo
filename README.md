@@ -1,4 +1,4 @@
-# NightCamp Dual v1.9.7 (MarshmallowCamp)
+# NightCamp Dual v1.9.8 (MarshmallowCamp)
 
 โปรแกรมเดสก์ท็อป Windows สำหรับเปิดเกม **NightCamp** พร้อมกันสูงสุด 3 จอ
 แต่ละจอแยก Session จริง ล็อกอินคนละไอดีได้ พร้อม Night Mode, ตัววัด RAM, วิกิ,

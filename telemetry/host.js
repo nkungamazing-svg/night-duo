@@ -100,6 +100,25 @@ function ensureEntry(index) {
   return entry;
 }
 
+function slotHero(index) {
+  const entry = entries.get(index);
+  if (!entry || !entry.engine || !entry.engine.hero) return null;
+  const h = entry.engine.hero;
+  return {
+    name: h.name || '',
+    lv: h.lv || 0,
+    jobName: h.jobName || '',
+    jobLv: h.jobLv || 0,
+    job: h.job || '',
+    weaponName: h.weaponName || '',
+    hp: h.hp || 0,
+    maxHp: h.maxHp || 0,
+    sp: h.sp || 0,
+    maxSp: h.maxSp || 0,
+    dead: h.dead || 0,
+  };
+}
+
 function tabsSnapshot() {
   return slots().map((slot) => {
     const entry = entries.get(slot.index);
@@ -114,7 +133,10 @@ function tabsSnapshot() {
       heroName: engine && engine.hero ? engine.hero.name || '' : '',
       lv: engine && engine.hero ? engine.hero.lv || 0 : 0,
       jobName: engine && engine.hero ? engine.hero.jobName || '' : '',
+      jobLv: engine && engine.hero ? engine.hero.jobLv || 0 : 0,
+      job: engine && engine.hero ? engine.hero.job || '' : '',
       mapName: engine && engine.meta ? (engine.meta.maps[engine.mapId] || {}).name || engine.mapId || '' : '',
+      mapId: engine ? engine.mapId || '' : '',
       channelId: engine ? engine.channelId || '' : '',
       paused: engine ? Boolean(engine.paused) : true
     };
@@ -391,5 +413,6 @@ module.exports = {
   setCapture,
   handleCommand,
   detachPanel,
-  tabsSnapshot
+  tabsSnapshot,
+  slotHero
 };
