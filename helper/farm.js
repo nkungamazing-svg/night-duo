@@ -326,8 +326,9 @@ function mountNightCampHelper() {
       .settings .min-btn { width: auto; min-height: 22px; padding: 2px 8px; font-size: 11px;
         background: #1b2c44; color: #c9d7ea; border: 1px solid #3a4e6f; border-radius: 6px; }
       /* keep copy/debug buttons visible while scrolling long test log */
-      [data-test-copy], [data-test-debug] { position: sticky; bottom: 0;
-        background: linear-gradient(180deg, #132136, #132136); z-index: 2; }
+      .copy-row { display: flex; gap: 5px; position: sticky; bottom: 0;
+        background: #172841; padding-top: 4px; z-index: 2; }
+      .copy-row button { flex: 1 1 0; min-height: 26px; font-size: 11.5px; }
       .settings .min-btn:hover { background: #2c4463; color: #eaf1ff; }
       /* empty state styling */
       .test-log li:only-child { color: #7c8aa4; font-style: italic; text-align: center; }
@@ -437,8 +438,10 @@ function mountNightCampHelper() {
         <p role="status" data-test-status>พร้อม</p>
         <small>บันทึกทดสอบ (ล่าสุด 5 รายการ)</small>
         <ul class="test-log" data-test-log></ul>
-        <button type="button" data-test-copy title="คัดลอกสถานะและบันทึกทดสอบทั้งหมด">คัดลอกบันทึก</button>
-        <button type="button" data-test-debug title="คัดลอกข้อมูลดีบัก (zone/weight/auto/level + log)">คัดลอก Debug Info</button>
+        <div class="copy-row">
+          <button type="button" data-test-copy title="คัดลอกสถานะและบันทึกทดสอบทั้งหมด">คัดลอกบันทึก</button>
+          <button type="button" data-test-debug title="คัดลอกข้อมูลดีบัก (zone/weight/auto/level + log)">คัดลอก Debug Info</button>
+        </div>
       </div>
       <div class="tab-panel" data-helper-panel="history" hidden>
         <p class="tab-hint">ประวัติฟาร์ม สถานะล่าสุด และเสียงแจ้งเตือนเมื่อบอทหยุดเอง</p>
