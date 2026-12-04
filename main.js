@@ -57,7 +57,7 @@ const WIKI_URL = 'https://play.nightcamp.app/wiki/index.html';
 const WIKI_LOREBOOK_URL = 'https://play.nightcamp.app/wiki/lorebook.html';
 const PLANNER_URL = 'https://zynnlolgaming.github.io/nightcamp-planner/';
 const MANUAL_URL = 'https://wikimer.pages.dev/';
-const TOOL_NAMES = ['wiki', 'planner', 'manual', 'help', 'telemetry', 'lab'];
+const TOOL_NAMES = ['wiki', 'planner', 'manual', 'help', 'telemetry', 'lab', 'lab2', 'lab3'];
 
 const SLOT_COUNT = 3;
 
@@ -193,7 +193,8 @@ async function exportSlotBuild(slot, target = 'lab') {
       // วิกิ: เปิดในเบราว์เซอร์ภายนอก (ไม่ทับแท็บ wiki ที่ใช้ดูวิกิ)
       openExternalSafe(url);
     } else {
-      openTool('lab', url);
+      const labTool = (target === 'lab2' || target === 'lab3') ? target : 'lab';
+      openTool(labTool, url);
     }
     appendLog('slots.log', `slot${slot.index + 1} build export (${target}): ${result.name || ''}`);
         sendToMain('toast:inline', (target === 'wiki' ? 'ส่งบิลด์ออกภายนอก' : 'ส่งบิลด์เข้าห้องแล็บ')
@@ -3077,7 +3078,7 @@ function createToolView(tool, targetUrl) {
       ? PLANNER_URL
       : tool === 'manual'
         ? MANUAL_URL
-        : tool === 'lab'
+        : (tool === 'lab' || tool === 'lab2' || tool === 'lab3')
           ? (targetUrl || 'https://wikimer.pages.dev/lab/')
           : isWikiPageUrl(targetUrl) ? targetUrl : WIKI_URL;
   const view = new WebContentsView({ webPreferences: {
@@ -3180,7 +3181,7 @@ function openTool(tool, targetUrl) {
       Promise.resolve(navigation).then(() => scrollWikiToItem(entry.view.webContents, targetUrl, '', sequence));
     }
   }
-  if (tool === 'lab' && targetUrl && entry) {
+  if ((tool === 'lab' || tool === 'lab2' || tool === 'lab3') && targetUrl && entry) {
     const navigation = existing
       ? entry.view.webContents.loadURL(targetUrl).catch(() => {})
       : Promise.resolve(entry.loadPromise).then(() => entry.view.webContents.loadURL(targetUrl).catch(() => {}));
@@ -4505,7 +4506,9 @@ function registerIpc() {
         enabled: !slot.sleeping,
         click: () => sendToMain('slot:overlay-action', { index, action: 'mute' })
       },
-      { label: '📤  ส่งบิลด์ → ห้องแล็บบิลด์', enabled: canBuild, click: () => { void exportSlotBuild(slot, 'lab'); } },
+      { label: '📤  ส่งบิลด์ → Lab 1', enabled: canBuild, click: () => { void exportSlotBuild(slot, 'lab'); } },
+      { label: '📤  ส่งบิลด์ → Lab 2', enabled: canBuild, click: () => { void exportSlotBuild(slot, 'lab2'); } },
+      { label: '📤  ส่งบิลด์ → Lab 3', enabled: canBuild, click: () => { void exportSlotBuild(slot, 'lab3'); } },
       { label: '📤  ส่งบิลด์ → ภายนอก', enabled: canBuild, click: () => { void exportSlotBuild(slot, 'wiki'); } },
       { type: 'separator' },
       {

@@ -52,7 +52,7 @@
   </header>
   <script>
     const requestedTool = new URLSearchParams(location.search).get('tool');
-    const tool = ['wiki', 'planner', 'manual', 'help', 'telemetry', 'lab'].includes(requestedTool) ? requestedTool : 'wiki';
+    const tool = ['wiki', 'planner', 'manual', 'help', 'telemetry', 'lab', 'lab2', 'lab3'].includes(requestedTool) ? requestedTool : 'wiki';
     const api = window.toolHeader;
     const bar = document.getElementById('bar');
     let suppressTabClick = false;
