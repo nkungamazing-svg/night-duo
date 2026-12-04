@@ -47,7 +47,7 @@ if (!coverFile) {
   if (fs.existsSync(f)) coverFile = fs.readFileSync(f, 'utf8').trim();
 }
 if (!coverFile) {
-  const def = path.join(ROOT, 'assets', 'cover.png');
+  const def = path.join(ROOT, 'assets', 'cover.jpg');
   if (fs.existsSync(def)) coverFile = def;
 }
 if (!webhookUrl) {
@@ -70,8 +70,10 @@ function postJson(urlOrOpts, body, attach) {
       boundary = '----NightCampBoundary' + Date.now().toString(16);
       const fileBuf = fs.readFileSync(attach.path);
       const filename = attach.filename || path.basename(attach.path);
+      const ext = path.extname(filename).toLowerCase();
+      const mime = ext === '.jpg' || ext === '.jpeg' ? 'image/jpeg' : ext === '.gif' ? 'image/gif' : ext === '.webp' ? 'image/webp' : 'image/png';
       const jsonPart = `--${boundary}\r\nContent-Disposition: form-data; name="payload_json"\r\nContent-Type: application/json\r\n\r\n${JSON.stringify(body)}\r\n`;
-      const fileHeader = `--${boundary}\r\nContent-Disposition: form-data; name="files[0]"; filename="${filename}"\r\nContent-Type: image/png\r\n\r\n`;
+      const fileHeader = `--${boundary}\r\nContent-Disposition: form-data; name="files[0]"; filename="${filename}"\r\nContent-Type: ${mime}\r\n\r\n`;
       const ending = `\r\n--${boundary}--\r\n`;
       data = Buffer.concat([
         Buffer.from(jsonPart, 'utf8'),
@@ -118,8 +120,8 @@ let attach = null;
 if (coverImage) {
   embed.image = { url: coverImage };
 } else if (coverFile) {
-  embed.image = { url: 'attachment://cover.png' };
-  attach = { path: coverFile, filename: 'cover.png' };
+  embed.image = { url: 'attachment://cover.jpg' };
+  attach = { path: coverFile, filename: 'cover.jpg' };
 }
 const payload = {
   username: 'NightCamp Dual',

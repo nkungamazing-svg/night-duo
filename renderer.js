@@ -484,8 +484,8 @@ function renderWorkspaceTabs() {
       selectToolTab(tab.id);
     };
     item.addEventListener('click', (event) => {
-              const sleepTarget = event.target.closest('[data-tab-sleep]');
-        if (sleepTarget) {
+      const sleepTarget = event.target.closest('[data-tab-sleep]');
+      if (sleepTarget) {
           event.stopPropagation();
           const sleepId = sleepTarget.dataset.tabSleep;
           if (sleepId && sleepId.startsWith('game')) {
