@@ -405,6 +405,11 @@ async function handleCommand(sender, msg) {
 }
 
 // ข้อมูลย่อสำหรับ์การ์ด Night Mode (เบา: คำนวณสดเฉพาะตอนเรียก และไม่สร้าง log)
+function slotCapture(index) {
+  const entry = entries.get(index);
+  return Boolean(entry && entry.enabled);
+}
+
 function slotStats(index) {
   const entry = entries.get(index);
   if (!entry || !entry.engine) return null;
@@ -453,5 +458,6 @@ module.exports = {
   detachPanel,
   tabsSnapshot,
   slotHero,
-  slotStats
+  slotStats,
+  slotCapture
 };

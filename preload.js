@@ -57,6 +57,8 @@ contextBridge.exposeInMainWorld('api', {
   ocrGet: () => ipcRenderer.invoke('ocr:get'),
   ocrSet: (patch) => ipcRenderer.invoke('ocr:set', patch),
   ocrTest: () => ipcRenderer.invoke('ocr:test'),
+  telemetryCaptureGet: () => ipcRenderer.invoke('telemetry:capture:get'),
+  telemetryCaptureSet: (index, enabled) => ipcRenderer.invoke('telemetry:capture:set', { index, enabled }),
 
   readTimeline: () => ipcRenderer.invoke('logs:timeline'),
   openLogFolder: () => ipcRenderer.send('logs:open-folder'),

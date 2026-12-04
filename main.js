@@ -4576,6 +4576,22 @@ function registerIpc() {
     if (event.sender.id !== panel.view.webContents.id) return;
     void telemetryHost.handleCommand(event.sender, msg);
   });
+  // เปิด/ปิดการจับเทเลเมทรีต่อจอ (ใช้จากหน้า Night Mode ได้โดยไม่ต้องเปิดแผงเทเลเมทรี)
+  ipcMain.handle('telemetry:capture:get', () => {
+    const out = {};
+    for (const slot of slots) {
+      if (!slot) continue;
+      try { out[slot.index] = (typeof telemetryHost.slotCapture === 'function') ? telemetryHost.slotCapture(slot.index) : false; } catch { out[slot.index] = false; }
+    }
+    return out;
+  });
+  ipcMain.handle('telemetry:capture:set', (_event, payload) => {
+    const index = Number(payload && payload.index);
+    const enabled = Boolean(payload && payload.enabled);
+    if (!Number.isFinite(index)) return { ok: false, message: 'index ไม่ถูกต้อง' };
+    try { telemetryHost.setCapture(index, enabled); } catch (e) { return { ok: false, message: (e && e.message) || 'setCapture ล้มเหลว' }; }
+    return { ok: true, index, enabled };
+  });
   ipcMain.handle('ocr:get', () => publicOnlineOcrConfig());
   ipcMain.handle('ocr:set', (_event, patch) => saveOnlineOcrConfig(patch && typeof patch === 'object' ? patch : {}));
   ipcMain.handle('ocr:test', async () => {

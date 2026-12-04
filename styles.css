@@ -2309,6 +2309,19 @@ body.night-mode .night-toggle.is-on {
 .night-slot { gap: 6px; }
 .night-slot-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .night-slot-top .night-status { font-size: 11px; }
+.night-capture-btn {
+  margin-left: auto;
+  height: 22px; padding: 0 9px;
+  border: 1px solid var(--border, #1f2637); border-radius: 7px;
+  background: rgba(255, 255, 255, 0.05); color: var(--muted, #8b95ab);
+  font: 600 10.5px "Segoe UI", sans-serif; cursor: pointer;
+  transition: background .15s ease, color .15s ease, border-color .15s ease;
+}
+.night-capture-btn:hover { border-color: var(--accent, #6d5efc); color: var(--accent-2, #22d3ee); }
+.night-capture-btn.is-on {
+  background: rgba(61, 220, 151, 0.12); border-color: rgba(61, 220, 151, 0.4);
+  color: var(--good, #3ddc97);
+}
 .night-note { margin-top: 10px; }
 
 /* โหมดประหยัดพลังงาน (OCR) ในหน้า Night Mode */

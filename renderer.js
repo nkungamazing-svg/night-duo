@@ -132,7 +132,8 @@ const state = {
   openTools: [],
   tabOrder: Array.isArray(savedUi.tabOrder) ? savedUi.tabOrder : [],
   night: { active: false, throttle: false, powerScan: true, metricsIntervalMs: 10000 },
-  nightStats: {}
+     nightStats: {},
+   telemetryCapture: {}
 };
 // การเปิดครั้งแรกใช้จอเดียวเป็นค่าเริ่มต้น หลังจากนั้นจำตามครั้งล่าสุด
 if (!savedUi.initialized) {
@@ -753,6 +754,54 @@ function renderNightStats(index) {
     </div>`).join('');
 }
 
+async function loadTelemetryCapture() {
+  try {
+    const data = await bridge.telemetryCaptureGet();
+    if (data && typeof data === 'object') state.telemetryCapture = data;
+  } catch { /* ignore */ }
+  updateTelemetryCaptureButtons();
+}
+
+function updateTelemetryCaptureButtons() {
+  document.querySelectorAll('.night-capture-btn').forEach((btn) => {
+    const card = btn.closest('[data-night-slot]');
+    const index = card ? Number(card.getAttribute('data-night-slot')) : NaN;
+    const on = Number.isFinite(index) ? (state.telemetryCapture[index] === true) : false;
+    btn.classList.toggle('is-on', on);
+    btn.textContent = on ? '📊 เปิดอยู่' : '📊 เทเลเมทรี';
+    btn.title = on
+      ? 'กำลังจับข้อมูลเทเลเมทรี — กดเพื่อปิด (สถิติจะหยุดอัปเดต)'
+      : 'ยังไม่ได้จับข้อมูล — กดเพื่อเปิด (Level/HP/EXP/DPS/เงิน จะขึ้นในการ์ด)';
+  });
+}
+
+// คลิกปุ่มเปิด/ปิดเทเลเมทรีในการ์ด Night Mode
+document.addEventListener('click', async (event) => {
+  const btn = event.target && event.target.closest ? event.target.closest('.night-capture-btn') : null;
+  if (!btn) return;
+  const card = btn.closest('[data-night-slot]');
+  const index = card ? Number(card.getAttribute('data-night-slot')) : NaN;
+  if (!Number.isFinite(index)) return;
+  const next = !(state.telemetryCapture[index] === true);
+  btn.disabled = true;
+  try {
+    const res = await bridge.telemetryCaptureSet(index, next);
+    if (res && res.ok) {
+      state.telemetryCapture[index] = next;
+      if (next) showToast(`เปิดเทเลเมทรี จอ #${index + 1} แล้ว — สถิติจะขึ้นในการ์ด`, 'info');
+      else showToast(`ปิดเทเลเมทรี จอ #${index + 1} แล้ว`, 'info');
+    } else {
+      showToast((res && res.message) || 'ตั้งค่าเทเลเมทรีไม่สำเร็จ', 'error');
+    }
+  } catch {
+    showToast('ตั้งค่าเทเลเมทรีไม่สำเร็จ', 'error');
+  } finally {
+    btn.disabled = false;
+    updateTelemetryCaptureButtons();
+    if (state.night.active) renderNight();
+  }
+});
+
 function renderNight() {
   const night = state.night || { active: false, throttle: false };
   document.body.classList.toggle('night-mode', Boolean(night.active));
@@ -775,6 +824,7 @@ function renderNight() {
       : 'ปิด = ไม่จับภาพและไม่ OCR เลย';
   }
   renderEmptyState();
+  if (night.active && Object.keys(state.telemetryCapture).length === 0) loadTelemetryCapture();
   if (!night.active) return;
 
   // แสดงการ์ดเฉพาะจอที่เปิดอยู่ (เปิด 1 จอ = 1 การ์ด, 2 = 2, 3 = 3)
@@ -812,6 +862,7 @@ function renderNight() {
     renderHelper(index, slot);
     renderNightStats(index);
   });
+  updateTelemetryCaptureButtons();
 
   if (els.nightNote) {
     els.nightNote.textContent = helperActive
@@ -2435,6 +2486,7 @@ bridge.onNight((night) => {
   renderNight();
   if (state.night.active !== wasActive) {
     showToast(state.night.active ? 'เปิด Night Mode แล้ว' : 'ปิด Night Mode แล้ว', 'info');
+    if (state.night.active && Object.keys(state.telemetryCapture).length === 0) loadTelemetryCapture();
   }
   if (!state.night.active) scheduleLayout();
 });
