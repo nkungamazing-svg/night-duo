@@ -18,7 +18,26 @@ test('package.json and package-lock.json share the same version', () => {
 
 test('README documents the current version', () => {
   const pkg = JSON.parse(read('package.json'));
-  assert.match(read('README.md'), new RegExp(`v${pkg.version.replace(/\./g, '\\.')}`));
+  const version = pkg.version.replace(/\./g, '\\.');
+  assert.match(read('README.md'), new RegExp(`^# NightCamp Dual v${version}`, 'm'));
+});
+
+test('CHANGELOG and help history include the current version', () => {
+  const pkg = JSON.parse(read('package.json'));
+  const version = pkg.version.replace(/\./g, '\\.');
+  assert.match(read('CHANGELOG.md'), new RegExp(`^## ${version}`, 'm'));
+  assert.match(read('help.html'), new RegExp(`<b>${version}</b>`));
+});
+
+test('build release notes carry the current version', () => {
+  const pkg = JSON.parse(read('package.json'));
+  assert.match(pkg.build.releaseInfo.releaseNotes, new RegExp(`v${pkg.version.replace(/\./g, '\\.')}`));
+});
+
+test('help page reads the version from the app instead of hardcoding it', () => {
+  const help = read('help.html');
+  assert.ok(help.includes('data-app-version'));
+  assert.equal(/NightCamp Dual v\d+\.\d+\.\d+\s*—/.test(help), false);
 });
 
 test('installer does not bundle shared secret files', () => {
@@ -27,6 +46,12 @@ test('installer does not bundle shared secret files', () => {
   assert.equal(files.includes('notify-shared.json'), false);
   assert.equal(files.includes('ocr-shared.json'), false);
   assert.equal(files.includes('lib/**/*'), true);
+});
+
+test('every app HTML page declares a Content-Security-Policy', () => {
+  for (const file of ['index.html', 'help.html', 'slot-header.html', 'wiki.html', 'telemetry/panel.html']) {
+    assert.match(read(file), /Content-Security-Policy/i, `${file} is missing CSP`);
+  }
 });
 
 test('helper bundle loads Thai patterns before farm.js', () => {

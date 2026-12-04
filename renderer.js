@@ -2661,6 +2661,20 @@ setupToolWindowControls();
 /* เริ่มต้น + ตัวจับเวลา                                               */
 /* ------------------------------------------------------------------ */
 
+/* Ctrl+D ในหน้าต่างหลัก = เปิด Wiki Lookup (สำรองจาก before-input-event) */
+document.addEventListener('keydown', (event) => {
+  if (event.isComposing) return;
+  if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+  if (String(event.key || '').toLowerCase() !== 'd') return;
+  const target = event.target;
+  const tag = target && target.tagName ? target.tagName.toLowerCase() : '';
+  if (tag === 'input' || tag === 'textarea' || (target && target.isContentEditable)) return;
+  event.preventDefault();
+  event.stopPropagation();
+  event.stopImmediatePropagation();
+  if (bridge.wikiLookup) bridge.wikiLookup();
+}, true);
+
 (async function boot() {
   try {
     const initial = await bridge.initial();

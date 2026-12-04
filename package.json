@@ -1,7 +1,7 @@
 {
   "name": "nightcamp-dual",
   "productName": "NightCamp Dual",
-  "version": "2.0.2",
+  "version": "2.0.3",
   "description": "เปิดเกม NightCamp สองจอพร้อมกัน แต่ละจอแยก Session, โหมดหลับประหยัดพลังงาน และเครื่องมือช่วยเล่น",
   "main": "main.js",
   "author": "NightCamp Dual",
@@ -12,7 +12,7 @@
     "build": "electron-builder --win",
     "build:installer": "electron-builder --win nsis",
     "build:portable": "electron-builder --win portable",
-    "test": "node --test test/night-power.test.js test/thai-patterns.test.js test/urls.test.js test/versions.test.js",
+    "test": "node --test test/night-power.test.js test/thai-patterns.test.js test/urls.test.js test/versions.test.js test/theme.test.js test/telemetry-host.test.js test/presence.test.js test/atomic.test.js telemetry/test-engine.mjs",
     "check": "npm test",
     "publish:release": "electron-builder --win nsis --publish always",
     "release": "powershell -NoProfile -ExecutionPolicy Bypass -File ./publish.ps1",
@@ -23,7 +23,7 @@
     "productName": "NightCamp Dual",
     "copyright": "Copyright © 2026 NightCamp Dual",
     "releaseInfo": {
-      "releaseNotes": "NightCamp Dual v2.0.0\n\n- Discord Rich Presence: แสดง Hero (ชื่อ, Lv, job), HP, Map และจำนวนจอ ใน Discord status\n- Discord Rich Presence: HP emoji ตามระดับ (❤️/🧡/🩸/💀) และแสดง JobLv แทน JobName\n- Discord Rich Presence: ไอคอนสถานะสลับทันทีเมื่อเข้า/ออก Night Mode และโหมดหลับ\n- Discord Rich Presence: เปิด/ปิดได้จากหน้า Help (ตั้งค่าการเชื่อมต่อ)\n- Discord Rich Presence: ชุดรูป nc_test_logo / status_playing / status_sleep / status_nightmode\n- เลขเวอร์ชันใน Discord presence ดึงจาก app.getVersion() อัตโนมัติ ไม่ค้างเวอร์ชันเก่า\n- MR.Camp: ปิดเป็นค่าเริ่มต้น ต้องยอมรับความเสี่ยงก่อนเปิด\n- Lab: แท็บ lab/lab2/lab3 คงที่ route ตามจอต้นทาง\n- ปิดจอ: ทำลาย WebContents คืน RAM\n- ธีมสี: เลือกได้ 5 สี (ม่วง/ฟ้า/เขียว/ชมพู/ส้ม) จากเมนูธีมสีในแถบหัวจอหรือถาดระบบ"
+      "releaseNotes": "NightCamp Dual v2.0.3\n\n- แก้ Ctrl+D: Wiki Lookup ทำงานในเกมและไม่หลุดไปเดินขวา\n- เพิ่ม CSP ให้ help/slot header/telemetry panel, เขียน config แบบ atomic, ตรวจ index จาก renderer\n- เพิ่ม CI (Windows) และเทสต์ 44 ตัว รวม presence/theme/telemetry\n- เพิ่มกล่องต้อนรับ/มีอะไรใหม่, ปุ่มบันทึกข้อมูลวินิจฉัย, PRODUCT.md/DESIGN.md/CHANGELOG.md\n- เทเลเมทรีเปิดอัตโนมัติ (อ่านอย่างเดียว) เมื่อเข้าเกม ถ้าไม่ได้ปิด Rich Presence\n- ธีมสีเปลี่ยนทั้งหน้าจอ: แท็บ หัวข้อ ป้าย และขอบ\n- Discord Rich Presence: แสดง Hero (ชื่อ, Lv, job), HP, Map และจำนวนจอ ใน Discord status\n- Discord Rich Presence: HP emoji ตามระดับ (❤️/🧡/🩸/💀) และแสดง JobLv แทน JobName\n- Discord Rich Presence: ไอคอนสถานะสลับทันทีเมื่อเข้า/ออก Night Mode และโหมดหลับ\n- Discord Rich Presence: เปิด/ปิดได้จากหน้า Help (ตั้งค่าการเชื่อมต่อ)\n- Discord Rich Presence: ชุดรูป nc_test_logo / status_playing / status_sleep / status_nightmode\n- เลขเวอร์ชันใน Discord presence ดึงจาก app.getVersion() อัตโนมัติ ไม่ค้างเวอร์ชันเก่า\n- MR.Camp: ปิดเป็นค่าเริ่มต้น ต้องยอมรับความเสี่ยงก่อนเปิด\n- Lab: แท็บ lab/lab2/lab3 คงที่ route ตามจอต้นทาง\n- ปิดจอ: ทำลาย WebContents คืน RAM\n- ธีมสี: เลือกได้ 5 สี (ม่วง/ฟ้า/เขียว/ชมพู/ส้ม) จากเมนูธีมสีในแถบหัวจอหรือถาดระบบ"
     },
     "directories": {
       "output": "dist",

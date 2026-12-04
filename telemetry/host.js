@@ -17,8 +17,10 @@ let hookSource = null;
 let EngineClass = null;
 let engineLoading = null;
 let runtime = { getSlots: () => [] };
+let logEvent = () => {};
 
 const entries = new Map(); // slot index -> { engine, enabled, autoStopped, connected, lastSeen }
+const autoWanted = new Set(); // จอที่ควรเปิดเก็บอัตโนมัติ (Rich Presence)
 const panels = new Map(); // webContents.id -> { sender, selectedTabId, activeTab, visible }
 let ticker = 0;
 let idleStopTimer = 0;
@@ -43,6 +45,7 @@ function hookSourceText() {
 
 function init(options = {}) {
   if (typeof options.getSlots === 'function') runtime = { getSlots: options.getSlots };
+  if (typeof options.log === 'function') logEvent = options.log;
 }
 
 function slots() {
@@ -90,6 +93,7 @@ function ensureEntry(index) {
       index,
       engine: new EngineClass({ tabId: index }),
       enabled: false,
+      pinned: false,
       autoStopped: false,
       connected: false,
       lastSeen: 0
@@ -236,7 +240,8 @@ function scheduleIdleStop() {
     idleStopTimer = 0;
     if (panels.size || !hasActiveCapture()) return;
     for (const [index, entry] of entries) {
-      if (entry.enabled) setCapture(index, false);
+      // ช่องที่เปิดอัตโนมัติเพื่อ Rich Presence ไม่ถูกหยุดเพราะไม่มีแผงเปิดอยู่
+      if (entry.enabled && !entry.pinned) setCapture(index, false);
     }
     broadcastTabs();
   }, IDLE_STOP_MS);
@@ -264,6 +269,8 @@ function setCapture(index, enabled) {
   const next = Boolean(enabled);
   loadEngine().then(() => {
     const entry = ensureEntry(index);
+    const changed = entry.enabled !== next;
+    if (!next) { entry.pinned = false; autoWanted.delete(index); }
     entry.enabled = next;
     entry.autoStopped = false;
     entry.engine.setPaused(!next);
@@ -272,6 +279,7 @@ function setCapture(index, enabled) {
     if (slot && slot.wc && !slot.wc.isDestroyed()) {
       try { slot.wc.send('telemetry:capture', next); } catch { /* ignore */ }
     }
+    if (changed) logEvent('metrics.log', `telemetry slot${index + 1} capture=${next ? 'on' : 'off'}${entry.pinned ? ' auto' : ''}`);
   }).catch(() => {});
 }
 
@@ -287,6 +295,16 @@ function ingest(index, batch) {
   }).catch(() => {});
 }
 
+// เปิดเก็บอัตโนมัติเมื่อหน้าเกมพร้อม (ใช้กับ Rich Presence — ไม่ต้องกดเปิดเอง)
+function autoStart(index) {
+  autoWanted.add(index);
+  loadEngine().then(() => {
+    const entry = ensureEntry(index);
+    entry.pinned = true;
+    setCapture(index, true);
+  }).catch(() => {});
+}
+
 // เรียกเมื่อจอเกมโหลดใหม่: กลับสู่สแตนด์บายและล้างสถิติเดิม
 function resetSlot(index) {
   const entry = entries.get(index);
@@ -297,6 +315,8 @@ function resetSlot(index) {
   entry.engine.setPaused(true);
   entries.delete(index);
   broadcastTabs();
+  // หน้าเกมโหลดใหม่: ถ้าเคยเปิดอัตโนมัติไว้ ให้กลับมาเก็บต่อ (ไม่ต้องกดซ้ำ)
+  if (autoWanted.has(index)) setTimeout(() => autoStart(index), 0);
 }
 
 function targetEntry(panel, tabId) {
@@ -454,6 +474,7 @@ module.exports = {
   ingest,
   resetSlot,
   setCapture,
+  autoStart,
   handleCommand,
   detachPanel,
   tabsSnapshot,

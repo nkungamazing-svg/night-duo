@@ -1,0 +1,25 @@
+# Changelog
+
+## 2.0.3
+- แก้ Ctrl+D: Wiki Lookup ทำงานในเกม (DOM capture ใน preload) และไม่หลุดไปเป็นการเดินขวา
+- เพิ่ม CSP ให้ help/slot header/telemetry panel; ตรวจ index จาก renderer; เขียน config แบบ atomic; log process-level errors
+- เพิ่ม CI Windows, กล่องต้อนรับ/มีอะไรใหม่, ปุ่มบันทึกข้อมูลวินิจฉัย
+- เพิ่ม PRODUCT.md, DESIGN.md, CHANGELOG.md, LICENSE, AGENTS.md (กฎอัปเวอร์ชันทุกครั้ง)
+- เทสต์ 44 ตัว รวม presence/theme/atomic/telemetry host และ engine
+
+## 2.0.2
+- ธีมสีเปลี่ยนทั้งหน้าจอ: แท็บ หัวข้อ ป้าย และขอบ ใช้ `--gold` ตามธีม (เดิมเปลี่ยนแค่ accent)
+- เทเลเมทรีเปิดอัตโนมัติแบบอ่านอย่างเดียวเมื่อเข้าเกม (ถ้าไม่ได้ปิด Rich Presence) และไม่ถูก idle-stop
+- หน้าคู่มือดึงเลขเวอร์ชันจาก `app.getVersion()`; เพิ่มปุ่มบันทึกข้อมูลวินิจฉัย
+- เพิ่มการ์ดต้อนรับครั้งแรกและ "มีอะไรใหม่" เมื่อเวอร์ชันเปลี่ยน
+- ปรับปรุงความทนทาน: เขียน config แบบ atomic, ตรวจ index ที่รับจาก renderer, log process-level errors
+- เพิ่ม CSP ให้ help/slot header/telemetry panel และ CI รันเทสต์บน Windows
+- เพิ่มเทสต์ธีม, presence, atomic writes, telemetry host และ engine (44 เทสต์)
+
+## 2.0.1
+- เพิ่มปุ่มเปิดเทเลเมทรีต่อจอในการ์ด Night Mode โดยไม่ต้องเปิดแผงเทเลเมทรี
+
+## 2.0.0
+- Discord Rich Presence: Hero/HP/Map/จำนวนจอ, ไอคอนสถานะกลางคืน/หลับ
+- สถิติเทเลเมทรีต่อจอใน Night Mode และธีมสี 5 แบบ
+- คู่มือการใช้งานใหม่, MR.Camp ปิดเป็นค่าเริ่มต้น

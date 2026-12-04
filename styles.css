@@ -8,13 +8,13 @@
   --border-soft: rgba(255, 255, 255, 0.06);
   --text: #e9edf7;
   --muted: #8b95ab;
-  --dim: #5f6a80;
+  --dim: #77839b;
   --accent: #6d5efc;
   --accent-rgb: 109, 94, 252;
   --accent-2: #22d3ee;
   --accent-2-rgb: 34, 211, 238;
   --accent-3: #a05cf5;
-  --gold: var(--gold, #ffd184);
+  --gold: #ffd184;
   --gold-rgb: 255, 179, 71;
   --good: #3ddc97;
   --warn: #ffb020;
@@ -129,14 +129,14 @@ button {
 }
 
 .ws-tab:hover {
-  color: var(--gold, #ffd184);
+  color: var(--gold);
   background: rgba(var(--gold-rgb), 0.1);
   border-color: rgba(var(--gold-rgb), 0.5);
 }
 
 .ws-tab.is-active {
-  color: var(--gold, #ffd184);
-  border-bottom-color: var(--gold, #ffb347);
+  color: var(--gold);
+  border-bottom-color: var(--gold);
   background: rgba(var(--gold-rgb), 0.12);
 }
 
@@ -159,7 +159,7 @@ button {
   align-self: center;
 }
 .ws-tab-add:hover:not(:disabled) {
-  color: var(--gold, #ffd184);
+  color: var(--gold);
   border-color: rgba(var(--gold-rgb), 0.5);
   background: rgba(var(--gold-rgb), 0.12);
 }
@@ -288,7 +288,7 @@ body.night-mode .workspace-tabs {
   padding: 0 8px;
   gap: 6px;
   justify-content: flex-start;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
@@ -304,7 +304,7 @@ body.night-mode .workspace-tabs {
 }
 
 .screen-chip .chip-status {
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -314,7 +314,7 @@ body.night-mode .workspace-tabs {
 }
 
 .tools-btn span {
-  font-size: 11px;
+  font-size: 12px;
 }
 
 /* เมนูเครื่องมือรวม (วิกิ / จำลองบิ้ว / เทเลเมทรี / คู่มือ) */
@@ -364,7 +364,7 @@ body.night-mode .workspace-tabs {
 .tool-menu button:hover,
 .tool-menu button:focus-visible {
   background: rgba(var(--gold-rgb), .13);
-  color: var(--gold, #ffd184);
+  color: var(--gold);
 }
 
 .tool-menu button:focus-visible {
@@ -389,7 +389,7 @@ body.night-mode .workspace-tabs {
 
 .tool-menu button em {
   font-style: normal;
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-weight: 400;
   color: #93a3ba;
 }
@@ -445,12 +445,12 @@ body.night-mode .workspace-tabs {
 }
 
 .brand-text h1 span {
-  color: var(--gold, #ffb347);
+  color: var(--gold);
 }
 
 .brand-text p {
   margin: 2px 0 0;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -475,7 +475,7 @@ body.night-mode .workspace-tabs {
   gap: 6px;
   padding: 3px 9px;
   border-radius: 999px;
-  font-size: 10.5px;
+  font-size: 11.5px;
   color: #a7f3d0;
   background: rgba(61, 220, 151, 0.08);
   border: 1px solid rgba(61, 220, 151, 0.22);
@@ -501,7 +501,7 @@ body.night-mode .workspace-tabs {
 .version-chip {
   padding: 3px 8px;
   border-radius: 999px;
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-weight: 600;
   color: #c7d2fe;
   background: rgba(var(--accent-rgb), 0.12);
@@ -533,7 +533,7 @@ body.night-mode .workspace-tabs {
 
 /* แสดงแท็บเครื่องมือที่กำลังเลือกอยู่ให้เห็นชัด */
 .top-action-group[aria-label="เครื่องมือ"] .btn.active {
-  color: var(--gold, #ffd184);
+  color: var(--gold);
   border-color: rgba(var(--gold-rgb), .55);
   background: rgba(var(--gold-rgb), .12);
 }
@@ -610,7 +610,7 @@ body.night-mode .workspace-tabs {
 
 .btn.small {
   padding: 3px 6px;
-  font-size: 11px;
+  font-size: 12px;
   border-radius: 7px;
 }
 
@@ -688,7 +688,7 @@ body.night-mode .workspace-tabs {
   justify-content: center;
   gap: 4px;
   font-family: inherit;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--dim);
   background: transparent;
@@ -793,7 +793,7 @@ body.night-mode .workspace-tabs {
 }
 
 .update-text span {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -1060,14 +1060,14 @@ body.night-mode .workspace-tabs {
   padding: 4px 9px;
   cursor: pointer;
   list-style: none;
-  color: var(--gold, #ffd184);
+  color: var(--gold);
 }
 
 .bot-panel summary::-webkit-details-marker { display: none; }
 .bot-panel summary strong { color: #ffc15a; }
 .bot-panel summary [data-bot-status] { color: #f3d49e; }
-.bot-version { color: var(--muted); font-size: 11px; }
-.bot-summary-hint { margin-left: auto; color: var(--dim); font-size: 11px; }
+.bot-version { color: var(--muted); font-size: 12px; }
+.bot-summary-hint { margin-left: auto; color: var(--dim); font-size: 12px; }
 
 .bot-controls {
   display: flex;
@@ -1084,7 +1084,7 @@ body.night-mode .workspace-tabs {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 10.5px;
+  font-size: 11.5px;
 }
 
 .bot-controls select,
@@ -1092,7 +1092,7 @@ body.night-mode .workspace-tabs {
 .bot-controls input[type="number"] {
   min-width: 62px;
   padding: 4px 6px;
-  border: 1px solid #51402b;
+  border: 1px solid rgba(var(--gold-rgb), 0.22);
   border-radius: 5px;
   outline: none;
   background: #12151b;
@@ -1104,13 +1104,13 @@ body.night-mode .workspace-tabs {
 .bot-controls select:focus-visible,
 .bot-controls input[type="search"]:focus-visible,
 .bot-controls input[type="number"]:focus-visible {
-  outline: 2px solid rgba(255, 173, 82, 0.6);
+  outline: 2px solid rgba(var(--gold-rgb), 0.6);
   outline-offset: 1px;
 }
 
 .bot-controls input[type="number"] { width: 46px; text-align: right; }
 .bot-controls input:focus,
-.bot-controls select:focus { border-color: #e8a743; }
+.bot-controls select:focus { border-color: var(--gold); }
 .bot-map-search input { width: 125px; }
 .bot-map-select select { width: 180px; }
 .bot-controls :disabled { opacity: 0.48; }
@@ -1125,10 +1125,10 @@ body.night-mode .workspace-tabs {
 .bot-options label { white-space: nowrap; }
 .bot-options input[type="checkbox"],
 .bot-dry-run input[type="checkbox"] { accent-color: #f2a83b; }
-.bot-dry-run { color: var(--gold, #ffd184); }
+.bot-dry-run { color: var(--gold); }
 .bot-actions { display: inline-flex; align-items: center; gap: 5px; }
 .bot-actions .btn.primary { background: linear-gradient(135deg, #e18d28, #f3bb45); color: #17120b; }
-.bot-message { flex: 1 1 180px; min-width: 120px; color: #b8c1d2; font-size: 10.5px; }
+.bot-message { flex: 1 1 180px; min-width: 120px; color: #b8c1d2; font-size: 11.5px; }
 
 .bot-log-dialog {
   width: min(760px, 90vw);
@@ -1149,7 +1149,7 @@ body.night-mode .workspace-tabs {
 .process-table-wrap { max-height: 58vh; overflow: auto; border: 1px solid #273043; border-radius: 8px; }
 .process-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .process-table th, .process-table td { padding: 6px 8px; border-bottom: 1px solid #1d2635; text-align: left; }
-.process-table th { position: sticky; top: 0; background: #101725; color: #ffcb73; font-size: 11px; }
+.process-table th { position: sticky; top: 0; background: #101725; color: #ffcb73; font-size: 12px; }
 .process-table td:nth-child(2), .process-table td:nth-child(3), .process-table td:nth-child(4) { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .process-table tr:last-child td { border-bottom: 0; }
 
@@ -1220,7 +1220,7 @@ body.helper-window {
   border-bottom: 1px solid var(--border);
   border-radius: 9px 9px 0 0;
   background: linear-gradient(120deg, #322516, #161a25 75%);
-  color: var(--gold, #ffd184);
+  color: var(--gold);
   cursor: grab;
   touch-action: none;
 }
@@ -1235,8 +1235,8 @@ body.helper-window {
 .tool-window[data-tool-window="wiki"] .tool-window-head { background: linear-gradient(120deg, #2a1f4a, #161a25 75%); color: #c9b8ff; border-bottom-color: rgba(167, 139, 250, .35); }
 .tool-window[data-tool-window="telemetry"] .tool-window-head { background: linear-gradient(120deg, #1f3a2a, #161a25 75%); color: #9ae6b4; border-bottom-color: rgba(72, 187, 120, .35); }
 .tool-window[data-tool-window="manual"] .tool-window-head { background: linear-gradient(120deg, #1f3440, #161a25 75%); color: #9fd4ff; border-bottom-color: rgba(66, 153, 225, .35); }
-.tool-window[data-tool-window="help"] .tool-window-head { background: linear-gradient(120deg, #3a2a1f, #161a25 75%); color: var(--gold, #ffd184); border-bottom-color: rgba(237, 137, 54, .35); }
-.tool-window[data-tool-window="planner"] .tool-window-head { background: linear-gradient(120deg, #322516, #161a25 75%); color: var(--gold, #ffd184); }
+.tool-window[data-tool-window="help"] .tool-window-head { background: linear-gradient(120deg, rgba(var(--gold-rgb), .16), #161a25 75%); color: var(--gold); border-bottom-color: rgba(var(--gold-rgb), .35); }
+.tool-window[data-tool-window="planner"] .tool-window-head { background: linear-gradient(120deg, rgba(var(--gold-rgb), .16), #161a25 75%); color: var(--gold); }
 .tool-resize-handle {
   position: absolute;
   z-index: 4;
@@ -1308,7 +1308,7 @@ body.helper-window {
   border-bottom: 0;
   border-radius: 11px 11px 0 0;
   background: linear-gradient(120deg, #322516, #161a25 75%);
-  color: var(--gold, #ffd184);
+  color: var(--gold);
   -webkit-app-region: drag;
 }
 
@@ -1328,7 +1328,7 @@ body.helper-window {
 .helper-window .bot-window-bar [data-bot-status] {
   margin-left: auto;
   color: #f3d49e;
-  font-size: 11px;
+  font-size: 12px;
   -webkit-app-region: no-drag;
 }
 
@@ -1451,7 +1451,7 @@ body.helper-window {
   border-radius: 6px;
   display: grid;
   place-items: center;
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-weight: 700;
   color: #e6e1ff;
   background: linear-gradient(145deg, rgba(var(--accent-rgb), 0.85), rgba(var(--accent-2-rgb), 0.45));
@@ -1471,7 +1471,7 @@ body.helper-window {
 }
 
 .slot-session {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--dim);
   font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
 }
@@ -1487,7 +1487,7 @@ body.helper-window {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
   white-space: nowrap;
 }
@@ -1536,7 +1536,7 @@ body.helper-window {
 }
 
 .ram {
-  font-size: 11px;
+  font-size: 12px;
   color: #b9c4d8;
   background: rgba(6, 9, 14, 0.75);
   border: 1px solid var(--border);
@@ -1557,7 +1557,7 @@ body.helper-window {
 }
 
 .sleep-tag {
-  font-size: 11px;
+  font-size: 12px;
   color: #ddd6fe;
   background: rgba(167, 139, 250, 0.14);
   border: 1px solid rgba(167, 139, 250, 0.3);
@@ -1609,7 +1609,7 @@ body.helper-window {
 }
 
 .slot-name-input:focus-visible {
-  outline: 2px solid rgba(255, 173, 82, 0.6);
+  outline: 2px solid rgba(var(--gold-rgb), 0.6);
   outline-offset: 1px;
 }
 
@@ -1697,7 +1697,7 @@ body.helper-window {
 
 .error-card code {
   max-width: 100%;
-  font-size: 10.5px;
+  font-size: 11.5px;
   color: #ffb3c0;
   word-break: break-all;
   font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
@@ -1843,9 +1843,9 @@ body.helper-window {
 
 @container game-slot (max-width: 480px) {
   .slot-session { display: none; }
-  .slot-meta .status { font-size: 10px; }
-  .slot-meta .ram { padding-right: 5px; padding-left: 5px; font-size: 10px; }
-  .sleep-tag { padding-right: 5px; padding-left: 5px; font-size: 10px; }
+  .slot-meta .status { font-size: 11px; }
+  .slot-meta .ram { padding-right: 5px; padding-left: 5px; font-size: 11px; }
+  .sleep-tag { padding-right: 5px; padding-left: 5px; font-size: 11px; }
 }
 
 /* ---------------- Empty state ---------------- */
@@ -1893,7 +1893,7 @@ body.helper-window {
 }
 
 .empty-card h2 span {
-  color: var(--gold, #ffd184);
+  color: var(--gold);
 }
 
 .empty-subtitle {
@@ -1918,12 +1918,12 @@ body.helper-window {
   border: 1px solid var(--border-soft);
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.03);
-  font-size: 11px;
+  font-size: 12px;
   color: #cfd6e6;
 }
 
 .empty-feature .icon {
-  color: var(--gold, #ffd184);
+  color: var(--gold);
 }
 
 .empty-actions {
@@ -1963,7 +1963,7 @@ body.helper-window {
 }
 
 .empty-tools-label {
-  font-size: 11px;
+  font-size: 12px;
   color: #93a0b8;
 }
 
@@ -1975,7 +1975,7 @@ body.helper-window {
 }
 
 .empty-hint {
-  font-size: 11px;
+  font-size: 12px;
   color: #93a0b8;
   text-align: center;
   margin: 0 0 14px;
@@ -2166,7 +2166,7 @@ body.night-mode .night-toggle.is-on {
   border-radius: 999px;
   background: rgba(117, 231, 182, 0.1);
   color: #75e7b6;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   line-height: 1.5;
   white-space: nowrap;
@@ -2189,7 +2189,7 @@ body.night-mode .night-toggle.is-on {
 .night-ram,
 .night-bot {
   color: #8390aa;
-  font-size: 11px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -2216,7 +2216,7 @@ body.night-mode .night-toggle.is-on {
   margin-top: 2px;
   color: #8390aa;
   font-style: normal;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .night-note {
@@ -2254,14 +2254,14 @@ body.night-mode .night-toggle.is-on {
 .help-dialog-head { justify-content: space-between; }
 .help-topics { display: grid; flex: 1; min-height: 0; gap: 8px; max-height: 72vh; overflow: auto; padding: 8px 2px; }
 .help-topic { padding: 10px 12px; border: 1px solid var(--border); border-radius: 9px; background: rgba(255,255,255,.025); }
-.help-topic summary { color: var(--gold, #ffd184); font-size: 13px; font-weight: 700; cursor: pointer; }
+.help-topic summary { color: var(--gold); font-size: 13px; font-weight: 700; cursor: pointer; }
 .help-topic p { margin: 6px 0 0; color: #d3d9e7; line-height: 1.55; white-space: pre-wrap; }
 .help-launcher { min-width: 30px; min-height: 28px; justify-content: center; gap: 6px; }
 .help-mark { display: inline-grid; width: 17px; height: 17px; place-items: center; border: 1px solid currentColor; border-radius: 50%; font-weight: 700; }
 .app-hotkey-list { display: grid; gap: 5px; margin-top: 8px; }
 .app-hotkey-row { display: grid; grid-template-columns: minmax(150px, 1fr) auto auto; align-items: center; gap: 8px; padding: 5px 7px; border: 1px solid var(--border); border-radius: 7px; }
 .app-hotkey-row kbd { padding: 3px 7px; border: 1px solid #59647b; border-radius: 5px; background: #080c13; color: #fff; font: 600 11px "Segoe UI", sans-serif; white-space: nowrap; }
-#app-hotkey-list[data-message]:not([data-message=""])::after { content: attr(data-message); color: var(--gold, #ffd184); padding: 4px 2px; }
+#app-hotkey-list[data-message]:not([data-message=""])::after { content: attr(data-message); color: var(--gold); padding: 4px 2px; }
 .game-key-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px 12px; margin-top: 8px; }
 .game-key-grid > div { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .game-key-grid kbd,
@@ -2269,7 +2269,7 @@ body.night-mode .night-toggle.is-on {
 .game-key-grid span { color: #d3d9e7; }
 .help-button-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 12px; margin-top: 8px; }
 .help-button-grid > div { display: flex; align-items: center; gap: 9px; min-width: 0; color: #d3d9e7; }
-.help-button-face { display: inline-flex; min-width: 30px; height: 27px; align-items: center; justify-content: center; border: 1px solid #39445b; border-radius: 6px; background: #111827; color: #e8edfa; font-size: 11px; font-weight: 700; }
+.help-button-face { display: inline-flex; min-width: 30px; height: 27px; align-items: center; justify-content: center; border: 1px solid #39445b; border-radius: 6px; background: #111827; color: #e8edfa; font-size: 12px; font-weight: 700; }
 .help-button-face .icon { width: 14px; height: 14px; }
 
 .log-dialog-actions {
@@ -2281,7 +2281,7 @@ body.night-mode .night-toggle.is-on {
 #log-timeline {
   max-height: 62vh;
   overflow: auto;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.55;
   font-variant-numeric: tabular-nums;
 }
@@ -2295,7 +2295,7 @@ body.night-mode .night-toggle.is-on {
   .sleep-card p, .error-card p { display: none; }
   .sleep-card h2, .error-card h2 { margin: 0; font-size: 13px; }
   .sleep-time { margin: 0; font-size: 22px; }
-  .sleep-card .btn, .error-card .btn { min-height: 30px; padding: 5px 11px; font-size: 11px; }
+  .sleep-card .btn, .error-card .btn { min-height: 30px; padding: 5px 11px; font-size: 12px; }
 }
 
 @container game-slot (max-width: 350px) {
@@ -2310,7 +2310,7 @@ body.night-mode .night-toggle.is-on {
 .night-head p { max-width: 48ch; }
 .night-slot { gap: 6px; }
 .night-slot-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.night-slot-top .night-status { font-size: 11px; }
+.night-slot-top .night-status { font-size: 12px; }
 .night-capture-btn {
   margin-left: auto;
   height: 22px; padding: 0 9px;
@@ -2382,7 +2382,7 @@ body.night-mode .night-toggle.is-on {
   border-radius: 999px;
   background: rgba(117, 231, 182, 0.08);
   color: #75e7b6;
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-weight: 600;
   letter-spacing: 0.02em;
 }
@@ -2405,7 +2405,7 @@ body.night-mode .night-toggle.is-on {
   gap: 4px;
   max-height: 120px;
   overflow-y: auto;
-  font-size: 11px;
+  font-size: 12px;
   color: #c3ccdd;
   scrollbar-width: thin;
 }
@@ -2425,14 +2425,14 @@ body.night-mode .night-toggle.is-on {
 .night-helper-history time {
   color: #7c8aa4;
   margin-right: 5px;
-  font-size: 11px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   font-weight: 600;
 }
 
 .night-helper-empty {
   color: #7c8aa4;
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-style: italic;
   text-align: center;
   padding: 4px 0;
@@ -2464,7 +2464,7 @@ body.night-mode .night-toggle.is-on {
   border: 1px solid rgba(117, 231, 182, 0.28);
   border-radius: 999px;
   background: rgba(117, 231, 182, 0.08);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: #75e7b6;
   white-space: nowrap;
@@ -2505,7 +2505,7 @@ body.night-mode .night-toggle.is-on {
 
 .night-stat-label {
   color: #7c8aa4;
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.02em;
 }
 
@@ -2523,7 +2523,7 @@ body.night-mode .night-toggle.is-on {
 .night-stats-head {
   grid-column: 1 / -1;
   color: var(--accent-2, #22d3ee);
-  font-size: 10.5px;
+  font-size: 11.5px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2541,7 +2541,7 @@ body.night-mode .night-toggle.is-on {
 
 .night-stat-k {
   color: var(--muted, #8b95ab);
-  font-size: 9.5px;
+  font-size: 10.5px;
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
@@ -2556,7 +2556,7 @@ body.night-mode .night-toggle.is-on {
 }
 
 .night-stat-v small {
-  font-size: 9.5px;
+  font-size: 10.5px;
   font-weight: 500;
   color: var(--dim, #5f6a80);
 }
@@ -2593,14 +2593,14 @@ body.night-mode .night-toggle.is-on {
   justify-self: end;
   text-align: right;
   white-space: nowrap;
-  font-size: 11px;
+  font-size: 12px;
   color: #8390aa;
 }
 
 .night-power-ocr {
   display: block;
   margin-top: 2px;
-  font-size: 11px;
+  font-size: 12px;
   color: #6f7c95;
 }
 
@@ -2667,7 +2667,7 @@ body.night-mode .night-toggle.is-on {
 
 .night-note {
   margin: 8px 0 0;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.45;
 }
 
@@ -2716,7 +2716,7 @@ body.night-mode .night-toggle.is-on {
 
 .night-note-hint {
   margin-top: 6px;
-  color: var(--gold, #ffd184);
+  color: var(--gold);
 }
 
 /* ---------------- Responsive topbar ---------------- */
@@ -2739,7 +2739,7 @@ body.night-mode .night-toggle.is-on {
   background: rgba(16, 20, 28, 0.9);
   border: 1px solid var(--border);
   color: var(--text);
-  font-size: 11px;
+  font-size: 12px;
   white-space: nowrap;
   max-width: min(40vw, 360px);
   overflow: hidden;

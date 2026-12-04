@@ -2,6 +2,7 @@
 <html lang="th">
 <head>
   <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>คู่มือการใช้งาน</title>
   <style>
@@ -267,7 +268,7 @@
       </div>
       <div class="hero-badges">
         <span class="pill"><i></i> Windows · Electron</span>
-        <span class="pill">v2.0.0</span>
+        <span class="pill" data-app-version>v2.0.3</span>
       </div>
     </header>
 
@@ -294,6 +295,9 @@
         <li><i>3</i><span>กรอก <b>Discord User ID / Bot Token</b> ด้านล่างถ้าต้องการแจ้งเตือน และเปิด <b>Rich Presence</b> ถ้าอยากให้เพื่อนเห็นสถานะ</span></li>
       </ol>
       <p class="note">โปรแกรมนี้ไม่ดักแพ็กเก็ต ไม่แก้ memory และไม่แก้ไฟล์เกม — MR.Camp เท่านั้นที่ฉีดสคริปต์อัตโนมัติ และปิดเป็นค่าเริ่มต้น</p>
+      <p class="note">เจอปัญหาและต้องการให้ตรวจ: กดบันทึกข้อมูลวินิจฉัยเพื่อรวมเวอร์ชัน/การตั้งค่า/ท้าย log เป็นไฟล์ JSON (ไม่รวม token หรือ API key)</p>
+      <button type="button" class="save-btn" id="diagnostics-btn">บันทึกข้อมูลวินิจฉัย (JSON)</button>
+      <div class="note" id="diagnostics-message" role="status"></div>
     </section>
 
     <section class="card" id="settings">
@@ -365,7 +369,7 @@
       </table>
       <h3>สถิติต่อจอบนการ์ด Night Mode</h3>
       <p>ดึงจากเทเลเมทรีโดยตรง (ไม่ใช้ OCR): Level · Job · HP/SP พร้อมแถบ · EXP และ Job EXP % ต่อชั่วโมง · DPS · จำนวนมอนที่ฆ่า · เงินที่ได้และกำไรสุทธิ/ชม. อัปเดตทุก 4 วินาที</p>
-      <p class="note">ตัวเลขจะขึ้นเฉพาะจอที่เปิดเทเลเมทรี (จับข้อมูล) อยู่ · การเปิด/ปิด Night Mode ไม่ทำให้เกมรีโหลด</p>
+      <p class="note">เทเลเมทรีเป็นแบบอ่านอย่างเดียวและเปิดเก็บอัตโนมัติเมื่อเข้าเกม (ถ้าไม่ได้ปิด Rich Presence) · ปิด/เปิดได้ต่อจอจากปุ่มในการ์ด Night Mode · การเปิด/ปิด Night Mode ไม่ทำให้เกมรีโหลด</p>
       <div class="grid">
         <div><span class="face">ลดงาน</span><span><b>ลดงานเบื้องหลัง</b> — ประหยัด CPU/GPU (ตัวจับเวลาในเกมอาจช้าลง) · ปิดทันทีด้วย <kbd>Ctrl Alt T</kbd></span></div>
         <div><span class="face">OCR</span><span><b>อ่านสถานะด้วย OCR</b> — สแกนทีละจอทุก 5 นาที (ปิดได้ถ้าไม่ต้องการ)</span></div>
@@ -380,7 +384,7 @@
         <tr><th>จำนวนจอ</th><th>บรรทัดที่ 1 (details)</th><th>บรรทัดที่ 2 (state)</th></tr>
         <tr><td>1 จอ</td><td><code>ชื่อ Lv.83 (17) · ❤️ 850/1000</code></td><td><code>📌แมพ · 1 🖥️</code></td></tr>
         <tr><td>2–3 จอ</td><td><code>⚔️ 83 | 🏹 41</code> (ไอคอนอาชีพ + เลเวล)</td><td><code>📌แมพ · 2 🖥️</code></td></tr>
-        <tr><td>ไม่มีจอ</td><td><code>พักอยู่</code></td><td><code>⚙️2.0.0 · 0 🖥️</code></td></tr>
+        <tr><td>ไม่มีจอ</td><td><code>พักอยู่</code></td><td><code>⚙️x.y.z · 0 🖥️</code></td></tr>
       </table>
       <p class="note">จำนวนจอนับรวมจอที่หลับ · เวลาที่แสดงจะนับตั้งแต่เปิดแอป ไม่รีเซ็ตทุกครั้งที่อัปเดต · ไอคอนสถานะ: playing / sleep / nightmode</p>
     </section>
@@ -413,7 +417,10 @@
       <h2>ประวัติเวอร์ชัน</h2>
       <table>
         <tr><th>เวอร์ชัน</th><th>ไฮไลต์</th></tr>
-        <tr><td><b>2.0.0</b></td><td>Discord Rich Presence (Hero/HP/Map/จำนวนจอ · ไอคอนกลางคืน), สถิติต่อจอใน Night Mode, ธีมสี 5 แบบ, คู่มือใหม่</td></tr>
+        <tr><td><b>2.0.3</b></td><td>แก้ Ctrl+D (Wiki Lookup ในเกม), CSP ทุกหน้า, config atomic, CI + 43 เทสต์, กล่องต้อนรับ/ข้อมูลวินิจฉัย</td></tr>
+        <tr><td>2.0.2</td><td>ธีมสีเปลี่ยนทั้งหน้าจอ (แท็บ/หัวข้อ/ป้าย/ขอบ), เทเลเมทรีเปิดอัตโนมัติแบบอ่านอย่างเดียว</td></tr>
+        <tr><td>2.0.1</td><td>ปุ่มเปิดเทเลเมทรีต่อจอในการ์ด Night Mode</td></tr>
+        <tr><td>2.0.0</td><td>Discord Rich Presence (Hero/HP/Map/จำนวนจอ · ไอคอนกลางคืน), สถิติต่อจอใน Night Mode, ธีมสี 5 แบบ, คู่มือใหม่</td></tr>
         <tr><td>1.9.8</td><td>Rich Presence + toggle, MR.Camp default-off, Lab 3 แท็บ, ปิดจอคืน RAM</td></tr>
         <tr><td>1.9.5</td><td>แท็บ Workspace, แยกหลับ/ปิด, UI ใหม่</td></tr>
         <tr><td>1.9.4</td><td>เทเลเมทรี, รวมเมนูเครื่องมือ, MR.Camp panel ใหม่</td></tr>
@@ -450,11 +457,35 @@
       </div>
     </section>
 
-    <footer class="foot">NightCamp Dual v2.0.0 — โปรเจกต์ส่วนตัว ไม่เป็นทางการและไม่เกี่ยวข้องกับเจ้าของเกม</footer>
+        <footer class="foot">NightCamp Dual <span data-app-version>v2.0.3</span> — โปรเจกต์ส่วนตัว ไม่เป็นทางการ และไม่เกี่ยวข้องกับเจ้าของเกม</footer>
   </div>
 
   <script>
     const api = window.helpApi;
+
+    // เวอร์ชันทุกจุดในหน้าคู่มือดึงจาก package.json ผ่าน main process
+    api.version().then((version) => {
+      document.querySelectorAll('[data-app-version]').forEach((el) => { el.textContent = `v${version}`; });
+    }).catch(() => {});
+
+    const diagnosticsBtn = document.getElementById('diagnostics-btn');
+    const diagnosticsMessage = document.getElementById('diagnostics-message');
+    if (diagnosticsBtn && api.exportDiagnostics) {
+      diagnosticsBtn.addEventListener('click', async () => {
+        diagnosticsBtn.disabled = true;
+        diagnosticsMessage.textContent = 'กำลังบันทึก...';
+        try {
+          const result = await api.exportDiagnostics();
+          if (result && result.ok) diagnosticsMessage.textContent = `บันทึกแล้ว: ${result.path}`;
+          else if (!result || !result.canceled) diagnosticsMessage.textContent = (result && result.message) || 'บันทึกไม่สำเร็จ';
+          else diagnosticsMessage.textContent = '';
+        } catch {
+          diagnosticsMessage.textContent = 'บันทึกข้อมูลวินิจฉัยไม่สำเร็จ';
+        } finally {
+          diagnosticsBtn.disabled = false;
+        }
+      });
+    }
     const list = document.getElementById('hotkey-list');
     const message = document.getElementById('hotkey-message');
     let captureId = '';

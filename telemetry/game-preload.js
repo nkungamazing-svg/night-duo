@@ -14,6 +14,20 @@ window.addEventListener('message', (event) => {
   ipcRenderer.send('telemetry:batch', data.batch);
 });
 
+// Ctrl+D = เปิด Wiki Lookup จากในเกม (ดักที่ DOM โดยตรง กันเกมรับ D ไปเดิน)
+window.addEventListener('keydown', (event) => {
+  if (event.isComposing) return;
+  if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+  if (String(event.key || '').toLowerCase() !== 'd') return;
+  const target = event.target;
+  const tag = target && target.tagName ? target.tagName.toLowerCase() : '';
+  if (tag === 'input' || tag === 'textarea' || (target && target.isContentEditable)) return;
+  event.preventDefault();
+  event.stopPropagation();
+  event.stopImmediatePropagation();
+  ipcRenderer.send('wiki:lookup:request');
+}, true);
+
 ipcRenderer.on('telemetry:capture', (_event, enabled) => {
   try {
     window.postMessage({ __ncTelCapture: 1, enabled: Boolean(enabled) }, location.origin);

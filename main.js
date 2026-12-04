@@ -117,53 +117,49 @@ const RAM_WARN_MB = 2600;
 const LOG_DIRECTORY = path.join(app.getPath('userData'), 'logs');
 const appendLog = createLogger(LOG_DIRECTORY);
 
+// เก็บ error ระดับ process ไว้ใน log แทนการเงียบหาย (ไม่ปิดแอป)
+process.on('uncaughtException', (error) => {
+  appendLog('process.log', `uncaughtException: ${(error && error.stack) || error}`);
+});
+process.on('unhandledRejection', (reason) => {
+  appendLog('process.log', `unhandledRejection: ${(reason && reason.stack) || reason}`);
+});
+
+// ตรวจ index ที่รับจาก renderer ก่อนใช้ทุกครั้ง
+function slotIndexFrom(value) {
+  const index = Number(value);
+  return Number.isInteger(index) && index >= 0 && index < slots.length ? index : null;
+}
+
 /* ---------------- ธีมสีของแอป ---------------- */
-const THEME_PRESETS = [
-  { id: 'violet', label: 'ม่วง (ค่าเริ่มต้น)', accent: '#6d5efc', accentRgb: '109, 94, 252', accent2: '#22d3ee', accent2Rgb: '34, 211, 238', third: '#a05cf5' },
-  { id: 'cyan', label: 'ฟ้า', accent: '#22d3ee', accentRgb: '34, 211, 238', accent2: '#6d5efc', accent2Rgb: '109, 94, 252', third: '#7dd3fc' },
-  { id: 'emerald', label: 'เขียว', accent: '#3ddc97', accentRgb: '61, 220, 151', accent2: '#22d3ee', accent2Rgb: '34, 211, 238', third: '#34d399' },
-  { id: 'rose', label: 'ชมพู', accent: '#ff5d93', accentRgb: '255, 93, 147', accent2: '#a78bfa', accent2Rgb: '167, 139, 250', third: '#fb7185' },
-  { id: 'amber', label: 'ส้ม', accent: '#ffb020', accentRgb: '255, 176, 32', accent2: '#ff7a3c', accent2Rgb: '255, 122, 60', third: '#f59e0b' }
-];
+const { THEME_PRESETS, DEFAULT_THEME, isThemeName, themeScript } = require('./lib/theme');
+const { writeJsonAtomic } = require('./lib/atomic');
 const themeConfigPath = () => path.join(app.getPath('userData'), 'theme.json');
 function loadThemeName() {
   try {
     const raw = JSON.parse(fs.readFileSync(themeConfigPath(), 'utf8'));
-    return THEME_PRESETS.some((preset) => preset.id === raw.name) ? raw.name : 'violet';
+    return isThemeName(raw.name) ? raw.name : DEFAULT_THEME;
   } catch {
-    return 'violet';
+    return DEFAULT_THEME;
   }
 }
 function saveThemeName(name) {
   try {
     fs.mkdirSync(path.dirname(themeConfigPath()), { recursive: true });
-    fs.writeFileSync(themeConfigPath(), `${JSON.stringify({ name }, null, 2)}\n`, 'utf8');
+    writeJsonAtomic(themeConfigPath(), { name });
   } catch { /* เขียนไม่ได้: ใช้ค่าในหน่วยความจำ */ }
 }
 let currentTheme = loadThemeName();
-// ฉีดเป็น CSS variable ที่ทุกหน้าต่าง/วิวอ่านได้ (ไม่ต้องแก้ preload)
-function themeScript(name) {
-  const preset = THEME_PRESETS.find((item) => item.id === name) || THEME_PRESETS[0];
-  return [
-    `document.documentElement.dataset.theme = ${JSON.stringify(preset.id)};`,
-    `document.documentElement.style.setProperty('--accent', ${JSON.stringify(preset.accent)});`,
-    `document.documentElement.style.setProperty('--accent-rgb', ${JSON.stringify(preset.accentRgb)});`,
-    `document.documentElement.style.setProperty('--accent-2', ${JSON.stringify(preset.accent2)});`,
-    `document.documentElement.style.setProperty('--accent-2-rgb', ${JSON.stringify(preset.accent2Rgb)});`,
-    `document.documentElement.style.setProperty('--accent-3', ${JSON.stringify(preset.third)});`,
-    `document.documentElement.style.setProperty('--gold', ${JSON.stringify(preset.accent)});`,
-    `document.documentElement.style.setProperty('--gold-rgb', ${JSON.stringify(preset.accentRgb)});`,
-    `document.documentElement.style.setProperty('--gold-soft', 'rgba(' + ${JSON.stringify(preset.accentRgb)} + ', 0.13)');`
-  ].join('');
-}
 function applyThemeTo(target) {
   if (!target || target.isDestroyed()) return;
   let url = '';
   try { url = target.getURL ? target.getURL() : ''; } catch { url = ''; }
   // ฉีดเฉพาะหน้าของแอปที่โหลดจากไฟล์ในเครื่อง (main / slot header / tool / help / wiki)
-  // ห้าม executeJavaScript ลงในหน้าเกม play.nightcamp.app — แอปสัญญาว่าไม่แตะหน้าเกม
+  // ไม่ฉีดธีมลงหน้าเกม — เทเลเมทรีที่ฉีดเข้าเกมเป็น read-only และแยกส่วนกัน
   if (!url.startsWith('file://')) return;
-  target.executeJavaScript(themeScript(currentTheme), true).catch(() => {});
+  target.executeJavaScript(themeScript(currentTheme), true).catch((error) => {
+    try { appendLog('session.log', `theme: apply failed: ${error && error.message}`); } catch { /* logging unavailable */ }
+  });
 }
 function applyThemeEverywhere() {
   try {
@@ -171,7 +167,7 @@ function applyThemeEverywhere() {
   } catch { /* ignore */ }
 }
 function setTheme(name) {
-  currentTheme = THEME_PRESETS.some((preset) => preset.id === name) ? name : 'violet';
+  currentTheme = isThemeName(name) ? name : DEFAULT_THEME;
   saveThemeName(currentTheme);
   applyThemeEverywhere();
 }
@@ -331,35 +327,7 @@ function broadcastSlots() {
   try { updateDiscordPresence(); } catch { /* ignore */ }
 }
 
-// ไอคอนอาชีพสำหรับบรรทัด presence ตอนเปิดหลายจอ
-// ที่มา: play.nightcamp.app/wiki/jobs.html (46 อาชีพ) — 4 สายหลัก + สายนักเดินทาง (อาชีพแรก)
-const JOB_LINES = [
-  { icon: '🎒', ids: ['traveler'] },
-  { icon: '🛡️', ids: ['knight', 'paladin', 'dragonknight', 'swordmaster', 'berserker', 'dawnwarden', 'dragonbound', 'starblade', 'bloodmoon'] },
-  { icon: '🔮', ids: ['mage', 'archmage', 'warlock', 'firemage', 'icemage', 'astral', 'hexlord', 'starcore', 'winterlord'] },
-  { icon: '🏹', ids: ['archer', 'ranger', 'wolfhunter', 'bard', 'gunslinger', 'moonsniper', 'packalpha', 'maestro', 'outlaw'] },
-  { icon: '🗡️', ids: ['rogue', 'assassin', 'shinobi', 'reaper', 'puppeteer', 'eclipse', 'shadowlord', 'harvester', 'showmaster'] },
-  { icon: '✨', ids: ['priest', 'bishop', 'monk', 'lightkeeper', 'wisp', 'starsaint', 'meteorfist', 'beacon', 'starshepherd'] }
-];
-const JOB_ID_ICON = new Map();
-for (const line of JOB_LINES) for (const id of line.ids) JOB_ID_ICON.set(id, line.icon);
-// สำรอง: ถ้าเกมส่งชื่อ/รหัสที่ไม่ตรงตาราง ให้เดาจากคำในชื่อ
-const JOB_ICON_RULES = [
-  [/(knight|paladin|sword|berserk|blade|ดาบ|อัศวิน|นักรบ)/i, '🛡️'],
-  [/(mage|wizard|warlock|astral|เวท|จอมเวท)/i, '🔮'],
-  [/(archer|ranger|hunter|bard|gun|sniper|ธนู|นักยิง|นักดนตรี|ปืน)/i, '🏹'],
-  [/(rogue|assassin|shinobi|reaper|puppeteer|shadow|โจร|นักฆ่า|ลอบเร้น)/i, '🗡️'],
-  [/(priest|bishop|monk|light|wisp|shepherd|นักบวช|พระ|หมอ|แสง)/i, '✨'],
-  [/(traveler|นักเดินทาง)/i, '🎒']
-];
-function jobIcon(job, jobName) {
-  const id = String(job || '').toLowerCase().replace(/[\s_-]/g, '');
-  const exact = JOB_ID_ICON.get(id);
-  if (exact) return exact;
-  const key = `${job || ''} ${jobName || ''}`;
-  for (const [re, icon] of JOB_ICON_RULES) if (re.test(key)) return icon;
-  return '⚔️';
-}
+const { buildPresence } = require('./lib/presence');
 
 // เวลาเริ่มเปิดแอป (unix seconds) — ใช้เป็น timestamps.start ของ Rich Presence
 // เพื่อให้ Discord นับเวลาต่อเนื่องยาว ๆ ไม่รีเซ็ตทุกครั้งที่อัปเดตสถานะ
@@ -380,62 +348,29 @@ function updateDiscordPresence() {
   // จอที่ตื่นอยู่ — ใช้เลือกข้อมูล Hero/แมพที่จะแสดง
   const activeSlots = openSlots.filter((s) => !s.sleeping);
   const screenCount = openSlots.length;
-  if (activeSlots.length === 0) {
-    const sig = `idle|${screenCount}`;
-    const now = Date.now();
-    if (sig === lastPresenceSig && now - lastPresenceUpdate < 15000) return;
-    lastPresenceSig = sig;
-    lastPresenceUpdate = now;
-    discordRichPresence.setActivity({ details: 'พักอยู่', state: `⚙️${app.getVersion()} · ${screenCount} 🖥️`, largeImageKey: 'nc_test_logo', smallImageKey: 'status_sleep', largeImageText: '', timestamps: { start: APP_START_MS } });
-    return;
-  }
   const telemetryTabs = (typeof telemetryHost.tabsSnapshot === 'function') ? telemetryHost.tabsSnapshot() : [];
   const tabById = new Map(telemetryTabs.map((t) => [t.tabId, t]));
-  const maps = [];
-  for (const slot of activeSlots) {
-    const t = tabById.get(slot.index);
-    if (t && t.mapName) maps.push(t.mapName);
-  }
-  const uniqueMaps = [...new Set(maps)];
-  // small image: สถานะ (nightmode / sleep / playing) ตาม asset ที่ upload ไว้
-  let statusKey = 'status_playing';
-  if (nightState && nightState.active) statusKey = 'status_nightmode';
-  const hasHero = activeSlots.some((slot) => { const t = tabById.get(slot.index); return t && t.heroName; });
-  // details (บรรทัด 1, โดดเด่น) = ข้อมูลตัวละคร; state (บรรทัด 2) = จำนวนจอ
-  let heroText;
-  if (!hasHero) {
-    heroText = 'ไม่ได้อยู่ในเกม';
-  } else if (activeSlots.length === 1) {
-    const slot = activeSlots[0];
-    const t = tabById.get(slot.index);
-    const h = (typeof telemetryHost.slotHero === 'function') ? telemetryHost.slotHero(slot.index) : null;
-    const hpIcon = (h && h.maxHp > 0)
-      ? (h.dead ? '💀' : (h.hp / h.maxHp >= 0.7 ? '❤️' : (h.hp / h.maxHp >= 0.3 ? '🧡' : '🩸')))
-      : '';
-    const base = `${t.heroName} Lv.${t.lv || '?'} (${t.jobLv || '?'})`;
-    const extra = h ? ` · ${hpIcon} ${h.hp}/${h.maxHp}` : '';
-    heroText = base + extra;
-  } else {
-    // 2+ จอ: ไม่ใส่ชื่อ (ยาวเกินบรรทัด) — ใช้ "ไอคอนอาชีพ + เลเวล" ต่อจอ คั่นด้วย |
-    heroText = activeSlots.map((slot) => {
-      const t = tabById.get(slot.index) || {};
-      return `${jobIcon(t.job, t.jobName)} ${t.lv || '?'}`;
-    }).join(' | ');
-  }
-  const details = heroText;
-  const state = uniqueMaps.length
-    ? `📌${uniqueMaps.join(' | ')} · ${screenCount} 🖥️`
-    : `⚙️${app.getVersion()} · ${screenCount} 🖥️`;
-  const largeImageText = uniqueMaps.length ? uniqueMaps.join(' | ') : '';
-  // ใส่ statusKey ใน sig ด้วย เพื่อให้ไอคอนสถานะสลับทันทีเมื่อเข้า/ออก Night Mode
-  const sig = `${details}|${state}|${largeImageText}|${statusKey}`;
+  const presence = buildPresence({
+    activeSlots,
+    tabById,
+    slotHero: (index) => ((typeof telemetryHost.slotHero === 'function') ? telemetryHost.slotHero(index) : null),
+    version: app.getVersion(),
+    nightActive: Boolean(nightState && nightState.active),
+    screenCount
+  });
   const now = Date.now();
-  if (sig === lastPresenceSig && now - lastPresenceUpdate < 15000) return;
-  lastPresenceSig = sig;
+  if (presence.sig === lastPresenceSig && now - lastPresenceUpdate < 15000) return;
+  lastPresenceSig = presence.sig;
   lastPresenceUpdate = now;
-  const activity = { details: details.slice(0, 128), state: state.slice(0, 128), largeImageKey: 'nc_test_logo', largeImageText: largeImageText.slice(0, 128), timestamps: { start: APP_START_MS } };
-  activity.smallImageKey = statusKey;
-  activity.smallImageText = state.slice(0, 128);
+  const activity = {
+    details: presence.details.slice(0, 128),
+    state: presence.state.slice(0, 128),
+    largeImageKey: 'nc_test_logo',
+    smallImageKey: presence.smallImageKey,
+    smallImageText: presence.state.slice(0, 128),
+    largeImageText: presence.largeImageText.slice(0, 128),
+    timestamps: { start: APP_START_MS }
+  };
   discordRichPresence.setActivity(activity);
 }
 
@@ -536,7 +471,17 @@ function createSlot(index, options = {}) {
   wc.on('dom-ready', () => {
     if (wc.isDestroyed() || telemetryHookInjected) return;
     telemetryHookInjected = true;
-    wc.executeJavaScript(telemetryHost.hookSourceText(), true).catch(() => {});
+    wc.executeJavaScript(telemetryHost.hookSourceText(), true).then(() => {
+      // Discord Rich Presence ต้องใช้ข้อมูลเทเลเมทรี — เปิดเก็บให้อัตโนมัติเมื่อผู้ใช้ไม่ได้ปิด RP
+      if (loadNotifyConfig().richPresence === false) {
+        appendLog('metrics.log', `telemetry autoStart skipped slot${index + 1}: rich presence off`);
+        return;
+      }
+      appendLog('metrics.log', `telemetry autoStart slot${index + 1}`);
+      if (typeof telemetryHost.autoStart === 'function') telemetryHost.autoStart(index);
+    }).catch((error) => {
+      appendLog('metrics.log', `telemetry hook inject failed slot${index + 1}: ${(error && error.message) || error}`);
+    });
   });
   // เทเลเมทรี: หน้าเกมโหลดใหม่ = กลับสู่สแตนด์บาย ไม่ค้างสถิติเดิม
   wc.on('did-navigate', () => {
@@ -802,7 +747,7 @@ function saveNightPowerConfig(patch = {}) {
   nightPowerConfig = next;
   try {
     fs.mkdirSync(path.dirname(nightPowerConfigPath()), { recursive: true });
-    fs.writeFileSync(nightPowerConfigPath(), `${JSON.stringify({ scan: next.scan }, null, 2)}\n`, 'utf8');
+    writeJsonAtomic(nightPowerConfigPath(), { scan: next.scan });
   } catch {
     /* เขียนไฟล์ไม่ได้: ใช้ค่าในหน่วยความจำแทน */
   }
@@ -1219,8 +1164,7 @@ function saveNotifyConfig(patch = {}) {
     }
   }
   try {
-    fs.mkdirSync(path.dirname(notifyConfigPath()), { recursive: true });
-    fs.writeFileSync(notifyConfigPath(), `${JSON.stringify(record, null, 2)}\n`, 'utf8');
+    writeJsonAtomic(notifyConfigPath(), record);
   } catch {
     /* เขียนไฟล์ไม่ได้: เก็บค่าไว้ในหน่วยความจำแทน */
   }
@@ -1298,8 +1242,7 @@ function saveOnlineOcrConfig(patch = {}) {
     }
   }
   try {
-    fs.mkdirSync(path.dirname(onlineOcrConfigPath()), { recursive: true });
-    fs.writeFileSync(onlineOcrConfigPath(), `${JSON.stringify(record, null, 2)}\n`, 'utf8');
+    writeJsonAtomic(onlineOcrConfigPath(), record);
   } catch {
     /* เขียนไฟล์ไม่ได้: เก็บค่าไว้ในหน่วยความจำแทน */
   }
@@ -2122,7 +2065,7 @@ function writeClosePreference(value) {
       current = {};
     }
     current.closeAction = value || '';
-    fs.writeFileSync(target, JSON.stringify(current, null, 2));
+    writeJsonAtomic(target, current);
   } catch {
     /* เขียนค่าไม่ได้: ใช้ค่าในหน่วยความจำ */
   }
@@ -2546,8 +2489,7 @@ function updateAppHotkey(id, accelerator) {
   if (!definition.localOnly) globalShortcut.unregister(previous);
   definition.accelerator = accelerator;
   try {
-    fs.mkdirSync(path.dirname(appHotkeyFile()), { recursive: true });
-    fs.writeFileSync(appHotkeyFile(), JSON.stringify(Object.fromEntries(Object.entries(appHotkeyDefinitions).map(([key, item]) => [key, item.accelerator])), null, 2), 'utf8');
+    writeJsonAtomic(appHotkeyFile(), Object.fromEntries(Object.entries(appHotkeyDefinitions).map(([key, item]) => [key, item.accelerator])));
   } catch (error) {
     if (!definition.localOnly) globalShortcut.unregister(accelerator);
     definition.accelerator = previous;
@@ -2683,6 +2625,45 @@ function createMainWindow() {
 
   createSlots();
   startMetricsLoop();
+  setTimeout(() => { try { maybeShowWelcome(); } catch { /* ignore */ } }, 1500);
+}
+
+// แสดงการ์ดต้อนรับ/มีอะไรใหม่ด้วย native dialog (อยู่เหนือ WebContentsView ของจอเกม)
+function maybeShowWelcome() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const version = app.getVersion();
+  const file = path.join(app.getPath('userData'), 'welcome.json');
+  let lastVersion = '';
+  try { lastVersion = JSON.parse(fs.readFileSync(file, 'utf8')).lastVersion || ''; } catch { /* ครั้งแรก */ }
+  if (lastVersion === version) return;
+  const firstRun = !lastVersion;
+  const options = firstRun
+    ? {
+        type: 'info',
+        title: 'ยินดีต้อนรับ',
+        message: 'เริ่มใช้ NightCamp Dual ใน 3 ขั้น',
+        detail: '1) เปิดจอแรกแล้วกด + เพื่อเพิ่มจอ 2–3 (แยก Session/ไอดี)\n2) กด Night Mode เมื่อไม่ต้องดูจอ เกมยังทำงานและได้สถิติต่อจอ\n3) เปิด Rich Presence ในคู่มือ เพื่อให้ Discord แสดง Hero/Map/จำนวนจอ',
+        buttons: ['เปิดคู่มือ', 'เริ่มเลย'],
+        defaultId: 1,
+        cancelId: 1,
+        noLink: true
+      }
+    : {
+        type: 'info',
+        title: 'อัปเดตแล้ว',
+        message: `มีอะไรใหม่ใน v${version}`,
+        detail: '• ธีมสีเปลี่ยนทั้งหน้าจอ (แท็บ/หัวข้อ/ป้าย/ขอบ)\n• เทเลเมทรีเปิดอัตโนมัติแบบอ่านอย่างเดียว ทำให้ Discord แสดงสถานะได้ทันที\n• คู่มือดึงเลขเวอร์ชันจากตัวแอป และมีปุ่มบันทึกข้อมูลวินิจฉัย',
+        buttons: ['เปิดคู่มือ', 'รับทราบ'],
+        defaultId: 1,
+        cancelId: 1,
+        noLink: true
+      };
+  dialog.showMessageBox(mainWindow, options).then((result) => {
+    if (result.response === 0) {
+      try { openTool('help'); } catch { /* เปิดคู่มือไม่ได้ */ }
+    }
+    try { writeJsonAtomic(file, { lastVersion: version }); } catch { /* ignore */ }
+  }).catch(() => {});
 }
 
 function ensureSnapPreviewWindow() {
@@ -3459,7 +3440,12 @@ function isWikiPageUrl(url) {
 function matchesAppKey(input, accelerator) {
   const parts = String(accelerator || '').split('+');
   const key = String(parts.pop() || '').toLowerCase();
-  return String(input.key || '').toLowerCase() === key
+  const code = String(input.code || '').toLowerCase();
+  // บางแพลตฟอร์มส่ง input.key เป็น control character เมื่อกด Ctrl — เช็ก code ด้วย
+  const keyMatches = String(input.key || '').toLowerCase() === key
+    || code === `key${key}`
+    || code === key;
+  return keyMatches
     && Boolean(input.control || input.meta) === parts.includes('CommandOrControl')
     && Boolean(input.alt) === parts.includes('Alt')
     && Boolean(input.shift) === parts.includes('Shift');
@@ -3471,6 +3457,7 @@ function attachWikiShortcut(wc, getSlotIndex) {
     if (input.type !== 'keyDown' || input.isAutoRepeat) return;
     if (matchesAppKey(input, appHotkeyDefinitions.wikiLookup.accelerator)) {
       event.preventDefault();
+      appendLog('wiki.log', `lookup via before-input-event (${getSlotIndex ? `slot${Number(getSlotIndex()) + 1}` : 'main'})`);
       openWikiLookup(getSlotIndex ? getSlotIndex() : lastSlotFocus);
     }
   });
@@ -4450,20 +4437,32 @@ function registerIpc() {
   }));
 
   ipcMain.handle('bot:config', (_event, payload) => {
-    if (!botManager || !payload) return null;
-    return botManager.update(payload.index, payload.config || {});
+    if (!botManager) return null;
+    const index = slotIndexFrom(payload && payload.index);
+    if (index === null) return { ok: false, message: 'index ของจอไม่ถูกต้อง' };
+    const config = payload && payload.config && typeof payload.config === 'object' ? payload.config : {};
+    return botManager.update(index, config);
   });
-  ipcMain.handle('bot:dry-run', (_event, enabled) => botManager && botManager.setDryRun(enabled));
-  ipcMain.handle('bot:toggle', (_event, index) => botManager && botManager.toggle(index));
-  ipcMain.handle('bot:inspect', (_event, index) => botManager
-    ? botManager.inspectGame(Number(index))
-    : { ok: false, message: 'ตัวช่วยฟาร์มยังไม่พร้อม' });
-  ipcMain.handle('bot:load-maps', (_event, index) => botManager
-    ? botManager.loadMaps(Number(index))
-    : { ok: false, message: 'ตัวช่วยฟาร์มยังไม่พร้อม' });
-  ipcMain.handle('bot:read-weight', (_event, index) => botManager
-    ? botManager.readWeight(Number(index))
-    : { ok: false, message: 'ตัวช่วยฟาร์มยังไม่พร้อม' });
+  ipcMain.handle('bot:dry-run', (_event, enabled) => botManager && botManager.setDryRun(Boolean(enabled)));
+  ipcMain.handle('bot:toggle', (_event, index) => {
+    const slotIndex = slotIndexFrom(index);
+    return slotIndex === null ? { ok: false, message: 'index ของจอไม่ถูกต้อง' } : botManager && botManager.toggle(slotIndex);
+  });
+  ipcMain.handle('bot:inspect', (_event, index) => {
+    const slotIndex = slotIndexFrom(index);
+    if (!botManager) return { ok: false, message: 'ตัวช่วยฟาร์มยังไม่พร้อม' };
+    return slotIndex === null ? { ok: false, message: 'index ของจอไม่ถูกต้อง' } : botManager.inspectGame(slotIndex);
+  });
+  ipcMain.handle('bot:load-maps', (_event, index) => {
+    const slotIndex = slotIndexFrom(index);
+    if (!botManager) return { ok: false, message: 'ตัวช่วยฟาร์มยังไม่พร้อม' };
+    return slotIndex === null ? { ok: false, message: 'index ของจอไม่ถูกต้อง' } : botManager.loadMaps(slotIndex);
+  });
+  ipcMain.handle('bot:read-weight', (_event, index) => {
+    const slotIndex = slotIndexFrom(index);
+    if (!botManager) return { ok: false, message: 'ตัวช่วยฟาร์มยังไม่พร้อม' };
+    return slotIndex === null ? { ok: false, message: 'index ของจอไม่ถูกต้อง' } : botManager.readWeight(slotIndex);
+  });
   ipcMain.handle('bot:log', () => botManager ? botManager.readLog() : 'ตัวช่วยฟาร์มยังไม่พร้อม');
 
     ipcMain.handle('process:list', () => collectProcessList());
@@ -4489,14 +4488,47 @@ function registerIpc() {
   });
 
   ipcMain.handle('power:refresh', async (_event, index) => {
-    const target = Number(index);
-    const list = Number.isInteger(target) && slots[target]
+    const target = slotIndexFrom(index);
+    const list = target !== null && slots[target]
       ? [slots[target]]
       : slots.filter((slot) => slot && slot.wc && !slot.wc.isDestroyed());
     for (const slot of list) await refreshPowerSave(slot, { force: true });
     return powerSnapshot();
   });
   ipcMain.handle('notify:get', () => publicNotifyConfig());
+  ipcMain.handle('app:version', () => app.getVersion());
+  // รวมข้อมูลวินิจฉัย (ไม่รวม token/key) เป็นไฟล์ JSON ให้ผู้ใช้ส่งต่อ
+  ipcMain.handle('logs:export', async () => {
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    const result = await dialog.showSaveDialog(mainWindow, {
+      title: 'บันทึกข้อมูลวินิจฉัย',
+      defaultPath: path.join(app.getPath('downloads'), `nightcamp-diagnostics-${stamp}.json`),
+      filters: [{ name: 'JSON', extensions: ['json'] }]
+    });
+    if (result.canceled || !result.filePath) return { ok: false, canceled: true };
+    const payload = {
+      version: app.getVersion(),
+      generatedAt: new Date().toISOString(),
+      platform: { platform: process.platform, arch: process.arch, electron: process.versions.electron, chrome: process.versions.chrome, node: process.versions.node },
+      theme: currentTheme,
+      night: { ...nightState, powerScan: loadNightPowerConfig().scan },
+      notify: publicNotifyConfig(),
+      ocr: publicOnlineOcrConfig(),
+      logs: {}
+    };
+    for (const file of ['session.log', 'slots.log', 'process.log', 'power.log', 'metrics.log']) {
+      try {
+        payload.logs[file] = fs.readFileSync(path.join(LOG_DIRECTORY, file), 'utf8').slice(-20000);
+      } catch { /* ไฟล์ยังไม่มี */ }
+    }
+    try {
+      writeJsonAtomic(result.filePath, payload);
+      appendLog('session.log', `diagnostics exported: ${result.filePath}`);
+      return { ok: true, path: result.filePath };
+    } catch (error) {
+      return { ok: false, message: (error && error.message) || 'บันทึกไฟล์ไม่ได้' };
+    }
+  });
   ipcMain.handle('theme:get', () => ({
     name: currentTheme,
     presets: THEME_PRESETS.map((preset) => ({ id: preset.id, label: preset.label, accent: preset.accent }))
@@ -4540,7 +4572,7 @@ function registerIpc() {
     return sendDiscordDM('🔔 ทดสอบจาก NightCamp Dual — ถ้าเห็นข้อความนี้ การแจ้งเตือนใช้งานได้');
   });
   // --- Night Camp Telemetry (ในแอป): hook ในจอเกม + แผงเทเลเมทรี ---
-  telemetryHost.init({ getSlots: () => slots });
+  telemetryHost.init({ getSlots: () => slots, log: (file, message) => appendLog(file, message) });
   // Rich Presence: อัปเดตสถานะทุก 10s (throttle 15s ภายใน) เพื่อให้แมพ/hero เปลี่ยนแล้วตามทัน
   setInterval(() => { try { if (loadNotifyConfig().richPresence === false) { discordRichPresence.stop(); return; } updateDiscordPresence(); } catch { /* ignore */ } }, 10000);
   // --- Discord Rich Presence: แสดง Hero/Map ใน Discord status (MarshmallowCamp) ---
@@ -4580,6 +4612,12 @@ function registerIpc() {
     void telemetryHost.handleCommand(event.sender, msg);
   });
   // เปิด/ปิดการจับเทเลเมทรีต่อจอ (ใช้จากหน้า Night Mode ได้โดยไม่ต้องเปิดแผงเทเลเมทรี)
+  // Ctrl+D จาก preload ของหน้าเกม (สำรองจาก before-input-event ที่อาจไม่ทำงานบนบางหน้า)
+  ipcMain.on('wiki:lookup:request', (event) => {
+    const slot = telemetryHost.slotForSender(event.sender);
+    appendLog('wiki.log', `lookup requested from ${slot ? `slot${slot.index + 1}` : 'main'}`);
+    openWikiLookup(slot ? slot.index : lastSlotFocus);
+  });
   ipcMain.handle('telemetry:capture:get', () => {
     const out = {};
     for (const slot of slots) {
@@ -4589,9 +4627,9 @@ function registerIpc() {
     return out;
   });
   ipcMain.handle('telemetry:capture:set', (_event, payload) => {
-    const index = Number(payload && payload.index);
+    const index = slotIndexFrom(payload && payload.index);
     const enabled = Boolean(payload && payload.enabled);
-    if (!Number.isFinite(index)) return { ok: false, message: 'index ไม่ถูกต้อง' };
+    if (index === null) return { ok: false, message: 'index ไม่ถูกต้อง' };
     try { telemetryHost.setCapture(index, enabled); } catch (e) { return { ok: false, message: (e && e.message) || 'setCapture ล้มเหลว' }; }
     return { ok: true, index, enabled };
   });

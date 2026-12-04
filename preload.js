@@ -34,6 +34,7 @@ contextBridge.exposeInMainWorld('api', {
   nightEmergencyOff: () => ipcRenderer.send('night:emergency'),
   setPlannerPin: (pinned) => ipcRenderer.send('tool:pin', pinned),
   openExternal: (url) => ipcRenderer.send('external:open', url),
+  wikiLookup: () => ipcRenderer.send('wiki:lookup:request'),
 
   checkForUpdates: () => ipcRenderer.send('update:check'),
   installUpdate: () => ipcRenderer.send('update:install'),

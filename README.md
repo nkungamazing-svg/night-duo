@@ -1,4 +1,4 @@
-# NightCamp Dual v2.0.0 (MarshmallowCamp)
+# NightCamp Dual v2.0.3 (MarshmallowCamp)
 
 โปรแกรมเดสก์ท็อป Windows สำหรับเปิดเกม **NightCamp** พร้อมกันสูงสุด 3 จอ
 แต่ละจอแยก Session จริง ล็อกอินคนละไอดีได้ พร้อม Night Mode, ตัววัด RAM, วิกิ,
@@ -28,6 +28,22 @@
 - ข้อมูลล็อกอินเก็บใน Chromium profile บนเครื่องผู้ใช้ ไม่ได้ส่งไปที่อื่น
 
 ---
+
+## ฟีเจอร์ใน v2.0.3
+
+### ใหม่ใน v2.0.3
+- **แก้ Ctrl+D**: Wiki Lookup เปิดได้จากในเกม และเกมไม่รับ D ไปเดินขวาอีก (ดักที่ DOM capture + `before-input-event`)
+- **Security**: เพิ่ม CSP ให้ help/slot header/telemetry panel, ตรวจ index จาก renderer ทุก IPC, เขียน config แบบ atomic
+- **ทดสอบ/CI**: GitHub Actions รัน syntax + 44 เทสต์บน Windows ทุก push/PR; เพิ่มเทสต์ presence/theme/atomic/telemetry host และ engine
+- **ผู้ใช้ใหม่**: กล่องต้อนรับ 3 ขั้น, “มีอะไรใหม่” เมื่อเวอร์ชันเปลี่ยน, ปุ่มบันทึกข้อมูลวินิจฉัยในคู่มือ
+- **เอกสาร**: `PRODUCT.md`, `DESIGN.md`, `CHANGELOG.md`, `LICENSE` และ `AGENTS.md` (กฎอัปเวอร์ชันทุกครั้ง)
+
+## ฟีเจอร์ใน v2.0.2
+
+### ใหม่ใน v2.0.2
+- **เทเลเมทรีเปิดอัตโนมัติ** เมื่อหน้าเกมพร้อม (ถ้าไม่ได้ปิด Rich Presence) — Discord แสดง Hero/HP/Map ได้ทันทีโดยไม่ต้องกดเปิดเอง
+- ธีมสีเปลี่ยนสีทั้งหน้าจอ: แท็บ, หัวข้อ, ป้ายชื่อ, hover, ขอบ ใช้สีตามธีม (เดิมเปลี่ยนแค่สี accent)
+- เทเลเมทรีที่เปิดอัตโนมัติจะไม่ถูกหยุดเมื่อไม่มีแผงเทเลเมทรีเปิดอยู่
 
 ## ฟีเจอร์ใน v2.0.0
 
@@ -139,7 +155,12 @@ npm start
 npm test
 ```
 
-- `npm test` รันเทสต์ `node:test` ใน `test/` (parser OCR, แพตเทิร์นไทย, ความสอดคล้องของเวอร์ชัน)
+- `npm test` รันเทสต์ `node:test` 44 ตัว: parser/แพตเทิร์นไทย, เวอร์ชัน, ธีม, atomic config, presence และ telemetry engine
+- CI: `.github/workflows/test.yml` รัน syntax check + `npm test` บน Windows ทุก push/PR
+- เอกสารออกแบบ: `PRODUCT.md` (บริบท/ผู้ใช้/ขอบเขต) และ `DESIGN.md` (โทเคน/คอมโพเนนต์/a11y)
+- ประวัติเวอร์ชันแบบละเอียดอยู่ใน `CHANGELOG.md`
+- หน้า Help มีปุ่ม **บันทึกข้อมูลวินิจฉัย (JSON)** รวมเวอร์ชัน/การตั้งค่า/ท้าย log โดยไม่มี token
+- ครั้งแรกที่เปิดจะมีกล่องต้อนรับ 3 ขั้น และเมื่อเวอร์ชันเปลี่ยนจะแสดง "มีอะไรใหม่" (native dialog อยู่เหนือจอเกม)
 - โหมด `npm start` จะไม่ตรวจอัปเดตจริง ( updater ทำงานเฉพาะตัวที่ติดตั้งแล้ว )
 - วัดผล Night Mode:
 
@@ -156,7 +177,7 @@ node tools/night-mode-test.js --baseline=10 --night=60 --interval=15
 npm run build:installer
 ```
 
-ได้ไฟล์ใน `dist/` เช่น `NightCamp Dual Setup 2.0.0.exe` และ `latest.yml`
+ได้ไฟล์ใน `dist/` เช่น `NightCamp Dual Setup 2.0.3.exe` และ `latest.yml`
 
 ถ้าต้องการ build + อัปโหลด GitHub Release ในคำสั่งเดียว:
 

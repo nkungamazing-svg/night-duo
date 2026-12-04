@@ -3,6 +3,8 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('helpApi', {
+  version: () => ipcRenderer.invoke('app:version'),
+  exportDiagnostics: () => ipcRenderer.invoke('logs:export'),
   hotkeys: () => ipcRenderer.invoke('app:hotkeys:get'),
   setHotkey: (id, accelerator) => ipcRenderer.invoke('app:hotkeys:set', { id, accelerator }),
   notifyGet: () => ipcRenderer.invoke('notify:get'),
