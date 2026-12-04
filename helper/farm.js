@@ -439,6 +439,7 @@ function mountNightCampHelper() {
         <small>บันทึกทดสอบ (ล่าสุด 5 รายการ)</small>
         <ul class="test-log" data-test-log></ul>
         <button type="button" data-test-copy title="คัดลอกสถานะและบันทึกทดสอบทั้งหมด">คัดลอกบันทึก</button>
+        <button type="button" data-test-debug title="คัดลอกข้อมูลดีบัก (zone/weight/auto/level + log)">คัดลอก Debug Info</button>
       </div>
       <div class="tab-panel" data-helper-panel="history" hidden>
         <p class="tab-hint">ประวัติฟาร์ม สถานะล่าสุด และเสียงแจ้งเตือนเมื่อบอทหยุดเอง</p>
@@ -641,6 +642,7 @@ function mountNightCampHelper() {
   const testStatus = root.querySelector('[data-test-status]');
   const testLogList = root.querySelector('[data-test-log]');
   const testCopyButton = root.querySelector('[data-test-copy]');
+  const testDebugButton = root.querySelector('[data-test-debug]');
   const maps = new Map(starterMaps.map(entry => [entry.name, entry]));
   const cachedMaps = Array.isArray(preferences.catalog) ? preferences.catalog : [];
   for (const entry of cachedMaps) {
@@ -3963,6 +3965,49 @@ function mountNightCampHelper() {
         }
       } catch (err) {
         console.log('__NIGHTCAMP_HELPER_TEST_ERROR__' + JSON.stringify({ at: Date.now(), action: 'copy', error: String(err && err.message || err) }));
+        say('คัดลอกไม่สำเร็จ');
+      }
+    });
+  }
+
+  if (testDebugButton) {
+    testDebugButton.addEventListener('click', async () => {
+      const zone = currentZone() || '(ไม่ทราบ)';
+      const w = weight();
+      const weightText = w === null ? '(ไม่ทราบ)' : `${Math.round(w * 100)}%`;
+      const auto = autoOn() ? 'เปิด' : 'ปิด';
+      const level = farmCharacterLevel();
+      const levelText = level === null ? '(ไม่ทราบ)' : `Lv.${level}`;
+      const mode = modeSelect ? modeSelect.value : '(ไม่ทราบ)';
+      const map = mapSelect ? (mapSelect.value || '(ยังไม่เลือก)') : '(ไม่ทราบ)';
+      const lines = [
+        `MR.Camp Debug Info — ${new Date().toLocaleString('th-TH')}`,
+        `Mode: ${mode}`,
+        `Map: ${map}`,
+        `Zone: ${zone}`,
+        `Weight: ${weightText}`,
+        `Auto: ${auto}`,
+        `Level: ${levelText}`,
+        `Status: ${testStatus ? testStatus.textContent : ''}`,
+        '',
+        '--- Test Log (ล่าสุด) ---',
+        ...testLogEntries.slice(-10).map(e =>
+          `${new Date(e.at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })} · ${e.message}`
+        ),
+        '',
+        '--- Farm History (ล่าสุด 5) ---',
+        ...farmHistory.slice(0, 5).map(e => `${new Date(e.at).toLocaleString('th-TH')} · ${e.message}`)
+      ];
+      const text = lines.join('\n');
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text);
+          say('คัดลอก Debug Info แล้ว');
+        } else {
+          say('ไม่รองรับการคัดลอกในเบราว์เซอร์นี้');
+        }
+      } catch (err) {
+        console.log('__NIGHTCAMP_HELPER_TEST_ERROR__' + JSON.stringify({ at: Date.now(), action: 'debug-copy', error: String(err && err.message || err) }));
         say('คัดลอกไม่สำเร็จ');
       }
     });
