@@ -4485,18 +4485,18 @@ function registerIpc() {
     focusSlot(index);
     const canBuild = !slot.sleeping && !slot.error;
     const menu = Menu.buildFromTemplate([
-      { label: 'รีเฟรชจอนี้', enabled: !slot.sleeping, click: () => sendToMain('slot:overlay-action', { index, action: 'reload' }) },
+      { label: '🔄  รีเฟรชจอนี้', enabled: !slot.sleeping, click: () => sendToMain('slot:overlay-action', { index, action: 'reload' }) },
       { type: 'separator' },
       {
-        label: slot.muted || slot.sleeping ? 'เปิดเสียง' : 'ปิดเสียง',
+        label: (slot.muted || slot.sleeping ? '🔊  เปิดเสียง' : '🔇  ปิดเสียง'),
         enabled: !slot.sleeping,
         click: () => sendToMain('slot:overlay-action', { index, action: 'mute' })
       },
-      { label: 'ส่งบิลด์ → ห้องแล็บบิลด์', enabled: canBuild, click: () => { void exportSlotBuild(slot, 'lab'); } },
-      { label: 'ส่งบิลด์ → วิกิ', enabled: canBuild, click: () => { void exportSlotBuild(slot, 'wiki'); } },
+      { label: '📤  ส่งบิลด์ → ห้องแล็บบิลด์', enabled: canBuild, click: () => { void exportSlotBuild(slot, 'lab'); } },
+      { label: '📤  ส่งบิลด์ → วิกิ', enabled: canBuild, click: () => { void exportSlotBuild(slot, 'wiki'); } },
       { type: 'separator' },
       {
-        label: slot.helperRunning || slot.helperEnabled ? 'ปิด MR.Camp' : 'เปิด MR.Camp',
+        label: (slot.helperRunning || slot.helperEnabled ? '🛑  ปิด MR.Camp' : '⚠️  เปิด MR.Camp (เสี่ยงโดนแบน)'),
         click: () => sendToMain('slot:overlay-action', { index, action: 'helper' })
       }
     ]);

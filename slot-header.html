@@ -124,6 +124,9 @@
     <span class="status loading" id="status">กำลังโหลด</span>
     <span class="ram" id="ram">RAM – MB</span>
     <div class="actions">
+      <button class="helper-btn" data-action="helper" title="เปิด MR.Camp · เสี่ยงโดนแบน" aria-label="เปิด MR.Camp" hidden>
+        <svg class="icon"><use href="#i-helper" /></svg>
+      </button>
       <button class="more-btn" data-menu title="คำสั่งเพิ่มเติม: รีเฟรช · เสียง · ส่งบิลด์ · MR.Camp" aria-label="คำสั่งเพิ่มเติม" aria-haspopup="menu">
         <svg class="icon"><use href="#i-more" /></svg>
       </button>
@@ -233,6 +236,13 @@
       api.action(index, 'close');
     }, true);
     document.querySelector('[data-menu]').addEventListener('click', () => api.menu(index));
+    // ทางลัดคีย์บอร์ด (เฉพาะตอนไม่ได้พิมพ์ชื่อ)
+    document.addEventListener('keydown', (event) => {
+      if (renaming) return;
+      if (event.target && event.target.tagName === 'INPUT') return;
+      if (event.key === 'F5') { event.preventDefault(); api.action(index, 'reload'); }
+      else if (event.key === 'm' || event.key === 'M') { event.preventDefault(); api.action(index, 'mute'); }
+    }, true);
     document.querySelectorAll('[data-action]:not([data-action="close"])').forEach((button) => {
       button.addEventListener('click', () => api.action(index, button.dataset.action));
     });
@@ -256,10 +266,10 @@
         + (ramOwn >= 2600 ? ' · ถ้าเกมสะดุด ให้ปิดจอนี้แล้วเปิดใหม่' : '');
       const helper = document.querySelector('[data-action="helper"]');
       if (helper) {
-        helper.classList.toggle('is-active', Boolean(state.helperRunning || state.helperEnabled));
-        helper.title = state.helperRunning ? 'MR.Camp กำลังทำงาน · กดเพื่อปิดและรีเกม'
-          : state.helperEnabled ? 'MR.Camp เปิดอยู่ · กดเพื่อปิดและรีเกม'
-            : 'เปิด MR.Camp · เสี่ยงโดนแบน';
+        const helperOn = Boolean(state.helperRunning || state.helperEnabled);
+        helper.hidden = !helperOn;
+        helper.classList.toggle('is-active', helperOn);
+        helper.title = helperOn ? 'ปิด MR.Camp' : 'เปิด MR.Camp · เสี่ยงโดนแบน';
         helper.setAttribute('aria-label', helper.title);
       }
       closeButton.disabled = false;
