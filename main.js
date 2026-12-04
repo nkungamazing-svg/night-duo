@@ -193,7 +193,8 @@ async function exportSlotBuild(slot, target = 'lab') {
       // วิกิ: เปิดในเบราว์เซอร์ภายนอก (ไม่ทับแท็บ wiki ที่ใช้ดูวิกิ)
       openExternalSafe(url);
     } else {
-      const labTool = (target === 'lab2' || target === 'lab3') ? target : 'lab';
+      const labSlots = ['lab', 'lab2', 'lab3'];
+      const labTool = labSlots[Math.max(0, Math.min(labSlots.length - 1, Number(slot.index) || 0))] || 'lab';
       openTool(labTool, url);
     }
     appendLog('slots.log', `slot${slot.index + 1} build export (${target}): ${result.name || ''}`);
@@ -4506,9 +4507,7 @@ function registerIpc() {
         enabled: !slot.sleeping,
         click: () => sendToMain('slot:overlay-action', { index, action: 'mute' })
       },
-      { label: '📤  ส่งบิลด์ → Lab 1', enabled: canBuild, click: () => { void exportSlotBuild(slot, 'lab'); } },
-      { label: '📤  ส่งบิลด์ → Lab 2', enabled: canBuild, click: () => { void exportSlotBuild(slot, 'lab2'); } },
-      { label: '📤  ส่งบิลด์ → Lab 3', enabled: canBuild, click: () => { void exportSlotBuild(slot, 'lab3'); } },
+      { label: '📤  ส่งบิลด์ → Lab', enabled: canBuild, click: () => { void exportSlotBuild(slot, 'lab'); } },
       { label: '📤  ส่งบิลด์ → ภายนอก', enabled: canBuild, click: () => { void exportSlotBuild(slot, 'wiki'); } },
       { type: 'separator' },
       {
