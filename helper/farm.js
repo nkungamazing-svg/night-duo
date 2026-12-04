@@ -427,6 +427,10 @@ function mountNightCampHelper() {
         <div class="test-actions">
           <button type="button" data-test-repair title="ทดสอบซ่อมอาวุธทันที 1 ครั้ง">ทดสอบซ่อมอาวุธ</button>
           <button type="button" data-test-sell title="ทดสอบขายวัสดุทันที 1 ครั้ง">ทดสอบขายของ</button>
+          <button type="button" data-test-warp title="ทดสอบวาร์ปไปค่ายกลางป่า 1 ครั้ง">ทดสอบ Warp</button>
+          <button type="button" data-test-restock title="ทดสอบเติมยาที่ค่าย 1 ครั้ง">ทดสอบ Restock</button>
+          <button type="button" data-test-mine title="ทดสอบขุดแร่ 1 รอบ">ทดสอบขุดแร่</button>
+          <button type="button" data-test-quest title="ทดสอบ Auto Quest เนื้อเรื่อง">ทดสอบ Auto Quest</button>
           <button type="button" data-test-discord title="ส่ง DM ทดสอบด้วยค่าที่บันทึกไว้">ทดสอบ Discord</button>
         </div>
         <label class="discord-mute"><input type="checkbox" data-no-discord> ไม่ส่งข้อความ Discord</label>
@@ -608,6 +612,10 @@ function mountNightCampHelper() {
   const startButton = root.querySelector('[data-start]');
   const testRepairButton = root.querySelector('[data-test-repair]');
   const testSellButton = root.querySelector('[data-test-sell]');
+  const testWarpButton = root.querySelector('[data-test-warp]');
+  const testRestockButton = root.querySelector('[data-test-restock]');
+  const testMineButton = root.querySelector('[data-test-mine]');
+  const testQuestButton = root.querySelector('[data-test-quest]');
   const testDiscordButton = root.querySelector('[data-test-discord]');
   const goShopButton = root.querySelector('[data-go-shop]');
   const testLogEntries = [];
@@ -3855,6 +3863,72 @@ function mountNightCampHelper() {
       say('ทดสอบขายของไม่สำเร็จ');
     });
   });
+
+  if (testWarpButton) {
+    testWarpButton.addEventListener('click', () => {
+      if (!nightCampLicense.allowed() || run || scanning || recording) return;
+      console.log('__NIGHTCAMP_HELPER_TEST_START__' + JSON.stringify({ at: Date.now(), action: 'warp' }));
+      void startHelper(async signal => {
+        const runStep = farmStepRunner(signal);
+        const ok = await warpToForestCamp(signal, { runStep });
+        console.log('__NIGHTCAMP_HELPER_TEST_DONE__' + JSON.stringify({ at: Date.now(), action: 'warp', result: ok ? 'ok' : 'failed' }));
+        return ok ? 'ทดสอบ Warp สำเร็จ' : 'ทดสอบ Warp ไม่สำเร็จ';
+      }).catch(err => {
+        console.log('__NIGHTCAMP_HELPER_TEST_ERROR__' + JSON.stringify({ at: Date.now(), action: 'warp', error: String(err && err.message || err) }));
+        say('ทดสอบ Warp ไม่สำเร็จ');
+      });
+    });
+  }
+
+  if (testRestockButton) {
+    testRestockButton.addEventListener('click', () => {
+      if (!nightCampLicense.allowed() || run || scanning || recording) return;
+      console.log('__NIGHTCAMP_HELPER_TEST_START__' + JSON.stringify({ at: Date.now(), action: 'restock' }));
+      void startHelper(async signal => {
+        const runStep = farmStepRunner(signal);
+        const potions = restockSettings
+          .map((s, index) => ({ index, size: s.size, threshold: s.threshold, quantity: s.quantity, times: s.times }))
+          .filter(p => p.size !== 'off');
+        if (!potions.length) throw new Error('ยังไม่ได้ตั้งค่ายาใน settings');
+        await restockAtCamp(signal, { potions }, () => false, runStep);
+        console.log('__NIGHTCAMP_HELPER_TEST_DONE__' + JSON.stringify({ at: Date.now(), action: 'restock', result: 'ok' }));
+        return 'ทดสอบ Restock สำเร็จ';
+      }).catch(err => {
+        console.log('__NIGHTCAMP_HELPER_TEST_ERROR__' + JSON.stringify({ at: Date.now(), action: 'restock', error: String(err && err.message || err) }));
+        say('ทดสอบ Restock ไม่สำเร็จ');
+      });
+    });
+  }
+
+  if (testMineButton) {
+    testMineButton.addEventListener('click', () => {
+      if (!nightCampLicense.allowed() || run || scanning || recording) return;
+      console.log('__NIGHTCAMP_HELPER_TEST_START__' + JSON.stringify({ at: Date.now(), action: 'mine' }));
+      void startHelper(async signal => {
+        const result = await mine(signal, false);
+        console.log('__NIGHTCAMP_HELPER_TEST_DONE__' + JSON.stringify({ at: Date.now(), action: 'mine', result: String(result) }));
+        return result || 'ทดสอบขุดแร่เสร็จ';
+      }).catch(err => {
+        console.log('__NIGHTCAMP_HELPER_TEST_ERROR__' + JSON.stringify({ at: Date.now(), action: 'mine', error: String(err && err.message || err) }));
+        say('ทดสอบขุดแร่ไม่สำเร็จ');
+      });
+    });
+  }
+
+  if (testQuestButton) {
+    testQuestButton.addEventListener('click', () => {
+      if (!nightCampLicense.allowed() || run || scanning || recording) return;
+      console.log('__NIGHTCAMP_HELPER_TEST_START__' + JSON.stringify({ at: Date.now(), action: 'quest' }));
+      void startHelper(async signal => {
+        await followStoryQuests(signal);
+        console.log('__NIGHTCAMP_HELPER_TEST_DONE__' + JSON.stringify({ at: Date.now(), action: 'quest', result: 'ok' }));
+        return 'ทดสอบ Auto Quest เสร็จ';
+      }).catch(err => {
+        console.log('__NIGHTCAMP_HELPER_TEST_ERROR__' + JSON.stringify({ at: Date.now(), action: 'quest', error: String(err && err.message || err) }));
+        say('ทดสอบ Auto Quest ไม่สำเร็จ');
+      });
+    });
+  }
 
   testDiscordButton.addEventListener('click', () => {
     if (!nightCampLicense.allowed()) return;
