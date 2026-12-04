@@ -1,7 +1,7 @@
 {
   "name": "nightcamp-dual",
   "productName": "NightCamp Dual",
-  "version": "1.9.6",
+  "version": "1.9.7",
   "description": "เปิดเกม NightCamp สองจอพร้อมกัน แต่ละจอแยก Session, โหมดหลับประหยัดพลังงาน และเครื่องมือช่วยเล่น",
   "main": "main.js",
   "author": "NightCamp Dual",
@@ -23,7 +23,7 @@
     "productName": "NightCamp Dual",
     "copyright": "Copyright © 2026 NightCamp Dual",
     "releaseInfo": {
-      "releaseNotes": "NightCamp Dual v1.9.4\n\n- เพิ่มเทเลเมทรี: DPS, EXP, สกิล/รูน, ธาตุ และเศรษฐกิจ (อ่านอย่างเดียว)\n- รวมปุ่มเครื่องมือไว้ที่เดียว: วิกิเกม · จำลองบิ้ว · เทเลเมทรี · คู่มือ\n- ปรับ MR.Camp: แท็บเครื่องมือ/ทดสอบ, ยุบเข้าขอบจอ และสถานะล่าสุด\n- Night Mode แสดงเฉพาะการ์ดข้อมูลที่ใช้งานจริง (OCR / MR.Camp) ไม่มีการ์ดว่าง\n- จัดหน้า “คู่มือการใช้งาน” ใหม่ ให้ตั้งค่าการเชื่อมต่ออยู่บนสุด\n- แก้ warning module ของเทเลเมทรี และปรับเสถียรภาพการโหลดแผงเทเลเมทรี"
+      "releaseNotes": "NightCamp Dual v1.9.7\n\n- ปุ่มหลับ/ตื่นบนแท็บ: แสดง ☾/☀ ตามสถานะ, hover สลับไอคอน, กด toggle ได้\n- Discord: จัดการ rate limit (429) และ forbidden (403) เมื่อส่ง DM\n- Discord: เครื่องมือประกาศ release ใหม่ในช่อง Discord (ภาษาไทย + รูป cover)\n- ปิด Discord Presence auto-start ประหยัดแรม (v1.9.6)\n- แก้ version consistency (package-lock, README)"
     },
     "directories": {
       "output": "dist",
