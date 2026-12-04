@@ -286,6 +286,18 @@ function mountNightCampHelper() {
       .settings .discord-mute { display: flex; align-items: center; gap: 6px; margin: 9px 0 0;
         padding: 7px 8px; border: 1px solid #2a3d5a; border-radius: 7px;
         background: #0d1929; font-size: 11.5px; color: #c9d7ea; }
+      summary.is-running { animation: nightcamp-pulse 1.6s ease-in-out infinite; }
+      @keyframes nightcamp-pulse {
+        0%, 100% { box-shadow: 0 0 0 0 #ffcc5566, 0 3px 10px #0007, inset 0 0 0 1px #ffffff0d; }
+        50% { box-shadow: 0 0 0 8px #ffcc5500, 0 3px 10px #0007, inset 0 0 0 1px #ffffff1a; }
+      }
+      /* Night Mode glassmorphism */
+      summary { background: rgba(13, 25, 41, 0.72); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+        border-color: rgba(255, 204, 85, 0.45); }
+      .settings { background: linear-gradient(180deg, rgba(24, 43, 70, 0.82), rgba(19, 33, 54, 0.88));
+        backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+        border-color: rgba(97, 116, 154, 0.5); box-shadow: 0 8px 24px #0009, inset 0 1px 0 #ffffff0f; }
+      header { color: #ffda82; text-shadow: 0 0 8px #ffcc5544; }
     </style>
     <details>
       <summary aria-label="MR.Camp" title="คลิกเพื่อเปิด · ลากเพื่อย้าย">
@@ -3640,6 +3652,7 @@ function mountNightCampHelper() {
   function startHelper(action, farmDestination) {
     const controller = new AbortController();
     run = controller;
+    summary.classList.add('is-running');
     licenseStop = null;
     trackingFarm = Boolean(farmDestination);
     document.documentElement.classList.remove('nightcamp-helper-off');
@@ -3702,6 +3715,7 @@ function mountNightCampHelper() {
       }
       startedAuto = false;
       run = null;
+      summary.classList.remove('is-running');
       reportHelperState('stopped', outcome || 'จบงาน', { userStopped, noDiscordNotify });
       title.textContent = 'MR.Camp';
       startButton.textContent = 'เริ่ม';
