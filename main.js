@@ -196,7 +196,7 @@ async function exportSlotBuild(slot, target = 'lab') {
       openTool('lab', url);
     }
     appendLog('slots.log', `slot${slot.index + 1} build export (${target}): ${result.name || ''}`);
-        sendToMain('toast:inline', (target === 'wiki' ? 'ส่งบิลด์ไปวิกิ' : 'ส่งบิลด์เข้าห้องแล็บ')
+        sendToMain('toast:inline', (target === 'wiki' ? 'ส่งบิลด์ออกภายนอก' : 'ส่งบิลด์เข้าห้องแล็บ')
       + (result.name ? ' · ' + result.name : '') + ' แล้ว');
   } catch (error) {
     appendLog('slots.log', `slot${slot.index + 1} build export failed: ${error && error.message}`);
@@ -4506,7 +4506,7 @@ function registerIpc() {
         click: () => sendToMain('slot:overlay-action', { index, action: 'mute' })
       },
       { label: '📤  ส่งบิลด์ → ห้องแล็บบิลด์', enabled: canBuild, click: () => { void exportSlotBuild(slot, 'lab'); } },
-      { label: '📤  ส่งบิลด์ → วิกิ', enabled: canBuild, click: () => { void exportSlotBuild(slot, 'wiki'); } },
+      { label: '📤  ส่งบิลด์ → ภายนอก', enabled: canBuild, click: () => { void exportSlotBuild(slot, 'wiki'); } },
       { type: 'separator' },
       {
         label: (slot.helperRunning || slot.helperEnabled ? '🛑  ปิด MR.Camp' : '⚠️  เปิด MR.Camp (เสี่ยงโดนแบน)'),
