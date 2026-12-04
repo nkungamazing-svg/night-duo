@@ -77,3 +77,19 @@ test('manual capture off is not re-enabled by resetSlot', async () => {
   await wait(150);
   assert.equal(host.slotCapture(0), false);
 });
+
+test('slotSnapshot returns realtime-only data and setNightMode is available', () => {
+  const { slot } = makeSlot();
+  host.init({ getSlots: () => [slot] });
+  assert.equal(typeof host.slotSnapshot, 'function');
+  assert.equal(typeof host.setNightMode, 'function');
+  host.setNightMode(true);
+  const snap = host.slotSnapshot(0);
+  // ยังไม่เคย ingest → snapshot เป็น null หรือ object เบา (ไม่มี KPI/DPS/EXP/เงิน)
+  if (snap) {
+    for (const k of ['xpPct', 'dps5', 'coinsDelta', 'netProfitPerHr']) {
+      assert.equal(snap[k], undefined, `snapshot must not carry ${k}`);
+    }
+  }
+  host.setNightMode(false);
+});

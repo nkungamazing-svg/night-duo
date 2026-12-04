@@ -731,19 +731,13 @@ function renderNightStats(index) {
   }
   const hpPct = stats.maxHp > 0 ? Math.max(0, Math.min(100, Math.round((stats.hp / stats.maxHp) * 100))) : 0;
   const spPct = stats.maxSp > 0 ? Math.max(0, Math.min(100, Math.round((stats.sp / stats.maxSp) * 100))) : 0;
-  const coins = Number(stats.coinsDelta) || 0;
-  const profit = Number(stats.netProfitPerHr) || 0;
   const meta = [stats.name, stats.mapName, stats.channelId ? `CH ${stats.channelId}` : '', stats.jobName].filter(Boolean).join(' · ');
+  // snapshot เบา: แสดงเฉพาะข้อมูล realtime (ไม่เก็บสถิติ KPI/DPS/EXP/เงิน)
   const cells = [
     { k: 'Level', v: `${stats.lv || '?'}`, sub: stats.lvMax ? `/${stats.lvMax}` : '' },
     { k: 'Job', v: `${stats.jobLv || '?'}`, sub: stats.jobMax ? `/${stats.jobMax}` : '' },
     { k: 'HP', v: formatCompact(stats.hp), sub: `/${formatCompact(stats.maxHp)}`, bar: hpPct },
-    { k: 'SP', v: formatCompact(stats.sp), sub: `/${formatCompact(stats.maxSp)}`, bar: spPct },
-    { k: 'EXP', v: `${stats.xpPct || 0}%`, sub: `${formatCompact(stats.xpPerHr)}/ชม.` },
-    { k: 'Job EXP', v: `${stats.jobXpPct || 0}%`, sub: `${formatCompact(stats.jobXpPerHr)}/ชม.` },
-    { k: 'DPS', v: formatCompact(stats.dps5), sub: `รวม ${formatCompact(stats.dpsTotal)}` },
-    { k: 'ฆ่ามอน', v: formatCompact(stats.kills), sub: `${stats.killsPerMin || 0}/นาที` },
-    { k: 'เงิน', v: `${coins >= 0 ? '+' : ''}${formatCompact(coins)}`, sub: `${profit >= 0 ? '+' : ''}${formatCompact(profit)}/ชม.`, tone: coins >= 0 ? 'good' : 'bad' }
+    { k: 'SP', v: formatCompact(stats.sp), sub: `/${formatCompact(stats.maxSp)}`, bar: spPct }
   ];
   host.hidden = false;
   host.innerHTML = (meta ? `<div class="night-stats-head">${escapeText(meta)}</div>` : '') + cells.map((cell) => `

@@ -544,6 +544,7 @@ function setNightMode(active) {
   }
   nightState.active = next;
   nightState.throttle = next;
+  if (typeof telemetryHost.setNightMode === 'function') telemetryHost.setNightMode(next);
   if (next) {
     // รวมโหมดหลับไว้ใน Night Mode: ปิดเสียงทุกจอ แต่จำค่าเดิมไว้คืนตอนปิดโหมด
     for (const slot of slots) {
@@ -874,7 +875,7 @@ function pushNightStats() {
   const payload = slots.filter(Boolean).map((slot) => {
     let stats = null;
     try {
-      stats = (typeof telemetryHost.slotStats === 'function') ? telemetryHost.slotStats(slot.index) : null;
+      stats = (typeof telemetryHost.slotSnapshot === 'function') ? telemetryHost.slotSnapshot(slot.index) : null;
     } catch {
       stats = null;
     }

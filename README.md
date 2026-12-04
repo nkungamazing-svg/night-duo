@@ -1,4 +1,4 @@
-# NightCamp Dual v2.0.3 (MarshmallowCamp)
+# NightCamp Dual v2.0.4 (MarshmallowCamp)
 
 โปรแกรมเดสก์ท็อป Windows สำหรับเปิดเกม **NightCamp** พร้อมกันสูงสุด 3 จอ
 แต่ละจอแยก Session จริง ล็อกอินคนละไอดีได้ พร้อม Night Mode, ตัววัด RAM, วิกิ,
@@ -29,12 +29,18 @@
 
 ---
 
+## ฟีเจอร์ใน v2.0.4
+
+### ใหม่ใน v2.0.4
+- **Telemetry snapshot (realtime)**: เก็บเฉพาะ Hero/HP/Map/Channel แบบ realtime ไม่คำนวณ KPI/DPS/EXP/เงิน และไม่ auto-stop 5 นาทีเมื่อ RP หรือ Night Mode เปิด
+- **Night Mode card**: ใช้ snapshot แทน slotStats (เบาลง)
+
 ## ฟีเจอร์ใน v2.0.3
 
 ### ใหม่ใน v2.0.3
 - **แก้ Ctrl+D**: Wiki Lookup เปิดได้จากในเกม และเกมไม่รับ D ไปเดินขวาอีก (ดักที่ DOM capture + `before-input-event`)
 - **Security**: เพิ่ม CSP ให้ help/slot header/telemetry panel, ตรวจ index จาก renderer ทุก IPC, เขียน config แบบ atomic
-- **ทดสอบ/CI**: GitHub Actions รัน syntax + 44 เทสต์บน Windows ทุก push/PR; เพิ่มเทสต์ presence/theme/atomic/telemetry host และ engine
+- **ทดสอบ/CI**: GitHub Actions รัน syntax + 45 เทสต์บน Windows ทุก push/PR; เพิ่มเทสต์ presence/theme/atomic/telemetry host และ engine
 - **ผู้ใช้ใหม่**: กล่องต้อนรับ 3 ขั้น, “มีอะไรใหม่” เมื่อเวอร์ชันเปลี่ยน, ปุ่มบันทึกข้อมูลวินิจฉัยในคู่มือ
 - **เอกสาร**: `PRODUCT.md`, `DESIGN.md`, `CHANGELOG.md`, `LICENSE` และ `AGENTS.md` (กฎอัปเวอร์ชันทุกครั้ง)
 
@@ -155,7 +161,7 @@ npm start
 npm test
 ```
 
-- `npm test` รันเทสต์ `node:test` 44 ตัว: parser/แพตเทิร์นไทย, เวอร์ชัน, ธีม, atomic config, presence และ telemetry engine
+- `npm test` รันเทสต์ `node:test` 45 ตัว: parser/แพตเทิร์นไทย, เวอร์ชัน, ธีม, atomic config, presence และ telemetry engine
 - CI: `.github/workflows/test.yml` รัน syntax check + `npm test` บน Windows ทุก push/PR
 - เอกสารออกแบบ: `PRODUCT.md` (บริบท/ผู้ใช้/ขอบเขต) และ `DESIGN.md` (โทเคน/คอมโพเนนต์/a11y)
 - ประวัติเวอร์ชันแบบละเอียดอยู่ใน `CHANGELOG.md`

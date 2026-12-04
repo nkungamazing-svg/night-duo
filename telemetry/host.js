@@ -25,6 +25,7 @@ const panels = new Map(); // webContents.id -> { sender, selectedTabId, activeTa
 let ticker = 0;
 let idleStopTimer = 0;
 let savedRunsCache = null;
+let nightActive = false;
 const IDLE_STOP_MS = 5 * 60 * 1000;
 
 function loadEngine() {
@@ -95,6 +96,7 @@ function ensureEntry(index) {
       enabled: false,
       pinned: false,
       autoStopped: false,
+      snapshot: null,
       connected: false,
       lastSeen: 0
     };
@@ -234,11 +236,16 @@ function cancelIdleStop() {
 }
 
 // ปิดแผงทิ้งไว้ 5 นาที = หยุดเก็บอัตโนมัติ (คืน CPU/RAM) เหมือนส่วนขยายต้นฉบับ
+// แต่ถ้า RP หรือ Night Mode เปิดอยู่ จะไม่หยุด (snapshot เบา ทำงาน realtime)
 function scheduleIdleStop() {
   if (idleStopTimer || panels.size || !hasActiveCapture()) return;
+  if (nightActive) return;
+  if (autoWanted.size > 0) return;
   idleStopTimer = setTimeout(() => {
     idleStopTimer = 0;
     if (panels.size || !hasActiveCapture()) return;
+    if (nightActive) return;
+    if (autoWanted.size > 0) return;
     for (const [index, entry] of entries) {
       // ช่องที่เปิดอัตโนมัติเพื่อ Rich Presence ไม่ถูกหยุดเพราะไม่มีแผงเปิดอยู่
       if (entry.enabled && !entry.pinned) setCapture(index, false);
@@ -292,6 +299,28 @@ function ingest(index, batch) {
     entry.lastSeen = Date.now();
     entry.engine.ingestBatch(batch);
     entry.engine._dirty = true;
+    const hero = entry.engine.hero || null;
+    const meta = entry.engine.meta || {};
+    const maps = (meta && meta.maps) || {};
+    entry.snapshot = hero
+      ? {
+          connected: true,
+          name: hero.name || '',
+          lv: hero.lv || 0,
+          lvMax: hero.lvMax || 0,
+          jobLv: hero.jobLv || 0,
+          jobMax: hero.jobMax || 0,
+          jobName: hero.jobName || '',
+          hp: hero.hp || 0,
+          maxHp: hero.maxHp || 0,
+          sp: hero.sp || 0,
+          maxSp: hero.maxSp || 0,
+          dead: Boolean(hero.dead),
+          mapName: (maps[entry.engine.mapId] && maps[entry.engine.mapId].name) || entry.engine.mapId || '',
+          channelId: entry.engine.channelId || '',
+          lastSeen: entry.lastSeen
+        }
+      : { connected: Boolean(entry.connected), name: '', mapName: '', channelId: '', lastSeen: entry.lastSeen };
   }).catch(() => {});
 }
 
@@ -467,6 +496,24 @@ function slotStats(index) {
   };
 }
 
+// snapshot เบาสำหรับ RP และ Night Mode card (realtime เท่านั้น ไม่คำนวณ KPI/DPS/EXP/เงิน)
+function slotSnapshot(index) {
+  const entry = entries.get(index);
+  if (!entry) return null;
+  if (entry.snapshot) return entry.snapshot;
+  return {
+    connected: Boolean(entry.connected),
+    name: '',
+    mapName: '',
+    channelId: '',
+    lastSeen: entry.lastSeen || 0
+  };
+}
+
+function setNightMode(active) {
+  nightActive = Boolean(active);
+}
+
 module.exports = {
   init,
   hookSourceText,
@@ -480,5 +527,7 @@ module.exports = {
   tabsSnapshot,
   slotHero,
   slotStats,
-  slotCapture
+  slotSnapshot,
+  slotCapture,
+  setNightMode
 };
