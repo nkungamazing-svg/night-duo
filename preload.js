@@ -78,6 +78,7 @@ contextBridge.exposeInMainWorld('api', {
   onPin: (callback) => subscribe('tool:pin-state', callback),
   onWorkspace: (callback) => subscribe('workspace:state', callback),
   onNight: (callback) => subscribe('night:state', callback),
+  onNightStats: (callback) => subscribe('night:stats', callback),
   onNightEmergency: (callback) => subscribe('night:emergency', callback),
   onTools: (callback) => subscribe('tools:state', callback),
   onWikiItemOpen: (callback) => subscribe('wiki:item-open', callback),

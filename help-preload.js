@@ -8,7 +8,9 @@ contextBridge.exposeInMainWorld('helpApi', {
   notifyGet: () => ipcRenderer.invoke('notify:get'),
   notifySet: (patch) => ipcRenderer.invoke('notify:set', patch),
   ocrGet: () => ipcRenderer.invoke('ocr:get'),
-  ocrSet: (patch) => ipcRenderer.invoke('ocr:set', patch)
+  ocrSet: (patch) => ipcRenderer.invoke('ocr:set', patch),
+  themeGet: () => ipcRenderer.invoke('theme:get'),
+  themeSet: (name) => ipcRenderer.invoke('theme:set', { name })
 });
 
 // ขอบหน้าต่าง: ลากปรับขนาดได้เหมือนหน้าต่างเครื่องมืออื่น

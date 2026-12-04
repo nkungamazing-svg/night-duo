@@ -1,7 +1,7 @@
 {
   "name": "nightcamp-dual",
   "productName": "NightCamp Dual",
-  "version": "1.9.8",
+  "version": "2.0.0",
   "description": "เปิดเกม NightCamp สองจอพร้อมกัน แต่ละจอแยก Session, โหมดหลับประหยัดพลังงาน และเครื่องมือช่วยเล่น",
   "main": "main.js",
   "author": "NightCamp Dual",
@@ -23,7 +23,7 @@
     "productName": "NightCamp Dual",
     "copyright": "Copyright © 2026 NightCamp Dual",
     "releaseInfo": {
-      "releaseNotes": "NightCamp Dual v1.9.8\n\n- Discord Rich Presence: แสดง Hero (ชื่อ, Lv, job), Map, จำนวนจอ ใน Discord status\n- Discord Rich Presence: รองรับ toggle เปิด/ปิด ใน help.html (ตั้งค่าการเชื่อมต่อ)\n- Discord Rich Presence: HP emoji ตามระดับ (❤️/🧡/🩸/💀) และ JobLv แทน JobName\n- Discord Rich Presence: บรรทัด 1 = ข้อมูลตัวละคร, บรรทัด 2 = Map + จำนวนจอ (⚙️1.9.8 เมื่อไม่มีแมพ)\n- Discord Rich Presence: Idle = พักอยู่ + ⚙️1.9.8 · 0 🖥️\n- MR.Camp: default-off + dialog ยอมรับความเสี่ยง\n- Lab: แท็บ lab/lab2/lab3 คงที่, route ตามจอต้นทาง\n- ปิดจอ: ทำลาย WebContents คืน RAM\n- แก้ version consistency (package-lock, README, main.js)"
+      "releaseNotes": "NightCamp Dual v2.0.0\n\n- Discord Rich Presence: แสดง Hero (ชื่อ, Lv, job), HP, Map และจำนวนจอ ใน Discord status\n- Discord Rich Presence: HP emoji ตามระดับ (❤️/🧡/🩸/💀) และแสดง JobLv แทน JobName\n- Discord Rich Presence: ไอคอนสถานะสลับทันทีเมื่อเข้า/ออก Night Mode และโหมดหลับ\n- Discord Rich Presence: เปิด/ปิดได้จากหน้า Help (ตั้งค่าการเชื่อมต่อ)\n- Discord Rich Presence: ชุดรูป nc_test_logo / status_playing / status_sleep / status_nightmode\n- เลขเวอร์ชันใน Discord presence ดึงจาก app.getVersion() อัตโนมัติ ไม่ค้างเวอร์ชันเก่า\n- MR.Camp: ปิดเป็นค่าเริ่มต้น ต้องยอมรับความเสี่ยงก่อนเปิด\n- Lab: แท็บ lab/lab2/lab3 คงที่ route ตามจอต้นทาง\n- ปิดจอ: ทำลาย WebContents คืน RAM\n- ธีมสี: เลือกได้ 5 สี (ม่วง/ฟ้า/เขียว/ชมพู/ส้ม) จากเมนูธีมสีในแถบหัวจอหรือถาดระบบ"
     },
     "directories": {
       "output": "dist",

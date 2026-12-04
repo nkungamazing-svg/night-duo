@@ -131,7 +131,8 @@ const state = {
   workspace: 'games',
   openTools: [],
   tabOrder: Array.isArray(savedUi.tabOrder) ? savedUi.tabOrder : [],
-  night: { active: false, throttle: false, powerScan: true, metricsIntervalMs: 10000 }
+  night: { active: false, throttle: false, powerScan: true, metricsIntervalMs: 10000 },
+  nightStats: {}
 };
 // การเปิดครั้งแรกใช้จอเดียวเป็นค่าเริ่มต้น หลังจากนั้นจำตามครั้งล่าสุด
 if (!savedUi.initialized) {
@@ -703,6 +704,55 @@ function renderHelper(index, slot) {
 }
 
 // Night Mode: ซ่อนหน้าต่างเกม/เครื่องมือ หยุด animation แล้วแสดงสรุปสถานะแทน
+function formatCompact(value) {
+  const n = Number(value) || 0;
+  if (Math.abs(n) >= 1e9) return `${(n / 1e9).toFixed(1)}B`;
+  if (Math.abs(n) >= 1e6) return `${(n / 1e6).toFixed(1)}M`;
+  if (Math.abs(n) >= 1e3) return `${(n / 1e3).toFixed(1)}K`;
+  return String(Math.round(n));
+}
+
+function escapeText(value) {
+  return String(value).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+}
+
+// สถิติต่อจอในการ์ด Night Mode (มาจากเทเลเมทรี ไม่ใช้ OCR ไม่สร้างหน้าต่างใหม่)
+function renderNightStats(index) {
+  const card = document.querySelector(`[data-night-slot="${index}"]`);
+  if (!card) return;
+  const host = card.querySelector('[data-night-stats]');
+  if (!host) return;
+  const stats = state.nightStats[index];
+  if (!stats || !stats.name) {
+    host.hidden = true;
+    host.textContent = '';
+    return;
+  }
+  const hpPct = stats.maxHp > 0 ? Math.max(0, Math.min(100, Math.round((stats.hp / stats.maxHp) * 100))) : 0;
+  const spPct = stats.maxSp > 0 ? Math.max(0, Math.min(100, Math.round((stats.sp / stats.maxSp) * 100))) : 0;
+  const coins = Number(stats.coinsDelta) || 0;
+  const profit = Number(stats.netProfitPerHr) || 0;
+  const meta = [stats.name, stats.mapName, stats.channelId ? `CH ${stats.channelId}` : '', stats.jobName].filter(Boolean).join(' · ');
+  const cells = [
+    { k: 'Level', v: `${stats.lv || '?'}`, sub: stats.lvMax ? `/${stats.lvMax}` : '' },
+    { k: 'Job', v: `${stats.jobLv || '?'}`, sub: stats.jobMax ? `/${stats.jobMax}` : '' },
+    { k: 'HP', v: formatCompact(stats.hp), sub: `/${formatCompact(stats.maxHp)}`, bar: hpPct },
+    { k: 'SP', v: formatCompact(stats.sp), sub: `/${formatCompact(stats.maxSp)}`, bar: spPct },
+    { k: 'EXP', v: `${stats.xpPct || 0}%`, sub: `${formatCompact(stats.xpPerHr)}/ชม.` },
+    { k: 'Job EXP', v: `${stats.jobXpPct || 0}%`, sub: `${formatCompact(stats.jobXpPerHr)}/ชม.` },
+    { k: 'DPS', v: formatCompact(stats.dps5), sub: `รวม ${formatCompact(stats.dpsTotal)}` },
+    { k: 'ฆ่ามอน', v: formatCompact(stats.kills), sub: `${stats.killsPerMin || 0}/นาที` },
+    { k: 'เงิน', v: `${coins >= 0 ? '+' : ''}${formatCompact(coins)}`, sub: `${profit >= 0 ? '+' : ''}${formatCompact(profit)}/ชม.`, tone: coins >= 0 ? 'good' : 'bad' }
+  ];
+  host.hidden = false;
+  host.innerHTML = (meta ? `<div class="night-stats-head">${escapeText(meta)}</div>` : '') + cells.map((cell) => `
+    <div class="night-stat-cell">
+      <span class="night-stat-k">${cell.k}</span>
+      <b class="night-stat-v${cell.tone ? ` is-${cell.tone}` : ''}">${cell.v}<small>${cell.sub}</small></b>
+      ${typeof cell.bar === 'number' ? `<span class="night-stat-bar"><i style="width:${cell.bar}%"></i></span>` : ''}
+    </div>`).join('');
+}
+
 function renderNight() {
   const night = state.night || { active: false, throttle: false };
   document.body.classList.toggle('night-mode', Boolean(night.active));
@@ -760,6 +810,7 @@ function renderNight() {
     if (ram) ram.textContent = `RAM ${slot.ram ? formatMb(slot.ram) : '–'} MB`;
     renderPower(index);
     renderHelper(index, slot);
+    renderNightStats(index);
   });
 
   if (els.nightNote) {
@@ -2386,6 +2437,14 @@ bridge.onNight((night) => {
     showToast(state.night.active ? 'เปิด Night Mode แล้ว' : 'ปิด Night Mode แล้ว', 'info');
   }
   if (!state.night.active) scheduleLayout();
+});
+
+bridge.onNightStats((payload) => {
+  if (!payload || !Array.isArray(payload.slots)) return;
+  for (const entry of payload.slots) {
+    if (entry && typeof entry.index === 'number') state.nightStats[entry.index] = entry.stats || null;
+  }
+  if (state.night.active) renderNight();
 });
 
 bridge.onNightEmergency(() => {

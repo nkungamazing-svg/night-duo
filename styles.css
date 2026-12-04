@@ -10,7 +10,10 @@
   --muted: #8b95ab;
   --dim: #5f6a80;
   --accent: #6d5efc;
+  --accent-rgb: 109, 94, 252;
   --accent-2: #22d3ee;
+  --accent-2-rgb: 34, 211, 238;
+  --accent-3: #a05cf5;
   --good: #3ddc97;
   --warn: #ffb020;
   --danger: #ff5d73;
@@ -499,8 +502,8 @@ body.night-mode .workspace-tabs {
   font-size: 10.5px;
   font-weight: 600;
   color: #c7d2fe;
-  background: rgba(109, 94, 252, 0.12);
-  border: 1px solid rgba(109, 94, 252, 0.3);
+  background: rgba(var(--accent-rgb), 0.12);
+  border: 1px solid rgba(var(--accent-rgb), 0.3);
   font-variant-numeric: tabular-nums;
 }
 
@@ -572,8 +575,8 @@ body.night-mode .workspace-tabs {
 
 .btn.primary {
   border-color: transparent;
-  background: linear-gradient(135deg, #6d5efc, #a05cf5);
-  box-shadow: 0 10px 24px -12px rgba(109, 94, 252, 0.95);
+  background: linear-gradient(135deg, var(--accent), var(--accent-3));
+  box-shadow: 0 10px 24px -12px rgba(var(--accent-rgb), 0.95);
 }
 
 .btn.primary:hover {
@@ -743,9 +746,9 @@ body.night-mode .workspace-tabs {
 
 .btn.icon.active {
   color: #d8d2ff;
-  border-color: rgba(109, 94, 252, 0.65);
-  background: rgba(109, 94, 252, 0.2);
-  box-shadow: inset 0 0 0 1px rgba(109, 94, 252, 0.35), 0 0 16px -6px rgba(109, 94, 252, 0.9);
+  border-color: rgba(var(--accent-rgb), 0.65);
+  background: rgba(var(--accent-rgb), 0.2);
+  box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.35), 0 0 16px -6px rgba(var(--accent-rgb), 0.9);
 }
 
 .btn.sleep {
@@ -767,9 +770,9 @@ body.night-mode .workspace-tabs {
   margin: 10px 16px 0;
   padding: 10px 12px;
   border-radius: 12px;
-  border: 1px solid rgba(109, 94, 252, 0.35);
-  background: linear-gradient(90deg, rgba(109, 94, 252, 0.18), rgba(34, 211, 238, 0.07));
-  box-shadow: 0 14px 34px -26px rgba(109, 94, 252, 0.9);
+  border: 1px solid rgba(var(--accent-rgb), 0.35);
+  background: linear-gradient(90deg, rgba(var(--accent-rgb), 0.18), rgba(var(--accent-2-rgb), 0.07));
+  box-shadow: 0 14px 34px -26px rgba(var(--accent-rgb), 0.9);
 }
 
 .update-banner[hidden] {
@@ -810,7 +813,7 @@ body.night-mode .workspace-tabs {
   width: 0;
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #6d5efc, #22d3ee);
+  background: linear-gradient(90deg, var(--accent), var(--accent-2));
   transition: width 0.3s ease;
 }
 
@@ -855,8 +858,8 @@ body.night-mode .workspace-tabs {
 
 .segmented button.active {
   color: #fff;
-  background: linear-gradient(135deg, rgba(109, 94, 252, 0.95), rgba(90, 76, 220, 0.95));
-  box-shadow: 0 8px 18px -10px rgba(109, 94, 252, 1);
+  background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.95), rgba(90, 76, 220, 0.95));
+  box-shadow: 0 8px 18px -10px rgba(var(--accent-rgb), 1);
 }
 
 .segmented .icon {
@@ -1449,7 +1452,7 @@ body.helper-window {
   font-size: 10.5px;
   font-weight: 700;
   color: #e6e1ff;
-  background: linear-gradient(145deg, rgba(109, 94, 252, 0.85), rgba(34, 211, 238, 0.45));
+  background: linear-gradient(145deg, rgba(var(--accent-rgb), 0.85), rgba(var(--accent-2-rgb), 0.45));
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
 }
 
@@ -1653,7 +1656,7 @@ body.helper-window {
   display: grid;
   place-items: center;
   font-size: 25px;
-  background: radial-gradient(circle at 30% 25%, rgba(196, 181, 253, 0.35), rgba(109, 94, 252, 0.12));
+  background: radial-gradient(circle at 30% 25%, rgba(196, 181, 253, 0.35), rgba(var(--accent-rgb), 0.12));
   border: 1px solid rgba(167, 139, 250, 0.4);
   box-shadow: 0 0 30px -6px rgba(167, 139, 250, 0.7);
 }
@@ -1774,8 +1777,8 @@ body.helper-window {
 }
 
 .slot-actions .btn.small:hover:not(:disabled) {
-  border-color: rgba(109, 94, 252, 0.55);
-  background: rgba(109, 94, 252, 0.14);
+  border-color: rgba(var(--accent-rgb), 0.55);
+  background: rgba(var(--accent-rgb), 0.14);
   color: #ded9ff;
 }
 
@@ -1802,7 +1805,7 @@ body.helper-window {
   place-items: center;
   border-radius: 10px;
   color: #cfc9ff;
-  background: rgba(109, 94, 252, 0.18);
+  background: rgba(var(--accent-rgb), 0.18);
   border: 1px solid rgba(143, 132, 255, 0.35);
 }
 
@@ -2491,6 +2494,76 @@ body.night-mode .night-toggle.is-on {
   letter-spacing: 0.02em;
 }
 
+/* สถิติต่อจอจากเทเลเมทรี (Night Mode) */
+.night-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.night-stats[hidden] { display: none; }
+
+.night-stats-head {
+  grid-column: 1 / -1;
+  color: var(--accent-2, #22d3ee);
+  font-size: 10.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.night-stat-cell {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding: 5px 7px;
+  border: 1px solid var(--border, #1f2637);
+  border-radius: 8px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.03), rgba(0, 0, 0, 0.14));
+}
+
+.night-stat-k {
+  color: var(--muted, #8b95ab);
+  font-size: 9.5px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.night-stat-v {
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text, #e9edf7);
+}
+
+.night-stat-v small {
+  font-size: 9.5px;
+  font-weight: 500;
+  color: var(--dim, #5f6a80);
+}
+
+.night-stat-v.is-good { color: var(--good, #3ddc97); }
+.night-stat-v.is-bad { color: var(--danger, #ff5d73); }
+
+.night-stat-bar {
+  position: relative;
+  height: 3px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.07);
+  overflow: hidden;
+}
+
+.night-stat-bar i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--accent, #6d5efc), var(--accent-2, #22d3ee));
+}
+
 .night-power-grid b {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2663,7 +2736,7 @@ body.night-mode .night-toggle.is-on {
 
 .toast-inline.success { border-color: rgba(61, 220, 151, 0.4); color: var(--good); }
 .toast-inline.error { border-color: rgba(255, 93, 115, 0.4); color: var(--danger); }
-.toast-inline.info { border-color: rgba(109, 94, 252, 0.4); }
+.toast-inline.info { border-color: rgba(var(--accent-rgb), 0.4); }
 
 .toast-inline.is-leaving {
   animation: toast-out 0.22s ease-in forwards;

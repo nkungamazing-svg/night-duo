@@ -1,4 +1,4 @@
-# NightCamp Dual v1.9.8 (MarshmallowCamp)
+# NightCamp Dual v2.0.0 (MarshmallowCamp)
 
 โปรแกรมเดสก์ท็อป Windows สำหรับเปิดเกม **NightCamp** พร้อมกันสูงสุด 3 จอ
 แต่ละจอแยก Session จริง ล็อกอินคนละไอดีได้ พร้อม Night Mode, ตัววัด RAM, วิกิ,
@@ -28,6 +28,18 @@
 - ข้อมูลล็อกอินเก็บใน Chromium profile บนเครื่องผู้ใช้ ไม่ได้ส่งไปที่อื่น
 
 ---
+
+## ฟีเจอร์ใน v2.0.0
+
+### ใหม่ใน v2.0.0
+- **Discord Rich Presence**: แสดง Hero (ชื่อ, Lv, job), HP, Map และจำนวนจอ ใน Discord status
+- HP emoji ตามระดับ (❤️/🧡/🩸/💀) และแสดง JobLv แทน JobName
+- ไอคอนสถานะสลับทันทีเมื่อเข้า/ออก Night Mode และโหมดหลับ
+- เปิด/ปิด Rich Presence ได้จากหน้า Help (ตั้งค่าการเชื่อมต่อ)
+- ชุดรูป `nc_test_logo` / `status_playing` / `status_sleep` / `status_nightmode` (อัปโหลดใน Discord Developer Portal)
+- เลขเวอร์ชันใน presence ดึงจาก `app.getVersion()` — ไม่ต้องแก้โค้ดเมื่อขึ้นเวอร์ชัน
+- **ธีมสี**: เลือกได้ 5 สี (ม่วง/ฟ้า/เขียว/ชมพู/ส้ม) จากเมนู "ธีมสี" — จำค่าไว้ใน `theme.json` และมีผลกับแถบหัวจอ + UI หลัก
+- MR.Camp ปิดเป็นค่าเริ่มต้น ต้องยอมรับความเสี่ยงใน dialog ก่อนเปิด
 
 ## ฟีเจอร์ใน v1.9.5
 
@@ -144,7 +156,7 @@ node tools/night-mode-test.js --baseline=10 --night=60 --interval=15
 npm run build:installer
 ```
 
-ได้ไฟล์ใน `dist/` เช่น `NightCamp Dual Setup 1.9.4.exe` และ `latest.yml`
+ได้ไฟล์ใน `dist/` เช่น `NightCamp Dual Setup 2.0.0.exe` และ `latest.yml`
 
 ถ้าต้องการ build + อัปโหลด GitHub Release ในคำสั่งเดียว:
 

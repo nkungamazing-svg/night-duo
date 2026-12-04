@@ -404,6 +404,44 @@ async function handleCommand(sender, msg) {
   }
 }
 
+// ข้อมูลย่อสำหรับ์การ์ด Night Mode (เบา: คำนวณสดเฉพาะตอนเรียก และไม่สร้าง log)
+function slotStats(index) {
+  const entry = entries.get(index);
+  if (!entry || !entry.engine) return null;
+  const engine = entry.engine;
+  const hero = engine.hero || null;
+  if (!hero) return { connected: Boolean(entry.connected), name: '', mapName: '', channelId: '' };
+  const summary = engine.getSummary(Date.now(), { includeLog: false });
+  const k = summary.kpis || {};
+  const ec = summary.econ || {};
+  return {
+    connected: Boolean(entry.connected),
+    name: hero.name || '',
+    lv: hero.lv || 0,
+    lvMax: hero.lvMax || 0,
+    jobLv: hero.jobLv || 0,
+    jobMax: hero.jobMax || 0,
+    jobName: hero.jobName || '',
+    hp: hero.hp || 0,
+    maxHp: hero.maxHp || 0,
+    sp: hero.sp || 0,
+    maxSp: hero.maxSp || 0,
+    dead: Boolean(hero.dead),
+    mapName: (summary.map && summary.map.name) || '',
+    channelId: (summary.map && summary.map.channelId) || '',
+    xpPct: Math.round(k.xpPct || 0),
+    jobXpPct: Math.round(k.jobXpPct || 0),
+    dps5: Math.round(k.dps5 || 0),
+    dpsTotal: Math.round(k.dpsTotal || 0),
+    xpPerHr: Math.round(k.xpPerHr || 0),
+    jobXpPerHr: Math.round(k.jobXpPerHr || 0),
+    kills: k.kills || 0,
+    killsPerMin: Math.round((k.killsPerMin || 0) * 10) / 10,
+    coinsDelta: Math.round(ec.coinsDelta || 0),
+    netProfitPerHr: Math.round(ec.netProfitPerHr || 0)
+  };
+}
+
 module.exports = {
   init,
   hookSourceText,
@@ -414,5 +452,6 @@ module.exports = {
   handleCommand,
   detachPanel,
   tabsSnapshot,
-  slotHero
+  slotHero,
+  slotStats
 };

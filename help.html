@@ -6,177 +6,251 @@
   <title>คู่มือการใช้งาน</title>
   <style>
     :root {
-      --bg: #0b0f17;
-      --card: #121926;
-      --card-2: #0f1521;
-      --line: #243042;
-      --text: #e8eefb;
-      --muted: #93a3ba;
+      --bg: #0a0e16;
+      --card: #111827;
+      --card-2: #0d1522;
+      --line: #222f45;
+      --text: #e9effb;
+      --muted: #8fa0b8;
+      --accent: #a78bfa;
+      --accent-soft: rgba(167, 139, 250, .12);
       --gold: #ffd184;
-      --gold-soft: rgba(255, 179, 71, .13);
+      --gold-soft: rgba(255, 179, 71, .12);
       --green: #7ee2b8;
-      --radius: 14px;
       --blue: #7dd3fc;
-      --purple: #c084fc;
       --red: #f87171;
-      --surface: rgba(18, 25, 38, .72);
-      --surface-2: rgba(15, 21, 33, .55);
-      --border: rgba(36, 48, 66, .8);
-      --border-strong: rgba(255, 179, 71, .35);
+      --radius: 16px;
+      --surface: rgba(17, 24, 39, .72);
+      --surface-2: rgba(13, 21, 34, .6);
+      --border: rgba(34, 47, 69, .9);
+      --border-strong: rgba(167, 139, 250, .45);
     }
     * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
     html, body {
       margin: 0;
-      background: radial-gradient(1200px 500px at 12% -10%, #1a2438 0%, var(--bg) 55%);
+      background:
+        radial-gradient(1100px 460px at 8% -12%, rgba(76, 60, 150, .34) 0%, transparent 62%),
+        radial-gradient(900px 420px at 104% -6%, rgba(24, 94, 120, .26) 0%, transparent 58%),
+        var(--bg);
       color: var(--text);
-      font: 500 13px/1.5 "Segoe UI", "Mitr", sans-serif;
+      font: 500 13px/1.6 "Segoe UI", "Mitr", sans-serif;
     }
-    body { padding: 16px 18px 28px; }
-    .wrap { max-width: 1080px; margin: 0 auto; }
+    body { padding: 20px 20px 36px; }
+    .wrap { max-width: 1040px; margin: 0 auto; }
 
+    /* ---------- hero ---------- */
     header.hero {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 14px;
-      padding: 8px 2px 18px;
+      display: flex; align-items: flex-start; justify-content: space-between;
+      gap: 18px; padding: 10px 2px 22px;
     }
-    .hero h1 { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: .2px; }
-    .hero h1 span { color: var(--gold); text-shadow: 0 0 12px rgba(255, 179, 71, .35); }
-    .hero p { margin: 6px 0 0; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+    .hero h1 { margin: 0; font-size: 23px; font-weight: 800; letter-spacing: .2px; }
+    .hero h1 span {
+      background: linear-gradient(92deg, var(--gold), #f0a5ff);
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+    }
+    .hero p { margin: 8px 0 0; color: var(--muted); font-size: 12.5px; max-width: 62ch; }
     .hero-badges { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
-
-    .quick-nav {
-      display: flex; flex-wrap: wrap; gap: 6px;
-      margin: 0 0 18px; padding: 10px 12px;
-      border: 1px solid var(--border); border-radius: 12px;
-      background: rgba(13, 19, 32, .72);
-      backdrop-filter: blur(8px);
-      position: sticky; top: 0; z-index: 10;
-      box-shadow: 0 6px 18px rgba(0,0,0,.2);
-    }
-    .quick-nav a {
-      display: inline-flex; align-items: center; gap: 5px;
-      padding: 6px 12px; border-radius: 8px;
-      color: #c9d4e6; font-size: 11.5px; font-weight: 600;
-      text-decoration: none; transition: all .18s ease;
-      border: 1px solid transparent;
-    }
-    .quick-nav a:hover {
-      color: var(--gold); background: var(--gold-soft);
-      border-color: rgba(255, 179, 71, .35);
-      transform: translateY(-1px);
-    }
     .pill {
       display: inline-flex; align-items: center; gap: 6px;
-      padding: 4px 9px; border-radius: 999px;
-      border: 1px solid var(--line); background: #0d1320;
+      padding: 5px 10px; border-radius: 999px;
+      border: 1px solid var(--line); background: rgba(10, 15, 24, .8);
       color: #b9c7dc; font-size: 11px; white-space: nowrap;
     }
     .pill i { width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
 
+    /* ---------- nav ---------- */
+    nav.quick-nav {
+      position: sticky; top: 0; z-index: 10;
+      display: flex; flex-wrap: wrap; gap: 6px;
+      margin: 0 0 18px; padding: 10px 12px;
+      border: 1px solid var(--border); border-radius: 14px;
+      background: rgba(11, 17, 27, .86);
+      backdrop-filter: blur(10px);
+      box-shadow: 0 10px 26px rgba(0, 0, 0, .28);
+    }
+    nav.quick-nav a {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 11px; border-radius: 9px;
+      color: #c6d2e6; font-size: 11.5px; font-weight: 600;
+      text-decoration: none; border: 1px solid transparent;
+      transition: background .16s ease, color .16s ease, border-color .16s ease;
+    }
+    nav.quick-nav a:hover { color: #fff; background: var(--accent-soft); border-color: var(--border-strong); }
+
+    /* ---------- cards ---------- */
     section.card {
       margin-bottom: 14px;
-      padding: 16px 18px 18px;
+      padding: 18px 20px 20px;
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      background: linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,.015));
-      box-shadow: 0 10px 30px rgba(0,0,0,.28);
-      backdrop-filter: blur(6px);
-      transition: border-color .18s ease, box-shadow .18s ease;
-    }
-    section.card:hover {
-      border-color: var(--border-strong);
-      box-shadow: 0 12px 34px rgba(0,0,0,.32);
+      background: linear-gradient(180deg, rgba(255, 255, 255, .045), rgba(255, 255, 255, .012));
+      box-shadow: 0 14px 34px rgba(0, 0, 0, .3);
     }
     section.card.accent {
-      border-color: rgba(255, 179, 71, .38);
-      background: linear-gradient(180deg, rgba(255,179,71,.09), rgba(255,255,255,.015));
+      border-color: rgba(167, 139, 250, .38);
+      background: linear-gradient(180deg, rgba(167, 139, 250, .10), rgba(255, 255, 255, .012));
+    }
+    section.card.danger {
+      border-color: rgba(248, 113, 113, .32);
+      background: linear-gradient(180deg, rgba(248, 113, 113, .08), rgba(255, 255, 255, .012));
     }
     h2 {
       display: flex; align-items: center; gap: 10px;
-      margin: 0 0 14px; font-size: 15px; font-weight: 700; color: var(--gold);
-      letter-spacing: .3px;
-      padding-bottom: 8px; border-bottom: 1px solid var(--border);
+      margin: 0 0 6px; padding-bottom: 10px;
+      font-size: 15px; font-weight: 700; color: #f2f6ff;
+      border-bottom: 1px solid var(--border);
     }
     h2::before {
       content: ""; width: 4px; height: 18px; border-radius: 2px;
-      background: linear-gradient(180deg, var(--gold), #e4aa4c);
-      box-shadow: 0 0 8px rgba(255, 179, 71, .4);
+      background: linear-gradient(180deg, var(--accent), #6d5efc);
+      box-shadow: 0 0 10px rgba(167, 139, 250, .45);
     }
-    h3 { margin: 0 0 6px; font-size: 12.5px; color: #d8e2f3; }
-    p { margin: 6px 0 0; color: #c2cde0; }
-    p.lead { margin: -4px 0 12px; color: var(--muted); font-size: 12px; }
+    section.card.danger h2::before { background: linear-gradient(180deg, #f87171, #b91c1c); }
+    h3 { margin: 16px 0 6px; font-size: 12.5px; color: #dbe4f5; }
+    p { margin: 8px 0 0; color: #c5d0e3; }
+    p.lead { margin: 6px 0 14px; color: var(--muted); font-size: 12px; }
+    b { color: #fff; }
+    small { color: var(--muted); font-size: 10.5px; font-weight: 400; }
+    .note { margin: 10px 0 0; color: #8a9ab1; font-size: 11px; }
+    code {
+      padding: 1px 6px; border-radius: 6px; border: 1px solid var(--line);
+      background: #0a111c; color: #dbe6ff; font-size: 11px;
+    }
 
-    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
+    /* ---------- steps ---------- */
+    ol.steps { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+    ol.steps li {
+      display: flex; gap: 12px; align-items: flex-start;
+      padding: 11px 13px; border-radius: 12px;
+      border: 1px solid var(--line); background: var(--surface-2);
+      color: #d3dcec; font-size: 12.3px;
+    }
+    ol.steps li i {
+      flex: none; width: 22px; height: 22px; border-radius: 50%;
+      display: grid; place-items: center;
+      background: var(--accent-soft); border: 1px solid var(--border-strong);
+      color: #e6dcff; font-size: 11px; font-style: normal; font-weight: 700;
+    }
+
+    /* ---------- grids / rows ---------- */
+    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
     .grid > div {
-      display: flex; align-items: flex-start; gap: 10px; min-width: 0; color: #d5dcea;
-      padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border);
-      background: var(--surface-2); transition: border-color .18s ease, transform .18s ease;
+      display: flex; align-items: flex-start; gap: 11px; min-width: 0;
+      padding: 11px 13px; border-radius: 12px;
+      border: 1px solid var(--line); background: var(--surface-2);
+      color: #d5dcea; transition: border-color .16s ease, transform .16s ease;
     }
     .grid > div:hover { border-color: var(--border-strong); transform: translateY(-1px); }
     .face {
-      display: inline-flex; flex: none; min-width: 36px; height: 30px;
-      align-items: center; justify-content: center; gap: 4px; padding: 0 8px;
-      border: 1px solid var(--border-strong); border-radius: 8px;
-      background: var(--gold-soft); color: var(--gold); font-size: 12px; font-weight: 700;
+      display: inline-flex; flex: none; min-width: 34px; height: 28px;
+      align-items: center; justify-content: center; padding: 0 8px;
+      border: 1px solid var(--border-strong); border-radius: 9px;
+      background: var(--accent-soft); color: #dcd0ff;
+      font-size: 11px; font-weight: 700; white-space: nowrap;
     }
-    b { color: #fff; }
-    kbd {
-      display: inline-block; min-width: 30px; padding: 2px 6px;
-      border: 1px solid #59647b; border-radius: 4px; background: #070b12;
-      color: #fff; text-align: center; font: 600 10px "Segoe UI", sans-serif;
-    }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 12px; }
+    th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--line); }
+    th { color: #a9b8cf; font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+    td { color: #d6dfee; }
+    tr:last-child td { border-bottom: 0; }
 
-    /* --- ตั้งค่าการเชื่อมต่อ --- */
-    .settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
-    .field { display: grid; gap: 5px; }
+    /* ---------- settings ---------- */
+    .settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .field { display: grid; gap: 6px; }
     .field.wide { grid-column: 1 / -1; }
-    .field span { color: #b9c7dc; font-size: 11.5px; }
-    .field small { color: #7f8ea6; font-size: 10.5px; font-weight: 400; }
-    .field input {
-      height: 32px; padding: 0 10px;
-      border: 1px solid #334157; border-radius: 8px;
+    .field > span { color: #b9c7dc; font-size: 11.5px; }
+    .field input[type="text"],
+    .field input[type="password"],
+    .field input[inputmode] {
+      height: 34px; padding: 0 11px;
+      border: 1px solid #2b3a52; border-radius: 9px;
       background: #0a111c; color: #eef3ff;
       font: inherit; font-size: 12px; outline: none;
       transition: border-color .15s ease, box-shadow .15s ease;
     }
     .field input::placeholder { color: #5f6f87; }
-    .field input:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(255,179,71,.14); }
-    .settings-foot { display: flex; align-items: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+    .field input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(167, 139, 250, .16); }
+    .settings-foot { display: flex; align-items: center; gap: 12px; margin-top: 14px; flex-wrap: wrap; }
     .save-btn {
-      min-width: 104px; height: 32px; padding: 0 16px;
-      border: 0; border-radius: 8px; cursor: pointer;
-      background: linear-gradient(180deg, #ffd98b, #ffbe5c);
-      color: #20180a; font: 800 12px "Segoe UI", sans-serif;
+      min-width: 108px; height: 34px; padding: 0 18px;
+      border: 0; border-radius: 9px; cursor: pointer;
+      background: linear-gradient(180deg, #a78bfa, #7c5cf5);
+      color: #fff; font: 700 12px "Segoe UI", sans-serif;
+      box-shadow: 0 10px 22px -12px rgba(124, 92, 245, .9);
     }
-    .save-btn:hover { filter: brightness(1.05); }
+    .save-btn:hover { filter: brightness(1.07); }
     .save-btn:active { transform: translateY(1px); }
     #cfg-message { min-height: 16px; color: var(--green); font-size: 11.5px; }
-    .note { margin: 0; color: #8a9ab1; font-size: 11px; }
 
-    /* --- คีย์ลัด --- */
-    .hotkeys { display: grid; gap: 6px; }
+    /* ---------- switch ---------- */
+    .switch-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 14px;
+      padding: 13px 15px; border-radius: 12px;
+      border: 1px solid var(--line); background: var(--surface-2);
+    }
+    .switch-copy { display: grid; gap: 3px; min-width: 0; }
+    .switch-copy strong { font-size: 12.5px; color: #eaf0fb; font-weight: 600; }
+    .switch { position: relative; flex: none; width: 46px; height: 26px; }
+    .switch input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+    .switch .track {
+      position: absolute; inset: 0; border-radius: 999px;
+      background: #1c2740; border: 1px solid #2c3c58;
+      transition: background .18s ease, border-color .18s ease;
+    }
+    .switch .track::after {
+      content: ""; position: absolute; top: 3px; left: 3px;
+      width: 18px; height: 18px; border-radius: 50%;
+      background: #94a3b8; box-shadow: 0 1px 3px rgba(0, 0, 0, .5);
+      transition: transform .18s ease, background .18s ease;
+    }
+    .switch input:checked + .track { background: rgba(124, 92, 245, .9); border-color: #9377ff; }
+    .switch input:checked + .track::after { transform: translateX(20px); background: #fff; }
+    .switch input:focus-visible + .track { box-shadow: 0 0 0 3px rgba(167, 139, 250, .3); }
+
+    /* ---------- theme picker ---------- */
+    .theme-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+    .theme-choice {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 8px 12px; border-radius: 10px; cursor: pointer;
+      border: 1px solid var(--line); background: #0d1522;
+      color: #dbe4f5; font: 600 11.5px "Segoe UI", sans-serif;
+      transition: border-color .16s ease, background .16s ease, transform .16s ease;
+    }
+    .theme-choice:hover { transform: translateY(-1px); border-color: var(--border-strong); }
+    .theme-choice.is-active { border-color: var(--accent); background: rgba(167, 139, 250, .14); color: #fff; }
+    .theme-choice i { width: 13px; height: 13px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .45); }
+
+    /* ---------- hotkeys ---------- */
+    kbd {
+      display: inline-block; min-width: 30px; padding: 2px 7px;
+      border: 1px solid #59647b; border-radius: 5px; background: #070b12;
+      color: #fff; text-align: center; font: 600 10px "Segoe UI", sans-serif;
+    }
+    .hotkeys { display: grid; gap: 7px; }
     .hotkey-row {
-      display: flex; align-items: center; gap: 8px;
-      padding: 6px 8px; border: 1px solid #1f2a3b; border-radius: 8px; background: #0d1420;
+      display: flex; align-items: center; gap: 10px;
+      padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px;
+      background: #0b1220;
     }
     .hotkey-row span { flex: 1; min-width: 0; color: #cfd9e9; }
     .hotkey-row kbd { flex: none; }
     .hotkey-row button {
-      min-width: 68px; height: 26px; padding: 0 9px;
-      border: 1px solid #39445b; border-radius: 7px;
-      background: #17202f; color: #dfe6f5; font: inherit; font-size: 11px; cursor: pointer;
+      min-width: 70px; height: 27px; padding: 0 10px;
+      border: 1px solid #34415a; border-radius: 8px;
+      background: #16202f; color: #dfe6f5; font: inherit; font-size: 11px; cursor: pointer;
     }
-    .hotkey-row button:hover { border-color: var(--gold); color: var(--gold); }
+    .hotkey-row button:hover { border-color: var(--accent); color: #e5dbff; }
     #hotkey-message { min-height: 16px; margin-top: 6px; color: #ffcb73; font-size: 11.5px; }
 
-    .keys { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 12px; }
+    .keys { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 14px; }
     .keys > div { display: flex; align-items: center; gap: 8px; min-width: 0; }
     .keys span { color: #c3ccdd; font-size: 12px; }
 
-    @media (max-width: 720px) {
-      body { padding: 12px 12px 22px; }
+    footer.foot { margin-top: 18px; color: #6f7f96; font-size: 11px; text-align: center; }
+
+    @media (max-width: 760px) {
+      body { padding: 14px 12px 26px; }
       .grid, .settings-grid { grid-template-columns: 1fr; }
       .keys { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .hero { flex-direction: column; }
@@ -189,117 +263,176 @@
     <header class="hero">
       <div>
         <h1>คู่มือการใช้งาน <span>NightCamp Dual</span></h1>
-        <p>ตั้งค่าการเชื่อมต่อ · ปุ่มที่ใช้บ่อย · คีย์ลัด · สิ่งที่โปรแกรมทำได้</p>
+        <p>เปิดเกมได้พร้อมกันสูงสุด 3 จอ แยก Session จริง · Night Mode ประหยัดไฟ/RAM โดยไม่รีโหลดเกม · เทเลเมทรีอ่านอย่างเดียว · Discord Rich Presence · MR.Camp (ปิดไว้เป็นค่าเริ่มต้น)</p>
       </div>
       <div class="hero-badges">
-        <span class="pill"><i></i> ใช้ได้ 2–3 จอพร้อมกัน</span>
-        <span class="pill">เกมไม่รีโหลดเมื่อหลับ</span>
+        <span class="pill"><i></i> Windows · Electron</span>
+        <span class="pill">v2.0.0</span>
       </div>
     </header>
 
     <nav class="quick-nav">
+      <a href="#start">🚀 เริ่มใช้</a>
       <a href="#settings">⚙️ ตั้งค่า</a>
+      <a href="#theme">🎨 ธีมสี</a>
       <a href="#tabs">🗂️ แท็บ</a>
-      <a href="#buttons">🔘 ปุ่ม</a>
+      <a href="#night">🌙 Night Mode</a>
+      <a href="#discord">💬 Discord</a>
+      <a href="#helper">🤖 MR.Camp</a>
+      <a href="#telemetry">📈 เทเลเมทรี</a>
       <a href="#hotkeys">⌨️ คีย์ลัด</a>
-      <a href="#features">✨ ฟีเจอร์</a>
+      <a href="#history">🕘 ประวัติ</a>
       <a href="#taskmanager">📊 Task Manager</a>
       <a href="#gamekeys">🎮 ปุ่มในเกม</a>
     </nav>
 
-    <section class="card accent" id="settings">
+    <section class="card accent" id="start">
+      <h2>เริ่มใช้งานใน 3 ขั้น</h2>
+      <ol class="steps">
+        <li><i>1</i><span>เปิดแอปแล้วกด <b>+</b> บนแท็บบาร์เพื่อเพิ่มจอ (เริ่มที่ 1 จอเพื่อประหยัด RAM) — แต่ละจอมี Session แยก ล็อกอินคนละไอดีได้</span></li>
+        <li><i>2</i><span>กด <b>Night Mode</b> (หรือคีย์ลัด) เมื่อไม่ต้องดูจอ — เกมยังทำงานต่อ ไม่รีโหลด และยังได้สถิติต่อจอ</span></li>
+        <li><i>3</i><span>กรอก <b>Discord User ID / Bot Token</b> ด้านล่างถ้าต้องการแจ้งเตือน และเปิด <b>Rich Presence</b> ถ้าอยากให้เพื่อนเห็นสถานะ</span></li>
+      </ol>
+      <p class="note">โปรแกรมนี้ไม่ดักแพ็กเก็ต ไม่แก้ memory และไม่แก้ไฟล์เกม — MR.Camp เท่านั้นที่ฉีดสคริปต์อัตโนมัติ และปิดเป็นค่าเริ่มต้น</p>
+    </section>
+
+    <section class="card" id="settings">
       <h2>ตั้งค่าการเชื่อมต่อ</h2>
-      <p class="lead">กรอกครั้งเดียวแล้วกดบันทึก — ใช้ร่วมกับ Night Mode และ MR.Camp</p>
+      <p class="lead">กรอกครั้งเดียวแล้วกดบันทึก — เก็บในเครื่องนี้แบบเข้ารหัส (safeStorage) ไม่ถูกฝังในตัวติดตั้ง</p>
       <div class="settings-grid">
         <label class="field">
-          <span>Discord User ID <small>ตัวเลขเท่านั้น</small></span>
+          <span>Discord User ID <small>ตัวเลขเท่านั้น · ใช้ส่ง DM แจ้งเตือน</small></span>
           <input id="cfg-discord-id" inputmode="numeric" autocomplete="off" placeholder="เช่น 123456789012345678" />
         </label>
         <label class="field">
-          <span>API Discord (Bot Token) <small>สำหรับส่ง DM แจ้งเตือน</small></span>
+          <span>API Discord (Bot Token) <small>บอทของคุณเอง สำหรับส่ง DM</small></span>
           <input id="cfg-discord-token" type="password" autocomplete="off" placeholder="วาง Bot Token" />
         </label>
         <label class="field wide">
-          <span>API OCR (Typhoon OCR) <small>อ่านสถานะจากภาพจอ</small></span>
+          <span>API OCR (Typhoon OCR) <small>อ่านสถานะจากภาพจอ · เว้นว่าง = OCR ในเครื่อง</small></span>
           <input id="cfg-ocr-key" type="password" autocomplete="off" placeholder="วาง API key" />
         </label>
-        <label class="field wide">
-          <span>Discord Rich Presence <small>แสดง Hero/Map ใน Discord status (MarshmallowCamp)</small></span>
-          <input id="cfg-rich-presence" type="checkbox" />
-        </label>
+        <div class="field wide">
+          <div class="switch-row">
+            <span class="switch-copy">
+              <strong>Discord Rich Presence</strong>
+              <small>แสดง Hero · HP · Map · จำนวนจอ และไอคอนสถานะ (กลางคืน/หลับ) ใน Discord ของเพื่อน</small>
+            </span>
+            <label class="switch" title="เปิด/ปิด Rich Presence">
+              <input id="cfg-rich-presence" type="checkbox" />
+              <span class="track"></span>
+            </label>
+          </div>
+        </div>
       </div>
       <div class="settings-foot">
         <button type="button" class="save-btn" id="cfg-save">บันทึก</button>
         <div id="cfg-message"></div>
       </div>
-      <p class="note">ค่าเหล่านี้เก็บไว้ในเครื่องนี้แบบเข้ารหัส · ช่อง Token/Key เว้นว่าง = ไม่เปลี่ยนค่าเดิม</p>
+      <p class="note">ช่อง Token/Key เว้นว่าง = ไม่เปลี่ยนค่าเดิม · ปิด Rich Presence แล้วสถานะใน Discord จะหายทันที</p>
+    </section>
+
+    <section class="card" id="theme">
+      <h2>ธีมสี</h2>
+      <p class="lead">เปลี่ยนสี accent ของแอป (ปุ่ม · แท็บ · แถบหัวจอ · แถบ HP/SP ใน Night Mode) — จำค่าไว้และมีผลทุกหน้าต่างของแอป</p>
+      <div class="theme-row" id="theme-row"></div>
+      <p class="note" id="theme-message">ธีมจะไม่ถูกฉีดลงในหน้าเกม play.nightcamp.app — ตัวเกมไม่ถูกแตะ</p>
     </section>
 
     <section class="card" id="tabs">
-      <h2>แท็บ (Workspace)</h2>
-      <p class="lead">แท็บอยู่บนสุดของโปรแกรม — คลิกเพื่อนำจอ/เครื่องมือมาบนสุด (ไม่ซ่อน)</p>
+      <h2>แท็บและ Workspace</h2>
+      <p class="lead">แท็บอยู่บนสุดของโปรแกรม — คลิกเพื่อนำจอ/เครื่องมือขึ้นมาบนสุด (ไม่ซ่อนจออื่น)</p>
       <div class="grid">
-        <div><span class="face">จอ #1</span><span><b>แท็บจอเกม</b> — 1 แท็บต่อ 1 จอ · จุดสถานะ: เขียว=ตื่น · น้ำเงิน=หลับ · ม่วง=เครื่องมือ</span></div>
-        <div><span class="face">☾</span><span><b>หลับ (แท็บ)</b> — กด ☾ บนแท็บเพื่อซ่อนจอ (ปลุกได้จากแท็บ)</span></div>
-        <div><span class="face">✕</span><span><b>ปิด (แท็บ)</b> — กด ✕ เพื่อปิดจริง ต้องเปิดใหม่</span></div>
-        <div><span class="face">เครื่องมือ</span><span><b>แท็บเครื่องมือ</b> — รวมวิกิ/บิ้ว/คู่มือ/เทเลเมทรี/ช่วยเหลือ · กด ✕ ปิดทั้งหมด</span></div>
-        <div><span class="face">+</span><span><b>ปุ่ม +</b> — เพิ่มจอใหม่ · กด − ไม่มี (ปิดผ่านแท็บ ✕)</span></div>
-        <div><span class="face">หลับจอ</span><span><b>หลับ ≠ ปิด</b> — หลับ = ซ่อนชั่วคราว (ปลุกได้) · ปิด = ทำลาย view (เปิดใหม่)</span></div>
+        <div><span class="face">จอ #1</span><span><b>แท็บจอเกม</b> — 1 แท็บต่อ 1 จอ · จุดสถานะ เขียว = ตื่น · น้ำเงิน = หลับ · ม่วง = เครื่องมือ · แดง = มีปัญหา</span></div>
+        <div><span class="face">☾</span><span><b>หลับ</b> — ซ่อนจอชั่วคราว เกมยังทำงาน ปลุกได้จากแท็บ (แต่ยังนับในจำนวนจอของ Discord)</span></div>
+        <div><span class="face">✕</span><span><b>ปิด</b> — ทำลาย WebContents คืน RAM ต้องเปิดใหม่ (Session/ล็อกอินยังอยู่)</span></div>
+        <div><span class="face">+</span><span><b>เพิ่มจอ</b> — สูงสุด 3 จอ แต่ละจอแยก cookie/localStorage</span></div>
+        <div><span class="face">เครื่องมือ</span><span><b>แท็บเครื่องมือ</b> — วิกิ · จำลองบิ้ว · คู่มือ · เทเลเมทรี · Lab</span></div>
+        <div><span class="face">⋯</span><span><b>เมนูต่อจอ</b> — รีเฟรช · เสียง · ส่งบิลด์ · MR.Camp · ธีมสี</span></div>
       </div>
-      <p class="note">คลิกแท็บจอที่หลับ → ปลุกกลับมา · คลิกแท็บจอที่ตื่น → นำจอนั้นมาบนสุด</p>
     </section>
 
-    <section class="card" id="buttons">
-      <h2>ปุ่มที่ใช้บ่อย</h2>
+    <section class="card" id="night">
+      <h2>Night Mode และโหมดหลับ</h2>
+      <p class="lead">สองอย่างนี้ต่างกัน — หลับใช้ทีละจอ, Night Mode ใช้ทั้งแอป</p>
+      <table>
+        <tr><th></th><th>หลับ (Sleep)</th><th>Night Mode</th></tr>
+        <tr><td>ขอบเขต</td><td>ทีละจอ</td><td>ทั้งแอป</td></tr>
+        <tr><td>ภาพเกม</td><td>ถอด View ของจอนั้น</td><td>ถอด View ทุกจอ</td></tr>
+        <tr><td>เสียง</td><td>ปิดเสียงจอนั้น</td><td>ปิดเสียงทุกจอ (คืนค่าเดิมเมื่อออก)</td></tr>
+        <tr><td>เกม / Session</td><td>ทำงานต่อ ไม่รีโหลด</td><td>ทำงานต่อ ไม่รีโหลด</td></tr>
+        <tr><td>Discord</td><td>ยังนับจอ · ไอคอนไม่เปลี่ยน</td><td>ไอคอนเปลี่ยนเป็นกลางคืนทันที</td></tr>
+      </table>
+      <h3>สถิติต่อจอบนการ์ด Night Mode</h3>
+      <p>ดึงจากเทเลเมทรีโดยตรง (ไม่ใช้ OCR): Level · Job · HP/SP พร้อมแถบ · EXP และ Job EXP % ต่อชั่วโมง · DPS · จำนวนมอนที่ฆ่า · เงินที่ได้และกำไรสุทธิ/ชม. อัปเดตทุก 4 วินาที</p>
+      <p class="note">ตัวเลขจะขึ้นเฉพาะจอที่เปิดเทเลเมทรี (จับข้อมูล) อยู่ · การเปิด/ปิด Night Mode ไม่ทำให้เกมรีโหลด</p>
       <div class="grid">
-        <div><span class="face">☾</span><span><b>หลับ (header)</b> — พักจอ ลดงานและเสียง เกมไม่หลุด</span></div>
-        <div><span class="face">⤢</span><span><b>ขยาย</b> — เต็มพื้นที่ / คืนขนาด</span></div>
-        <div><span class="face">✕</span><span><b>ปิดจอ</b> — คืน RAM เปิดใหม่ได้</span></div>
-        <div><span class="face">⋯</span><span><b>เพิ่มเติม</b> — รีเฟรช · เสียง · ส่งบิลด์ · MR.Camp</span></div>
-        <div><span class="face">📖</span><span>วิกิ / บิ้ว / คู่มือ / เทเลเมทรี / ช่วยเหลือ</span></div>
-        <div><span class="face">☾ Night Mode</span><span>พักทุกจอพร้อมกัน</span></div>
-        <div><span class="face">🗂️</span><span><b>แท็บ</b> — คลิกเพื่อนำมาบนสุด · ☾ หลับ · ✕ ปิด</span></div>
-        <div><span class="face">+</span><span><b>เพิ่มจอ</b> — ปุ่ม + บนแท็บบาร์</span></div>
+        <div><span class="face">ลดงาน</span><span><b>ลดงานเบื้องหลัง</b> — ประหยัด CPU/GPU (ตัวจับเวลาในเกมอาจช้าลง) · ปิดทันทีด้วย <kbd>Ctrl Alt T</kbd></span></div>
+        <div><span class="face">OCR</span><span><b>อ่านสถานะด้วย OCR</b> — สแกนทีละจอทุก 5 นาที (ปิดได้ถ้าไม่ต้องการ)</span></div>
       </div>
-      <p class="note">สถานะแท็บ — จุดเขียว = ตื่น · จุดน้ำเงิน = หลับ · จุดม่วง = เครื่องมือ · แดง = มีปัญหา</p>
+    </section>
+
+    <section class="card" id="discord">
+      <h2>Discord</h2>
+      <p class="lead">Rich Presence แสดงสถานะให้เพื่อนเห็น · DM แจ้งเตือนเมื่อ AUTO หลุดฟาร์ม</p>
+      <h3>Rich Presence แสดงอะไร</h3>
+      <table>
+        <tr><th>จำนวนจอ</th><th>บรรทัดที่ 1 (details)</th><th>บรรทัดที่ 2 (state)</th></tr>
+        <tr><td>1 จอ</td><td><code>ชื่อ Lv.83 (17) · ❤️ 850/1000</code></td><td><code>📌แมพ · 1 🖥️</code></td></tr>
+        <tr><td>2–3 จอ</td><td><code>⚔️ 83 | 🏹 41</code> (ไอคอนอาชีพ + เลเวล)</td><td><code>📌แมพ · 2 🖥️</code></td></tr>
+        <tr><td>ไม่มีจอ</td><td><code>พักอยู่</code></td><td><code>⚙️2.0.0 · 0 🖥️</code></td></tr>
+      </table>
+      <p class="note">จำนวนจอนับรวมจอที่หลับ · เวลาที่แสดงจะนับตั้งแต่เปิดแอป ไม่รีเซ็ตทุกครั้งที่อัปเดต · ไอคอนสถานะ: playing / sleep / nightmode</p>
+    </section>
+
+    <section class="card danger" id="helper">
+      <h2>MR.Camp (ตัวช่วยอัตโนมัติ)</h2>
+      <p><b>ปิดเป็นค่าเริ่มต้นทุกครั้งที่เปิดโปรแกรม</b> — จะทำงานเมื่อกดปุ่ม MC แล้วยอมรับคำเตือนใน dialog เท่านั้น (ปุ่มค่าเริ่มต้นคือ “ยกเลิก”) การปิด MC จะ reload เกมเพื่อถอดสคริปต์ออก</p>
+      <p>MR.Camp ฉีดสคริปต์เข้าไปในหน้าเกมเพื่ออ่าน UI และกดแทนผู้เล่น (เดิน/ฟาร์ม/ซ่อม/ซื้อยา/เควส/ขุดแร่) — <b>อาจผิดเงื่อนไขเกมและทำให้บัญชีถูกแบน</b> ผู้พัฒนาไม่รับผิดชอบผลที่เกิดขึ้น</p>
+    </section>
+
+    <section class="card" id="telemetry">
+      <h2>เทเลเมทรี (อ่านอย่างเดียว)</h2>
+      <div class="grid">
+        <div><span class="face">DPS</span><span>DPS 5 วิ / 60 วิ / รวม, ดาเมจแยกสกิล–รูน, crit, miss, evade</span></div>
+        <div><span class="face">EXP</span><span>EXP/ชม. · Job EXP/ชม. · เวลาถึงเลเวลถัดไป · ฆ่า/นาที</span></div>
+        <div><span class="face">เศรษฐกิจ</span><span>เหรียญที่ได้ · มูลค่าวัตถุดิบ · ค่ายา · กำไรสุทธิ/ชม.</span></div>
+        <div><span class="face">อื่น ๆ</span><span>ดาเมจที่รับ · ฮีล · หลบ · ตาย · ยาเหลือ · แมพ/CH/จำนวนผู้เล่น</span></div>
+      </div>
+      <p class="note">ทุกจอมีแท็บของตัวเองในแผงเทเลเมทรี · ใช้เป็นข้อมูลอ่านอย่างเดียว ไม่สั่งการเกม</p>
     </section>
 
     <section class="card" id="hotkeys">
       <h2>คีย์ลัดของ NightCamp Dual</h2>
       <div class="hotkeys" id="hotkey-list"></div>
       <div id="hotkey-message"></div>
+      <p class="note">กด “เปลี่ยน” แล้วกดคีย์ผสมที่ต้องการ (Ctrl/Alt/Shift + ตัวอักษร) · Esc = ยกเลิก</p>
     </section>
 
-    <section class="card" id="features">
-      <h2>โปรแกรมทำอะไรได้</h2>
-      <p>• เล่นสองจอพร้อมกัน คนละเซสชัน<br />
-         • หลับ/Night Mode ประหยัดไฟและ RAM โดยไม่รีโหลดเกม<br />
-         • แท็บ Workspace: จอเกม + เครื่องมือ คลิกเพื่อนำมาบนสุด<br />
-         • เปิดวิกิ บิ้วการ์ด คู่มือ เทเลเมทรี และช่วยเหลือในหน้าต่างลอย<br />
-         • ตัวช่วยฟาร์ม MR.Camp และเทเลเมทรีแบบอ่านอย่างเดียว<br />
-         • สถานะบน Discord และแจ้งเตือนเมื่อ AUTO หลุด</p>
-    </section>
-
-    <section class="card">
-      <h2>แก้อะไรได้</h2>
-      <p>• เปลี่ยนชื่อจอ — คลิกที่ชื่อบนแถบหัว<br />
-         • ย้าย/ย่อ/ขยายหน้าต่างวิกิ — ลากแถบหัวหรือขอบ<br />
-         • ขนาดจอ — ลากเส้นแบ่งกลางหรือมุมจอ<br />
-         • คีย์ลัด — กด “เปลี่ยน” ด้านบน</p>
+    <section class="card" id="history">
+      <h2>ประวัติเวอร์ชัน</h2>
+      <table>
+        <tr><th>เวอร์ชัน</th><th>ไฮไลต์</th></tr>
+        <tr><td><b>2.0.0</b></td><td>Discord Rich Presence (Hero/HP/Map/จำนวนจอ · ไอคอนกลางคืน), สถิติต่อจอใน Night Mode, ธีมสี 5 แบบ, คู่มือใหม่</td></tr>
+        <tr><td>1.9.8</td><td>Rich Presence + toggle, MR.Camp default-off, Lab 3 แท็บ, ปิดจอคืน RAM</td></tr>
+        <tr><td>1.9.5</td><td>แท็บ Workspace, แยกหลับ/ปิด, UI ใหม่</td></tr>
+        <tr><td>1.9.4</td><td>เทเลเมทรี, รวมเมนูเครื่องมือ, MR.Camp panel ใหม่</td></tr>
+      </table>
     </section>
 
     <section class="card" id="taskmanager">
-      <h2>Task Manager: แต่ละ NightCamp Dual คืออะไร</h2>
-      <p>Task Manager จะขึ้นชื่อ “NightCamp Dual” เหมือนกันทุกแถว เพราะเป็น process ลูกของ Electron — แยกได้จากขนาด RAM และประเภทงาน:</p>
-      <div class="grid">
-        <div><span class="face">หลัก</span><span><b>Main process</b> — หน้าต่างหลัก คุมจอ/เสียง/อัปเดต (RAM มากสุด)</span></div>
-        <div><span class="face">GPU</span><span><b>GPU process</b> — วาดภาพเกม/UI ด้วยการ์ดจอ</span></div>
-        <div><span class="face">UI</span><span><b>Renderer (แอป)</b> — หน้า NightCamp Dual, Night Mode, แผงสถานะ</span></div>
-        <div><span class="face">เกม</span><span><b>Renderer (จอเกม)</b> — 1 แถวต่อ 1 จอเกม (จอ 1/2/3) ใช้ RAM ตามเกม</span></div>
-        <div><span class="face">Utility</span><span><b>Utility process</b> — งานเบื้องหลัง เช่น เครือข่าย/เสียง/ตัวช่วย</span></div>
-        <div><span class="face">OCR</span><span><b>Python OCR</b> — ขึ้นเฉพาะตอนอ่านสถานะด้วย OCR แล้วจะปิดเอง</span></div>
-      </div>
-      <p class="note">ถ้าเห็นแถว RAM สูงผิดปกติ ให้ดูว่าเป็นจอเกมจอไหน แล้วปิดจอนั้นหรือกดหลับเพื่อคืน RAM</p>
+      <h2>Task Manager: แต่ละแถวคืออะไร</h2>
+      <p>ทุกแถวขึ้นชื่อ “NightCamp Dual” เหมือนกันเพราะเป็น process ลูกของ Electron — แยกจากขนาด RAM และหน้าที่:</p>
+      <table>
+        <tr><th>ประเภท</th><th>หน้าที่</th></tr>
+        <tr><td>Main</td><td>หน้าต่างหลัก คุมจอ/เสียง/อัปเดต (RAM มากสุด)</td></tr>
+        <tr><td>GPU</td><td>วาดภาพเกมและ UI</td></tr>
+        <tr><td>Renderer (แอป)</td><td>หน้า NightCamp Dual, Night Mode, แผงสถานะ</td></tr>
+        <tr><td>Renderer (จอเกม)</td><td>1 แถวต่อ 1 จอเกม — ใช้ RAM ตามเกม</td></tr>
+        <tr><td>Utility</td><td>งานเบื้องหลัง เครือข่าย/เสียง</td></tr>
+        <tr><td>Python OCR</td><td>ขึ้นเฉพาะตอนสแกนสถานะ แล้วปิดเอง</td></tr>
+      </table>
+      <p class="note">อยากคืน RAM เร็ว ๆ: ปิดจอที่ไม่ใช้ (✕) หรือหลับจอ — ไม่ต้องปิดโปรแกรม</p>
     </section>
 
     <section class="card" id="gamekeys">
@@ -316,6 +449,8 @@
         <div><kbd>Z</kbd><span>ออโต้ฟาร์ม</span></div>
       </div>
     </section>
+
+    <footer class="foot">NightCamp Dual v2.0.0 — โปรเจกต์ส่วนตัว ไม่เป็นทางการและไม่เกี่ยวข้องกับเจ้าของเกม</footer>
   </div>
 
   <script>
@@ -387,7 +522,7 @@
 
     load();
 
-    /* --- ตั้งค่าการเชื่อมต่อ: Discord ID / Bot Token / OCR key --- */
+    /* --- ตั้งค่าการเชื่อมต่อ --- */
     const discordIdInput = document.getElementById('cfg-discord-id');
     const discordTokenInput = document.getElementById('cfg-discord-token');
     const ocrKeyInput = document.getElementById('cfg-ocr-key');
@@ -429,6 +564,39 @@
     });
 
     loadConfig();
+
+    /* --- ธีมสี --- */
+    const themeRow = document.getElementById('theme-row');
+    const themeMessage = document.getElementById('theme-message');
+
+    async function loadTheme() {
+      try {
+        const data = await api.themeGet();
+        if (!data || !Array.isArray(data.presets)) return;
+        themeRow.replaceChildren();
+        for (const preset of data.presets) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'theme-choice' + (preset.id === data.name ? ' is-active' : '');
+          const dot = document.createElement('i');
+          dot.style.background = preset.accent;
+          const label = document.createElement('span');
+          label.textContent = preset.label;
+          button.append(dot, label);
+          button.addEventListener('click', async () => {
+            const next = await api.themeSet(preset.id);
+            themeRow.querySelectorAll('.theme-choice').forEach((item) => item.classList.remove('is-active'));
+            button.classList.add('is-active');
+            themeMessage.textContent = next && next.ok ? `เปลี่ยนธีมเป็น ${preset.label} แล้ว` : 'เปลี่ยนธีมไม่สำเร็จ';
+          });
+          themeRow.append(button);
+        }
+      } catch {
+        themeMessage.textContent = 'อ่านธีมไม่สำเร็จ';
+      }
+    }
+
+    loadTheme();
   </script>
 </body>
 </html>
