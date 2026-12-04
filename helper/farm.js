@@ -309,10 +309,15 @@ function mountNightCampHelper() {
         50% { box-shadow: 0 0 0 5px #4ade8000; }
       }
       summary:hover::after { transform: scale(1.15); }
-      /* slide/fade panel open */
-      details .settings { max-height: 0; opacity: 0; overflow: hidden;
-        transform: translateY(-6px); transition: max-height .22s ease, opacity .18s ease, transform .18s ease, margin .18s ease; }
-      details[open] .settings { max-height: calc(100vh - 70px); opacity: 1; transform: translateY(0); }
+      /* slide/fade panel open (override UA display:none so transitions run) */
+      .settings { display: block !important; }
+      details.is-minimized .settings { display: none !important; }
+      details .settings { box-sizing: border-box; max-height: 0; opacity: 0; overflow: hidden;
+        transform: translateY(-6px); margin-top: 0;
+        transition: max-height .24s ease, opacity .18s ease, transform .18s ease, margin .18s ease;
+        pointer-events: none; }
+      details[open] .settings { max-height: 520px; opacity: 1; transform: translateY(0); margin-top: 5px;
+        pointer-events: auto; }
       /* minimize mode */
       details.is-minimized .settings { display: none !important; }
       details.is-minimized summary { width: 40px; height: 40px; border-radius: 50%; overflow: hidden; padding: 0; }
