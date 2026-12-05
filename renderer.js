@@ -357,12 +357,7 @@ function renderWorkspaceTabs() {
     const sleeping = Boolean(state.hidden[index] || (slot && slot.sleeping));
     tabs.push({ id: `game${index + 1}`, label: `จอ #${index + 1}`, closable: true, sleeping });
   }
-  // แท็บเครื่องมือแสดงตาม state.tools (renderer-owned) เท่านั้น
-  // เพื่อไม่ให้ main ส่ง workspace:state ที่ค้าง (stale) ทำให้แท็บกลับมาหลังกด ×
-  const anyToolOpen = Object.values(state.tools).some(Boolean);
-  if (anyToolOpen) {
-    tabs.push({ id: 'tools', label: '⚙ เครื่องมือ', closable: true, sleeping: false });
-  }
+  // เครื่องมือเปิดจากไอคอนบนแถบหัวจอเกม ไม่กินแท็บ top bar อีก
   const order = state.tabOrder;
   tabs.sort((a, b) => {
     const ia = order.indexOf(a.id);

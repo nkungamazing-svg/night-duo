@@ -3673,31 +3673,52 @@ const MARKET_SNAPSHOT_SCRIPT = `(() => {
   // แค็ตตาล็อกทั้งเกม: ค้นหา/เฝ้าราคาไอเทมที่ยังไม่มีใครขายได้
   const catalog = [];
   const seenCatalog = new Set();
-  const pushCatalog = (k, id, name) => {
+  const pushCatalog = (k, id, name, kind) => {
     const key = k + ':' + id;
     if (!id || seenCatalog.has(key)) return;
     seenCatalog.add(key);
-    catalog.push({ key, name: String(name || '').trim() || id });
+    catalog.push({ key, name: String(name || '').trim() || id, kind: kind || '' });
   };
-  const addDict = (k, dict) => {
+  const addDict = (k, dict, kindOf) => {
     if (!dict || typeof dict !== 'object') return;
     for (const [id, row] of Object.entries(dict)) {
       const name = row && typeof row === 'object'
         ? (row.name || row.th || row.title || row.label || '')
         : '';
-      pushCatalog(k, id, name);
+      pushCatalog(k, id, name, kindOf ? kindOf(id, row) : '');
     }
   };
-  addDict('item', N.ITEMS);
+  const fashionSlot = (row) => row && typeof row === 'object' && (row.slot === 'hair' || row.slot === 'glasses');
+  addDict('item', N.ITEMS, (id, row) => (fashionSlot(row) ? 'แฟชั่น' : ''));
   addDict('mat', N.MATERIALS);
   addDict('rune', N.BL && N.BL.RUNES);
+  // ยา/สัตว์เลี้ยง/แฟชั่น (ลุค) อยู่นอกพจนานุกรมไอเทม
+  if (N.POT && Array.isArray(N.POT.LIST)) {
+    for (const pot of N.POT.LIST) if (pot && pot.id) pushCatalog('pot', pot.id, pot.name);
+  }
+  for (const [id, pet] of Object.entries(N.PETS || {})) {
+    if (!pet || typeof pet !== 'object') continue;
+    pushCatalog('pet', pet.gid || id, pet.name);
+  }
+  try {
+    const pieces = N.LookPieces && typeof N.LookPieces.list === 'function' ? N.LookPieces.list() : [];
+    for (const piece of Array.isArray(pieces) ? pieces : []) {
+      if (!piece || !piece.id) continue;
+      let name = '';
+      try { name = N.LookPieces.name ? N.LookPieces.name(piece) : ''; } catch (error) { /* ไม่มีชื่อ */ }
+      pushCatalog('look', piece.id, name);
+    }
+  } catch (error) {
+    /* แฟชั่นโหลดไม่ได้: ข้าม */
+  }
   // ของในกระเป๋าตัวละคร (อ่านอย่างเดียว) เอาไว้เทียบมูลค่า
   const inventory = [];
   try {
     const entries = N.Inv && typeof N.Inv.entries === 'function' ? N.Inv.entries() : [];
     for (const entry of Array.isArray(entries) ? entries : []) {
       if (!entry || !entry.id) continue;
-      const k = entry.kind === 'mat' ? 'mat' : entry.kind === 'pot' ? 'pot' : entry.kind === 'rune' ? 'rune' : 'item';
+      const kindMap = { mat: 'mat', pot: 'pot', rune: 'rune', pet: 'pet', look: 'look' };
+      const k = kindMap[entry.kind] || 'item';
       inventory.push({
         key: k + ':' + entry.id,
         k,
@@ -3737,11 +3758,13 @@ function marketPricesScript(keys) {
     const keys = ${JSON.stringify(keys)};
     try { MB.ask(keys); } catch (error) { return { ok: false, reason: 'error' }; }
     const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-    const until = Date.now() + 5500;
+    const until = Date.now() + 6000;
+    // รอจน RPC ตอบ (ไม่ใช่รอให้ทุกคีย์มีราคา — คีย์ที่ตลาดไม่มีข้อมูลจะค้างจนหมดเวลา)
     while (Date.now() < until) {
-      if (keys.every((key) => MB.price(key))) break;
-      await sleep(180);
+      if (!MB.busy || !MB.busy.prices) break;
+      await sleep(120);
     }
+    await sleep(120);
     const prices = {};
     for (const key of keys) prices[key] = MB.price(key);
     return { ok: true, prices };
@@ -3757,10 +3780,10 @@ function marketSalesScript(key) {
     const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     const until = Date.now() + 5000;
     while (Date.now() < until) {
-      const row = MB.sales && MB.sales[key];
-      if (row && Array.isArray(row.v) && row.v.length) break;
-      await sleep(180);
+      if (!MB.busy || !MB.busy['s' + key]) break;
+      await sleep(120);
     }
+    await sleep(120);
     const row = MB.sales && MB.sales[key];
     return { ok: true, sales: row && Array.isArray(row.v) ? row.v.slice(0, 90) : [], at: (row && row.t) || 0 };
   })()`;
@@ -3812,7 +3835,7 @@ function marketIconsScript(keys) {
         } catch (error) { finish(''); }
       };
       img.onerror = () => finish('');
-      setTimeout(() => finish(''), 4000);
+      setTimeout(() => finish(''), 2500);
       img.src = url;
     });
     for (const key of keys) {
@@ -5476,7 +5499,7 @@ function registerIpc() {
   ipcMain.handle('market:icons', (_event, ids) => {
     const list = (Array.isArray(ids) ? ids : []).map((id) => String(id || '').trim()).filter(Boolean).slice(0, 60);
     if (!list.length) return { ok: false, reason: 'empty' };
-    return readFromGameSlot(marketIconsScript(list), 4000);
+    return readFromGameSlot(marketIconsScript(list), 20000);
   });
   ipcMain.handle('market:watch:get', () => loadPricebookWatch());
   ipcMain.handle('market:watch:set', (_event, rows) => savePricebookWatch(rows));

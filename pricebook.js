@@ -128,6 +128,7 @@ function categoryOf(item) {
   if (k === 'pot') return 'pot';
   if (k === 'rune') return 'rune';
   if (k === 'pet') return 'pet';
+  if (k === 'look') return 'fashion';
   const kind = String(item.kind || '');
   if (kind.includes('สัตว์เลี้ยง')) return 'pet';
   if (kind.includes('การ์ด')) return 'equip';
@@ -197,19 +198,24 @@ function iconFor(item) {
 
 function mergeItems(snapshot) {
   const map = new Map();
+  // เก็บราคาที่ดึงสดไว้กับไอเทมเดิม — snapshot ใหม่จากเกมไม่มีราคาของไอเทมที่ตลาดไม่ได้โหลด
+  const old = state.items instanceof Map ? state.items : new Map();
+  const seed = (key) => (old.get(key) ? { ...old.get(key) } : {});
   for (const row of snapshot && Array.isArray(snapshot.catalog) ? snapshot.catalog : []) {
     if (!row || !row.key) continue;
     map.set(row.key, {
+      ...seed(row.key),
       key: row.key,
       k: String(row.key).split(':')[0],
       id: String(row.key).split(':').slice(1).join(':'),
       name: row.name || row.key,
+      kind: row.kind || '',
       catalog: true
     });
   }
   for (const item of snapshot && Array.isArray(snapshot.items) ? snapshot.items : []) {
     if (!item || !item.key) continue;
-    const prev = map.get(item.key) || {};
+    const prev = { ...seed(item.key), ...(map.get(item.key) || {}) };
     map.set(item.key, {
       ...prev,
       ...item,
@@ -828,9 +834,9 @@ function keysNeedingPrices() {
   add(state.selected);
   for (const row of state.inventory) add(row.key);
   for (const row of state.watch) add(row.key);
-  const rows = visibleRows();
-  for (const row of rows.slice(0, 70)) add(row.item.key);
-  return keys.slice(0, 70);
+  // ดึงราคาของทุกรายการที่แสดง (fetchPrices แบ่งส่งทีละ 80 คีย์)
+  for (const row of visibleRows().slice(0, 420)) add(row.item.key);
+  return Array.from(new Set(keys)).slice(0, 500);
 }
 
 function paintIcons() {
