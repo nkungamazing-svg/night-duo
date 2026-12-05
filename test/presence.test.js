@@ -101,6 +101,22 @@ test('two screens show job icon and level joined with a bar', () => {
   assert.equal(presence.state, '⚙️2.0.2 · 3 🖥️');
 });
 
+test('multiple screens on different maps keep the state line short', () => {
+  const presence = buildPresence({
+    activeSlots: [slot(0), slot(1)],
+    tabById: new Map([
+      [0, { heroName: 'A', lv: 90, job: 'mage', mapName: 'ค่ายกลางป่า' }],
+      [1, { heroName: 'B', lv: 88, job: 'priest', mapName: 'ป่าดึกดำบรรพ์' }]
+    ]),
+    version: '2.0.14',
+    screenCount: 2
+  });
+
+  assert.equal(presence.details, '🔮 90 | ✨ 88');
+  assert.equal(presence.state, '📌ค่ายกลางป่า +1 · 2 🖥️');
+  assert.equal(presence.largeImageText, 'ค่ายกลางป่า | ป่าดึกดำบรรพ์');
+});
+
 test('night mode swaps the status image key', () => {
   const presence = buildPresence({
     activeSlots: [slot(0)],
