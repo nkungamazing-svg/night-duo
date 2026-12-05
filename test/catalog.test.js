@@ -44,3 +44,13 @@ test('basic attack uses the bundled sword icon', () => {
   assert.ok(fs.existsSync(asset), 'basic-attack.webp missing');
   assert.ok(fs.statSync(asset).size > 1000, 'basic-attack.webp is empty');
 });
+
+test('element icons from the wiki are bundled for synthetic skill rows', () => {
+  const panel = fs.readFileSync(path.join(root, 'telemetry', 'panel.js'), 'utf8');
+  assert.match(panel, /assets\/elements\//);
+  for (const element of ['neutral', 'fire', 'water', 'wind', 'earth', 'holy', 'shadow', 'poison', 'ghost']) {
+    const asset = path.join(root, 'telemetry', 'assets', 'elements', `${element}.webp`);
+    assert.ok(fs.existsSync(asset), `${element}.webp missing`);
+    assert.ok(fs.statSync(asset).size > 1000, `${element}.webp is empty`);
+  }
+});

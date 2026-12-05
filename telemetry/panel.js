@@ -58,6 +58,11 @@ function skillMeta(id) {
 }
 const SPECIAL_SKILL_NAMES = { __basic__: 'ตีปกติ', __rune_shared__: 'รูนรวม' };
 const SPECIAL_SKILL_ICONS = { __basic__: 'assets/basic-attack.webp' };
+const ELEMENT_ICON_IDS = new Set(['neutral', 'fire', 'water', 'wind', 'earth', 'holy', 'shadow', 'poison', 'ghost']);
+function elementIcon(el, size = 22) {
+  const key = ELEMENT_ICON_IDS.has(el) ? el : 'neutral';
+  return `<img class="game-icon game-icon--img game-icon--element" src="assets/elements/${key}.webp" width="${size}" height="${size}" alt="" title="ธาตุ: ${esc(elName(key))}" draggable="false">`;
+}
 function skillName(sk) {
   return skillMeta(sk?.id)?.n || SPECIAL_SKILL_NAMES[sk?.id] || sk?.name || sk?.id || 'ไม่ทราบสกิล';
 }
@@ -87,7 +92,9 @@ function skillIcon(sk, size = 38) {
     return `<img class="game-icon game-icon--img" src="${special}" width="${size}" height="${size}" alt="" aria-hidden="true" draggable="false">`;
   }
   const m = skillMeta(sk?.id);
-  return m?.icon ? atlasIcon(SKILL_ATLAS, m.icon, size) : `<i class="game-icon game-icon--empty" style="width:${size}px;height:${size}px">?</i>`;
+  if (m?.icon) return atlasIcon(SKILL_ATLAS, m.icon, size);
+  // แถวสังเคราะห์ (รูนรวม/ปฏิกิริยา/DoT/การ์ด/อาวุธ) ใช้ไอคอนธาตุจากวิกิแทน ?
+  return elementIcon(sk?.element, size);
 }
 function runeIcon(r, tier = 1, size = 22) {
   const kind = typeof r === 'string' ? r : r?.kind;
@@ -921,14 +928,14 @@ function renderSkills() {
 function renderElements() {
   const s = state.summary;
   if (!s) return;
-  $('activeElPill').innerHTML = `<i class="el-dot" style="display:inline-block;background:${elColor(s.activeElement)};margin-right:4px"></i>ธาตุที่ใช้: ${esc(elName(s.activeElement))}`;
+  $('activeElPill').innerHTML = `${elementIcon(s.activeElement, 18)}<span style="margin-left:4px">ธาตุที่ใช้: ${esc(elName(s.activeElement))}</span>`;
 
   $('elementsContainer').innerHTML = s.elements.length
     ? s.elements
         .map(
           (e) => `<div class="bar-row">
           <div class="bar-row-top">
-            <span><i class="el-dot" style="display:inline-block;background:${e.color};margin-right:5px"></i><b>${esc(e.name)}</b></span>
+            <span>${elementIcon(e.id, 17)}<b style="margin-left:5px">${esc(e.name)}</b></span>
             <span class="mono">${fmtNum(e.dmg)} (${e.sharePct.toFixed(1)}%) · ${fmtNum(e.dps)}/วิ · คริ ${e.critRate.toFixed(0)}% · เฉลี่ย ${fmtNum(e.avgHit)}</span>
           </div>
           <div class="bar-track"><div class="bar-fill" style="width:${e.sharePct.toFixed(1)}%;background:${e.color}"></div></div>
@@ -978,7 +985,7 @@ function renderElements() {
                   }
                   const comboSub = r.combo ? ` <span class="muted" style="font-size:9.5px">(${esc(r.combo)})</span>` : '';
                   return `<tr>
-                    <td><i class="el-dot" style="display:inline-block;background:${esc(r.color || '#ff6b4a')};margin-right:4px"></i><b>${esc(r.name)}</b>${comboSub}</td>
+                    <td>${elementIcon(r.element, 16)}<b style="margin-left:4px">${esc(r.name)}</b>${comboSub}</td>
                     <td class="num">${r.count}</td>
                     <td class="num cyan">${dmgCell}</td>
                     <td class="num">${r.dmg > 0 ? r.sharePct.toFixed(1) + '%' : '—'}</td>
@@ -1007,7 +1014,7 @@ function renderElements() {
                       ? '<span class="est-tag">~est</span>'
                       : '<span class="exact-tag">จริง</span>';
                   return `<tr>
-                    <td><i class="el-dot" style="display:inline-block;background:${esc(d.color || elColor(d.element))};margin-right:4px"></i><b>${esc(d.name)}</b>${tag}</td>
+                    <td>${elementIcon(d.element, 16)}<b style="margin-left:4px">${esc(d.name)}</b>${tag}</td>
                     <td class="num">${d.ticks}</td>
                     <td class="num green">${fmtNum(d.dmg)}</td>
                     <td class="num">${d.sharePct.toFixed(1)}%</td>
