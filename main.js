@@ -4235,6 +4235,7 @@ function initUpdater() {
 function collectProcessList() {
   const uiPid = mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents.getOSProcessId() : 0;
   const known = new Map();
+  try { if (processWindow && !processWindow.isDestroyed()) known.set(processWindow.webContents.getOSProcessId(), 'Task Manager'); } catch { /* ignore */ }
   for (const slot of slots) {
     if (!slot) continue;
     try { if (slot.wc && !slot.wc.isDestroyed()) known.set(slot.wc.getOSProcessId(), `จอเกม ${slot.index + 1}`); } catch { /* ignore */ }
@@ -4270,7 +4271,7 @@ function openProcessWindow() {
   const list = collectProcessList();
   const total = list.reduce((sum, entry) => sum + entry.memoryMB, 0);
   const totalCpu = list.reduce((sum, entry) => sum + entry.cpu, 0);
-  const html = `<!doctype html><html lang="th"><head><meta charset="utf-8"><title>Task Manager · NightCamp Dual</title>
+  const html = `<!doctype html><html lang="th"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"><title>Task Manager · NightCamp Dual</title>
   <style>
     *{box-sizing:border-box;margin:0;padding:0}
     body{background:#0b111d;color:#e6ecf8;font:13px/1.5 system-ui,sans-serif;padding:16px;overflow:hidden;display:flex;flex-direction:column;height:100vh}
@@ -4316,7 +4317,7 @@ function openProcessWindow() {
     .auto input{margin-right:4px;accent-color:#ffcb73}
   </style></head><body>
   <div class="head">
-    <div><h1>Task Manager</h1><div class="sub">ทุกแถวใน Windows Task Manager ชื่อ “NightCamp Dual” — ตารางนี้บอกว่าแถวไหนคืออะไร</div></div>
+    <div><h1>Task Manager</h1><div class="sub">ทุกแถวใน Windows Task Manager ชื่อ “NightCamp Dual” — ตารางนี้บอกว่าแถวไหนคืออะไร · หลับ/Night Mode ลด CPU/GPU แต่ไม่คืน RAM — ปิดจอเพื่อคืนแรม</div></div>
   </div>
   <div class="stats">
     <div class="stat"><div class="stat-label">RAM รวม</div><div class="stat-value ram" id="totalRam">${total} MB</div></div>
@@ -4351,9 +4352,10 @@ function openProcessWindow() {
       const sorted = [...data].sort((a,b) => sortDir*(a[sortKey]-b[sortKey]) || 0);
       // fix string sort
       if (sortKey==='label') sorted.sort((a,b)=>sortDir*a.label.localeCompare(b.label));
+      const totalMem = Math.max(1, data.reduce((s,e)=>s+e.memoryMB,0));
       document.getElementById('tbody').innerHTML = sorted.map(e => {
         const t = typeOf(e.label);
-        const pct = Math.round(e.memoryMB / ${total || 1} * 100);
+        const pct = Math.round(e.memoryMB / totalMem * 100);
         return '<tr><td><span class="type-badge '+t+'">'+typeLabel(t)+'</span> '+e.label+'</td><td>'+e.pid+'</td><td>'+e.memoryMB+' MB<div class="mem-bar"><div class="mem-bar-fill" style="width:'+pct+'%;background:'+(pct>40?'#ff5d73':pct>20?'#ffcb73':'#3ddc97')+'"></div></div></td><td>'+e.cpu+'%</td></tr>';
       }).join('');
       document.getElementById('totalRam').textContent = data.reduce((s,e)=>s+e.memoryMB,0)+' MB';

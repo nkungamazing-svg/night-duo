@@ -1,7 +1,7 @@
 {
   "name": "nightcamp-dual",
   "productName": "NightCamp Dual",
-  "version": "2.0.9",
+  "version": "2.0.10",
   "description": "เปิดเกม NightCamp สองจอพร้อมกัน แต่ละจอแยก Session, โหมดหลับประหยัดพลังงาน และเครื่องมือช่วยเล่น",
   "main": "main.js",
   "author": "NightCamp Dual",
@@ -23,7 +23,7 @@
     "productName": "NightCamp Dual",
     "copyright": "Copyright © 2026 NightCamp Dual",
     "releaseInfo": {
-      "releaseNotes": "NightCamp Dual v2.0.9\n\n- แก้การ์ด Night Mode แสดงคำว่า undefined ใต้ช่อง % EXP Lv / EXP Job\n\n- Night Mode card แสดง % EXP เลเวลฐาน และ % EXP อาชีพ\n- Discord ใน Night Mode ยังแสดงชื่อ + EXP แม้จอหลับหรือเปิด 2 จอ\n\n- Discord Rich Presence แสดง % EXP เลเวลฐาน และ % EXP อาชีพ แทนข้อมูล HP ที่อ่านยาก\n\n- ส่งบิลด์ → ภายนอก เปิดห้องแล็บ wikimer โดยตรงด้วย #m= (เดิมเปิดหน้าแรกวิกิ)\n- ติดชื่อบิลด์ตามจอ (· จอ 1 / · จอ 2) ให้แล็บแยก A/B และไม่ทับกัน\n\n- เทเลเมทรีอ่านง่ายขึ้น: ชื่อสกิล/รูนภาษาไทย พร้อมไอคอนจากวิกิเกม\n- แท็บ/ป้าย/KPI เป็นภาษาไทย ลดศัพท์แบบแดชบอร์ดหุ้น และค้นหาสกิลด้วยชื่อไทยได้\n\n- เปลี่ยนเทเลเมทรีเป็น snapshot แบบ realtime เบา (Hero/HP/Map/Channel) ไม่เก็บ KPI/DPS/EXP/เงิน\n- ไม่ auto-stop 5 นาทีเมื่อ RP หรือ Night Mode เปิด; Night Mode card ใช้ snapshot\n\n- แก้ Ctrl+D: Wiki Lookup ทำงานในเกมและไม่หลุดไปเดินขวา\n- เพิ่ม CSP ให้ help/slot header/telemetry panel, เขียน config แบบ atomic, ตรวจ index จาก renderer\n- เพิ่ม CI (Windows) และเทสต์ 47 ตัว รวม presence/theme/telemetry\n- เพิ่มกล่องต้อนรับ/มีอะไรใหม่, ปุ่มบันทึกข้อมูลวินิจฉัย, PRODUCT.md/DESIGN.md/CHANGELOG.md\n- เทเลเมทรีเปิดอัตโนมัติ (อ่านอย่างเดียว) เมื่อเข้าเกม ถ้าไม่ได้ปิด Rich Presence\n- ธีมสีเปลี่ยนทั้งหน้าจอ: แท็บ หัวข้อ ป้าย และขอบ\n- Discord Rich Presence: แสดง Hero (ชื่อ, Lv, job), Map และจำนวนจอ ใน Discord status (เวอร์ชันนี้ใช้ % EXP แทน HP)\n- Discord Rich Presence: เคยแสดง HP emoji ตามระดับ (❤️/🧡/🩸/💀) และแสดง JobLv แทน JobName (แทนที่ด้วย % EXP ใน v2.0.7)\n- Discord Rich Presence: ไอคอนสถานะสลับทันทีเมื่อเข้า/ออก Night Mode และโหมดหลับ\n- Discord Rich Presence: เปิด/ปิดได้จากหน้า Help (ตั้งค่าการเชื่อมต่อ)\n- Discord Rich Presence: ชุดรูป nc_test_logo / status_playing / status_sleep / status_nightmode\n- เลขเวอร์ชันใน Discord presence ดึงจาก app.getVersion() อัตโนมัติ ไม่ค้างเวอร์ชันเก่า\n- MR.Camp: ปิดเป็นค่าเริ่มต้น ต้องยอมรับความเสี่ยงก่อนเปิด\n- Lab: แท็บ lab/lab2/lab3 คงที่ route ตามจอต้นทาง\n- ปิดจอ: ทำลาย WebContents คืน RAM\n- ธีมสี: เลือกได้ 5 สี (ม่วง/ฟ้า/เขียว/ชมพู/ส้ม) จากเมนูธีมสีในแถบหัวจอหรือถาดระบบ"
+      "releaseNotes": "NightCamp Dual v2.0.10\n\n- แก้ Task Manager ในตัวติดตั้ง: เพิ่ม preload ที่ขาด ทำให้รีเฟรช/ล้างแคช/อัปเดตอัตโนมัติทำงาน\n- Task Manager ระบุหน้าต่างตัวเอง และคำนวณแถบ RAM จากยอดล่าสุด\n- แก้ข้อความที่ทำให้เข้าใจผิด: หลับ/Night Mode ลด CPU/GPU แต่ไม่คืน RAM\n\n- แก้การ์ด Night Mode แสดงคำว่า undefined ใต้ช่อง % EXP Lv / EXP Job\n\n- Night Mode card แสดง % EXP เลเวลฐาน และ % EXP อาชีพ\n- Discord ใน Night Mode ยังแสดงชื่อ + EXP แม้จอหลับหรือเปิด 2 จอ\n\n- Discord Rich Presence แสดง % EXP เลเวลฐาน และ % EXP อาชีพ แทนข้อมูล HP ที่อ่านยาก\n\n- ส่งบิลด์ → ภายนอก เปิดห้องแล็บ wikimer โดยตรงด้วย #m= (เดิมเปิดหน้าแรกวิกิ)\n- ติดชื่อบิลด์ตามจอ (· จอ 1 / · จอ 2) ให้แล็บแยก A/B และไม่ทับกัน\n\n- เทเลเมทรีอ่านง่ายขึ้น: ชื่อสกิล/รูนภาษาไทย พร้อมไอคอนจากวิกิเกม\n- แท็บ/ป้าย/KPI เป็นภาษาไทย ลดศัพท์แบบแดชบอร์ดหุ้น และค้นหาสกิลด้วยชื่อไทยได้\n\n- เปลี่ยนเทเลเมทรีเป็น snapshot แบบ realtime เบา (Hero/HP/Map/Channel) ไม่เก็บ KPI/DPS/EXP/เงิน\n- ไม่ auto-stop 5 นาทีเมื่อ RP หรือ Night Mode เปิด; Night Mode card ใช้ snapshot\n\n- แก้ Ctrl+D: Wiki Lookup ทำงานในเกมและไม่หลุดไปเดินขวา\n- เพิ่ม CSP ให้ help/slot header/telemetry panel, เขียน config แบบ atomic, ตรวจ index จาก renderer\n- เพิ่ม CI (Windows) และเทสต์ 47 ตัว รวม presence/theme/telemetry\n- เพิ่มกล่องต้อนรับ/มีอะไรใหม่, ปุ่มบันทึกข้อมูลวินิจฉัย, PRODUCT.md/DESIGN.md/CHANGELOG.md\n- เทเลเมทรีเปิดอัตโนมัติ (อ่านอย่างเดียว) เมื่อเข้าเกม ถ้าไม่ได้ปิด Rich Presence\n- ธีมสีเปลี่ยนทั้งหน้าจอ: แท็บ หัวข้อ ป้าย และขอบ\n- Discord Rich Presence: แสดง Hero (ชื่อ, Lv, job), Map และจำนวนจอ ใน Discord status (เวอร์ชันนี้ใช้ % EXP แทน HP)\n- Discord Rich Presence: เคยแสดง HP emoji ตามระดับ (❤️/🧡/🩸/💀) และแสดง JobLv แทน JobName (แทนที่ด้วย % EXP ใน v2.0.7)\n- Discord Rich Presence: ไอคอนสถานะสลับทันทีเมื่อเข้า/ออก Night Mode และโหมดหลับ\n- Discord Rich Presence: เปิด/ปิดได้จากหน้า Help (ตั้งค่าการเชื่อมต่อ)\n- Discord Rich Presence: ชุดรูป nc_test_logo / status_playing / status_sleep / status_nightmode\n- เลขเวอร์ชันใน Discord presence ดึงจาก app.getVersion() อัตโนมัติ ไม่ค้างเวอร์ชันเก่า\n- MR.Camp: ปิดเป็นค่าเริ่มต้น ต้องยอมรับความเสี่ยงก่อนเปิด\n- Lab: แท็บ lab/lab2/lab3 คงที่ route ตามจอต้นทาง\n- ปิดจอ: ทำลาย WebContents คืน RAM\n- ธีมสี: เลือกได้ 5 สี (ม่วง/ฟ้า/เขียว/ชมพู/ส้ม) จากเมนูธีมสีในแถบหัวจอหรือถาดระบบ"
     },
     "directories": {
       "output": "dist",
@@ -41,6 +41,7 @@
       "help-preload.js",
       "bot.js",
       "bot-config.json",
+      "process-window-preload.js",
       "preload.js",
       "index.html",
       "styles.css",

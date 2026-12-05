@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.0.10
+- แก้ Task Manager ในตัวติดตั้ง: เพิ่ม `process-window-preload.js` ที่ขาด ทำให้ปุ่มรีเฟรช/ล้างแคชและการอัปเดตอัตโนมัติทำงาน
+- Task Manager ระบุหน้าต่าง Task Manager เอง และคำนวณแถบ RAM จากยอดล่าสุด
+- แก้ข้อความที่ทำให้เข้าใจผิด: หลับ/Night Mode ลด CPU/GPU แต่ไม่คืน RAM ต้องปิดจอเพื่อคืนแรม
+
 ## 2.0.9
 - แก้การ์ด Night Mode แสดง `undefined` ใต้ช่อง `% EXP Lv` / `% EXP Job`
 

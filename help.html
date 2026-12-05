@@ -264,7 +264,7 @@
     <header class="hero">
       <div>
         <h1>คู่มือการใช้งาน <span>NightCamp Dual</span></h1>
-        <p>เปิดเกมได้พร้อมกันสูงสุด 3 จอ แยก Session จริง · Night Mode ประหยัดไฟ/RAM โดยไม่รีโหลดเกม · เทเลเมทรีอ่านอย่างเดียว · Discord Rich Presence · MR.Camp (ปิดไว้เป็นค่าเริ่มต้น)</p>
+        <p>เปิดเกมได้พร้อมกันสูงสุด 3 จอ แยก Session จริง · Night Mode ลดโหลด CPU/GPU โดยไม่รีโหลดเกม · เทเลเมทรีอ่านอย่างเดียว · Discord Rich Presence · MR.Camp (ปิดไว้เป็นค่าเริ่มต้น)</p>
       </div>
       <div class="hero-badges">
         <span class="pill"><i></i> Windows · Electron</span>
@@ -417,6 +417,7 @@
       <h2>ประวัติเวอร์ชัน</h2>
       <table>
         <tr><th>เวอร์ชัน</th><th>ไฮไลต์</th></tr>
+        <tr><td><b>2.0.10</b></td><td>แก้ Task Manager ในตัวติดตั้ง เพิ่ม preload ที่ขาด และปรับข้อความให้ชัดว่าหลับ/Night Mode ไม่คืน RAM</td></tr>
         <tr><td><b>2.0.9</b></td><td>แก้การ์ด Night Mode แสดง undefined ใต้ช่อง % EXP Lv / EXP Job</td></tr>
         <tr><td><b>2.0.8</b></td><td>การ์ด Night Mode แสดง % EXP เลเวลฐาน/อาชีพ และ Discord ใน Night Mode ยังแสดงชื่อ + EXP แม้จอหลับหรือเปิด 2 จอ</td></tr>
         <tr><td><b>2.0.7</b></td><td>Discord Rich Presence แสดง % EXP เลเวลฐาน และ % EXP อาชีพ แทน HP</td></tr>
@@ -445,7 +446,7 @@
         <tr><td>Utility</td><td>งานเบื้องหลัง เครือข่าย/เสียง</td></tr>
         <tr><td>Python OCR</td><td>ขึ้นเฉพาะตอนสแกนสถานะ แล้วปิดเอง</td></tr>
       </table>
-      <p class="note">อยากคืน RAM เร็ว ๆ: ปิดจอที่ไม่ใช้ (✕) หรือหลับจอ — ไม่ต้องปิดโปรแกรม</p>
+      <p class="note">อยากคืน RAM: ปิดจอที่ไม่ใช้ (✕) — การหลับหรือ Night Mode ลด CPU/GPU แต่ไม่คืน RAM เพราะเกมยังทำงานและ Session ยังอยู่</p>
     </section>
 
     <section class="card" id="gamekeys">

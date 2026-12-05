@@ -48,6 +48,12 @@ test('installer does not bundle shared secret files', () => {
   assert.equal(files.includes('lib/**/*'), true);
 });
 
+test('installer bundles the Task Manager preload', () => {
+  const pkg = JSON.parse(read('package.json'));
+  assert.equal(pkg.build.files.includes('process-window-preload.js'), true);
+  assert.match(read('main.js'), /process-window-preload\.js/);
+});
+
 test('every app HTML page declares a Content-Security-Policy', () => {
   for (const file of ['index.html', 'help.html', 'slot-header.html', 'wiki.html', 'telemetry/panel.html']) {
     assert.match(read(file), /Content-Security-Policy/i, `${file} is missing CSP`);
