@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { buildPresence, jobIcon, hpIconFor } = require('../lib/presence');
+const { buildPresence, jobIcon, xpPctFor, expText } = require('../lib/presence');
 
 const slot = (index, sleeping = false) => ({ index, sleeping });
 
@@ -16,18 +16,48 @@ test('idle presence shows sleep state and screen count', () => {
   assert.equal(presence.sig, 'idle|2');
 });
 
-test('single screen shows hero, level, job level, HP and map', () => {
+test('single screen shows hero, levels, EXP percentages and map', () => {
   const presence = buildPresence({
     activeSlots: [slot(0)],
     tabById: new Map([[0, { heroName: 'YasuoSobig', lv: 83, jobLv: 17, mapName: 'Marshmallow' }]]),
-    slotHero: () => ({ hp: 850, maxHp: 1000, dead: false }),
+    slotHero: () => ({
+      lv: 83,
+      lvMax: 99,
+      xp: 4200,
+      xpNext: 10000,
+      jobLv: 17,
+      jobMax: 50,
+      jobXp: 1700,
+      jobXpNext: 2000
+    }),
     version: '2.0.2',
     screenCount: 1
   });
 
-  assert.equal(presence.details, 'YasuoSobig Lv.83 (17) · ❤️ 850/1000');
+  assert.equal(presence.details, 'YasuoSobig Lv.83 (17) · EXP 42% · Job 85%');
   assert.equal(presence.state, '📌Marshmallow · 1 🖥️');
   assert.equal(presence.smallImageKey, 'status_playing');
+});
+
+test('single screen falls back to levels when EXP data is unavailable', () => {
+  const presence = buildPresence({
+    activeSlots: [slot(0)],
+    tabById: new Map([[0, { heroName: 'A', lv: 10, jobLv: 2 }]]),
+    slotHero: () => ({}),
+    screenCount: 1
+  });
+
+  assert.equal(presence.details, 'A Lv.10 (2)');
+});
+
+test('EXP percentages handle maxed levels and missing counters', () => {
+  assert.equal(xpPctFor({ lv: 99, lvMax: 99, xp: 0, xpNext: 0 }, 'base'), 100);
+  assert.equal(xpPctFor({ jobLv: 50, jobMax: 50, jobXp: 0, jobXpNext: 0 }, 'job'), 100);
+  assert.equal(xpPctFor({ xp: 0, xpNext: 0 }, 'base'), null);
+  assert.equal(xpPctFor({ xp: 9999, xpNext: 10000 }, 'base'), 99);
+  assert.equal(xpPctFor({ xpNext: 10000 }, 'base'), null);
+  assert.equal(expText({ xp: 4200, xpNext: 10000 }), 'EXP 42%');
+  assert.equal(expText(null), '');
 });
 
 test('two screens show job icon and level joined with a bar', () => {
@@ -55,14 +85,6 @@ test('night mode swaps the status image key', () => {
 
   assert.equal(presence.smallImageKey, 'status_nightmode');
   assert.match(presence.sig, /status_nightmode$/);
-});
-
-test('HP icon follows the ratio and dead state', () => {
-  assert.equal(hpIconFor({ hp: 900, maxHp: 1000 }), '❤️');
-  assert.equal(hpIconFor({ hp: 500, maxHp: 1000 }), '🧡');
-  assert.equal(hpIconFor({ hp: 100, maxHp: 1000 }), '🩸');
-  assert.equal(hpIconFor({ hp: 0, maxHp: 1000, dead: true }), '💀');
-  assert.equal(hpIconFor(null), '');
 });
 
 test('job icons fall back through name rules and default', () => {

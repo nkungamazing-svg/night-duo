@@ -382,11 +382,11 @@
       <h3>Rich Presence แสดงอะไร</h3>
       <table>
         <tr><th>จำนวนจอ</th><th>บรรทัดที่ 1 (details)</th><th>บรรทัดที่ 2 (state)</th></tr>
-        <tr><td>1 จอ</td><td><code>ชื่อ Lv.83 (17) · ❤️ 850/1000</code></td><td><code>📌แมพ · 1 🖥️</code></td></tr>
+        <tr><td>1 จอ</td><td><code>ชื่อ Lv.83 (17) · EXP 42% · Job 85%</code></td><td><code>📌แมพ · 1 🖥️</code></td></tr>
         <tr><td>2–3 จอ</td><td><code>⚔️ 83 | 🏹 41</code> (ไอคอนอาชีพ + เลเวล)</td><td><code>📌แมพ · 2 🖥️</code></td></tr>
         <tr><td>ไม่มีจอ</td><td><code>พักอยู่</code></td><td><code>⚙️x.y.z · 0 🖥️</code></td></tr>
       </table>
-      <p class="note">จำนวนจอนับรวมจอที่หลับ · เวลาที่แสดงจะนับตั้งแต่เปิดแอป ไม่รีเซ็ตทุกครั้งที่อัปเดต · ไอคอนสถานะ: playing / sleep / nightmode</p>
+      <p class="note">EXP = เปอร์เซ็นต์เลเวลฐาน · Job = เปอร์เซ็นต์เลเวลอาชีพ · ถ้ายังไม่มีข้อมูล EXP จะแสดงเฉพาะเลเวล · จำนวนจอนับรวมจอที่หลับ · เวลาที่แสดงจะนับตั้งแต่เปิดแอป ไม่รีเซ็ตทุกครั้งที่อัปเดต · ไอคอนสถานะ: playing / sleep / nightmode</p>
     </section>
 
     <section class="card danger" id="helper">
@@ -417,6 +417,7 @@
       <h2>ประวัติเวอร์ชัน</h2>
       <table>
         <tr><th>เวอร์ชัน</th><th>ไฮไลต์</th></tr>
+        <tr><td><b>2.0.7</b></td><td>Discord Rich Presence แสดง % EXP เลเวลฐาน และ % EXP อาชีพ แทน HP</td></tr>
         <tr><td><b>2.0.6</b></td><td>ส่งบิลด์ → ภายนอก เปิด Lab พร้อม #m= โดยตรง และติดชื่อบิลด์ตามจอเพื่อแยก A/B ไม่ให้ทับกัน</td></tr>
         <tr><td><b>2.0.5</b></td><td>เทเลเมทรีอ่านง่าย: ชื่อสกิล/รูนไทย + ไอคอนจากวิกิ, ป้ายประเภทสกิล, แท็บ/KPI/การ์ดเงินภาษาไทย, ค้นหาชื่อไทยได้</td></tr>
         <tr><td>2.0.4</td><td>Telemetry snapshot แบบ realtime เบา (Hero/HP/Map/Channel), ไม่ auto-stop 5 นาทีเมื่อ RP/Night Mode เปิด, Night Mode card ใช้ snapshot</td></tr>
