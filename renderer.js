@@ -357,7 +357,12 @@ function renderWorkspaceTabs() {
     const sleeping = Boolean(state.hidden[index] || (slot && slot.sleeping));
     tabs.push({ id: `game${index + 1}`, label: `จอ #${index + 1}`, closable: true, sleeping });
   }
-  // เครื่องมือเปิดจากไอคอนบนแถบหัวจอเกม ไม่กินแท็บ top bar อีก
+  // แท็บเครื่องมือแสดงตาม state.tools (renderer-owned) เท่านั้น
+  // เพื่อไม่ให้ main ส่ง workspace:state ที่ค้าง (stale) ทำให้แท็บกลับมาหลังกด ×
+  const anyToolOpen = Object.values(state.tools).some(Boolean);
+  if (anyToolOpen) {
+    tabs.push({ id: 'tools', label: '⚙ เครื่องมือ', closable: true, sleeping: false });
+  }
   const order = state.tabOrder;
   tabs.sort((a, b) => {
     const ia = order.indexOf(a.id);
@@ -1939,6 +1944,24 @@ els.slots.forEach((dom, index) => {
   });
 });
 
+const toolsButton = document.getElementById('btn-tools');
+
+// เปิดเทเลเมทรีได้ในคลิกเดียว (ทางลัดจากแถบหัวจอ)
+const telemetryQuickButton = document.getElementById('btn-telemetry-quick');
+if (telemetryQuickButton) {
+  telemetryQuickButton.addEventListener('click', () => bridge.openTool('telemetry'));
+}
+
+// เปิดเมนูเครื่องมือจากปุ่มบน top bar
+if (toolsButton) {
+  toolsButton.addEventListener('click', (event) => {
+    event.stopPropagation();
+    const target = state.selectedTool && Array.isArray(state.openTools) && state.openTools.includes(state.selectedTool)
+      ? state.selectedTool
+      : 'wiki';
+    bridge.openTool(target);
+  });
+}
 
 if (els.swap) {
   els.swap.addEventListener('click', () => {
