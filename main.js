@@ -36,6 +36,7 @@ const { createLogger } = require('./lib/logger');
 const { loadBotToken, loadOcrKey } = require('./lib/shared-credentials');
 const { parsePowerSaveText } = require('./lib/night-power');
 const { parseUrl, isHttpUrl, isGameOrAuthUrl } = require('./lib/urls');
+const { labelBuildCode } = require('./lib/build-export');
 
 // Keep the npm-start test build separate from the installed app. Electron scopes its
 // single-instance lock and session data to userData, so sharing it would focus the
@@ -58,6 +59,7 @@ const WIKI_URL = 'https://play.nightcamp.app/wiki/index.html';
 const WIKI_LOREBOOK_URL = 'https://play.nightcamp.app/wiki/lorebook.html';
 const PLANNER_URL = 'https://zynnlolgaming.github.io/nightcamp-planner/';
 const MANUAL_URL = 'https://wikimer.pages.dev/';
+const BUILD_LAB_URL = 'https://wikimer.pages.dev/lab/';
 const TOOL_NAMES = ['wiki', 'planner', 'manual', 'help', 'telemetry', 'lab', 'lab2', 'lab3'];
 
 const SLOT_COUNT = 3;
@@ -254,11 +256,11 @@ async function exportSlotBuild(slot, target = 'lab') {
       sendToMain('toast:inline', message);
       return;
     }
-    const url = target === 'wiki'
-      ? 'https://wikimer.pages.dev/#m=' + result.code
-      : 'https://wikimer.pages.dev/lab/#m=' + result.code;
+    // เติมชื่อจอลงในบิลด์ เพื่อให้ห้องแล็บแยกบิลด์แต่ละจอเข้า A/B ไม่เขียนทับกัน
+    const code = labelBuildCode(result.code, slot.index);
+    const url = BUILD_LAB_URL + '#m=' + code;
     if (target === 'wiki') {
-      // วิกิ: เปิดในเบราว์เซอร์ภายนอก (ไม่ทับแท็บ wiki ที่ใช้ดูวิกิ)
+      // ภายนอก: เปิดห้องแล็บ wikimer ในเบราว์เซอร์ (ไม่ทับแท็บ wiki ที่ใช้ดูวิกิ)
       openExternalSafe(url);
     } else {
       const labSlots = ['lab', 'lab2', 'lab3'];
