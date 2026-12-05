@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://play.nightcamp.app https://fonts.googleapis.com; img-src 'self' data: https://play.nightcamp.app; font-src 'self' data: https://fonts.gstatic.com; frame-src 'self' data:; connect-src 'none'; object-src 'none'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>สมุดราคาตลาด · NightCamp Dual</title>
+    <link rel="stylesheet" href="pricebook.css" />
+  </head>
+  <body>
+    <div class="pb-toolbar">
+      <div class="pb-views" role="tablist" aria-label="มุมมองสมุดราคา">
+        <button class="pb-view is-active" type="button" role="tab" data-view="market">ตลาด</button>
+        <button class="pb-view" type="button" role="tab" data-view="mine">ของฉัน <span class="pb-badge" id="mine-badge" hidden></span></button>
+        <button class="pb-view" type="button" role="tab" data-view="deals">ดีล <span class="pb-badge" id="deals-badge" hidden></span></button>
+        <button class="pb-view" type="button" role="tab" data-view="watch">เฝ้าราคา <span class="pb-badge" id="watch-badge" hidden></span></button>
+      </div>
+      <div class="pb-search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><line x1="20" y1="20" x2="16.7" y2="16.7" /></svg>
+        <input id="q" type="search" placeholder="ค้นหาชื่อไอเทม / หมวด / id…" autocomplete="off" spellcheck="false" />
+      </div>
+      <label class="pb-field">
+        <span>เรียง</span>
+        <select id="sort">
+          <option value="discount">ส่วนลดจากราคากลาง</option>
+          <option value="sales">ขายดี 24 ชม.</option>
+          <option value="price-asc">ราคาถูกสุด</option>
+          <option value="price-desc">ราคาแพงสุด</option>
+          <option value="name">ชื่อ ก–ฮ</option>
+        </select>
+      </label>
+      <button class="btn primary" id="refresh" type="button">รีเฟรช</button>
+    </div>
+
+    <div class="pb-statusline">
+      <span id="status" role="status" aria-live="polite">กำลังอ่านตลาด…</span>
+      <span id="updated"></span>
+      <label class="pb-auto">
+        <input type="checkbox" id="auto" />
+        <span>อัปเดตทุก 30 วิ</span>
+      </label>
+    </div>
+
+    <div class="pb-alert" id="alert" hidden>
+      <span id="alert-text"></span>
+      <button type="button" id="alert-close" aria-label="ปิดการแจ้งเตือน">✕</button>
+    </div>
+
+    <main class="pb-body">
+      <section class="pb-list-wrap" aria-label="รายการไอเทม">
+        <div class="pb-note" id="list-note" hidden></div>
+        <ul class="pb-list" id="list"></ul>
+        <div class="pb-empty" id="empty" hidden>
+          <strong id="empty-title">ยังไม่มีข้อมูลตลาด</strong>
+          <p id="empty-text">เปิดตลาดในเกม (เมนูตลาดกลาง) แล้วกด “รีเฟรช” ที่มุมขวาบน</p>
+        </div>
+      </section>
+
+      <aside class="pb-detail" aria-label="รายละเอียดไอเทม">
+        <div class="pb-detail-empty" id="detail-empty">
+          <strong>เลือกไอเทมจากรายการ</strong>
+          <p>ดูราคากลาง ช่วงราคา กราฟ 7 วัน ประกาศขาย สกิล/พาสซีฟจากวิกิ และตั้งเป้าแจ้งเตือนได้</p>
+        </div>
+
+        <div class="pb-detail-body" id="detail-body" hidden>
+          <div class="pb-detail-head">
+            <div class="pb-detail-titles">
+              <h2 id="d-name"></h2>
+              <p id="d-kind"></p>
+            </div>
+            <button class="btn" id="watch-toggle" type="button">เฝ้าราคา</button>
+          </div>
+
+          <div class="pb-owned" id="owned-box" hidden>
+            <span id="owned-text"></span>
+          </div>
+
+          <div class="pb-watch-box" id="watch-box" hidden>
+            <label for="d-target">แจ้งเตือนเมื่อถูกสุด ≤</label>
+            <div class="pb-watch-row">
+              <input id="d-target" type="number" min="1" step="1" inputmode="numeric" placeholder="เช่น 12000" />
+              <span class="pb-watch-state" id="d-target-state"></span>
+            </div>
+          </div>
+
+          <div class="pb-stats" id="d-stats"></div>
+
+          <section class="pb-chart-box">
+            <h3>กราฟราคา <span id="chart-range"></span></h3>
+            <div class="pb-chart" id="chart"></div>
+            <p class="pb-chart-note" id="chart-note"></p>
+          </section>
+
+          <section class="pb-listings-box">
+            <h3>ประกาศขายในตลาด <span id="listings-count"></span></h3>
+            <ul class="pb-listings" id="d-listings"></ul>
+            <p class="pb-listings-empty" id="listings-empty" hidden>ไม่มีประกาศของไอเทมนี้ในหน้าตลาดที่อ่านได้</p>
+          </section>
+
+          <section class="pb-wiki-box">
+            <h3>รายละเอียดจากวิกิเกม <span>สกิลเสริม · พาสซีฟ · ค่าพื้นฐาน</span></h3>
+            <p class="pb-wiki-note" id="wiki-note">เลือกไอเทมเพื่อโหลดรายละเอียด</p>
+            <iframe id="wiki-frame" class="pb-wiki-frame" sandbox="allow-same-origin" title="รายละเอียดไอเทมจากวิกิ" hidden></iframe>
+          </section>
+        </div>
+      </aside>
+    </main>
+
+    <footer class="pb-foot">
+      อ่านเฉพาะข้อมูลที่ตลาดในเกมโหลดไว้แล้ว · ไม่ซื้อ/ขาย/กดปุ่มในเกม · รายการเฝ้าราคาเก็บในเครื่องนี้
+    </footer>
+
+    <script src="pricebook.js" defer></script>
+  </body>
+</html>

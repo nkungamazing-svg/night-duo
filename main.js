@@ -60,7 +60,7 @@ const WIKI_LOREBOOK_URL = 'https://play.nightcamp.app/wiki/lorebook.html';
 const PLANNER_URL = 'https://zynnlolgaming.github.io/nightcamp-planner/';
 const MANUAL_URL = 'https://wikimer.pages.dev/';
 const BUILD_LAB_URL = 'https://wikimer.pages.dev/lab/';
-const TOOL_NAMES = ['wiki', 'planner', 'manual', 'help', 'telemetry', 'lab', 'lab2', 'lab3'];
+const TOOL_NAMES = ['wiki', 'planner', 'manual', 'help', 'telemetry', 'pricebook', 'lab', 'lab2', 'lab3'];
 
 const SLOT_COUNT = 3;
 
@@ -76,11 +76,11 @@ let metricsTimer = null;
 const slots = [];
 const slotRects = Array(SLOT_COUNT).fill(null);
 const slotHeaderRects = Array(SLOT_COUNT).fill(null);
-const toolViews = { wiki: null, planner: null, manual: null };
+const toolViews = { wiki: null, planner: null, manual: null, pricebook: null };
 let activeWorkspace = 'games';
-const toolRects = { wiki: null, planner: null, manual: null };
-const toolHeaderRects = { wiki: null, planner: null, manual: null };
-const visibleTools = { wiki: false, planner: false, manual: false };
+const toolRects = { wiki: null, planner: null, manual: null, pricebook: null };
+const toolHeaderRects = { wiki: null, planner: null, manual: null, pricebook: null };
+const visibleTools = { wiki: false, planner: false, manual: false, pricebook: false };
 let frontToolView = 'wiki';
 let frontOverlay = { type: 'game', index: 0 };
 const viewZOrder = [];
@@ -92,6 +92,10 @@ const botPanelWindows = Array(SLOT_COUNT).fill(null);
 // Wiki lookup popup (Ctrl+D)
 let wikiPopup = null;
 let wikiPinned = true;
+
+// สมุดราคาตลาด (อ่านเฉพาะข้อมูลที่เกมโหลดไว้แล้ว — ไม่ซื้อ/ขาย/กดปุ่มในเกม)
+let pricebookWatch = null;
+let pricebookLastSnapshot = null;
 let lastSlotFocus = 0;
 let wikiLookupSeq = 0;
 let wikiNavigateSeq = 0;
@@ -187,7 +191,7 @@ app.on('web-contents-created', (_event, contents) => {
   contents.on('did-finish-load', () => applyThemeTo(contents));
 });
 const TOOL_IDLE_CLOSE_MS = 10 * 60 * 1000;
-const toolIdleTimers = { wiki: null, planner: null, manual: null };
+const toolIdleTimers = { wiki: null, planner: null, manual: null, pricebook: null };
 
 const updateState = {
   status: 'idle',
@@ -3274,7 +3278,7 @@ function activateWorkspace(workspace) {
 function createToolView(tool, targetUrl) {
   if (!TOOL_NAMES.includes(tool)) return null;
   if (toolViews[tool]) return toolViews[tool];
-  const destination = tool === 'help' || tool === 'telemetry'
+  const destination = tool === 'help' || tool === 'telemetry' || tool === 'pricebook'
     ? ''
     : tool === 'planner'
       ? PLANNER_URL
@@ -3286,7 +3290,9 @@ function createToolView(tool, targetUrl) {
   const view = new WebContentsView({ webPreferences: {
     preload: path.join(__dirname, tool === 'help'
       ? 'help-preload.js'
-      : tool === 'telemetry' ? path.join('telemetry', 'panel-preload.js') : 'tool-content-preload.js'),
+      : tool === 'telemetry'
+        ? path.join('telemetry', 'panel-preload.js')
+        : tool === 'pricebook' ? 'pricebook-preload.js' : 'tool-content-preload.js'),
     contextIsolation: true,
     nodeIntegration: false,
     sandbox: true
@@ -3317,9 +3323,11 @@ function createToolView(tool, targetUrl) {
   });
   entry.loadPromise = (tool === 'help'
     ? view.webContents.loadFile(path.join(__dirname, 'help.html'))
-    : tool === 'telemetry'
-      ? view.webContents.loadURL('nc-telemetry://app/panel.html')
-      : view.webContents.loadURL(destination)).catch(() => {
+    : tool === 'pricebook'
+      ? view.webContents.loadFile(path.join(__dirname, 'pricebook.html'))
+      : tool === 'telemetry'
+        ? view.webContents.loadURL('nc-telemetry://app/panel.html')
+        : view.webContents.loadURL(destination)).catch(() => {
     /* หน้าเว็บโหลดไม่ขึ้น: ปล่อยให้หน้า error ของ Chromium แสดงในแท็บ */
   });
   return entry;
@@ -3542,6 +3550,299 @@ function ensureWikiPopup() {
 function closeWikiPopup() {
   if (wikiPopup && !wikiPopup.isDestroyed()) wikiPopup.close();
   wikiPopup = null;
+}
+
+/* ------------------------------------------------------------------ */
+/* สมุดราคาตลาด (Price Book)                                          */
+/* ------------------------------------------------------------------ */
+
+// อ่าน state ที่ตลาดในเกมโหลดอยู่แล้ว (การ์ด/ราคากลาง/ยอดขาย/กราฟ)
+// ทำงานใน MAIN world ของหน้าเกม แต่ไม่เรียก RPC และไม่แตะ UI ของเกม
+const MARKET_SNAPSHOT_SCRIPT = `(() => {
+  const N = window.NC;
+  if (!N || !N.CMarket || typeof N.CMarket.state !== 'function') return { ok: false, reason: 'no-game' };
+  let S = null;
+  try { S = N.CMarket.state(); } catch (error) { S = null; }
+  if (!S) return { ok: false, reason: 'no-market' };
+  const num = (value) => (Number.isFinite(Number(value)) ? Number(value) : null);
+  const nameOf = (k, id) => { try { return String(N.CMarket.nameOf(k, id) || '').trim(); } catch (error) { return ''; } };
+  const kindOf = (k, id) => { try { return String(N.CMarket.kindWord(k, id) || '').trim(); } catch (error) { return ''; } };
+  const split = (key) => {
+    const text = String(key || '');
+    const at = text.indexOf(':');
+    return at < 0 ? { k: '', id: text } : { k: text.slice(0, at), id: text.slice(at + 1) };
+  };
+  const items = new Map();
+  const add = (key) => {
+    if (!key || items.has(key)) return items.get(key) || null;
+    const { k, id } = split(key);
+    const rec = {
+      key, k, id, name: nameOf(k, id) || id, kind: kindOf(k, id),
+      median: null, low: null, high: null, last: null, lastAt: 0,
+      sales: 0, pieces: 0, cheapest: null, forSale: 0, listings: 0, sellers: 0,
+      grade: null, ref: null, avg: null, before: null, hot: false
+    };
+    items.set(key, rec);
+    return rec;
+  };
+  const cards = Array.isArray(S.res && S.res.cards) ? S.res.cards : [];
+  for (const card of cards) {
+    const rec = add(card && card.key);
+    if (!rec) continue;
+    rec.cheapest = num(card.cheapest);
+    rec.forSale = num(card.n) || 0;
+    rec.listings = num(card.listings) || 0;
+    rec.sellers = num(card.sellers) || 0;
+    rec.grade = num(card.g);
+    rec.ref = num(card.ref);
+  }
+  const med = S.med && typeof S.med === 'object' ? S.med : {};
+  for (const [key, stat] of Object.entries(med)) {
+    if (!stat || typeof stat !== 'object') continue;
+    const rec = add(key);
+    if (!rec) continue;
+    rec.median = num(stat.median);
+    rec.low = num(stat.low);
+    rec.high = num(stat.high);
+    rec.last = num(stat.last);
+    rec.lastAt = num(stat.lastAt) || 0;
+    rec.sales = num(stat.sales) || rec.sales;
+    rec.pieces = num(stat.pieces) || rec.pieces;
+  }
+  const hot = Array.isArray(S.hot) ? S.hot : [];
+  for (const row of hot) {
+    const rec = add(row && row.key);
+    if (!rec) continue;
+    rec.hot = true;
+    if (!rec.sales) rec.sales = num(row.sales) || 0;
+    if (rec.median == null) rec.median = num(row.avg);
+    if (!rec.forSale && row.open) rec.forSale = num(row.open.pieces) || 0;
+    if (!rec.listings && row.open) rec.listings = num(row.open.listings) || 0;
+    if (rec.cheapest == null && row.open) rec.cheapest = num(row.open.cheapest);
+    rec.avg = num(row.avg);
+    rec.before = num(row.before);
+  }
+  const list = Array.isArray(S.list) ? S.list : [];
+  const listings = [];
+  for (const row of list.slice(0, 200)) {
+    if (!row) continue;
+    const key = row.k && row.itemId ? row.k + ':' + row.itemId : null;
+    const rec = key ? add(key) : null;
+    listings.push({
+      key,
+      seller: String(row.seller || ''),
+      price: num(row.price),
+      n: num(row.n) || 0,
+      state: String(row.state || ''),
+      expires: num(row.expires) || 0,
+      taxPct: num(row.taxPct),
+      grade: row.copy ? num(row.copy.g) : null,
+      score: num(row.sc),
+      at: num(row.at) || 0
+    });
+    if (rec && rec.cheapest == null) rec.cheapest = num(row.price);
+  }
+  const charts = {};
+  const chartSrc = S.charts && typeof S.charts === 'object' ? S.charts : {};
+  for (const [chartKey, entry] of Object.entries(chartSrc)) {
+    const view = entry && entry.v ? entry.v : null;
+    if (!view || !Array.isArray(view.buckets)) continue;
+    const key = view.key || chartKey.split('|')[0];
+    charts[key] = {
+      range: String(view.range || ''),
+      step: num(view.step),
+      from: num(view.from),
+      buckets: view.buckets.slice(0, 240).map((bucket) => ({
+        t: num(bucket.t) || 0,
+        avg: num(bucket.avg),
+        lo: num(bucket.lo),
+        hi: num(bucket.hi),
+        n: num(bucket.n) || 0
+      }))
+    };
+  }
+  // แค็ตตาล็อกทั้งเกม: ค้นหา/เฝ้าราคาไอเทมที่ยังไม่มีใครขายได้
+  const catalog = [];
+  const seenCatalog = new Set();
+  const pushCatalog = (k, id, name) => {
+    const key = k + ':' + id;
+    if (!id || seenCatalog.has(key)) return;
+    seenCatalog.add(key);
+    catalog.push({ key, name: String(name || '').trim() || id });
+  };
+  const addDict = (k, dict) => {
+    if (!dict || typeof dict !== 'object') return;
+    for (const [id, row] of Object.entries(dict)) {
+      const name = row && typeof row === 'object'
+        ? (row.name || row.th || row.title || row.label || '')
+        : '';
+      pushCatalog(k, id, name);
+    }
+  };
+  addDict('item', N.ITEMS);
+  addDict('mat', N.MATERIALS);
+  addDict('rune', N.BL && N.BL.RUNES);
+  // ของในกระเป๋าตัวละคร (อ่านอย่างเดียว) เอาไว้เทียบมูลค่า
+  const inventory = [];
+  try {
+    const entries = N.Inv && typeof N.Inv.entries === 'function' ? N.Inv.entries() : [];
+    for (const entry of Array.isArray(entries) ? entries : []) {
+      if (!entry || !entry.id) continue;
+      const k = entry.kind === 'mat' ? 'mat' : entry.kind === 'pot' ? 'pot' : entry.kind === 'rune' ? 'rune' : 'item';
+      inventory.push({
+        key: k + ':' + entry.id,
+        k,
+        id: String(entry.id),
+        name: String(entry.name || (entry.M && entry.M.name) || entry.id),
+        n: num(entry.n) || 0,
+        npc: num(entry.val) || 0,
+        kind: String(entry.kind || '')
+      });
+    }
+  } catch (error) {
+    /* กระเป๋าอ่านไม่ได้: ปล่อยว่าง */
+  }
+  const all = [...items.values()];
+  return {
+    ok: true,
+    at: Date.now(),
+    source: 'game',
+    total: num(S.res && S.res.total) || 0,
+    pages: num(S.pages) || 0,
+    range: String(S.range || ''),
+    filter: S.f && typeof S.f === 'object' ? { sort: String(S.f.sort || ''), q: String(S.f.q || '') } : null,
+    items: all.slice(0, 4000),
+    catalog: catalog.slice(0, 6000),
+    inventory: inventory.slice(0, 400),
+    listings,
+    charts,
+    gameWatch: Array.isArray(S.watch) ? S.watch.slice(0, 60).map((row) => String((row && row.key) || row || '')) : []
+  };
+})()`;
+
+async function readMarketSnapshot() {
+  const order = [];
+  if (Number.isInteger(lastSlotFocus) && slots[lastSlotFocus]) order.push(lastSlotFocus);
+  for (const slot of slots) {
+    if (slot && !order.includes(slot.index)) order.push(slot.index);
+  }
+  let empty = null;
+  for (const index of order) {
+    const slot = slots[index];
+    if (!slot || !slot.wc || slot.wc.isDestroyed() || slot.error || slot.sleeping) continue;
+    try {
+      const result = await withTimeout(slot.wc.executeJavaScript(MARKET_SNAPSHOT_SCRIPT, false), 4000, null);
+      if (result && result.ok) {
+        if (Array.isArray(result.items) && result.items.length) {
+          pricebookLastSnapshot = result;
+          return { ...result, slot: index, slotName: slot.headerName || `จอ #${index + 1}` };
+        }
+        empty = { ...result, slot: index, slotName: slot.headerName || `จอ #${index + 1}` };
+      }
+    } catch {
+      /* จอนี้ยังอ่านไม่ได้ */
+    }
+  }
+  // ไม่มีไอเทม: คืน snapshot ล่าสุดที่เคยอ่านได้ เพื่อไม่ให้หน้าต่างว่างเปล่า
+  if (empty) return empty;
+  if (pricebookLastSnapshot) return { ...pricebookLastSnapshot, stale: true };
+  return { ok: false, reason: 'closed' };
+}
+
+function pricebookFile() {
+  return path.join(app.getPath('userData'), 'pricebook.json');
+}
+
+function normalizeWatchRow(row) {
+  if (!row || typeof row !== 'object') return null;
+  const key = String(row.key || '').trim();
+  if (!key || key.length > 160) return null;
+  const target = Number(row.target);
+  return {
+    key,
+    name: String(row.name || key).slice(0, 120),
+    kind: String(row.kind || '').slice(0, 40),
+    target: Number.isFinite(target) && target > 0 ? Math.round(target) : 0,
+    addedAt: Number(row.addedAt) || 0
+  };
+}
+
+function loadPricebookWatch() {
+  if (pricebookWatch) return pricebookWatch;
+  const empty = { watch: [], updatedAt: 0 };
+  try {
+    const raw = JSON.parse(fs.readFileSync(pricebookFile(), 'utf8'));
+    const watch = Array.isArray(raw.watch)
+      ? raw.watch.map(normalizeWatchRow).filter(Boolean).slice(0, 80)
+      : [];
+    pricebookWatch = { watch, updatedAt: Number(raw.updatedAt) || 0 };
+  } catch {
+    pricebookWatch = empty;
+  }
+  return pricebookWatch;
+}
+
+function savePricebookWatch(rows) {
+  const watch = (Array.isArray(rows) ? rows : []).map(normalizeWatchRow).filter(Boolean).slice(0, 80);
+  pricebookWatch = { watch, updatedAt: Date.now() };
+  try {
+    fs.mkdirSync(path.dirname(pricebookFile()), { recursive: true });
+    writeJsonAtomic(pricebookFile(), pricebookWatch);
+  } catch (error) {
+    appendLog('pricebook.log', `บันทึกรายการเฝ้าราคาไม่สำเร็จ: ${(error && error.message) || error}`);
+  }
+  return pricebookWatch;
+}
+
+const marketWikiCache = new Map();
+
+// ดึงรายละเอียดไอเทมจากวิกิ (สกิลเสริม/พาสซีฟ) มาแสดงในสมุดราคา
+async function readMarketWiki(expect) {
+  const key = String((expect && expect.key) || '').trim();
+  const name = String((expect && expect.name) || '').trim();
+  const id = String((expect && expect.id) || (key ? key.split(':').slice(1).join(':') : '')).trim();
+  const kindKey = String((expect && expect.kindKey) || '').trim();
+  const kindText = String((expect && expect.kindText) || '').trim();
+  const isCard = kindText.includes('การ์ด');
+  if (!name && !id) return { ok: false, reason: 'empty' };
+  const cached = key ? marketWikiCache.get(key) : null;
+  if (cached && Date.now() - cached.at < 10 * 60 * 1000) return cached.value;
+  try {
+    const search = await searchWiki(name || id);
+    const rows = [];
+    if (search && search.exact) rows.push(search.exact);
+    if (search && Array.isArray(search.results)) rows.push(...search.results);
+    const shortId = (row) => String((row && row.sourceId) || '').split(':').pop();
+    const pick = rows.find((row) => row && id && shortId(row) === id)
+      || rows.find((row) => row && name && String(row.name || '').trim() === name)
+      || rows[0]
+      || null;
+    if (!pick || !pick.url) return { ok: false, reason: 'not-found' };
+    const panel = await withTimeout(readWikiPanel(pick.url, {
+      name: pick.name,
+      nameThai: pick.nameThai,
+      id: id || pick.sourceId,
+      icon: pick.icon,
+      kind: isCard ? 'card' : kindKey === 'mat' ? 'material' : kindKey === 'rune' ? 'rune' : undefined,
+      card: isCard
+    }), 25000, null);
+    if (!panel) return { ok: false, reason: 'timeout' };
+    const value = {
+      ok: true,
+      url: pick.url,
+      title: pick.name || name,
+      html: panel.html,
+      styles: panel.styles,
+      fonts: panel.fonts
+    };
+    if (key) {
+      marketWikiCache.set(key, { at: Date.now(), value });
+      if (marketWikiCache.size > 120) marketWikiCache.delete(marketWikiCache.keys().next().value);
+    }
+    return value;
+  } catch (error) {
+    return { ok: false, reason: 'error', message: String((error && error.message) || error || '') };
+  }
 }
 
 function openTelemetryPopout(tabId) {
@@ -4958,7 +5259,7 @@ function registerIpc() {
     const entry = toolViews[tool];
     if (!TOOL_NAMES.includes(tool) || !entry || !entry.headerView || event.sender !== entry.headerView.webContents) return;
     const action = String(payload.action || '');
-    const tabMatch = action.match(/^tab:(wiki|planner|manual|help|telemetry)$/);
+    const tabMatch = action.match(/^tab:(wiki|planner|manual|help|telemetry|pricebook)$/);
     if (tabMatch) {
       sendToMain('tool:tab-select', tabMatch[1]);
       return;
@@ -4975,7 +5276,7 @@ function registerIpc() {
   // native menu for tools (appears above BrowserViews)
   ipcMain.on('tools:show-menu', () => {
     if (!mainWindow || mainWindow.isDestroyed()) return;
-    const labels = { wiki: 'วิกิเกม', planner: 'จำลองบิ้ว', manual: 'คู่มือ by JAMESMER', help: 'คู่มือการใช้งาน', telemetry: 'เทเลเมทรี' };
+    const labels = { wiki: 'วิกิเกม', planner: 'จำลองบิ้ว', manual: 'คู่มือ by JAMESMER', help: 'คู่มือการใช้งาน', telemetry: 'เทเลเมทรี', pricebook: 'สมุดราคาตลาด' };
     const menu = Menu.buildFromTemplate(TOOL_NAMES.map((name) => ({
       label: labels[name] || name,
       click: () => sendToMain('tool:tab-select', name)
@@ -5018,6 +5319,21 @@ function registerIpc() {
   });
 
   ipcMain.on('wiki:popup-close', () => closeWikiPopup());
+
+  ipcMain.handle('market:snapshot', () => readMarketSnapshot());
+  ipcMain.handle('market:watch:get', () => loadPricebookWatch());
+  ipcMain.handle('market:watch:set', (_event, rows) => savePricebookWatch(rows));
+  ipcMain.handle('market:wiki', (_event, expect) => readMarketWiki(expect && typeof expect === 'object' ? expect : null));
+  ipcMain.on('market:notify', (_event, payload) => {
+    const title = String((payload && payload.title) || 'สมุดราคาตลาด').slice(0, 80);
+    const body = String((payload && payload.body) || '').slice(0, 240);
+    if (!body) return;
+    try {
+      if (Notification.isSupported()) new Notification({ title, body }).show();
+    } catch {
+      /* แจ้งเตือนระบบไม่พร้อม */
+    }
+  });
 
   ipcMain.on('wiki:resize', (_event, desired) => {
     if (!wikiPopup || wikiPopup.isDestroyed()) return;

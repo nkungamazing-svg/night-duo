@@ -7,10 +7,11 @@ const bridge = window.api;
 const helperQuery = new URLSearchParams(location.search);
 const helperPanelMode = helperQuery.get('helper') === '1';
 const helperPanelIndex = Math.max(0, Math.min(SLOT_COUNT - 1, Number(helperQuery.get('slot')) || 0));
-const TOOL_KEYS = ['wiki', 'planner', 'manual', 'help', 'telemetry', 'lab', 'lab2', 'lab3'];
+const TOOL_KEYS = ['wiki', 'planner', 'manual', 'help', 'telemetry', 'pricebook', 'lab', 'lab2', 'lab3'];
 
 function toolLabel(name) {
   if (name === 'telemetry') return 'เทเลเมทรี';
+  if (name === 'pricebook') return 'สมุดราคา';
   if (name === 'lab') return 'Lab 1';
   if (name === 'lab2') return 'Lab 2';
   if (name === 'lab3') return 'Lab 3';
@@ -58,8 +59,8 @@ function loadUi() {
       windows,
       mode: ['split', 'left', 'right', 'free'].includes(raw.mode) ? raw.mode : 'split',
       muted: Array.from({ length: SLOT_COUNT }, (_, i) => Boolean(raw.muted?.[i])),
-      selectedTool: ['wiki', 'planner', 'manual', 'help', 'telemetry'].includes(raw.selectedTool) ? raw.selectedTool : 'wiki',
-      detachedTools: { wiki: Boolean(raw.detachedTools?.wiki), planner: Boolean(raw.detachedTools?.planner), manual: Boolean(raw.detachedTools?.manual), help: Boolean(raw.detachedTools?.help), telemetry: Boolean(raw.detachedTools?.telemetry) },
+      selectedTool: ['wiki', 'planner', 'manual', 'help', 'telemetry', 'pricebook'].includes(raw.selectedTool) ? raw.selectedTool : 'wiki',
+      detachedTools: { wiki: Boolean(raw.detachedTools?.wiki), planner: Boolean(raw.detachedTools?.planner), manual: Boolean(raw.detachedTools?.manual), help: Boolean(raw.detachedTools?.help), telemetry: Boolean(raw.detachedTools?.telemetry), pricebook: Boolean(raw.detachedTools?.pricebook) },
       toolWindows: raw.toolWindows && typeof raw.toolWindows === 'object' ? raw.toolWindows : null,
       initialized: raw.initialized === true,
       screenLayoutVersion: raw.screenLayoutVersion === 2 ? 2 : 1
@@ -104,15 +105,16 @@ const state = {
   timelineOpen: false,
   helpOpen: false,
   overlayDrag: null,
-  tools: { wiki: false, planner: false, manual: false, help: false, telemetry: false },
+  tools: { wiki: false, planner: false, manual: false, help: false, telemetry: false, pricebook: false },
   selectedTool: savedUi.selectedTool || 'wiki',
-  detachedTools: { wiki: false, planner: false, manual: false, help: false, telemetry: false, ...(savedUi.detachedTools || {}) },
+  detachedTools: { wiki: false, planner: false, manual: false, help: false, telemetry: false, pricebook: false, ...(savedUi.detachedTools || {}) },
   toolWindows: {
     wiki: { x: 0.08, y: 0.08, w: 0.48, h: 0.72 },
     planner: { x: 0.28, y: 0.13, w: 0.6, h: 0.7 },
     manual: { x: 0.18, y: 0.08, w: 0.64, h: 0.82 },
     help: { x: 0.14, y: 0.08, w: 0.56, h: 0.76 },
     telemetry: { x: 0.06, y: 0.06, w: 0.5, h: 0.86 },
+    pricebook: { x: 0.08, y: 0.06, w: 0.6, h: 0.86 },
     ...(savedUi.toolWindows || {})
   },
   frontTool: 'wiki',
@@ -342,7 +344,7 @@ function renderTopbar() {
   renderWorkspaceTabs();
 }
 
-const TOOL_LABELS = { wiki: 'วิกิเกม', planner: 'จำลองบิ้ว', manual: 'คู่มือ by JAMESMER', help: 'คู่มือการใช้งาน', telemetry: 'เทเลเมทรี', lab: 'Lab 1', lab2: 'Lab 2', lab3: 'Lab 3' };
+const TOOL_LABELS = { wiki: 'วิกิเกม', planner: 'จำลองบิ้ว', manual: 'คู่มือ by JAMESMER', help: 'คู่มือการใช้งาน', telemetry: 'เทเลเมทรี', pricebook: 'สมุดราคาตลาด', lab: 'Lab 1', lab2: 'Lab 2', lab3: 'Lab 3' };
 
 function renderWorkspaceTabs() {
   const root = els.workspaceTabs;

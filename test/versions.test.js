@@ -55,7 +55,7 @@ test('installer bundles the Task Manager preload', () => {
 });
 
 test('every app HTML page declares a Content-Security-Policy', () => {
-  for (const file of ['index.html', 'help.html', 'slot-header.html', 'wiki.html', 'telemetry/panel.html']) {
+  for (const file of ['index.html', 'help.html', 'slot-header.html', 'wiki.html', 'pricebook.html', 'telemetry/panel.html']) {
     assert.match(read(file), /Content-Security-Policy/i, `${file} is missing CSP`);
   }
 });
