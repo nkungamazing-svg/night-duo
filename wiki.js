@@ -20,6 +20,7 @@ const state = {
   panelKey: '',
   panelSeq: 0,
   game: null,
+  candidates: [],
   seq: 0
 };
 
@@ -30,6 +31,8 @@ const els = {
   close: document.getElementById('btn-close'),
   source: document.querySelector('.source'),
   sourceText: document.getElementById('source-text'),
+  detected: document.getElementById('detected'),
+  detectedList: document.getElementById('detected-list'),
   body: document.querySelector('.pop-body'),
   loading: document.getElementById('loading'),
   error: document.getElementById('error'),
@@ -65,7 +68,8 @@ function sourceLabel() {
     case 'selection':
       return 'จากข้อความที่เลือกในเกม';
     case 'hover':
-      return 'จากไอเทมที่เปิด/ชี้อยู่ในเกม';
+    case 'game':
+      return 'ตรวจพบจากไอเทมที่เปิด/ชี้อยู่ในเกม';
     case 'clipboard':
       return 'จากข้อความใน Clipboard';
     case 'typed':
@@ -73,6 +77,9 @@ function sourceLabel() {
     case 'reading':
       return 'กำลังอ่านไอเทมจากหน้าจอ…';
     case 'none':
+      if (Array.isArray(state.candidates) && state.candidates.length) {
+        return 'ตรวจพบไอเทมในหน้าจอ — เลือกจากรายการด้านล่าง หรือพิมพ์ชื่อเอง';
+      }
       if (state.clipboardIgnored) {
         return 'ไม่พบไอเทมที่ชี้ในเกม — ไม่ดึง Clipboard ที่ค้างอยู่ (กด Ctrl+V เพื่อวางชื่อไอเทม)';
       }
@@ -86,6 +93,33 @@ function sourceLabel() {
 
 function updateClear() {
   els.clear.hidden = els.q.value.length === 0;
+}
+
+// รายชื่อไอเทมที่อ่านได้จากหน้าเกม (แบบเดียวกับเทเลเมทรี) ให้กดเลือกได้เลย
+// โดยไม่ต้องพิมพ์ชื่อเอง — แสดงเฉพาะตอนที่ยังไม่ได้ค้นอะไร
+function renderCandidates() {
+  const el = els.detected;
+  const list = els.detectedList;
+  if (!el || !list) return;
+  const names = Array.isArray(state.candidates) ? state.candidates : [];
+  const show = names.length > 0 && !state.exact && !state.loading && !state.error;
+  el.hidden = !show;
+  list.innerHTML = '';
+  if (!show) return;
+  for (const name of names) {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'detected-chip';
+    chip.textContent = name;
+    chip.title = `ค้นหา ${name}`;
+    chip.addEventListener('click', () => {
+      els.q.value = name;
+      updateClear();
+      state.source = 'hover';
+      runSearch(name);
+    });
+    list.append(chip);
+  }
 }
 
 function applyPin() {
@@ -502,10 +536,11 @@ function render() {
   els.source.classList.toggle('is-clipboard', state.source === 'clipboard');
   els.source.classList.toggle(
     'is-selection',
-    state.source === 'selection' || state.source === 'hover'
+    state.source === 'selection' || state.source === 'hover' || state.source === 'game'
   );
 
   els.cacheNote.textContent = state.cached ? 'แคชผลลัพธ์' : '';
+  renderCandidates();
 }
 
 /* ------------------------------------------------------------------ */
@@ -660,6 +695,7 @@ function applyLookup(payload) {
     state.loading = true;
     state.error = '';
     state.game = null;
+    state.candidates = [];
     state.clipboardIgnored = false;
     state.exact = null;
     state.results = [];
@@ -674,6 +710,7 @@ function applyLookup(payload) {
 
   state.source = payload.source || 'none';
   state.game = payload.details || null;
+  state.candidates = Array.isArray(payload.candidates) ? payload.candidates : [];
   state.clipboardIgnored = Boolean(payload.clipboardIgnored);
   els.q.value = payload.query || '';
   updateClear();

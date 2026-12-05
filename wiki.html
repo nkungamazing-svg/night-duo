@@ -86,7 +86,12 @@
 
       <div class="source">
         <span class="src-dot"></span>
-        <span id="source-text">พิมพ์ชื่อไอเทมเพื่อค้นหา</span>
+        <span id="source-text" aria-live="polite">พิมพ์ชื่อไอเทมเพื่อค้นหา</span>
+      </div>
+
+      <div class="detected" id="detected" hidden>
+        <span class="detected-label">ไอเทมที่กำลังดูอยู่</span>
+        <div class="detected-list" id="detected-list"></div>
       </div>
 
       <main class="pop-body">

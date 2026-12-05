@@ -3475,8 +3475,8 @@ function ensureWikiPopup() {
   const cursor = screen.getCursorScreenPoint();
   const display = screen.getDisplayNearestPoint(cursor);
   const area = display.workArea;
-  const width = 408;
-  const height = 570;
+  const width = 424;
+  const height = 600;
   const x = Math.max(area.x + 8, Math.min(cursor.x + 16, area.x + area.width - width - 8));
   const y = Math.max(area.y + 8, Math.min(cursor.y + 16, area.y + area.height - height - 8));
 
@@ -3976,7 +3976,7 @@ function readGameTextInPage() {
 }
 async function readGameText(slot) {
   if (!slot || !slot.wc || slot.wc.isDestroyed() || slot.error) {
-    return { text: '', source: 'none' };
+    return { text: '', source: 'none', candidates: [], details: null };
   }
 
   // เกมเป็น Canvas: ลองอ่านข้อความที่เลือก/ไอเทมที่ชี้อยู่ก่อน ถ้าไม่ได้ค่อยใช้ Clipboard
@@ -3985,16 +3985,17 @@ async function readGameText(slot) {
   try {
     const result = await withTimeout(slot.wc.executeJavaScript(script, false), 2600, null);
     const details = result && result.details ? result.details : null;
+    const candidates = result && Array.isArray(result.candidates) ? result.candidates.slice(0, 6) : [];
     if (result && result.text) {
       const text = String(result.text).slice(0, 80);
       if (await isKnownItemName(text)) {
-        return { text, source: result.source === 'selection' ? 'selection' : 'hover', details };
+        return { text, source: result.source === 'selection' ? 'selection' : 'hover', details, candidates };
       }
     }
-    if (result && Array.isArray(result.candidates)) {
-      for (const candidate of result.candidates.slice(0, 6)) {
+    if (candidates.length) {
+      for (const candidate of candidates) {
         if (await isKnownItemName(candidate)) {
-          return { text: String(candidate).slice(0, 80), source: 'hover', details };
+          return { text: String(candidate).slice(0, 80), source: 'hover', details, candidates };
         }
       }
     }
@@ -4002,7 +4003,7 @@ async function readGameText(slot) {
     /* อ่านหน้าเว็บไม่ได้ */
   }
 
-  return { text: '', source: 'none' };
+  return { text: '', source: 'none', candidates: [], details: null };
 }
 
 async function readGameTextWithOcr(slot) {
@@ -4084,7 +4085,14 @@ async function collectLookupText(slot) {
     return { text: clipboardText, source: 'clipboard' };
   }
 
-  return { text: '', source: 'none', clipboardIgnored: Boolean(clipboardText) };
+  // ไม่มีไอเทมที่ชี้ตรง ๆ แต่เจอแผง/การ์ดในเกม — ส่งรายชื่อที่อ่านได้ไปให้ผู้ใช้เลือก
+  return {
+    text: '',
+    source: 'none',
+    clipboardIgnored: Boolean(clipboardText),
+    candidates: Array.isArray(fromGame.candidates) ? fromGame.candidates : [],
+    details: fromGame.details || null
+  };
 }
 
 async function openWikiLookup(slotIndex) {
@@ -4093,31 +4101,42 @@ async function openWikiLookup(slotIndex) {
   ensureWikiPopup();
   const token = ++wikiLookupSeq;
   deliverWikiLookup({ stage: 'reading', token });
-  let itemName = '';
+  let found = { text: '', source: 'none', candidates: [], details: null };
   try {
-    const found = await collectLookupText(slot);
-    itemName = found.text;
+    found = (await collectLookupText(slot)) || found;
   } catch {
     /* ใช้ OCR ในเครื่องเป็นทางสำรอง */
   }
-  if (!itemName) itemName = await readGameTextWithOcr(slot);
-  if (!itemName) {
+  if (!found.text) {
+    const ocrText = await readGameTextWithOcr(slot);
+    if (ocrText) found = { ...found, text: ocrText, source: 'hover' };
+  }
+  if (!found.text) {
     const clipboardText = await readClipboardText();
     if (clipboardText && clipboardText !== clipboardBaseline && clipboardText !== lastAutoClipboard && await isKnownItemName(clipboardText)) {
-      itemName = clipboardText;
+      found = { ...found, text: clipboardText, source: 'clipboard', clipboardIgnored: false };
       lastAutoClipboard = clipboardText;
     }
   }
   if (token !== wikiLookupSeq) return;
+  const itemName = String(found.text || '');
   // ชื่อการ์ดในเกมมีคำว่า "การ์ด" นำหน้า — ค้นวิกิโดยไม่ต้องใส่คำนี้
-  const query = String(itemName || '').replace(/^(?:การ์ด|card)\s*/i, '').trim();
-  deliverWikiLookup({ stage: 'ready', token, query, source: 'game', details: null, clipboardIgnored: false });
+  const query = itemName.replace(/^(?:การ์ด|card)\s*/i, '').trim();
+  deliverWikiLookup({
+    stage: 'ready',
+    token,
+    query,
+    source: found.source || 'none',
+    details: found.details || null,
+    candidates: Array.isArray(found.candidates) ? found.candidates : [],
+    clipboardIgnored: Boolean(found.clipboardIgnored)
+  });
   if (wikiPopup && !wikiPopup.isDestroyed()) {
     if (wikiPopup.isMinimized()) wikiPopup.restore();
     wikiPopup.show();
     wikiPopup.focus();
   }
-  if (query) lastGameLookup = { index, text: itemName, source: 'game' };
+  if (query) lastGameLookup = { index, text: itemName, source: found.source === 'clipboard' ? 'clipboard' : 'game' };
 }
 
 /* ------------------------------------------------------------------ */
