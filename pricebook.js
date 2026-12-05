@@ -11,7 +11,7 @@ const state = {
   inventory: [],
   watch: [],
   query: '',
-  sort: 'discount',
+  sort: 'sales',
   cat: 'all',
   sub: 'all',
   view: 'market',
@@ -1004,6 +1004,10 @@ function selectItem(key) {
   state.selected = key;
   renderList();
   renderDetail();
+  // จอครึ่งเดียว: เปิดรายละเอียดเป็นแผงเต็มพื้นที่ พร้อมปุ่มกลับ
+  try {
+    if (window.matchMedia('(max-width: 1000px)').matches) document.body.classList.add('pb-show-detail');
+  } catch { /* ไม่รองรับ matchMedia */ }
   fetchPrices([key]);
 }
 
@@ -1154,6 +1158,11 @@ els.sort.addEventListener('change', () => {
 });
 
 els.auto.addEventListener('change', () => setAuto(els.auto.checked));
+
+const detailBack = document.getElementById('detail-back');
+if (detailBack) {
+  detailBack.addEventListener('click', () => document.body.classList.remove('pb-show-detail'));
+}
 
 els.alertClose.addEventListener('click', () => {
   els.alert.hidden = true;

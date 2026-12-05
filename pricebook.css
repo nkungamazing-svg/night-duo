@@ -900,18 +900,58 @@ input:focus-visible {
   display: none;
 }
 
-@media (max-width: 760px) {
+.pb-detail-back {
+  display: none;
+  margin: 0 0 10px;
+}
+
+/* จอครึ่งเดียว / หน้าต่างแคบ: รายการเต็มพื้นที่ แล้วเปิดรายละเอียดเป็นแผงทับ */
+@media (max-width: 1000px) {
   .pb-body {
     grid-template-columns: 1fr;
-    grid-template-rows: minmax(0, 1fr) minmax(0, 1.1fr);
+    grid-template-rows: minmax(0, 1fr);
+    position: relative;
   }
 
   .pb-list-wrap {
     border-right: 0;
-    border-bottom: 1px solid var(--line-soft);
+    border-bottom: 0;
+  }
+
+  .pb-detail {
+    position: absolute;
+    inset: 0;
+    display: none;
+    background: var(--bg);
+    border-left: 1px solid var(--line-soft);
+  }
+
+  .pb-show-detail .pb-detail {
+    display: block;
+  }
+
+  .pb-detail-back {
+    display: inline-flex;
+  }
+
+  .pb-toolbar,
+  .pb-statusline {
+    flex-wrap: wrap;
+    row-gap: 6px;
   }
 
   .pb-views {
     flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 700px) {
+  .pb-toolbar {
+    gap: 6px;
+  }
+
+  .pb-search {
+    order: 9;
+    flex-basis: 100%;
   }
 }
