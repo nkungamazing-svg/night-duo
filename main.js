@@ -5286,8 +5286,6 @@ function registerIpc() {
         if (action === 'reload' && !slot.sleeping) reloadSlot(slot);
     else if (action === 'mute' && !slot.sleeping) setSlotMuted(slot, !slot.muted);
     else if (action === 'helper') void setSlotHelper(slot, !slot.helperEnabled);
-    else if (action === 'telemetry') openTool('telemetry');
-    else if (action === 'tools') showToolsMenu();
     else if (action === 'sleep') setSlotSleep(slot, true);
     else if (action === 'hide') {
       // ซ่อนจาก header แยกจากสถานะหลับ เพื่อให้ซ่อนแถบที่ค้างอยู่ตอนหลับได้ด้วย
@@ -5358,6 +5356,15 @@ function registerIpc() {
     if (!slot || !slot.headerView || event.sender !== slot.headerView.webContents) return;
     focusSlot(index);
     const action = String(payload.action || '');
+    // ทางลัดจากแถบหัวจอ: สลับแท็บในหน้าต่างเครื่องมือ (ไม่ใช่ openTool ตรง ๆ)
+    if (action === 'telemetry') {
+      sendToMain('tool:tab-select', 'telemetry');
+      return;
+    }
+    if (action === 'tools') {
+      showToolsMenu();
+      return;
+    }
     if (action === 'export-build' || action === 'export-build:wiki') {
       void exportSlotBuild(slot, action.endsWith(':wiki') ? 'wiki' : 'lab');
       return;
