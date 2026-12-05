@@ -10,15 +10,18 @@ const path = require('path');
 const { pathToFileURL } = require('url');
 const { app } = require('electron');
 const { xpPctFor } = require('../lib/presence');
+const { writeJsonAtomic } = require('../lib/atomic');
 
 const HOOK_FILE = path.join(__dirname, 'main-hook.js');
 const MAX_SAVED_RUNS = 20;
+const MAX_SAVED_RUN_BYTES = 5 * 1024 * 1024;
 
 let hookSource = null;
 let EngineClass = null;
 let engineLoading = null;
 let runtime = { getSlots: () => [] };
 let logEvent = () => {};
+let openPopout = null;
 
 const entries = new Map(); // slot index -> { engine, enabled, autoStopped, connected, lastSeen }
 const autoWanted = new Set(); // จอที่ควรเปิดเก็บอัตโนมัติ (Rich Presence)
@@ -48,6 +51,7 @@ function hookSourceText() {
 function init(options = {}) {
   if (typeof options.getSlots === 'function') runtime = { getSlots: options.getSlots };
   if (typeof options.log === 'function') logEvent = options.log;
+  if (typeof options.openPopout === 'function') openPopout = options.openPopout;
 }
 
 function slots() {
@@ -66,23 +70,64 @@ function runsPath() {
   return path.join(app.getPath('userData'), 'telemetry-runs.json');
 }
 
+function isRecord(value) {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+// ไฟล์ saved runs อาจมาจากเวอร์ชันเก่าหรือถูกแก้ด้วยมือ: เก็บเฉพาะรูปร่างที่ panel ใช้ได้
+function normalizeSavedRun(raw) {
+  if (!isRecord(raw) || typeof raw.id !== 'string' || !raw.id.trim()) return null;
+  const createdAt = Number(raw.createdAt);
+  const elapsedMs = Number(raw.elapsedMs);
+  const hero = isRecord(raw.hero) ? raw.hero : {};
+  return {
+    id: raw.id.slice(0, 80),
+    label: String(raw.label || '').slice(0, 160),
+    createdAt: Number.isFinite(createdAt) ? createdAt : Date.now(),
+    map: typeof raw.map === 'string' ? raw.map.slice(0, 120) : '',
+    elapsedMs: Number.isFinite(elapsedMs) && elapsedMs >= 0 ? elapsedMs : 0,
+    hero: {
+      name: typeof hero.name === 'string' ? hero.name.slice(0, 80) : '',
+      lv: Number.isFinite(Number(hero.lv)) ? Number(hero.lv) : 0,
+      job: typeof hero.job === 'string' ? hero.job.slice(0, 80) : '',
+      weapon: typeof hero.weapon === 'string' ? hero.weapon.slice(0, 120) : '',
+      pas: Array.isArray(hero.pas)
+        ? hero.pas.filter(isRecord).slice(0, 20).map((p) => ({
+            name: typeof p.name === 'string' ? p.name.slice(0, 80) : '',
+            lv: Number.isFinite(Number(p.lv)) ? Number(p.lv) : 0
+          }))
+        : []
+    },
+    kpis: isRecord(raw.kpis) ? raw.kpis : {},
+    econ: isRecord(raw.econ) ? raw.econ : {},
+    skills: Array.isArray(raw.skills) ? raw.skills.filter(isRecord).slice(0, 2000) : [],
+    runes: Array.isArray(raw.runes) ? raw.runes.filter(isRecord).slice(0, 2000) : [],
+  };
+}
+
+function normalizeSavedRuns(list) {
+  if (!Array.isArray(list)) return [];
+  return list.map(normalizeSavedRun).filter(Boolean).slice(0, MAX_SAVED_RUNS);
+}
+
 function loadSavedRuns() {
   if (Array.isArray(savedRunsCache)) return savedRunsCache;
   savedRunsCache = [];
   try {
+    if (fs.statSync(runsPath()).size > MAX_SAVED_RUN_BYTES) return savedRunsCache;
     const raw = JSON.parse(fs.readFileSync(runsPath(), 'utf8'));
-    if (Array.isArray(raw)) savedRunsCache = raw.slice(0, MAX_SAVED_RUNS);
+    savedRunsCache = normalizeSavedRuns(raw);
   } catch {
-    /* ยังไม่เคยบันทึก */
+    /* ยังไม่เคยบันทึก หรือไฟล์เสีย: เริ่มจากรายการว่าง */
   }
   return savedRunsCache;
 }
 
 function persistSavedRuns(list) {
-  savedRunsCache = list;
+  const clean = normalizeSavedRuns(list);
+  savedRunsCache = clean;
   try {
-    fs.mkdirSync(path.dirname(runsPath()), { recursive: true });
-    fs.writeFileSync(runsPath(), `${JSON.stringify(list, null, 2)}\n`, 'utf8');
+    writeJsonAtomic(runsPath(), clean);
   } catch {
     /* เขียนไม่ได้: เก็บในหน่วยความจำ */
   }
@@ -226,9 +271,13 @@ function ensureTicker() {
       }
       if (!panel.visible) continue;
       sendSummary(panel, false);
+      // heartbeat ให้ panel รู้ว่า IPC ยังมีชีวิต แม้ยังไม่มีข้อมูลให้ส่ง
+      post(panel, { type: 'heartbeat', at: Date.now() });
     }
     if (!panels.size) scheduleIdleStop();
   }, 1000);
+  // ไม่ให้ timer กัน process ของ test/สคริปต์ไม่ให้จบ (Electron ยังทำงานปกติ)
+  ticker.unref?.();
 }
 
 function hasActiveCapture() {
@@ -259,6 +308,7 @@ function scheduleIdleStop() {
     }
     broadcastTabs();
   }, IDLE_STOP_MS);
+  idleStopTimer.unref?.();
 }
 
 function attachPanel(sender) {
@@ -338,9 +388,29 @@ function autoStart(index) {
   autoWanted.add(index);
   loadEngine().then(() => {
     const entry = ensureEntry(index);
-    entry.pinned = true;
+    // ถ้าผู้ใช้เปิด capture เองอยู่แล้ว อย่าตีตราว่าเป็น auto
+    // เพื่อไม่ให้การปิด Rich Presence ไปหยุด capture ที่ผู้ใช้ตั้งใจเปิด
+    if (!entry.enabled) entry.pinned = true;
     setCapture(index, true);
   }).catch(() => {});
+}
+
+// Rich Presence เปิด/ปิดแล้ว ต้องเปิด/หยุด capture อัตโนมัติตามไปด้วย
+// แต่ต้องไม่แตะ capture ที่ผู้ใช้เปิดเอง
+function setAutoCaptureEnabled(enabled) {
+  const next = Boolean(enabled);
+  if (!next) {
+    autoWanted.clear();
+    for (const [index, entry] of entries) {
+      if (entry && entry.enabled && entry.pinned) setCapture(index, false);
+    }
+    setTimeout(broadcastTabs, 150);
+    return;
+  }
+  for (const slot of slots()) {
+    if (slot && slot.wc && !slot.wc.isDestroyed()) autoStart(slot.index);
+  }
+  setTimeout(broadcastTabs, 150);
 }
 
 // เรียกเมื่อจอเกมโหลดใหม่: กลับสู่สแตนด์บายและล้างสถิติเดิม
@@ -404,6 +474,12 @@ async function handleCommand(sender, msg) {
     return;
   }
 
+  if (msg.cmd === 'openPopout') {
+    const popoutTab = Number(msg.tabId ?? panel.selectedTabId);
+    if (openPopout) openPopout(Number.isFinite(popoutTab) ? popoutTab : panel.selectedTabId);
+    return;
+  }
+
   await loadEngine().catch(() => {});
   const id = Number(msg.tabId ?? panel.selectedTabId);
   const entry = Number.isFinite(id) ? entries.get(id) || null : null;
@@ -433,8 +509,8 @@ async function handleCommand(sender, msg) {
   }
 
   if (msg.cmd === 'saveRun' && entry) {
-    const snapshot = entry.engine.createRunSnapshot(msg.label || '');
-    const list = [snapshot, ...loadSavedRuns()].slice(0, MAX_SAVED_RUNS);
+    const snapshot = entry.engine.createRunSnapshot(String(msg.label || '').trim().slice(0, 160));
+    const list = normalizeSavedRuns([snapshot, ...loadSavedRuns()]);
     persistSavedRuns(list);
     broadcastSavedRuns(snapshot.id);
     return;
@@ -531,6 +607,8 @@ module.exports = {
   resetSlot,
   setCapture,
   autoStart,
+  setAutoCaptureEnabled,
+  normalizeSavedRuns,
   handleCommand,
   detachPanel,
   tabsSnapshot,

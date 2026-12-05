@@ -12,12 +12,12 @@
     <header class="topbar">
       <div class="topbar-row1">
         <div class="tab-picker-wrap">
-          <span id="liveDot" class="dot offline" title="สถานะการเชื่อมต่อ"></span>
-          <select id="tabSelect" class="select tab-select" title="เลือกแท็บเกม"></select>
+          <span id="liveDot" class="dot offline" title="สถานะการเชื่อมต่อ" aria-label="สถานะการเชื่อมต่อ"></span>
+          <select id="tabSelect" class="select tab-select" title="เลือกแท็บเกม" aria-label="เลือกแท็บเกม"></select>
         </div>
         <div class="top-actions">
           <button id="btnToggleCapture" class="btn start-btn" title="เปิด/ปิดการเก็บข้อมูลแท็บนี้">▶ เปิด</button>
-          <button id="btnReset" class="btn icon-btn" title="รีเซ็ตสถิติรอบนี้">↺</button>
+          <button id="btnReset" class="btn icon-btn" title="รีเซ็ตสถิติรอบนี้" aria-label="รีเซ็ตสถิติรอบนี้">↺</button>
           <button id="btnSaveRun" class="btn accent-btn" title="บันทึก Snapshot ไว้เทียบ A/B">💾 บันทึกรอบ</button>
           <div class="dropdown">
             <button id="btnExport" class="btn" title="ส่งออกไฟล์ข้อมูล">ส่งออก ▾</button>
@@ -26,7 +26,7 @@
               <button data-export="json">🧾 JSON (ข้อมูลทั้งหมด)</button>
             </div>
           </div>
-          <button id="btnPopout" class="btn icon-btn" title="แยกเป็นหน้าต่างอิสระ (Popout)">↗</button>
+          <button id="btnPopout" class="btn icon-btn" title="แยกเป็นหน้าต่างอิสระ (Popout)" aria-label="แยกเป็นหน้าต่างอิสระ">↗</button>
         </div>
       </div>
 
@@ -58,17 +58,18 @@
         </div>
       </div>
 
-      <nav class="nav-tabs" id="navTabs">
-        <button class="nav-tab active" data-tab="overview">ภาพรวม</button>
-        <button class="nav-tab" data-tab="skills">สกิล &amp; รูน</button>
-        <button class="nav-tab" data-tab="elements">ธาตุ &amp; มอน</button>
-        <button class="nav-tab" data-tab="econ">อยู่รอด &amp; เงิน</button>
-        <button class="nav-tab" data-tab="compare">ปาร์ตี้ &amp; เทียบรอบ</button>
+      <nav class="nav-tabs" id="navTabs" role="tablist" aria-label="หมวดเทเลเมทรี">
+        <button class="nav-tab active" data-tab="overview" role="tab" aria-selected="true" aria-controls="tab-overview">ภาพรวม</button>
+        <button class="nav-tab" data-tab="skills" role="tab" aria-selected="false" aria-controls="tab-skills">สกิล &amp; รูน</button>
+        <button class="nav-tab" data-tab="elements" role="tab" aria-selected="false" aria-controls="tab-elements">ธาตุ &amp; มอน</button>
+        <button class="nav-tab" data-tab="econ" role="tab" aria-selected="false" aria-controls="tab-econ">อยู่รอด &amp; เงิน</button>
+        <button class="nav-tab" data-tab="compare" role="tab" aria-selected="false" aria-controls="tab-compare">ปาร์ตี้ &amp; เทียบรอบ</button>
       </nav>
     </header>
 
     <main class="content">
       <div id="captureNotice" class="notice-bar hidden"></div>
+      <div id="panelError" class="notice-bar notice-error hidden" role="alert"></div>
 
       <div id="emptyState" class="empty-card">
         <div class="empty-icon">📡</div>
@@ -81,12 +82,12 @@
       </div>
 
       <!-- TAB 1: OVERVIEW -->
-      <section id="tab-overview" class="tab-pane active">
+      <section id="tab-overview" class="tab-pane active" role="tabpanel">
         <div class="toolbar-inline">
-          <span id="sessionTimer" class="muted">Elapsed 00:00 · Active 00:00</span>
-          <div class="seg-group" id="dpsModeSeg">
-            <button class="seg active" data-mode="elapsed">DPS เฉลี่ยทั้งรอบ</button>
-            <button class="seg" data-mode="active">DPS เฉพาะตอนสู้</button>
+          <span id="sessionTimer" class="muted">เวลาเก็บ 00:00 · ต่อสู้จริง 00:00</span>
+          <div class="seg-group" id="dpsModeSeg" role="group" aria-label="โหมดคำนวณ DPS">
+            <button class="seg active" data-mode="elapsed" aria-pressed="true">DPS เฉลี่ยทั้งรอบ</button>
+            <button class="seg" data-mode="active" aria-pressed="false">DPS เฉพาะตอนสู้</button>
           </div>
         </div>
 
@@ -109,7 +110,7 @@
               <i class="leg-cyan">●</i> ดาเมจ &nbsp; <i class="leg-red">●</i> โดน
             </span>
           </div>
-          <canvas id="sparkCanvas" class="spark-canvas"></canvas>
+          <canvas id="sparkCanvas" class="spark-canvas" role="img" aria-label="กราฟดาเมจที่ทำและดาเมจที่โดน 120 วินาทีล่าสุด"></canvas>
         </div>
 
         <div class="card">
@@ -139,16 +140,16 @@
       </section>
 
       <!-- TAB 2: SKILLS & RUNES -->
-      <section id="tab-skills" class="tab-pane">
+      <section id="tab-skills" class="tab-pane" role="tabpanel">
         <div class="skills-toolbar">
-          <input id="skillSearch" type="search" class="input" placeholder="ค้นหาชื่อสกิล/รูน (ไทยหรืออังกฤษ) หรือคำอธิบาย...">
+          <input id="skillSearch" type="search" class="input" placeholder="ค้นหาชื่อสกิล/รูน (ไทยหรืออังกฤษ) หรือคำอธิบาย..." aria-label="ค้นหาชื่อสกิลหรือรูน">
           <div class="sort-row">
-            <div class="seg-group" id="skillSortSeg">
-              <button class="seg active" data-sort="dmg">ดาเมจ</button>
-              <button class="seg" data-sort="dps">DPS</button>
-              <button class="seg" data-sort="hits">จำนวนครั้ง</button>
-              <button class="seg" data-sort="crit">Crit %</button>
-              <button class="seg" data-sort="avg">เฉลี่ย</button>
+            <div class="seg-group" id="skillSortSeg" role="group" aria-label="เรียงลำดับสกิล">
+              <button class="seg active" data-sort="dmg" aria-pressed="true">ดาเมจ</button>
+              <button class="seg" data-sort="dps" aria-pressed="false">DPS</button>
+              <button class="seg" data-sort="hits" aria-pressed="false">จำนวนครั้ง</button>
+              <button class="seg" data-sort="crit" aria-pressed="false">Crit %</button>
+              <button class="seg" data-sort="avg" aria-pressed="false">เฉลี่ย</button>
             </div>
             <button id="btnExpandAll" class="btn small">เปิดทั้งหมด</button>
           </div>
@@ -168,11 +169,11 @@
       </section>
 
       <!-- TAB 3: ELEMENTS & MOBS -->
-      <section id="tab-elements" class="tab-pane">
+      <section id="tab-elements" class="tab-pane" role="tabpanel">
         <div class="card">
           <div class="card-hd">
             <span>ดาเมจแยกตามธาตุ</span>
-            <span id="activeElPill" class="badge">Active: —</span>
+            <span id="activeElPill" class="badge">ธาตุที่ใช้: —</span>
           </div>
           <div id="elementsContainer" class="mini-bars"></div>
           <div id="reactionsRow" class="reactions-row"></div>
@@ -212,7 +213,7 @@
       </section>
 
       <!-- TAB 4: SURVIVAL & ECON -->
-      <section id="tab-econ" class="tab-pane">
+      <section id="tab-econ" class="tab-pane" role="tabpanel">
         <div class="card">
           <div class="card-hd">
             <span>ความอยู่รอด &amp; การฮีล</span>
@@ -249,7 +250,7 @@
       </section>
 
       <!-- TAB 5: PARTY & COMPARE -->
-      <section id="tab-compare" class="tab-pane">
+      <section id="tab-compare" class="tab-pane" role="tabpanel">
         <div class="card">
           <div class="card-hd">
             <span>ปาร์ตี้ &amp; คนใกล้ตัว</span>
@@ -277,13 +278,13 @@
         <div class="card">
           <div class="card-hd">
             <span>บันทึกการต่อสู้</span>
-            <div class="seg-group" id="logFilterSeg">
-              <button class="seg active" data-log="all">ทั้งหมด</button>
-              <button class="seg" data-log="reaction">ปฏิกิริยา</button>
-              <button class="seg" data-log="rune">รูน</button>
-              <button class="seg" data-log="taken">โดนตี</button>
-              <button class="seg" data-log="drop">ดรอป</button>
-              <button class="seg" data-log="error">error</button>
+            <div class="seg-group" id="logFilterSeg" role="group" aria-label="กรองบันทึกการต่อสู้">
+              <button class="seg active" data-log="all" aria-pressed="true">ทั้งหมด</button>
+              <button class="seg" data-log="reaction" aria-pressed="false">ปฏิกิริยา</button>
+              <button class="seg" data-log="rune" aria-pressed="false">รูน</button>
+              <button class="seg" data-log="taken" aria-pressed="false">โดนตี</button>
+              <button class="seg" data-log="drop" aria-pressed="false">ดรอป</button>
+              <button class="seg" data-log="error" aria-pressed="false">error</button>
             </div>
           </div>
           <div id="logContainer" class="log-list"></div>

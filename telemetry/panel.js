@@ -5,13 +5,16 @@ import { SKILLS, RUNES, JOBS, RUNE_KIND_TH, SKILL_ATLAS, MAT_ATLAS } from './lib
 
 const params = new URLSearchParams(location.search);
 const isPopout = params.get('popout') === '1';
-const preferTabId = params.get('tabId') ? Number(params.get('tabId')) : null;
+const rawPreferredTabId = params.get('tabId');
+const requestedTabId = rawPreferredTabId === null ? NaN : Number(rawPreferredTabId);
+const preferTabId = Number.isFinite(requestedTabId) ? requestedTabId : null;
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 function fmtNum(n) {
-  const v = Number(n) || 0;
+  const parsed = Number(n);
+  const v = Number.isFinite(parsed) ? parsed : 0;
   const sign = v < 0 ? '-' : '';
   const a = Math.abs(v);
   if (a >= 1e6) return sign + (a / 1e6).toFixed(2) + 'M';
@@ -38,6 +41,7 @@ function fmtEtaSec(sec) {
 
 function fmtTime(ms) {
   const d = new Date(ms);
+  if (!Number.isFinite(d.getTime())) return '—';
   const p = (n) => String(n).padStart(2, '0');
   return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 }
@@ -208,13 +212,14 @@ const state = {
   runsSig: '',
   rafId: 0,
   captureError: '',
+  skillsSig: '',
 };
 
 function scheduleRender() {
   if (document.hidden || state.rafId) return;
   state.rafId = requestAnimationFrame(() => {
     state.rafId = 0;
-    if (!document.hidden) render();
+    if (!document.hidden) renderSafely();
   });
 }
 
@@ -329,7 +334,7 @@ function updateSavedRuns(runs, justSavedId = '') {
   $('selectRunB').innerHTML = optsB;
   $('btnDeleteRunA').classList.toggle('hidden', !state.runAId);
 
-  if (state.activeTab === 'compare') renderCompare();
+  if (state.activeTab === 'compare') renderSafely();
 }
 
 // Wire controls
@@ -384,8 +389,9 @@ $('navTabs').addEventListener('click', (e) => {
   state.activeTab = btn.dataset.tab;
   for (const b of $('navTabs').querySelectorAll('.nav-tab')) b.classList.toggle('active', b === btn);
   for (const p of document.querySelectorAll('.tab-pane')) p.classList.toggle('active', p.id === 'tab-' + state.activeTab);
+  for (const tab of $('navTabs').querySelectorAll('.nav-tab')) tab.setAttribute('aria-selected', String(tab === btn));
   send({ cmd: 'setActiveTab', activeTab: state.activeTab });
-  render();
+  renderSafely();
 });
 
 $('dpsModeSeg').addEventListener('click', (e) => {
@@ -396,15 +402,19 @@ $('dpsModeSeg').addEventListener('click', (e) => {
 
 $('skillSearch').addEventListener('input', (e) => {
   state.skillQuery = e.target.value.trim().toLowerCase();
-  renderSkills();
+  renderSafely();
 });
 
 $('skillSortSeg').addEventListener('click', (e) => {
   const b = e.target.closest('[data-sort]');
   if (!b) return;
   state.skillSort = b.dataset.sort;
-  for (const x of $('skillSortSeg').querySelectorAll('.seg')) x.classList.toggle('active', x === b);
-  renderSkills();
+  for (const x of $('skillSortSeg').querySelectorAll('.seg')) {
+    const active = x === b;
+    x.classList.toggle('active', active);
+    x.setAttribute('aria-pressed', String(active));
+  }
+  renderSafely();
 });
 
 $('btnExpandAll').addEventListener('click', () => {
@@ -412,26 +422,37 @@ $('btnExpandAll').addEventListener('click', () => {
   if (!state.expandAll) state.expandedSkills.clear();
   else for (const sk of state.summary?.skills || []) state.expandedSkills.add(sk.id);
   $('btnExpandAll').textContent = state.expandAll ? 'ย่อทั้งหมด' : 'เปิดทั้งหมด';
-  renderSkills();
+  renderSafely();
 });
 
-$('skillsContainer').addEventListener('click', (e) => {
-  const head = e.target.closest('.skill-head');
+function toggleSkillHead(head) {
   if (!head) return;
   const sid = head.dataset.sid;
+  if (!sid) return;
   if (state.expandedSkills.has(sid)) state.expandedSkills.delete(sid);
   else state.expandedSkills.add(sid);
-  renderSkills();
+  renderSafely();
+}
+
+$('skillsContainer').addEventListener('click', (e) => {
+  toggleSkillHead(e.target.closest('.skill-head'));
+});
+$('skillsContainer').addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  const head = e.target.closest('.skill-head');
+  if (!head) return;
+  e.preventDefault();
+  toggleSkillHead(head);
 });
 
 $('selectRunA').addEventListener('change', (e) => {
   state.runAId = e.target.value;
   $('btnDeleteRunA').classList.toggle('hidden', !state.runAId);
-  renderCompare();
+  renderSafely();
 });
 $('selectRunB').addEventListener('change', (e) => {
   state.runBId = e.target.value;
-  renderCompare();
+  renderSafely();
 });
 $('btnDeleteRunA').addEventListener('click', () => {
   if (state.runAId) send({ cmd: 'deleteRun', runId: state.runAId });
@@ -441,8 +462,12 @@ $('logFilterSeg').addEventListener('click', (e) => {
   const b = e.target.closest('[data-log]');
   if (!b) return;
   state.logFilter = b.dataset.log;
-  for (const x of $('logFilterSeg').querySelectorAll('.seg')) x.classList.toggle('active', x === b);
-  renderLog();
+  for (const x of $('logFilterSeg').querySelectorAll('.seg')) {
+    const active = x === b;
+    x.classList.toggle('active', active);
+    x.setAttribute('aria-pressed', String(active));
+  }
+  renderSafely();
 });
 
 function renderCaptureControls() {
@@ -453,7 +478,13 @@ function renderCaptureControls() {
   const hasTabs = state.tabs.length > 0;
 
   const dot = $('liveDot');
-  dot.className = 'dot ' + (enabled ? (tabInfo?.connected ? 'online' : 'paused') : 'offline');
+  const dotState = enabled ? (tabInfo?.connected ? 'online' : 'paused') : 'offline';
+  dot.className = 'dot ' + dotState;
+  dot.setAttribute('aria-label', dotState === 'online'
+    ? 'เชื่อมต่อและกำลังเก็บข้อมูล'
+    : dotState === 'paused'
+      ? 'เปิดเก็บข้อมูลแต่ยังไม่ได้รับข้อมูล'
+      : 'ปิดการเก็บข้อมูล');
 
   const btn = $('btnToggleCapture');
   btn.disabled = !hasTabs;
@@ -478,16 +509,105 @@ function renderCaptureControls() {
   noticeEl.textContent = noticeMsg;
 }
 
+const SUMMARY_CONTAINER_IDS = [
+  'alertsBar',
+  'overviewKpis',
+  'expProgressBox',
+  'overviewStatusBars',
+  'overviewTopSkills',
+  'skillsSourceLegend',
+  'skillsContainer',
+  'runesSummaryContainer',
+  'elementsContainer',
+  'reactionsRow',
+  'statusReactContainer',
+  'armoursContainer',
+  'bossContainer',
+  'monstersContainer',
+  'survivalGrid',
+  'econGrid',
+  'potsBreakdown',
+  'dropsContainer',
+  'buffsContainer',
+  'execContainer',
+  'partyContainer',
+  'compareContainer',
+  'logContainer',
+  'compBar',
+  'compLegend'
+];
+
+function clearSparkline() {
+  const canvas = $('sparkCanvas');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+}
+
+// เมื่อไม่มีข้อมูลรอบปัจจุบัน ต้องล้างค่าที่ขึ้นกับ summary ทั้งหมด
+// ไม่ให้ตัวเลข/ตารางของรอบก่อนค้างอยู่ใต้ empty state
+function clearDynamicView() {
+  for (const id of SUMMARY_CONTAINER_IDS) {
+    const el = $(id);
+    if (el) el.innerHTML = '';
+  }
+  for (const id of ['overviewStatusCard', 'bossSection']) $(id)?.classList.add('hidden');
+  $('#alertsBar')?.classList.add('hidden');
+  for (const id of ['stripDps', 'stripCrit', 'stripBaseXp', 'stripJobXp', 'stripDtps', 'stripNet']) {
+    const el = $(id);
+    if (el) el.textContent = '—';
+  }
+  $('stripNet').className = 'strip-val amber';
+  $('dpsModeBadge').textContent = '';
+  $('sessionTimer').textContent = 'เวลาเก็บ — · ต่อสู้จริง —';
+  $('expSessionBadge').textContent = 'รอบนี้ +0 / +0';
+  $('compTotal').textContent = '—';
+  $('statusReactBadge').textContent = '—';
+  $('survivalBadge').textContent = 'ตาย: —';
+  $('crowdBadge').textContent = 'แมพ: —';
+  $('dryStreakBadge').textContent = '—';
+  $('partyBadge').textContent = '—';
+  $('compareContainer').innerHTML = '<div class="muted">ยังไม่มีข้อมูลรอบปัจจุบันสำหรับเปรียบเทียบ</div>';
+  $('logContainer').innerHTML = '<div class="muted">ยังไม่มีบันทึกการต่อสู้</div>';
+  state.skillsSig = '';
+  clearSparkline();
+}
+
+function showPanelError(error) {
+  const el = $('panelError');
+  if (!el) return;
+  el.textContent = 'แสดงผลบางส่วนไม่สำเร็จ · ลองกดรีเฟรชแท็บหรือเปิดเก็บข้อมูลใหม่';
+  el.classList.remove('hidden');
+  if (error) console.error('telemetry render error', error);
+}
+
+function hidePanelError() {
+  $('panelError')?.classList.add('hidden');
+}
+
+function renderSafely() {
+  try {
+    render();
+    hidePanelError();
+  } catch (error) {
+    showPanelError(error);
+  }
+}
+
 function render() {
   const s = state.summary;
   const hasData = !!(s && s.hero);
   $('emptyState').classList.toggle('hidden', hasData);
+  // ไม่มีข้อมูลรอบปัจจุบัน: ซ่อนแท็บที่ยังว่างอยู่ ไม่ให้ผู้ใช้เห็นตัวเลข 0 ปนกับ empty state
+  $('navTabs').classList.toggle('hidden', !hasData);
+  for (const pane of document.querySelectorAll('.tab-pane')) pane.classList.toggle('hidden', !hasData);
   renderCaptureControls();
 
   const tabInfo = state.tabs.find((t) => t.tabId === state.selectedTabId);
   const enabled = !!(tabInfo?.enabled ?? s?.enabled);
 
   if (!hasData) {
+    clearDynamicView();
     $('heroTitle').textContent = !state.tabs.length
       ? 'เปิดแท็บ https://play.nightcamp.app/ แล้วกดเช็กแท็บ'
       : enabled
@@ -537,7 +657,9 @@ function renderOverview() {
 
   $('sessionTimer').textContent = `เวลาเก็บ ${fmtDurMs(s.elapsedMs)} · ต่อสู้จริง ${fmtDurMs(s.activeCombatMs)}`;
   for (const b of $('dpsModeSeg').querySelectorAll('.seg')) {
-    b.classList.toggle('active', b.dataset.mode === s.dpsMode);
+    const active = b.dataset.mode === s.dpsMode;
+    b.classList.toggle('active', active);
+    b.setAttribute('aria-pressed', String(active));
   }
 
   // Alerts
@@ -556,7 +678,7 @@ function renderOverview() {
   ab.innerHTML = alerts.map((a) => `<span class="badge ${a.cls}">${esc(a.text)}</span>`).join('');
 
   $('overviewKpis').innerHTML = [
-    { t: 'ดาเมจรวม / 60 วิ', m: `${fmtNum(k.dpsTotal)}`, s: `5 วิ: ${fmtNum(k.dps5)} · สูงสุด: ${fmtNum(k.peakDps5)}`, cls: 'cyan' },
+    { t: 'DPS เฉลี่ยทั้งรอบ', m: `${fmtNum(k.dpsTotal)}`, s: `5 วิ: ${fmtNum(k.dps5)} · สูงสุด: ${fmtNum(k.peakDps5)}`, cls: 'cyan' },
     { t: 'อัตราคริติคอล', m: `${k.critRate.toFixed(1)}%`, s: `สัดส่วนคริ: ${k.critShare.toFixed(0)}% · ${k.totalHits} ครั้ง`, cls: 'gold' },
     { t: 'EXP ฐาน / อาชีพ ต่อนาที', mHtml: `<span class="gold">${esc(fmtNum(k.xpPerMin))}</span> <span class="muted">/</span> <span class="green">${esc(fmtNum(k.jobXpPerMin))}</span>`, s: `ฐาน ${k.baseMaxed ? 'MAX' : fmtEtaSec(k.xpEtaSec)} · อาชีพ ${k.jobMaxed ? 'MAX' : fmtEtaSec(k.jobXpEtaSec)}`, cls: '' },
     { t: 'ฆ่ามอน & ดาเมจรวม', m: `${k.killsPerMin.toFixed(1)}/นาที`, s: `${k.kills} ตัว · ${fmtNum(k.totalDmgDealt)} ดาเมจ`, cls: '' },
@@ -785,6 +907,25 @@ function renderSkills() {
   };
   list.sort(sorters[state.skillSort] || sorters.dmg);
 
+  // ลิสต์สกิลมีได้หลายร้อยแถว: ถ้าข้อมูลที่ใช้แสดงไม่เปลี่ยน ไม่ต้องสร้าง DOM ใหม่ทุก heartbeat
+  const skillSig = JSON.stringify({
+    q,
+    sort: state.skillSort,
+    all: state.expandAll,
+    open: Array.from(state.expandedSkills).sort(),
+    total: s.kpis?.totalDmgDealt || 0,
+    sources: s.sources || null,
+    skills: list.map((sk) => [
+      sk.id, sk.totalDmg, sk.dps, sk.hits, sk.dotTicks, sk.critRate, sk.avgHit, sk.maxHit,
+      sk.sharePct, sk.directDmg, sk.procChildDmg, sk.dotDmg, sk.miss, sk.evade, sk.refused,
+      (sk.equippedRunes || []).map((r) => [r.kind, r.tier, r.qb, r.grade]),
+      (sk.runeChildren || []).map((c) => [c.kind, c.totalDmg, c.shareOfSkill, c.hits, c.dotTicks, c.critRate, c.avgHit, c.maxHit]),
+      (sk.runeTriggers || []).map((t) => [t.kind, t.hits, t.triggerRate, t.avgWith, t.avgWithout, t.estBonusDmg, t.alwaysOn])
+    ]),
+    runes: (s.runes || []).map((r) => [r.kind, r.triggers, r.exactDmg, r.estBonusDmg, r.sharePct, r.equippedOn])
+  });
+  if (skillSig === state.skillsSig) return;
+
   const gSrc = s.sources || {};
   const gTot = Math.max(1, s.kpis?.totalDmgDealt || 0);
   $('skillsSourceLegend').innerHTML = SOURCE_PARTS.map((p) => {
@@ -893,7 +1034,7 @@ function renderSkills() {
           }
 
           return `<div class="skill-card">
-            <div class="skill-head" data-sid="${esc(sk.id)}">
+            <div class="skill-head" data-sid="${esc(sk.id)}" role="button" tabindex="0" aria-expanded="${open ? 'true' : 'false'}">
               <div class="skill-row1">
                 <div class="skill-name-wrap">
                   <span class="sk-chev">${open ? '▾' : '▸'}</span>
@@ -945,6 +1086,9 @@ function renderSkills() {
         </tbody>
       </table>`
     : '<div class="muted">ยังไม่มีข้อมูลรูนในรอบนี้</div>';
+
+  // เก็บ signature หลัง render สำเร็จเท่านั้น ถ้า error จะได้ลองใหม่รอบถัดไป
+  state.skillsSig = skillSig;
 }
 
 function renderElements() {
@@ -1232,19 +1376,28 @@ function renderCompare() {
   const runA = resolveCompareRun(state.runAId);
   const runB = resolveCompareRun(state.runBId);
   const box = $('compareContainer');
-  if (!runA || !runB) {
+  if (!runA || !runB || !runA.kpis || !runB.kpis || !runA.econ || !runB.econ) {
     box.innerHTML = '<div class="muted">กดปุ่ม <b>💾 บันทึกรอบ</b> ด้านบนอย่างน้อย 1 ครั้งเพื่อเทียบรอบ A กับรอบ B (เช่น ก่อน-หลังเปลี่ยนรูน/อาวุธ)</div>';
     return;
   }
 
+  const num = (value) => {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : 0;
+  };
+  const aK = runA.kpis;
+  const bK = runB.kpis;
+  const aE = runA.econ;
+  const bE = runB.econ;
+
   const rows = [
-    { label: 'ดาเมจรวม / 60 วิ', a: runA.kpis.dpsTotal, b: runB.kpis.dpsTotal, fmt: fmtNum, better: 'high' },
-    { label: 'Crit %', a: runA.kpis.critRate, b: runB.kpis.critRate, fmt: (x) => Number(x).toFixed(1) + '%', better: 'high' },
-    { label: 'EXP ฐาน / นาที', a: runA.kpis.xpPerMin, b: runB.kpis.xpPerMin, fmt: fmtNum, better: 'high' },
-    { label: 'EXP อาชีพ / นาที', a: runA.kpis.jobXpPerMin || 0, b: runB.kpis.jobXpPerMin || 0, fmt: fmtNum, better: 'high' },
-    { label: 'ดาเมจที่โดน / วิ', a: runA.kpis.dtpsTotal, b: runB.kpis.dtpsTotal, fmt: (x) => Number(x).toFixed(1), better: 'low' },
-    { label: 'ค่ายา / ชม.', a: runA.econ.potCostPerHr, b: runB.econ.potCostPerHr, fmt: fmtNum, better: 'low' },
-    { label: 'กำไรสุทธิ / ชม.', a: runA.econ.netProfitPerHr, b: runB.econ.netProfitPerHr, fmt: fmtNum, better: 'high' },
+    { label: 'DPS เฉลี่ยทั้งรอบ', a: num(aK.dpsTotal), b: num(bK.dpsTotal), fmt: fmtNum, better: 'high' },
+    { label: 'Crit %', a: num(aK.critRate), b: num(bK.critRate), fmt: (x) => Number(x).toFixed(1) + '%', better: 'high' },
+    { label: 'EXP ฐาน / นาที', a: num(aK.xpPerMin), b: num(bK.xpPerMin), fmt: fmtNum, better: 'high' },
+    { label: 'EXP อาชีพ / นาที', a: num(aK.jobXpPerMin), b: num(bK.jobXpPerMin), fmt: fmtNum, better: 'high' },
+    { label: 'ดาเมจที่โดน / วิ', a: num(aK.dtpsTotal), b: num(bK.dtpsTotal), fmt: (x) => Number(x).toFixed(1), better: 'low' },
+    { label: 'ค่ายา / ชม.', a: num(aE.potCostPerHr), b: num(bE.potCostPerHr), fmt: fmtNum, better: 'low' },
+    { label: 'กำไรสุทธิ / ชม.', a: num(aE.netProfitPerHr), b: num(bE.netProfitPerHr), fmt: fmtNum, better: 'high' },
   ];
 
   const kpiHtml = `<table class="tbl">
@@ -1268,9 +1421,11 @@ function renderCompare() {
     </tbody>
   </table>`;
 
+  const weaponOf = (run) => run.hero?.weapon || run.hero?.weaponName || '-';
+  const pasOf = (run) => Array.isArray(run.hero?.pas) ? run.hero.pas.map((x) => x.name).join(', ') : '';
   const metaDiff = `<div class="pots-breakdown" style="margin-top:6px">
-    <span><b>A:</b> ${esc(runA.hero?.weapon || '-')} · ${esc((runA.hero?.pas || []).map((x) => x.name).join(', ') || 'ไม่มีการ์ด')}</span>
-    <span><b>B:</b> ${esc(runB.hero?.weapon || '-')} · ${esc((runB.hero?.pas || []).map((x) => x.name).join(', ') || 'ไม่มีการ์ด')}</span>
+    <span><b>A:</b> ${esc(weaponOf(runA))} · ${esc(pasOf(runA) || 'ไม่มีการ์ด')}</span>
+    <span><b>B:</b> ${esc(weaponOf(runB))} · ${esc(pasOf(runB) || 'ไม่มีการ์ด')}</span>
   </div>`;
 
   // Per-Skill & Per-Rune DPS/DMG diff for top overlapping or changed skills

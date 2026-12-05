@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { buildPresence, jobIcon, xpPctFor, expText } = require('../lib/presence');
+const { buildPresence, jobIcon, xpPctFor, expText, clipText } = require('../lib/presence');
 
 const slot = (index, sleeping = false) => ({ index, sleeping });
 
@@ -115,6 +115,18 @@ test('multiple screens on different maps keep the state line short', () => {
   assert.equal(presence.details, '🔮 90 | ✨ 88');
   assert.equal(presence.state, '📌ค่ายกลางป่า +1 · 2 🖥️');
   assert.equal(presence.largeImageText, 'ค่ายกลางป่า | ป่าดึกดำบรรพ์');
+});
+
+test('long map names are clipped without splitting emoji', () => {
+  assert.equal(clipText('😀😀😀', 2), '😀…');
+
+  const presence = buildPresence({
+    activeSlots: [slot(0)],
+    tabById: new Map([[0, { heroName: 'A', lv: 10, mapName: 'แมพ'.repeat(40) }]]),
+    screenCount: 1
+  });
+  assert.ok(Array.from(presence.state).length <= 128);
+  assert.match(presence.state, /…/);
 });
 
 test('night mode swaps the status image key', () => {

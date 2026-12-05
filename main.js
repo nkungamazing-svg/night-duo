@@ -97,6 +97,7 @@ let wikiLookupSeq = 0;
 let wikiNavigateSeq = 0;
 let lastGameLookup = null;
 let panelWindow = null;
+let telemetryPopoutWindow = null;
 let processWindow = null;
 let panelLoadChain = Promise.resolve();
 const panelCache = new Map();
@@ -329,7 +330,7 @@ function broadcastSlots() {
   try { updateDiscordPresence(); } catch { /* ignore */ }
 }
 
-const { buildPresence } = require('./lib/presence');
+const { buildPresence, clipText } = require('./lib/presence');
 
 // เวลาเริ่มเปิดแอป (unix seconds) — ใช้เป็น timestamps.start ของ Rich Presence
 // เพื่อให้ Discord นับเวลาต่อเนื่องยาว ๆ ไม่รีเซ็ตทุกครั้งที่อัปเดตสถานะ
@@ -367,12 +368,12 @@ function updateDiscordPresence() {
   lastPresenceSig = presence.sig;
   lastPresenceUpdate = now;
   const activity = {
-    details: presence.details.slice(0, 128),
-    state: presence.state.slice(0, 128),
+    details: clipText(presence.details),
+    state: clipText(presence.state),
     largeImageKey: 'nc_test_logo',
     smallImageKey: presence.smallImageKey,
-    smallImageText: presence.state.slice(0, 128),
-    largeImageText: presence.largeImageText.slice(0, 128),
+    smallImageText: clipText(presence.state),
+    largeImageText: clipText(presence.largeImageText),
     timestamps: { start: APP_START_MS }
   };
   discordRichPresence.setActivity(activity);
@@ -3543,6 +3544,46 @@ function closeWikiPopup() {
   wikiPopup = null;
 }
 
+function openTelemetryPopout(tabId) {
+  if (telemetryPopoutWindow && !telemetryPopoutWindow.isDestroyed()) {
+    telemetryPopoutWindow.show();
+    telemetryPopoutWindow.focus();
+    return telemetryPopoutWindow;
+  }
+  const query = new URLSearchParams({ popout: '1' });
+  const numericTab = Number(tabId);
+  if (Number.isFinite(numericTab)) query.set('tabId', String(numericTab));
+  telemetryPopoutWindow = new BrowserWindow({
+    width: 760,
+    height: 1000,
+    minWidth: 360,
+    minHeight: 480,
+    backgroundColor: '#0b0f17',
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'telemetry', 'panel-preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true
+    }
+  });
+  telemetryPopoutWindow.setMenu?.(null);
+  telemetryPopoutWindow.webContents.setWindowOpenHandler(({ url }) => {
+    openExternalSafe(url);
+    return { action: 'deny' };
+  });
+  telemetryPopoutWindow.webContents.on('will-navigate', (event, url) => {
+    if (!String(url).startsWith('nc-telemetry://app/')) event.preventDefault();
+  });
+  telemetryPopoutWindow.once('ready-to-show', () => telemetryPopoutWindow?.show());
+  telemetryPopoutWindow.webContents.once('did-fail-load', () => telemetryPopoutWindow?.show());
+  telemetryPopoutWindow.on('closed', () => { telemetryPopoutWindow = null; });
+  telemetryPopoutWindow.loadURL(`nc-telemetry://app/panel.html?${query.toString()}`).catch(() => {
+    /* หน้าโหลดไม่ขึ้น: หน้าต่างจะแสดง error ของ Chromium */
+  });
+  return telemetryPopoutWindow;
+}
+
 function getPanelWindow() {
   if (panelWindow && !panelWindow.isDestroyed()) return panelWindow;
   panelWindow = new BrowserWindow({
@@ -4549,6 +4590,7 @@ function registerIpc() {
     const saved = saveNotifyConfig(p);
     // เปิด/ปิด Rich Presence ทันที
     if (typeof p.richPresence === 'boolean') {
+      telemetryHost.setAutoCaptureEnabled(p.richPresence);
       if (p.richPresence) {
         (async () => {
           try {
@@ -4579,7 +4621,11 @@ function registerIpc() {
     return sendDiscordDM('🔔 ทดสอบจาก NightCamp Dual — ถ้าเห็นข้อความนี้ การแจ้งเตือนใช้งานได้');
   });
   // --- Night Camp Telemetry (ในแอป): hook ในจอเกม + แผงเทเลเมทรี ---
-  telemetryHost.init({ getSlots: () => slots, log: (file, message) => appendLog(file, message) });
+  telemetryHost.init({
+    getSlots: () => slots,
+    log: (file, message) => appendLog(file, message),
+    openPopout: (tabId) => openTelemetryPopout(tabId)
+  });
   // Rich Presence: อัปเดตสถานะทุก 10s (throttle 15s ภายใน) เพื่อให้แมพ/hero เปลี่ยนแล้วตามทัน
   setInterval(() => { try { if (loadNotifyConfig().richPresence === false) { discordRichPresence.stop(); return; } updateDiscordPresence(); } catch { /* ignore */ } }, 10000);
   // --- Discord Rich Presence: แสดง Hero/Map ใน Discord status (MarshmallowCamp) ---
@@ -4613,9 +4659,11 @@ function registerIpc() {
     if (slot) telemetryHost.ingest(slot.index, batch);
   });
   ipcMain.on('telemetry:panel:cmd', (event, msg) => {
-    const panel = toolViews.telemetry;
-    if (!panel || !panel.view || panel.view.webContents.isDestroyed()) return;
-    if (event.sender.id !== panel.view.webContents.id) return;
+    const allowed = [
+      toolViews.telemetry?.view?.webContents,
+      telemetryPopoutWindow?.webContents
+    ].filter((contents) => contents && !contents.isDestroyed());
+    if (!allowed.some((contents) => contents.id === event.sender.id)) return;
     void telemetryHost.handleCommand(event.sender, msg);
   });
   // เปิด/ปิดการจับเทเลเมทรีต่อจอ (ใช้จากหน้า Night Mode ได้โดยไม่ต้องเปิดแผงเทเลเมทรี)

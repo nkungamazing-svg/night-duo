@@ -8,6 +8,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const os = require('node:os');
+const fs = require('node:fs');
+const path = require('node:path');
 const Module = require('node:module');
 
 // mock electron ก่อน require host (host เรียก app.getPath ตอนโหลด saved runs)
@@ -76,6 +78,76 @@ test('manual capture off is not re-enabled by resetSlot', async () => {
   host.resetSlot(0);
   await wait(150);
   assert.equal(host.slotCapture(0), false);
+});
+
+test('auto capture stops with Rich Presence but manual capture stays', async () => {
+  const auto = makeSlot(0);
+  const manual = makeSlot(1);
+  host.init({ getSlots: () => [auto.slot, manual.slot] });
+
+  host.autoStart(0);
+  await waitFor(() => host.slotCapture(0));
+  assert.equal(host.slotCapture(0), true);
+
+  host.setCapture(1, true);
+  await waitFor(() => host.slotCapture(1));
+  assert.equal(host.slotCapture(1), true);
+
+  host.setAutoCaptureEnabled(false);
+  await waitFor(() => !host.slotCapture(0));
+  assert.equal(host.slotCapture(0), false);
+  assert.equal(host.slotCapture(1), true, 'manual capture must survive Rich Presence off');
+
+  host.setCapture(1, false);
+  await waitFor(() => !host.slotCapture(1));
+});
+
+test('saved run normalization drops malformed records', () => {
+  const runs = host.normalizeSavedRuns([
+    { id: 'ok', label: '  run  ', createdAt: 'not-a-time', kpis: null, econ: 'bad', skills: 'bad', runes: [] },
+    null,
+    { id: '', label: 'empty id' },
+    { id: 'two', label: 'x'.repeat(300), createdAt: 123, skills: Array.from({ length: 2100 }, (_, i) => ({ id: `skill-${i}` })) }
+  ]);
+
+  assert.equal(runs.length, 2);
+  assert.equal(runs[0].id, 'ok');
+  assert.equal(runs[0].label, '  run  ');
+  assert.deepEqual(runs[0].kpis, {});
+  assert.deepEqual(runs[0].econ, {});
+  assert.deepEqual(runs[0].skills, []);
+  assert.equal(runs[1].label.length, 160);
+  assert.equal(runs[1].skills.length, 2000);
+});
+
+test('popout command reaches the host callback', async () => {
+  let openedTab = null;
+  const sender = { id: 987654, isDestroyed: () => false, send: () => {} };
+  host.init({
+    getSlots: () => [],
+    openPopout: (tabId) => { openedTab = tabId; }
+  });
+
+  await host.handleCommand(sender, { cmd: 'openPopout', tabId: 2 });
+  assert.equal(openedTab, 2);
+  host.detachPanel(sender);
+});
+
+test('visible panels receive a heartbeat without new metrics', async () => {
+  const msgs = [];
+  const sender = { id: 987655, isDestroyed: () => false, send: (_channel, msg) => msgs.push(msg) };
+  host.init({ getSlots: () => [] });
+
+  await host.handleCommand(sender, { cmd: 'init', visible: true });
+  const gotHeartbeat = await waitFor(() => msgs.some((msg) => msg.type === 'heartbeat'), 2500);
+  assert.equal(gotHeartbeat, true);
+  host.detachPanel(sender);
+});
+
+test('saved runs are written through the atomic writer', () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'telemetry', 'host.js'), 'utf8');
+  assert.match(source, /writeJsonAtomic\(runsPath\(\), clean\)/);
+  assert.doesNotMatch(source, /writeFileSync\(runsPath\(/);
 });
 
 test('slotSnapshot carries EXP percentages but not DPS or economy data', async () => {

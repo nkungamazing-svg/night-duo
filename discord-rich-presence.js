@@ -12,7 +12,8 @@ let reconnectTimer = null;
 let connecting = false;
 let lastConnectAttempt = 0;
 const CONNECT_COOLDOWN_MS = 15000;
-const PIPE_PATH = '\\\\.\\pipe\\discord-ipc-0';
+const PIPE_PREFIX = '\\\\.\\pipe\\discord-ipc-';
+const PIPE_INDEXES = Array.from({ length: 10 }, (_, index) => index);
 
 function encode(op, data) {
   const json = JSON.stringify(data);
@@ -74,14 +75,29 @@ function connect(id) {
   }
 
   clientId = id;
-  const s = net.createConnection(PIPE_PATH);
+  openPipe(id, 0);
+}
+
+// Discord ใช้ discord-ipc-0…9 ตามจำนวน client ที่เปิดอยู่
+// ลองไล่ทีละช่องแทนการตรึงช่อง 0 อย่างเดียว
+function openPipe(id, index) {
+  if (index >= PIPE_INDEXES.length) {
+    connecting = false;
+    scheduleReconnect();
+    return;
+  }
+  const s = net.createConnection(PIPE_PREFIX + PIPE_INDEXES[index]);
   socket = s;
+  let settled = false;
+
   s.on('connect', () => {
+    settled = true;
     const handshake = encode(0, { v: 1, client_id: id });
     try { s.write(handshake); } catch { /* ignore */ }
   });
   s.on('data', handleData);
   s.on('close', () => {
+    if (socket !== s) return;
     ready = false;
     connecting = false;
     socket = null;
@@ -89,8 +105,16 @@ function connect(id) {
   });
   s.on('error', (e) => {
     console.log('[rich-presence] pipe error:', e.code || e.message);
+    if (socket === s) socket = null;
     ready = false;
-    connecting = false;
+    if (settled) {
+      connecting = false;
+      scheduleReconnect();
+      return;
+    }
+    settled = true;
+    try { s.destroy(); } catch { /* ignore */ }
+    openPipe(id, index + 1);
   });
 }
 
