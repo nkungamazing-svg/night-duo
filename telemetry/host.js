@@ -9,6 +9,7 @@ const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { app } = require('electron');
+const { xpPctFor } = require('../lib/presence');
 
 const HOOK_FILE = path.join(__dirname, 'main-hook.js');
 const MAX_SAVED_RUNS = 20;
@@ -317,6 +318,8 @@ function ingest(index, batch) {
           jobLv: hero.jobLv || 0,
           jobMax: hero.jobMax || 0,
           jobName: hero.jobName || '',
+          xpPct: xpPctFor(hero, 'base'),
+          jobXpPct: xpPctFor(hero, 'job'),
           hp: hero.hp || 0,
           maxHp: hero.maxHp || 0,
           sp: hero.sp || 0,

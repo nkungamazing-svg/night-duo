@@ -348,7 +348,9 @@ function updateDiscordPresence() {
   // จอที่เปิดอยู่ทั้งหมด (รวมจอที่หลับ) — ใช้เป็นจำนวน 🖥️ ใน state
   const openSlots = slots.filter((s) => s && s.wc && !s.wc.isDestroyed() && !s.error);
   // จอที่ตื่นอยู่ — ใช้เลือกข้อมูล Hero/แมพที่จะแสดง
-  const activeSlots = openSlots.filter((s) => !s.sleeping);
+  const awakeSlots = openSlots.filter((s) => !s.sleeping);
+  // Night Mode: ใช้จอที่เปิดอยู่แม้หลับ เพื่อให้ Discord ยังแสดงชื่อ + EXP
+  const activeSlots = (nightState && nightState.active) ? openSlots : awakeSlots;
   const screenCount = openSlots.length;
   const telemetryTabs = (typeof telemetryHost.tabsSnapshot === 'function') ? telemetryHost.tabsSnapshot() : [];
   const tabById = new Map(telemetryTabs.map((t) => [t.tabId, t]));

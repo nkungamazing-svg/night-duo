@@ -732,12 +732,16 @@ function renderNightStats(index) {
   const hpPct = stats.maxHp > 0 ? Math.max(0, Math.min(100, Math.round((stats.hp / stats.maxHp) * 100))) : 0;
   const spPct = stats.maxSp > 0 ? Math.max(0, Math.min(100, Math.round((stats.sp / stats.maxSp) * 100))) : 0;
   const meta = [stats.name, stats.mapName, stats.channelId ? `CH ${stats.channelId}` : '', stats.jobName].filter(Boolean).join(' · ');
-  // snapshot เบา: แสดงเฉพาะข้อมูล realtime (ไม่เก็บสถิติ KPI/DPS/EXP/เงิน)
+  // snapshot เบา: ข้อมูล realtime + % EXP สำหรับ Night Mode
+  const xpBar = Number.isFinite(stats.xpPct) ? Math.max(0, Math.min(100, stats.xpPct)) : null;
+  const jobXpBar = Number.isFinite(stats.jobXpPct) ? Math.max(0, Math.min(100, stats.jobXpPct)) : null;
   const cells = [
     { k: 'Level', v: `${stats.lv || '?'}`, sub: stats.lvMax ? `/${stats.lvMax}` : '' },
     { k: 'Job', v: `${stats.jobLv || '?'}`, sub: stats.jobMax ? `/${stats.jobMax}` : '' },
     { k: 'HP', v: formatCompact(stats.hp), sub: `/${formatCompact(stats.maxHp)}`, bar: hpPct },
-    { k: 'SP', v: formatCompact(stats.sp), sub: `/${formatCompact(stats.maxSp)}`, bar: spPct }
+    { k: 'SP', v: formatCompact(stats.sp), sub: `/${formatCompact(stats.maxSp)}`, bar: spPct },
+    { k: 'EXP Lv', v: xpBar === null ? '–' : `${Math.round(xpBar)}%`, bar: xpBar },
+    { k: 'EXP Job', v: jobXpBar === null ? '–' : `${Math.round(jobXpBar)}%`, bar: jobXpBar }
   ];
   host.hidden = false;
   host.innerHTML = (meta ? `<div class="night-stats-head">${escapeText(meta)}</div>` : '') + cells.map((cell) => `

@@ -29,12 +29,12 @@ async function waitFor(predicate, timeout = 3000) {
   return predicate();
 }
 
-function makeSlot() {
+function makeSlot(index = 0) {
   const sent = [];
   return {
     sent,
     slot: {
-      index: 0,
+      index,
       wc: {
         isDestroyed: () => false,
         send: (channel, value) => sent.push([channel, value])
@@ -78,18 +78,45 @@ test('manual capture off is not re-enabled by resetSlot', async () => {
   assert.equal(host.slotCapture(0), false);
 });
 
-test('slotSnapshot returns realtime-only data and setNightMode is available', () => {
-  const { slot } = makeSlot();
+test('slotSnapshot carries EXP percentages but not DPS or economy data', async () => {
+  const { slot } = makeSlot(2);
   host.init({ getSlots: () => [slot] });
   assert.equal(typeof host.slotSnapshot, 'function');
   assert.equal(typeof host.setNightMode, 'function');
   host.setNightMode(true);
-  const snap = host.slotSnapshot(0);
-  // ยังไม่เคย ingest → snapshot เป็น null หรือ object เบา (ไม่มี KPI/DPS/EXP/เงิน)
-  if (snap) {
-    for (const k of ['xpPct', 'dps5', 'coinsDelta', 'netProfitPerHr']) {
-      assert.equal(snap[k], undefined, `snapshot must not carry ${k}`);
+  host.autoStart(2);
+  await waitFor(() => host.slotCapture(2));
+  host.ingest(2, [{
+    kind: 'snap',
+    t: Date.now(),
+    snap: {
+      mapId: 'canyon',
+      channelId: '7',
+      self: {
+        name: 'EXP Test',
+        lv: 50,
+        lvMax: 99,
+        xp: 4200,
+        xpNext: 10000,
+        job: 'knight',
+        jobLv: 17,
+        jobMax: 50,
+        jobXp: 1700,
+        jobXpNext: 2000,
+        hp: 800,
+        maxHp: 1000,
+        sp: 200,
+        maxSp: 300
+      }
     }
+  }]);
+  await waitFor(() => host.slotSnapshot(2) && host.slotSnapshot(2).name === 'EXP Test');
+  const snap = host.slotSnapshot(2);
+  assert.equal(snap.xpPct, 42);
+  assert.equal(snap.jobXpPct, 85);
+  for (const k of ['dps5', 'coinsDelta', 'netProfitPerHr']) {
+    assert.equal(snap[k], undefined, `snapshot must not carry ${k}`);
   }
+  host.resetSlot(2);
   host.setNightMode(false);
 });

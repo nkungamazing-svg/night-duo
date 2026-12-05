@@ -60,6 +60,32 @@ test('EXP percentages handle maxed levels and missing counters', () => {
   assert.equal(expText(null), '');
 });
 
+test('night mode keeps the first hero and EXP even with two sleeping screens', () => {
+  const presence = buildPresence({
+    activeSlots: [slot(0, true), slot(1, true)],
+    tabById: new Map([
+      [0, { heroName: 'A', lv: 83, jobLv: 17, mapName: 'Marshmallow' }],
+      [1, { heroName: 'B', lv: 41, jobLv: 9, mapName: 'Marshmallow' }]
+    ]),
+    slotHero: (index) => index === 0 ? {
+      lv: 83,
+      lvMax: 99,
+      xp: 4200,
+      xpNext: 10000,
+      jobLv: 17,
+      jobMax: 50,
+      jobXp: 1700,
+      jobXpNext: 2000
+    } : null,
+    nightActive: true,
+    version: '2.0.8',
+    screenCount: 2
+  });
+
+  assert.equal(presence.details, 'A Lv.83 (17) · EXP 42% · Job 85%');
+  assert.equal(presence.smallImageKey, 'status_nightmode');
+});
+
 test('two screens show job icon and level joined with a bar', () => {
   const presence = buildPresence({
     activeSlots: [slot(0), slot(1)],
