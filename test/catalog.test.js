@@ -61,6 +61,14 @@ test('reaction icons combine the two source elements', async () => {
   assert.match(panel, /reactionIcon\(r\.key, 16\)/);
 });
 
+test('DoT tag does not collide with the global status dot class', () => {
+  const panel = fs.readFileSync(path.join(root, 'telemetry', 'panel.js'), 'utf8');
+  const css = fs.readFileSync(path.join(root, 'telemetry', 'panel.css'), 'utf8');
+  assert.match(panel, /class="cat-tag dot-tag"/);
+  assert.doesNotMatch(panel, /class="cat-tag dot"/);
+  assert.match(css, /\.cat-tag\.dot-tag/);
+});
+
 test('element icons from the wiki are bundled for synthetic skill rows', () => {
   const panel = fs.readFileSync(path.join(root, 'telemetry', 'panel.js'), 'utf8');
   assert.match(panel, /assets\/elements\//);

@@ -806,7 +806,7 @@ function renderSkills() {
               : sk.sourceCat === 'reaction'
                 ? '<span class="cat-tag reaction">⚡ ปฏิกิริยา</span>'
                 : sk.sourceCat === 'dot'
-                  ? '<span class="cat-tag dot">DoT</span>'
+                  ? '<span class="cat-tag dot-tag">DoT</span>'
                   : '';
           const srcObj = sk.sources || { skill: sk.directDmg, runeProc: sk.procChildDmg, dot: sk.dotDmg };
           const runeBadges = sk.equippedRunes
