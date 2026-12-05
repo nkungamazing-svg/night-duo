@@ -441,19 +441,6 @@ function createSlot(index, options = {}) {
   headerView.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   headerView.webContents.loadFile(path.join(__dirname, 'slot-header.html'), { query: { slot: String(index) } });
 
-  // ปุ่มลอยมุมล่างขวาของจอเกม (เหมือนปุ่มลัดของ Mr.Camp) เปิดเมนูเครื่องมือ
-  const launcherView = new WebContentsView({
-    webPreferences: {
-      preload: path.join(__dirname, 'launcher-preload.js'),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true
-    }
-  });
-  try { launcherView.setBackgroundColor('#00000000'); } catch { /* ใช้พื้นหลังโปร่งใสเมื่อรองรับ */ }
-  launcherView.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  launcherView.webContents.loadFile(path.join(__dirname, 'launcher.html'), { query: { slot: String(index) } });
-
   const wc = view.webContents;
   const slot = {
     index,
@@ -462,8 +449,6 @@ function createSlot(index, options = {}) {
     view,
     headerView,
     headerAttached: false,
-    launcherView,
-    launcherAttached: false,
     headerName: `จอ #${index + 1}`,
     wc,
     sleeping: false,
@@ -1989,48 +1974,7 @@ function applySlotBounds(slot) {
     }
   }
   attachedViewChanged = applySlotHeaderBounds(slot) || attachedViewChanged;
-  attachedViewChanged = applySlotLauncherBounds(slot) || attachedViewChanged;
   if (attachedViewChanged) reorderContentViews(lastSlotFocus, frontToolView);
-}
-
-function applySlotLauncherBounds(slot) {
-  if (!mainWindow || mainWindow.isDestroyed() || !slot || !slot.launcherView || slot.launcherView.webContents.isDestroyed()) return false;
-  const rect = slotRects[slot.index];
-  const shouldShow = Boolean(
-    (activeWorkspace === 'games' || activeWorkspace === `game${slot.index + 1}`)
-    && !nightState.active && !slot.sleeping && !slot.error
-    && rect && rect.width > 180 && rect.height > 180
-  );
-  if (shouldShow) {
-    const size = 44;
-    try {
-      slot.launcherView.setBounds({
-        x: Math.round(rect.x + rect.width - size - 14),
-        y: Math.round(rect.y + rect.height - size - 14),
-        width: size,
-        height: size
-      });
-    } catch {
-      return false;
-    }
-    if (!slot.launcherAttached || !isViewInWindow(slot.launcherView)) {
-      slot.launcherAttached = attachChildView(slot.launcherView);
-      if (slot.launcherAttached) showView(slot.launcherView);
-      return slot.launcherAttached;
-    }
-    if (!isViewVisible(slot.launcherView)) {
-      showView(slot.launcherView);
-      return true;
-    }
-  } else if (slot.launcherAttached) {
-    if (isViewInWindow(slot.launcherView)) {
-      hideView(slot.launcherView);
-    } else {
-      slot.launcherAttached = false;
-    }
-    return true;
-  }
-  return false;
 }
 
 function applySlotHeaderBounds(slot) {
@@ -2079,11 +2023,6 @@ function destroySlots() {
     }
     try {
       if (slot.headerView && !slot.headerView.webContents.isDestroyed()) slot.headerView.webContents.close();
-    } catch {
-      /* ignore */
-    }
-    try {
-      if (slot.launcherView && !slot.launcherView.webContents.isDestroyed()) slot.launcherView.webContents.close();
     } catch {
       /* ignore */
     }
@@ -3264,7 +3203,7 @@ function windowViewSignature() {
     if (type === 'game') {
       const slot = slots[Number(id)];
       if (!slot) continue;
-      parts.push(`g${id}:${slot.attached ? 1 : 0}:${slot.headerAttached ? 1 : 0}:${slot.launcherAttached ? 1 : 0}`);
+      parts.push(`g${id}:${slot.attached ? 1 : 0}:${slot.headerAttached ? 1 : 0}`);
     } else if (type === 'tool') {
       const entry = toolViews[id];
       if (!entry) continue;
@@ -3289,7 +3228,6 @@ function reorderContentViews() {
       if (!slot) continue;
       if (slot.attached && slot.view) orderedViews.push(slot.view);
       if (slot.headerAttached && slot.headerView) orderedViews.push(slot.headerView);
-      if (slot.launcherAttached && slot.launcherView) orderedViews.push(slot.launcherView);
     } else if (type === 'tool') {
       const entry = toolViews[id];
       if (!entry) continue;
@@ -3436,6 +3374,15 @@ async function scrollWikiToItem(webContents, url, itemName, sequence) {
     }
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
+}
+
+function showToolsMenu() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const labels = { wiki: 'วิกิเกม', planner: 'จำลองบิ้ว', manual: 'คู่มือ by JAMESMER', help: 'คู่มือการใช้งาน', telemetry: 'เทเลเมทรี', pricebook: 'สมุดราคาตลาด' };
+  Menu.buildFromTemplate(TOOL_NAMES.map((name) => ({
+    label: labels[name] || name,
+    click: () => sendToMain('tool:tab-select', name)
+  }))).popup({ window: mainWindow });
 }
 
 function openTool(tool, targetUrl) {
@@ -3836,33 +3783,65 @@ function marketIconsScript(keys) {
         const html = N.CMarket.pic(k, id);
         const match = /src="([^"]+)"/.exec(String(html || ''));
         if (!match || !match[1]) return '';
-        return new URL(match[1], location.origin).href;
+        // ใช้ path แบบ relative: service worker ของเกมเสิร์ฟไฟล์เฉพาะแบบ relative
+        return match[1];
       } catch (error) { return ''; }
     };
+    // รูปวัสดุ/ยาเป็นไฟล์ในเกม: เปิดในหน้าเกมแล้ววาดเป็น data URL (หน้าเครื่องมืออยู่อีก origin โหลดตรงไม่ได้)
+    const toData = (url) => new Promise((resolve) => {
+      if (!url) return resolve('');
+      if (url.startsWith('data:')) return resolve(url);
+      const img = new Image();
+      img.style.display = 'none';
+      // ต้องต่อเข้าเอกสารก่อน เกมถึงจะโหลดไฟล์ภาพจาก cache ให้
+      try { document.body.append(img); } catch (error) { /* ignore */ }
+      let settled = false;
+      const finish = (value) => {
+        if (settled) return;
+        settled = true;
+        try { img.remove(); } catch (error) { /* ignore */ }
+        resolve(value);
+      };
+      img.onload = () => {
+        try {
+          const size = 64;
+          const canvas = document.createElement('canvas');
+          canvas.width = size; canvas.height = size;
+          canvas.getContext('2d').drawImage(img, 0, 0, size, size);
+          finish(canvas.toDataURL('image/png'));
+        } catch (error) { finish(''); }
+      };
+      img.onerror = () => finish('');
+      setTimeout(() => finish(''), 4000);
+      img.src = url;
+    });
     for (const key of keys) {
       const { k, id } = split(key);
       if (k === 'item' || k === 'pet') continue;
-      const url = fromPic(k, id);
-      if (url) out[key] = url;
+      const data = await toData(fromPic(k, id));
+      if (data) out[key] = data;
     }
     const itemKeys = [];
     for (const key of keys) {
       const { k, id } = split(key);
       if ((k === 'item' || k === 'pet') && id && typeof N.itemIconURL === 'function') itemKeys.push({ key, id });
     }
-    for (let round = 0; round < 12 && itemKeys.length; round += 1) {
+    for (let round = 0; round < 34 && itemKeys.length; round += 1) {
       let pending = false;
       for (const pair of itemKeys) {
         if (out[pair.key]) continue;
         try {
+          const ready = typeof N.itemReady !== 'function' || N.itemReady(pair.id);
+          if (!ready) { pending = true; continue; }
           const url = N.itemIconURL(pair.id, 64);
           if (url && url.length > 300) out[pair.key] = url;
+          else pending = true;
           const canvas = N.itemIcon ? N.itemIcon(pair.id, 64) : null;
           if (canvas && canvas.ncIcon && canvas.ncIcon.pending) pending = true;
         } catch (error) { /* ไอคอนของไอดีนี้ยังไม่มี */ }
       }
       if (!pending) break;
-      await sleep(140);
+      await sleep(120);
     }
     return { ok: true, icons: out };
   })()`;
@@ -5284,6 +5263,8 @@ function registerIpc() {
         if (action === 'reload' && !slot.sleeping) reloadSlot(slot);
     else if (action === 'mute' && !slot.sleeping) setSlotMuted(slot, !slot.muted);
     else if (action === 'helper') void setSlotHelper(slot, !slot.helperEnabled);
+    else if (action === 'telemetry') openTool('telemetry');
+    else if (action === 'tools') showToolsMenu();
     else if (action === 'sleep') setSlotSleep(slot, true);
     else if (action === 'hide') {
       // ซ่อนจาก header แยกจากสถานะหลับ เพื่อให้ซ่อนแถบที่ค้างอยู่ตอนหลับได้ด้วย
@@ -5443,28 +5424,7 @@ function registerIpc() {
   });
 
   // native menu for tools (appears above BrowserViews)
-  ipcMain.on('tools:show-menu', () => {
-    if (!mainWindow || mainWindow.isDestroyed()) return;
-    const labels = { wiki: 'วิกิเกม', planner: 'จำลองบิ้ว', manual: 'คู่มือ by JAMESMER', help: 'คู่มือการใช้งาน', telemetry: 'เทเลเมทรี', pricebook: 'สมุดราคาตลาด' };
-    const menu = Menu.buildFromTemplate(TOOL_NAMES.map((name) => ({
-      label: labels[name] || name,
-      click: () => sendToMain('tool:tab-select', name)
-    })));
-    menu.popup({ window: mainWindow });
-  });
-
-  // ปุ่มลอยบนจอเกม: เปิดเมนูเครื่องมือแบบ native (แสดงเหนือ WebContentsView)
-  ipcMain.on('launcher:open', (event, slotIndex) => {
-    const slot = slots[Number(slotIndex)];
-    if (!slot || !slot.launcherView || event.sender !== slot.launcherView.webContents) return;
-    if (!mainWindow || mainWindow.isDestroyed()) return;
-    const labels = { wiki: 'วิกิเกม', planner: 'จำลองบิ้ว', manual: 'คู่มือ by JAMESMER', telemetry: 'เทเลเมทรี', pricebook: 'สมุดราคาตลาด', help: 'คู่มือการใช้งาน' };
-    const template = ['wiki', 'planner', 'manual', 'telemetry', 'pricebook', 'help'].map((name) => ({
-      label: labels[name],
-      click: () => openTool(name)
-    }));
-    Menu.buildFromTemplate(template).popup({ window: mainWindow });
-  });
+  ipcMain.on('tools:show-menu', () => showToolsMenu());
 
   ipcMain.on('tool:visible', (_event, payload) => {
     if (!payload || typeof payload !== 'object') return;

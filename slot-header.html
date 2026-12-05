@@ -36,6 +36,10 @@
     button.helper-btn { color: #ff97a1; border-color: #7a2b36; background: #2a1218; }
     button.helper-btn:hover { color: #ffd2d7; border-color: #ff5c72; background: #4a1a24; }
     button.helper-btn.is-active { color: #fff; border-color: #ff3b52; background: #b01e33; box-shadow: 0 0 0 2px #ff3b5255, 0 0 11px #ff3b52aa; }
+    button.tools-btn { color: #ffd79a; border-color: #5a421d; background: #241c10; }
+    button.tools-btn:hover { color: #ffeac2; border-color: #d9a24f; background: #332716; }
+    button.telemetry-btn { color: #9cc9ff; border-color: #244a66; background: #101e2a; }
+    button.telemetry-btn:hover { color: #d8ecff; border-color: #3d9bd4; background: #143040; }
     button.build-btn { color: #8fe8ff; border-color: #1d5566; background: #0e2730; }
     button.build-btn:hover { color: #d4f7ff; border-color: #3fd3f2; background: #143a46; }
     button.more-btn { color: #b9c9e2; font-size: 15px; line-height: 1; padding: 0 7px; }
@@ -107,6 +111,14 @@
         <path d="M22 2 11 13" />
         <path d="M22 2 15 22 11 13 2 9 22 2z" />
       </symbol>
+      <symbol id="i-book" viewBox="0 0 24 24">
+        <path d="M4 4h11a3 3 0 0 1 3 3v13H7a3 3 0 0 1-3-3V4z" />
+        <path d="M7 20a3 3 0 0 1 3-3h8" />
+        <path d="M8 8h6M8 11h6" />
+      </symbol>
+      <symbol id="i-activity" viewBox="0 0 24 24">
+        <path d="M3 12h4l3-8 4 16 3-8h4" />
+      </symbol>
       <symbol id="i-more" viewBox="0 0 24 24">
         <circle cx="5" cy="12" r="1.2" />
         <circle cx="12" cy="12" r="1.2" />
@@ -125,6 +137,12 @@
     <span class="status loading" id="status">กำลังโหลด</span>
     <span class="ram" id="ram">RAM – MB</span>
     <div class="actions">
+      <button class="tools-btn" data-action="tools" title="เครื่องมือ: วิกิ · จำลองบิ้ว · คู่มือ · สมุดราคา" aria-label="เปิดเมนูเครื่องมือ" aria-haspopup="menu">
+        <svg class="icon"><use href="#i-book" /></svg>
+      </button>
+      <button class="telemetry-btn" data-action="telemetry" title="เปิดเทเลเมทรี (อ่านอย่างเดียว)" aria-label="เปิดเทเลเมทรี">
+        <svg class="icon"><use href="#i-activity" /></svg>
+      </button>
       <button class="helper-btn" data-action="helper" title="เปิด MR.Camp · เสี่ยงโดนแบน" aria-label="เปิด MR.Camp" hidden>
         <svg class="icon"><use href="#i-helper" /></svg>
       </button>

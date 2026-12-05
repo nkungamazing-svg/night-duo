@@ -24,6 +24,7 @@ const state = {
   priceAt: new Map(),
   icons: new Map(),
   iconPending: new Set(),
+  iconTries: new Map(),
   sales: new Map(),
   salesAt: new Map(),
   wiki: new Map(),
@@ -367,23 +368,29 @@ function visibleRows() {
   return sortRows(rows);
 }
 
-function iconTile(item, className) {
-  const span = document.createElement('span');
-  span.className = className;
+function paintIconTile(span, item) {
+  if (!span) return;
   const url = iconFor(item);
   if (url) {
+    if (span.dataset.icon === url) return;
+    span.dataset.icon = url;
+    span.textContent = '';
     const img = document.createElement('img');
     img.src = url;
     img.alt = '';
-    img.loading = 'lazy';
     img.addEventListener('error', () => {
-      img.remove();
       span.textContent = String(item.name || '?').slice(0, 1);
     });
     span.append(img);
-  } else {
-    span.textContent = String(item.name || '?').slice(0, 1);
+    return;
   }
+  if (!span.textContent && !span.dataset.icon) span.textContent = String(item.name || '?').slice(0, 1);
+}
+
+function iconTile(item, className) {
+  const span = document.createElement('span');
+  span.className = className;
+  paintIconTile(span, item);
   return span;
 }
 
@@ -400,6 +407,7 @@ function renderList() {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'pb-row';
+    button.dataset.key = item.key;
     if (item.key === state.selected) button.classList.add('selected');
     if (isHit(item)) button.classList.add('hit');
     button.title = item.name;
@@ -493,7 +501,7 @@ function renderList() {
   setBadge(els.mineBadge, new Set(state.inventory.map((row) => row.key)).size);
   setBadge(els.dealsBadge, dealRows().length);
   setBadge(els.watchBadge, state.watch.length);
-  ensureIcons(shown.slice(0, 48).map((row) => row.item));
+  ensureIcons(shown.map((row) => row.item));
 }
 
 /* ------------------------------------------------------------------ */
@@ -825,6 +833,18 @@ function keysNeedingPrices() {
   return keys.slice(0, 70);
 }
 
+function paintIcons() {
+  for (const row of document.querySelectorAll('.pb-row')) {
+    const key = row.dataset.key;
+    if (!key) continue;
+    const tile = row.querySelector('.pb-row-icon');
+    const item = state.items.get(key);
+    if (tile && item) paintIconTile(tile, item);
+  }
+  const item = state.items.get(state.selected);
+  if (item && els.dIcon) paintIconTile(els.dIcon, item);
+}
+
 async function ensureIcons(items) {
   const want = [];
   for (const item of items) {
@@ -832,22 +852,33 @@ async function ensureIcons(items) {
     state.iconPending.add(item.key);
     want.push(item.key);
   }
-  if (!want.length) return;
-  try {
-    const result = await api.icons(want.slice(0, 40));
-    if (result && result.ok && result.icons) {
-      for (const [key, url] of Object.entries(result.icons)) {
-        if (url) state.icons.set(key, url);
+  for (let i = 0; i < want.length; i += 50) {
+    const chunk = want.slice(i, i + 50);
+    if (!chunk.length) continue;
+    try {
+      const result = await api.icons(chunk);
+      if (result && result.ok && result.icons) {
+        let got = 0;
+        for (const [key, url] of Object.entries(result.icons)) {
+          if (url) {
+            state.icons.set(key, url);
+            got += 1;
+          }
+        }
+        if (got) paintIcons();
       }
-      if (Object.keys(result.icons).length) {
-        renderList();
-        if (state.selected) renderDetail();
-      }
+    } catch {
+      /* ไม่มีไอคอนก็ใช้ตัวอักษรแทน */
+    } finally {
+      for (const key of chunk) state.iconPending.delete(key);
     }
-  } catch {
-    /* ไม่มีไอคอนก็ใช้ตัวอักษรแทน */
-  } finally {
-    for (const key of want) state.iconPending.delete(key);
+  }
+  // สไปรท์บางชุดโหลดช้า: ลองใหม่ไม่กี่รอบจนกว่าจะครบ
+  const retry = items.filter((item) => item && item.key && !state.icons.has(item.key)
+    && (state.iconTries.get(item.key) || 0) < 3);
+  if (retry.length) {
+    for (const item of retry) state.iconTries.set(item.key, (state.iconTries.get(item.key) || 0) + 1);
+    setTimeout(() => ensureIcons(retry), 2600);
   }
 }
 
