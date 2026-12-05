@@ -1,11 +1,12 @@
 # NightCamp Dual — Project Instructions
 
-## Version rule (mandatory on every change)
+## Version rule (batched releases)
 
-Every user-visible change gets a new patch version **in the same commit**. Never
-leave the app version behind the code, and never hardcode a version in UI.
+Do not bump the version for every small fix or tweak. Leave the version alone while
+small changes accumulate, and bump once when a batch of notable features/fixes is
+ready to ship, or when the user asks for a release. Never hardcode a version in UI.
 
-When bumping, update all of these together:
+When you do bump, update all of these together in the same commit:
 
 1. `package.json` → `version` and `build.releaseInfo.releaseNotes` header.
 2. `package-lock.json` → root `version` and `packages[""].version`
@@ -30,3 +31,6 @@ explicitly asks. Bumping the version in git is not a release.
 - Telemetry auto-enables only to feed Rich Presence and must stay read-only.
 - Config writes must use `lib/atomic.js` (`writeJsonAtomic`), not raw `writeFileSync`.
 - Keep tests green; add a test when fixing logic that can regress.
+- `npm run clean` (dry run) / `npm run clean -- --yes` removes old installers and
+  temporary build folders from `dist/`, keeping the newest version. Run it when the
+  project folder gets large; never delete `node_modules/` that way.
