@@ -35,9 +35,33 @@
       <button class="btn primary" id="refresh" type="button">รีเฟรช</button>
     </div>
 
+    <div class="pb-catbar">
+      <div class="pb-cats" id="cats" role="tablist" aria-label="ประเภทไอเทม">
+        <button class="pb-cat is-active" type="button" data-cat="all">ทั้งหมด</button>
+        <button class="pb-cat" type="button" data-cat="equip">อุปกรณ์</button>
+        <button class="pb-cat" type="button" data-cat="mat">วัสดุ</button>
+        <button class="pb-cat" type="button" data-cat="pot">ยา</button>
+        <button class="pb-cat" type="button" data-cat="rune">รูน</button>
+        <button class="pb-cat" type="button" data-cat="pet">สัตว์เลี้ยง</button>
+        <button class="pb-cat" type="button" data-cat="fashion">แฟชั่น</button>
+      </div>
+      <div class="pb-subs" id="subs" role="tablist" aria-label="ชนิดอุปกรณ์" hidden>
+        <button class="pb-sub is-active" type="button" data-sub="all">ทุกชนิด</button>
+        <button class="pb-sub" type="button" data-sub="weapon">อาวุธ</button>
+        <button class="pb-sub" type="button" data-sub="hat">หมวก</button>
+        <button class="pb-sub" type="button" data-sub="top">เสื้อ</button>
+        <button class="pb-sub" type="button" data-sub="pants">กางเกง/รองเท้า</button>
+        <button class="pb-sub" type="button" data-sub="robe">ชุดคลุม</button>
+        <button class="pb-sub" type="button" data-sub="cape">ผ้าคลุม</button>
+        <button class="pb-sub" type="button" data-sub="acc">เครื่องประดับ</button>
+        <button class="pb-sub" type="button" data-sub="card">การ์ด</button>
+      </div>
+    </div>
+
     <div class="pb-statusline">
       <span id="status" role="status" aria-live="polite">กำลังอ่านตลาด…</span>
       <span id="updated"></span>
+      <span class="pb-live" id="live" hidden>● ราคาเรียลไทม์</span>
       <label class="pb-auto">
         <input type="checkbox" id="auto" />
         <span>อัปเดตทุก 30 วิ</span>
@@ -62,11 +86,12 @@
       <aside class="pb-detail" aria-label="รายละเอียดไอเทม">
         <div class="pb-detail-empty" id="detail-empty">
           <strong>เลือกไอเทมจากรายการ</strong>
-          <p>ดูราคากลาง ช่วงราคา กราฟ 7 วัน ประกาศขาย สกิล/พาสซีฟจากวิกิ และตั้งเป้าแจ้งเตือนได้</p>
+          <p>ดูราคากลาง ช่วงราคา กราฟจากยอดขายจริง ประกาศขาย สกิล/พาสซีฟจากวิกิ และตั้งเป้าแจ้งเตือนได้</p>
         </div>
 
         <div class="pb-detail-body" id="detail-body" hidden>
           <div class="pb-detail-head">
+            <span class="pb-detail-icon" id="d-icon" aria-hidden="true"></span>
             <div class="pb-detail-titles">
               <h2 id="d-name"></h2>
               <p id="d-kind"></p>
@@ -97,7 +122,13 @@
           <section class="pb-listings-box">
             <h3>ประกาศขายในตลาด <span id="listings-count"></span></h3>
             <ul class="pb-listings" id="d-listings"></ul>
-            <p class="pb-listings-empty" id="listings-empty" hidden>ไม่มีประกาศของไอเทมนี้ในหน้าตลาดที่อ่านได้</p>
+            <p class="pb-listings-empty" id="listings-empty" hidden>ไม่มีประกาศในหน้าตลาดที่โหลดไว้ — ดูยอดขายล่าสุดด้านล่าง</p>
+          </section>
+
+          <section class="pb-listings-box">
+            <h3>ยอดขายล่าสุด <span id="sales-count"></span></h3>
+            <ul class="pb-listings" id="d-sales"></ul>
+            <p class="pb-listings-empty" id="sales-empty" hidden>ยังไม่มียอดขายล่าสุดของไอเทมนี้</p>
           </section>
 
           <section class="pb-wiki-box">
@@ -110,7 +141,7 @@
     </main>
 
     <footer class="pb-foot">
-      อ่านเฉพาะข้อมูลที่ตลาดในเกมโหลดไว้แล้ว · ไม่ซื้อ/ขาย/กดปุ่มในเกม · รายการเฝ้าราคาเก็บในเครื่องนี้
+      อ่านราคา/ยอดขายจากเกมแบบ on-demand (ไม่ต้องเปิดตลาด) · ไม่ซื้อ/ขาย/กดปุ่มในเกม · รายการเฝ้าราคาเก็บในเครื่องนี้
     </footer>
 
     <script src="pricebook.js" defer></script>

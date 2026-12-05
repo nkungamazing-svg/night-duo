@@ -1944,25 +1944,6 @@ els.slots.forEach((dom, index) => {
   });
 });
 
-const toolsButton = document.getElementById('btn-tools');
-
-// เปิดเทเลเมทรีได้ในคลิกเดียว (ทางลัดจากแถบหัวจอ)
-const telemetryQuickButton = document.getElementById('btn-telemetry-quick');
-if (telemetryQuickButton) {
-  telemetryQuickButton.addEventListener('click', () => bridge.openTool('telemetry'));
-}
-
-// เปิดเมนูเครื่องมือแบบ native (แสดงเหนือ BrowserViews)
-if (toolsButton) {
-  toolsButton.addEventListener('click', (event) => {
-    event.stopPropagation();
-    const target = state.selectedTool && Array.isArray(state.openTools) && state.openTools.includes(state.selectedTool)
-      ? state.selectedTool
-      : 'wiki';
-    bridge.openTool(target);
-  });
-}
-
 
 if (els.swap) {
   els.swap.addEventListener('click', () => {

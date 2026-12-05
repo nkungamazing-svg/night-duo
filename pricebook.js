@@ -2,6 +2,9 @@
 
 const api = window.marketApi;
 
+const PRICE_TTL_MS = 20000;
+const SALES_TTL_MS = 60000;
+
 const state = {
   snapshot: null,
   items: new Map(),
@@ -9,11 +12,20 @@ const state = {
   watch: [],
   query: '',
   sort: 'discount',
+  cat: 'all',
+  sub: 'all',
   view: 'market',
   selected: '',
   loading: false,
+  fetching: false,
   auto: false,
   timer: null,
+  live: false,
+  priceAt: new Map(),
+  icons: new Map(),
+  iconPending: new Set(),
+  sales: new Map(),
+  salesAt: new Map(),
   wiki: new Map(),
   wikiSeq: 0,
   alerted: new Set()
@@ -22,11 +34,16 @@ const state = {
 const els = {
   status: document.getElementById('status'),
   updated: document.getElementById('updated'),
+  live: document.getElementById('live'),
   refresh: document.getElementById('refresh'),
   auto: document.getElementById('auto'),
   q: document.getElementById('q'),
   sort: document.getElementById('sort'),
   views: Array.from(document.querySelectorAll('.pb-view')),
+  cats: document.getElementById('cats'),
+  catButtons: Array.from(document.querySelectorAll('.pb-cat')),
+  subs: document.getElementById('subs'),
+  subButtons: Array.from(document.querySelectorAll('.pb-sub')),
   mineBadge: document.getElementById('mine-badge'),
   dealsBadge: document.getElementById('deals-badge'),
   watchBadge: document.getElementById('watch-badge'),
@@ -40,6 +57,7 @@ const els = {
   alertClose: document.getElementById('alert-close'),
   detailEmpty: document.getElementById('detail-empty'),
   detailBody: document.getElementById('detail-body'),
+  dIcon: document.getElementById('d-icon'),
   dName: document.getElementById('d-name'),
   dKind: document.getElementById('d-kind'),
   ownedBox: document.getElementById('owned-box'),
@@ -55,6 +73,9 @@ const els = {
   listings: document.getElementById('d-listings'),
   listingsCount: document.getElementById('listings-count'),
   listingsEmpty: document.getElementById('listings-empty'),
+  sales: document.getElementById('d-sales'),
+  salesCount: document.getElementById('sales-count'),
+  salesEmpty: document.getElementById('sales-empty'),
   wikiNote: document.getElementById('wiki-note'),
   wikiFrame: document.getElementById('wiki-frame')
 };
@@ -95,8 +116,38 @@ const KIND_WORDS = { mat: 'วัสดุ', item: 'ไอเทม', rune: 'ร
 function kindText(item) {
   if (!item) return '';
   if (item.kind) return String(item.kind);
-  const k = String(item.k || '').split(':')[0];
+  const k = String(item.k || '');
   return KIND_WORDS[k] || k || '';
+}
+
+function categoryOf(item) {
+  if (!item) return 'other';
+  const k = String(item.k || '');
+  if (k === 'mat') return 'mat';
+  if (k === 'pot') return 'pot';
+  if (k === 'rune') return 'rune';
+  if (k === 'pet') return 'pet';
+  const kind = String(item.kind || '');
+  if (kind.includes('สัตว์เลี้ยง')) return 'pet';
+  if (kind.includes('การ์ด')) return 'equip';
+  if (kind.includes('แฟชั่น')) return 'fashion';
+  return 'equip';
+}
+
+function subOf(item) {
+  if (!item) return 'other';
+  const kind = String(item.kind || '');
+  if (kind.includes('การ์ด')) return 'card';
+  if (kind.includes('อาวุธ')) return 'weapon';
+  const id = String(item.id || '').toLowerCase();
+  if (/^sw_|^bow_|^wb_|^wg_|^st_/.test(id)) return 'weapon';
+  if (/^ht_/.test(id)) return 'hat';
+  if (/^tp_/.test(id)) return 'top';
+  if (/^pt_|^shoes_|^sh_/.test(id)) return 'pants';
+  if (/^rb_/.test(id)) return 'robe';
+  if (/^cp_/.test(id)) return 'cape';
+  if (/^ac_|^gl_|^ring|^neck|^ear/.test(id)) return 'acc';
+  return 'other';
 }
 
 function discountOf(item) {
@@ -128,12 +179,15 @@ function ownedOf(key) {
 function dealRows() {
   const rows = [];
   for (const item of state.items.values()) {
-    if (!item.listings) continue;
     const diff = discountOf(item);
-    if (diff != null && diff >= 12) rows.push({ item, diff });
+    if (diff != null && diff >= 12 && (item.listings || item.forSale)) rows.push({ item, diff });
   }
   rows.sort((a, b) => b.diff - a.diff);
   return rows;
+}
+
+function iconFor(item) {
+  return (item && state.icons.get(item.key)) || '';
 }
 
 /* ------------------------------------------------------------------ */
@@ -164,15 +218,16 @@ function mergeItems(snapshot) {
     });
   }
   for (const row of state.watch) {
-    if (map.has(row.key)) continue;
-    map.set(row.key, {
-      key: row.key,
-      k: String(row.key).split(':')[0],
-      id: String(row.key).split(':').slice(1).join(':'),
-      name: row.name || row.key,
-      watchOnly: true,
-      missing: true
-    });
+    if (!map.has(row.key)) {
+      map.set(row.key, {
+        key: row.key,
+        k: String(row.key).split(':')[0],
+        id: String(row.key).split(':').slice(1).join(':'),
+        name: row.name || row.key,
+        watchOnly: true,
+        missing: true
+      });
+    }
   }
   state.items = map;
   state.inventory = snapshot && Array.isArray(snapshot.inventory) ? snapshot.inventory.slice() : [];
@@ -220,27 +275,28 @@ function setBadge(element, count) {
 
 function setStatus() {
   const snapshot = state.snapshot;
-  if (!snapshot || !snapshot.ok) {
-    els.status.textContent = 'ยังอ่านตลาดไม่ได้ — เปิดตลาดกลางในเกมก่อน แล้วกดรีเฟรช';
-    return;
-  }
   const parts = [];
-  parts.push(snapshot.total ? `ตลาด ${fmt(snapshot.total)} รายการ` : 'ตลาดพร้อมอ่าน');
+  if (snapshot && snapshot.ok) {
+    parts.push(snapshot.total ? `ตลาด ${fmt(snapshot.total)} รายการ` : 'ไม่ต้องเปิดตลาดก็อ่านได้');
+    if (snapshot.slotName) parts.push(snapshot.slotName);
+  } else {
+    parts.push('ยังต่อเกมไม่ได้');
+  }
   parts.push(`ไอเทม ${fmt(state.items.size)}`);
-  if (snapshot.inventory && snapshot.inventory.length) parts.push(`ในกระเป๋า ${fmt(snapshot.inventory.length)}`);
-  if (snapshot.slotName) parts.push(snapshot.slotName);
-  if (snapshot.stale) parts.push('ข้อมูลจากรอบก่อน');
+  if (state.inventory.length) parts.push(`ในกระเป๋า ${fmt(state.inventory.length)}`);
   els.status.textContent = parts.join(' · ');
+  els.live.hidden = !state.live;
 }
 
 function setUpdated() {
   const snapshot = state.snapshot;
-  if (!snapshot || !snapshot.ok) {
+  const when = formatClock(snapshot && snapshot.at);
+  if (!when) {
     els.updated.textContent = '';
     return;
   }
-  const when = formatClock(snapshot.at);
-  els.updated.textContent = when ? `อ่านล่าสุด ${when}${snapshot.stale ? ' (ตลาดปิดอยู่)' : ''}` : '';
+  const prices = Array.from(state.priceAt.values()).sort((a, b) => b - a)[0];
+  els.updated.textContent = `อ่านล่าสุด ${formatClock(prices || snapshot.at)}${snapshot && snapshot.stale ? ' (ตลาดปิดอยู่)' : ''}`;
 }
 
 /* ------------------------------------------------------------------ */
@@ -251,6 +307,12 @@ function matchesQuery(item, query) {
   if (!query) return true;
   const haystack = [item.name, item.key, kindText(item)].join(' ').toLowerCase();
   return haystack.includes(query);
+}
+
+function matchCategory(item) {
+  if (state.cat !== 'all' && categoryOf(item) !== state.cat) return false;
+  if (state.cat === 'equip' && state.sub !== 'all' && subOf(item) !== state.sub) return false;
+  return true;
 }
 
 function byName(a, b) {
@@ -289,18 +351,40 @@ function sortRows(rows) {
 function visibleRows() {
   const query = state.query.trim().toLowerCase();
   if (state.view === 'mine') {
-    return ownedRows().filter((row) => matchesQuery(row.item, query));
+    return ownedRows().filter((row) => matchesQuery(row.item, query) && matchCategory(row.item));
   }
   if (state.view === 'deals') {
-    return sortRows(dealRows().filter((row) => matchesQuery(row.item, query)));
+    return sortRows(dealRows().filter((row) => matchesQuery(row.item, query) && matchCategory(row.item)));
   }
   let items = Array.from(state.items.values());
   if (state.view === 'watch') {
     const keys = new Set(state.watch.map((row) => row.key));
     items = items.filter((item) => keys.has(item.key));
   }
-  const rows = items.filter((item) => matchesQuery(item, query)).map((item) => ({ item }));
+  const rows = items
+    .filter((item) => matchesQuery(item, query) && matchCategory(item))
+    .map((item) => ({ item }));
   return sortRows(rows);
+}
+
+function iconTile(item, className) {
+  const span = document.createElement('span');
+  span.className = className;
+  const url = iconFor(item);
+  if (url) {
+    const img = document.createElement('img');
+    img.src = url;
+    img.alt = '';
+    img.loading = 'lazy';
+    img.addEventListener('error', () => {
+      img.remove();
+      span.textContent = String(item.name || '?').slice(0, 1);
+    });
+    span.append(img);
+  } else {
+    span.textContent = String(item.name || '?').slice(0, 1);
+  }
+  return span;
 }
 
 function renderList() {
@@ -320,6 +404,8 @@ function renderList() {
     if (isHit(item)) button.classList.add('hit');
     button.title = item.name;
 
+    const tile = iconTile(item, 'pb-row-icon');
+
     const main = document.createElement('span');
     main.className = 'pb-row-main';
     const name = document.createElement('span');
@@ -336,7 +422,7 @@ function renderList() {
       if (item.listings) metaParts.push(`${fmt(item.listings)} ประกาศ`);
     }
     if (state.view === 'deals' && row.diff != null) metaParts.push(`ถูกกว่ากลาง ${Math.round(row.diff)}%`);
-    if (item.missing) metaParts.push('ยังไม่มีราคาในรอบนี้');
+    if (item.missing && !currentPrice(item)) metaParts.push('ยังไม่มีราคา');
     meta.textContent = metaParts.filter(Boolean).join(' · ');
     main.append(name, meta);
 
@@ -364,7 +450,7 @@ function renderList() {
     }
     price.append(best, delta);
 
-    button.append(main, price);
+    button.append(tile, main, price);
     button.addEventListener('click', () => selectItem(item.key));
     li.append(button);
     fragment.append(li);
@@ -374,16 +460,19 @@ function renderList() {
   const hasRows = state.view === 'mine' ? state.inventory.length > 0 : state.items.size > 0;
   els.empty.hidden = hasRows && rows.length > 0;
   if (!els.empty.hidden) {
-    if (!hasRows) {
-      els.emptyTitle.textContent = state.snapshot && state.snapshot.ok ? 'ยังไม่มีไอเทมจากตลาด' : 'ยังไม่มีข้อมูลตลาด';
-      els.emptyText.textContent = state.snapshot && state.snapshot.ok
-        ? 'เปิดหน้าตลาดในเกมให้แสดงรายการสินค้า แล้วกด “รีเฟรช” อีกครั้ง'
-        : 'เปิดตลาดในเกม (เมนูตลาดกลาง) แล้วกด “รีเฟรช” ที่มุมขวาบน';
+    const noGame = !(state.snapshot && state.snapshot.ok) && !state.live;
+    if (noGame) {
+      els.emptyTitle.textContent = 'ยังอ่านเกมไม่ได้';
+      els.emptyText.textContent = 'เปิดเกม NightCamp และเข้าเซิร์ฟก่อน แล้วกด “รีเฟรช” — สมุดราคาจะดึงราคาให้เองโดยไม่ต้องเปิดตลาดในเกม';
+    } else if (!hasRows) {
+      els.emptyTitle.textContent = 'ยังไม่มีไอเทมให้แสดง';
+      els.emptyText.textContent = 'กด “รีเฟรช” อีกครั้ง หรือพิมพ์ชื่อไอเทมเพื่อค้นหา';
+    } else if (state.view === 'deals') {
+      els.emptyTitle.textContent = 'ยังไม่พบดีลในรอบนี้';
+      els.emptyText.textContent = 'ดีล = ไอเทมที่มีของขายและถูกกว่าราคากลางตั้งแต่ 12% ขึ้นไป';
     } else {
-      els.emptyTitle.textContent = state.view === 'deals' ? 'ยังไม่พบดีลในรอบนี้' : 'ไม่พบไอเทมที่ตรงกับคำค้น';
-      els.emptyText.textContent = state.view === 'deals'
-        ? 'ดีล = ไอเทมที่มีของขายและถูกกว่าราคากลางตั้งแต่ 12% ขึ้นไป'
-        : 'ลองพิมพ์ชื่อสั้นลง หรือล้างช่องค้นหา';
+      els.emptyTitle.textContent = 'ไม่พบไอเทมที่ตรงกับตัวกรอง';
+      els.emptyText.textContent = 'ลองเปลี่ยนประเภทหรือล้างช่องค้นหา';
     }
   }
 
@@ -404,6 +493,7 @@ function renderList() {
   setBadge(els.mineBadge, new Set(state.inventory.map((row) => row.key)).size);
   setBadge(els.dealsBadge, dealRows().length);
   setBadge(els.watchBadge, state.watch.length);
+  ensureIcons(shown.slice(0, 48).map((row) => row.item));
 }
 
 /* ------------------------------------------------------------------ */
@@ -438,6 +528,10 @@ function renderDetail() {
   if (item.sellers) kindParts.push(`${fmt(item.sellers)} ร้าน`);
   if (item.hot) kindParts.push('ขายดี 24 ชม.');
   els.dKind.textContent = kindParts.filter(Boolean).join(' · ');
+  const freshIcon = iconTile(item, 'pb-detail-icon');
+  freshIcon.id = 'd-icon';
+  els.dIcon.replaceWith(freshIcon);
+  els.dIcon = freshIcon;
 
   const own = ownedOf(item.key);
   els.ownedBox.hidden = !own || !own.n;
@@ -486,27 +580,52 @@ function renderDetail() {
 
   renderChart(item);
   renderListings(item);
+  renderSales(item);
   loadWiki(item);
+  ensureIcons([item]);
+  loadSales(item);
+}
+
+function chartBuckets(item) {
+  const snapshot = state.snapshot;
+  const chart = snapshot && snapshot.charts ? snapshot.charts[item.key] : null;
+  if (chart && Array.isArray(chart.buckets)) {
+    const buckets = chart.buckets.filter((bucket) => num(bucket.avg) != null);
+    if (buckets.length >= 2) return { buckets: buckets.map((b) => ({ t: num(b.t) || 0, avg: num(b.avg), n: num(b.n) || 0 })), range: chart.range || '' };
+  }
+  const sales = state.sales.get(item.key);
+  if (!Array.isArray(sales) || sales.length < 2) return null;
+  const rows = sales.filter((row) => num(row.price) != null && num(row.at) != null).slice().sort((a, b) => a.at - b.at);
+  if (rows.length < 2) return null;
+  const span = rows[rows.length - 1].at - rows[0].at;
+  const step = span <= 12 * 3600 * 1000 ? 1800 * 1000 : span <= 3 * 86400 * 1000 ? 3 * 3600 * 1000 : 86400 * 1000;
+  const map = new Map();
+  for (const row of rows) {
+    const bucket = Math.floor(row.at / step) * step;
+    const entry = map.get(bucket) || { t: bucket, sum: 0, weight: 0, n: 0 };
+    const weight = Math.max(1, num(row.n) || 1);
+    entry.sum += Number(row.price) * weight;
+    entry.weight += weight;
+    entry.n += num(row.n) || 1;
+    map.set(bucket, entry);
+  }
+  const buckets = Array.from(map.values())
+    .sort((a, b) => a.t - b.t)
+    .map((entry) => ({ t: entry.t, avg: entry.sum / entry.weight, n: entry.n }));
+  return buckets.length >= 2 ? { buckets, range: 'จากยอดขายล่าสุด' } : null;
 }
 
 function renderChart(item) {
   els.chart.textContent = '';
   els.chartRange.textContent = '';
-  const snapshot = state.snapshot;
-  const chart = snapshot && snapshot.charts ? snapshot.charts[item.key] : null;
-  const buckets = chart && Array.isArray(chart.buckets)
-    ? chart.buckets.filter((bucket) => num(bucket.avg) != null)
-    : [];
-
-  if (buckets.length < 2) {
-    els.chartNote.textContent = item.missing
-      ? 'ยังไม่มีการ์ดของไอเทมนี้ในรอบที่อ่าน — เปิดไอเทมในตลาดเกมแล้วกดรีเฟรช'
-      : 'ยังไม่มีกราฟของไอเทมนี้ — เปิดไอเทมในตลาดเกมแล้วกดรีเฟรช';
+  const data = chartBuckets(item);
+  if (!data) {
+    els.chartNote.textContent = 'ยังมีข้อมูลขายไม่พอสำหรับกราฟ — กดรีเฟรชหรือเลือกไอเทมที่มีคนขาย';
     return;
   }
 
-  const range = chart.range ? chart.range.replace('d', ' วัน') : '';
-  els.chartRange.textContent = range ? `· ${range}` : '';
+  const { buckets } = data;
+  els.chartRange.textContent = data.range ? `· ${data.range}` : '';
 
   const width = 320;
   const height = 120;
@@ -528,10 +647,7 @@ function renderChart(item) {
 
   const points = buckets.map((bucket, index) => `${xAt(index).toFixed(1)},${yAt(Number(bucket.avg)).toFixed(1)}`);
   const area = document.createElementNS(svgNs, 'path');
-  area.setAttribute(
-    'd',
-    `M ${padX},${height - padY} L ${points.join(' L ')} L ${width - padX},${height - padY} Z`
-  );
+  area.setAttribute('d', `M ${padX},${height - padY} L ${points.join(' L ')} L ${width - padX},${height - padY} Z`);
   area.setAttribute('fill', 'rgba(232, 194, 124, 0.14)');
   svg.append(area);
 
@@ -547,19 +663,19 @@ function renderChart(item) {
     const node = document.createElementNS(svgNs, 'text');
     node.setAttribute('x', String(x));
     node.setAttribute('y', String(y));
-    node.setAttribute('fill', '#8290a6');
+    node.setAttribute('fill', '#a4937a');
     node.setAttribute('font-size', '8');
     node.setAttribute('text-anchor', anchor || 'start');
     node.textContent = text;
     svg.append(node);
   };
-  label(fmt(max), padX, 9);
-  label(fmt(min), padX, height - 3);
+  label(fmt(Math.round(max)), padX, 9);
+  label(fmt(Math.round(min)), padX, height - 3);
 
   els.chart.append(svg);
   const first = buckets[0];
   const last = buckets[buckets.length - 1];
-  els.chartNote.textContent = `${formatShortDate(first.t)} – ${formatShortDate(last.t)} · ${fmt(buckets.length)} ช่วง · แต่ละช่วงมี ${fmt(buckets.reduce((sum, bucket) => sum + (num(bucket.n) || 0), 0))} รายการขาย`;
+  els.chartNote.textContent = `${formatShortDate(first.t)} – ${formatShortDate(last.t)} · ${fmt(buckets.length)} ช่วง · ${fmt(buckets.reduce((sum, bucket) => sum + (num(bucket.n) || 0), 0))} ชิ้น`;
 }
 
 function renderListings(item) {
@@ -594,6 +710,177 @@ function renderListings(item) {
   }
 }
 
+function renderSales(item) {
+  const rows = state.sales.get(item.key) || [];
+  els.sales.textContent = '';
+  els.salesCount.textContent = rows.length ? `· ${fmt(rows.length)} รายการ` : '';
+  els.salesEmpty.hidden = rows.length > 0;
+  const median = num(item.median);
+  for (const row of rows.slice(0, 20)) {
+    const li = document.createElement('li');
+    li.className = 'pb-listing';
+    if (median && num(row.price) != null && Number(row.price) <= median * 0.88) li.classList.add('cheap');
+    const left = document.createElement('span');
+    const label = document.createElement('span');
+    label.className = 'seller';
+    label.textContent = `${formatClock(row.at)} · ${formatShortDate(row.at)}`;
+    const meta = document.createElement('span');
+    meta.className = 'meta';
+    meta.textContent = row.n ? `${fmt(row.n)} ชิ้น` : '';
+    left.append(label, meta);
+    const price = document.createElement('span');
+    price.className = 'price';
+    price.textContent = fmt(row.price);
+    li.append(left, price);
+    els.sales.append(li);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Realtime prices + icons                                             */
+/* ------------------------------------------------------------------ */
+
+function applyPrices(prices) {
+  if (!prices || typeof prices !== 'object') return 0;
+  let changed = 0;
+  for (const [key, price] of Object.entries(prices)) {
+    if (!price || typeof price !== 'object') continue;
+    let item = state.items.get(key);
+    if (!item) {
+      item = {
+        key,
+        k: String(key).split(':')[0],
+        id: String(key).split(':').slice(1).join(':'),
+        name: key,
+        missing: true
+      };
+      state.items.set(key, item);
+    }
+    item.median = num(price.median) ?? item.median;
+    item.low = num(price.low) ?? item.low;
+    item.high = num(price.high) ?? item.high;
+    item.last = num(price.last) ?? item.last;
+    item.lastAt = num(price.lastAt) || item.lastAt || 0;
+    item.sales = num(price.sales) ?? item.sales;
+    item.pieces = num(price.pieces) ?? item.pieces;
+    state.priceAt.set(key, Date.now());
+    changed += 1;
+  }
+  if (changed) {
+    state.live = true;
+    for (const row of state.watch) {
+      const item = state.items.get(row.key);
+      if (item && !item.cheapest) item.cheapest = num(item.last) ?? num(item.median);
+    }
+  }
+  return changed;
+}
+
+async function fetchPrices(keys) {
+  const list = Array.from(new Set(keys.filter(Boolean)));
+  if (!list.length || state.fetching) return 0;
+  state.fetching = true;
+  let changed = 0;
+  try {
+    for (let i = 0; i < list.length; i += 80) {
+      const chunk = list.slice(i, i + 80);
+      try {
+        const result = await api.prices(chunk);
+        if (result && result.ok) {
+          changed += applyPrices(result.prices);
+          if (result.slotName) {
+            state.snapshot = state.snapshot || {};
+            state.snapshot.slotName = result.slotName;
+          }
+        }
+      } catch {
+        /* รอบนี้ดึงไม่ได้ */
+      }
+    }
+  } finally {
+    state.fetching = false;
+  }
+  if (changed) {
+    setStatus();
+    setUpdated();
+    renderList();
+    renderDetail();
+  }
+  return changed;
+}
+
+function keysNeedingPrices() {
+  const keys = [];
+  const now = Date.now();
+  const add = (key) => {
+    if (!key) return;
+    const at = state.priceAt.get(key) || 0;
+    if (now - at > PRICE_TTL_MS) keys.push(key);
+  };
+  add(state.selected);
+  for (const row of state.inventory) add(row.key);
+  for (const row of state.watch) add(row.key);
+  const rows = visibleRows();
+  for (const row of rows.slice(0, 70)) add(row.item.key);
+  return keys.slice(0, 70);
+}
+
+async function ensureIcons(items) {
+  const want = [];
+  for (const item of items) {
+    if (!item || !item.key || state.icons.has(item.key) || state.iconPending.has(item.key)) continue;
+    state.iconPending.add(item.key);
+    want.push(item.key);
+  }
+  if (!want.length) return;
+  try {
+    const result = await api.icons(want.slice(0, 40));
+    if (result && result.ok && result.icons) {
+      for (const [key, url] of Object.entries(result.icons)) {
+        if (url) state.icons.set(key, url);
+      }
+      if (Object.keys(result.icons).length) {
+        renderList();
+        if (state.selected) renderDetail();
+      }
+    }
+  } catch {
+    /* ไม่มีไอคอนก็ใช้ตัวอักษรแทน */
+  } finally {
+    for (const key of want) state.iconPending.delete(key);
+  }
+}
+
+async function loadSales(item) {
+  if (!item || !item.key) return;
+  const at = state.salesAt.get(item.key) || 0;
+  if (Date.now() - at < SALES_TTL_MS) return;
+  state.salesAt.set(item.key, Date.now());
+  try {
+    const result = await api.sales(item.key);
+    if (result && result.ok && Array.isArray(result.sales)) {
+      state.sales.set(item.key, result.sales);
+      if (state.selected === item.key) {
+        renderChart(item);
+        renderSales(item);
+        renderDetailStatsOnly(item);
+      }
+    }
+  } catch {
+    /* ไม่มียอดขาย */
+  }
+}
+
+function renderDetailStatsOnly(item) {
+  const diff = discountOf(item);
+  const cards = els.dStats.querySelectorAll('.pb-stat b');
+  if (!cards.length) return;
+  const values = [fmt(item.median), fmt(item.cheapest), `${fmt(item.low)} / ${fmt(item.high)}`, fmt(item.sales), `${fmt(item.listings)} · ${fmt(item.sellers)}`, fmt(item.forSale), diff == null ? '—' : `${diff > 0 ? '−' : '+'}${Math.round(Math.abs(diff))}%`, item.last == null ? '—' : `${fmt(item.last)}${item.lastAt ? ` · ${formatClock(item.lastAt)}` : ''}`];
+  cards.forEach((node, index) => {
+    if (values[index] != null) node.textContent = values[index];
+  });
+}
+
 /* ------------------------------------------------------------------ */
 /* Wiki (สกิลเสริม/พาสซีฟ)                                             */
 /* ------------------------------------------------------------------ */
@@ -607,22 +894,23 @@ function escapeHtml(value) {
 }
 
 function wikiDoc(data) {
+  const base = /^https:\/\/play\.nightcamp\.app\/wiki\//i.test(String(data.url || '')) ? data.url.split('#')[0] : 'https://play.nightcamp.app/wiki/';
   const links = []
     .concat(Array.isArray(data.styles) ? data.styles : [])
     .concat(Array.isArray(data.fonts) ? data.fonts : [])
     .filter((href) => /^https:\/\/(play\.nightcamp\.app|fonts\.googleapis\.com|fonts\.gstatic\.com)\//i.test(String(href)))
     .map((href) => `<link rel="stylesheet" href="${escapeHtml(href)}">`)
     .join('');
-  return `<!doctype html><html lang="th"><head><meta charset="utf-8">
+  return `<!doctype html><html lang="th"><head><meta charset="utf-8"><base href="${escapeHtml(base)}">
 <style>
   html,body{margin:0;padding:0;background:transparent;color:#e9eef7;font:13px/1.55 "Segoe UI","Leelawadee UI","Noto Sans Thai",sans-serif}
   img{max-width:100%;height:auto}
   table{border-collapse:collapse;max-width:100%}
-  td,th{padding:3px 6px;border-bottom:1px solid #22304a;vertical-align:top}
+  td,th{padding:3px 6px;border-bottom:1px solid #3a3226;vertical-align:top}
   h1,h2,h3,h4{color:#f5e6c4;margin:.6em 0 .3em;font-size:1.05em}
   p{margin:.4em 0}
-  a{color:#7fd7e8;text-decoration:none}
-  .sec,.panel,#panel,#mat,#piece{background:transparent!important;border-color:#22304a!important}
+  a{color:#e8c27c;text-decoration:none}
+  .sec,.panel,#panel,#mat,#piece{background:transparent!important;border-color:#3a3226!important}
 </style>${links}</head><body>${data.html || ''}</body></html>`;
 }
 
@@ -679,6 +967,7 @@ function selectItem(key) {
   state.selected = key;
   renderList();
   renderDetail();
+  fetchPrices([key]);
 }
 
 async function persistWatch() {
@@ -711,6 +1000,7 @@ async function toggleWatch() {
   await persistWatch();
   renderList();
   renderDetail();
+  fetchPrices([item.key]);
 }
 
 async function updateTarget(value) {
@@ -761,14 +1051,14 @@ function checkAlerts(prevItems, snapshot) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Snapshot                                                            */
+/* Refresh loop                                                        */
 /* ------------------------------------------------------------------ */
 
 async function refresh() {
   if (state.loading) return;
   state.loading = true;
   els.refresh.disabled = true;
-  els.status.textContent = 'กำลังอ่านตลาดจากหน้าเกม…';
+  els.status.textContent = 'กำลังอ่านข้อมูลจากเกม…';
   const prevItems = state.items;
   try {
     const snapshot = await api.snapshot();
@@ -779,13 +1069,17 @@ async function refresh() {
     checkAlerts(prevItems, state.snapshot);
     renderList();
     renderDetail();
+    const keys = keysNeedingPrices();
+    if (keys.length) {
+      els.status.textContent = 'กำลังดึงราคาเรียลไทม์จากเกม…';
+      await fetchPrices(keys);
+    }
   } catch (error) {
-    state.snapshot = { ok: false, reason: 'error' };
-    setStatus();
-    els.status.textContent = `อ่านตลาดไม่สำเร็จ: ${String((error && error.message) || error)}`;
+    els.status.textContent = `อ่านข้อมูลไม่สำเร็จ: ${String((error && error.message) || error)}`;
   } finally {
     state.loading = false;
     els.refresh.disabled = false;
+    setStatus();
   }
 }
 
@@ -838,7 +1132,26 @@ for (const button of els.views) {
     if (state.view === 'watch' && !state.selected && state.watch[0]) state.selected = state.watch[0].key;
     if (state.view === 'mine' && !state.selected && state.inventory[0]) state.selected = state.inventory[0].key;
     renderList();
-    renderDetail();
+    if (state.selected) fetchPrices([state.selected]);
+  });
+}
+
+for (const button of els.catButtons) {
+  button.addEventListener('click', () => {
+    state.cat = button.dataset.cat || 'all';
+    for (const other of els.catButtons) other.classList.toggle('is-active', other === button);
+    els.subs.hidden = state.cat !== 'equip';
+    state.sub = 'all';
+    for (const other of els.subButtons) other.classList.toggle('is-active', other.dataset.sub === 'all');
+    renderList();
+  });
+}
+
+for (const button of els.subButtons) {
+  button.addEventListener('click', () => {
+    state.sub = button.dataset.sub || 'all';
+    for (const other of els.subButtons) other.classList.toggle('is-active', other === button);
+    renderList();
   });
 }
 

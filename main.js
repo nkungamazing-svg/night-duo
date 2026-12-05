@@ -441,6 +441,19 @@ function createSlot(index, options = {}) {
   headerView.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   headerView.webContents.loadFile(path.join(__dirname, 'slot-header.html'), { query: { slot: String(index) } });
 
+  // ปุ่มลอยมุมล่างขวาของจอเกม (เหมือนปุ่มลัดของ Mr.Camp) เปิดเมนูเครื่องมือ
+  const launcherView = new WebContentsView({
+    webPreferences: {
+      preload: path.join(__dirname, 'launcher-preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true
+    }
+  });
+  try { launcherView.setBackgroundColor('#00000000'); } catch { /* ใช้พื้นหลังโปร่งใสเมื่อรองรับ */ }
+  launcherView.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  launcherView.webContents.loadFile(path.join(__dirname, 'launcher.html'), { query: { slot: String(index) } });
+
   const wc = view.webContents;
   const slot = {
     index,
@@ -449,6 +462,8 @@ function createSlot(index, options = {}) {
     view,
     headerView,
     headerAttached: false,
+    launcherView,
+    launcherAttached: false,
     headerName: `จอ #${index + 1}`,
     wc,
     sleeping: false,
@@ -1974,7 +1989,48 @@ function applySlotBounds(slot) {
     }
   }
   attachedViewChanged = applySlotHeaderBounds(slot) || attachedViewChanged;
+  attachedViewChanged = applySlotLauncherBounds(slot) || attachedViewChanged;
   if (attachedViewChanged) reorderContentViews(lastSlotFocus, frontToolView);
+}
+
+function applySlotLauncherBounds(slot) {
+  if (!mainWindow || mainWindow.isDestroyed() || !slot || !slot.launcherView || slot.launcherView.webContents.isDestroyed()) return false;
+  const rect = slotRects[slot.index];
+  const shouldShow = Boolean(
+    (activeWorkspace === 'games' || activeWorkspace === `game${slot.index + 1}`)
+    && !nightState.active && !slot.sleeping && !slot.error
+    && rect && rect.width > 180 && rect.height > 180
+  );
+  if (shouldShow) {
+    const size = 44;
+    try {
+      slot.launcherView.setBounds({
+        x: Math.round(rect.x + rect.width - size - 14),
+        y: Math.round(rect.y + rect.height - size - 14),
+        width: size,
+        height: size
+      });
+    } catch {
+      return false;
+    }
+    if (!slot.launcherAttached || !isViewInWindow(slot.launcherView)) {
+      slot.launcherAttached = attachChildView(slot.launcherView);
+      if (slot.launcherAttached) showView(slot.launcherView);
+      return slot.launcherAttached;
+    }
+    if (!isViewVisible(slot.launcherView)) {
+      showView(slot.launcherView);
+      return true;
+    }
+  } else if (slot.launcherAttached) {
+    if (isViewInWindow(slot.launcherView)) {
+      hideView(slot.launcherView);
+    } else {
+      slot.launcherAttached = false;
+    }
+    return true;
+  }
+  return false;
 }
 
 function applySlotHeaderBounds(slot) {
@@ -2023,6 +2079,11 @@ function destroySlots() {
     }
     try {
       if (slot.headerView && !slot.headerView.webContents.isDestroyed()) slot.headerView.webContents.close();
+    } catch {
+      /* ignore */
+    }
+    try {
+      if (slot.launcherView && !slot.launcherView.webContents.isDestroyed()) slot.launcherView.webContents.close();
     } catch {
       /* ignore */
     }
@@ -3203,7 +3264,7 @@ function windowViewSignature() {
     if (type === 'game') {
       const slot = slots[Number(id)];
       if (!slot) continue;
-      parts.push(`g${id}:${slot.attached ? 1 : 0}:${slot.headerAttached ? 1 : 0}`);
+      parts.push(`g${id}:${slot.attached ? 1 : 0}:${slot.headerAttached ? 1 : 0}:${slot.launcherAttached ? 1 : 0}`);
     } else if (type === 'tool') {
       const entry = toolViews[id];
       if (!entry) continue;
@@ -3228,6 +3289,7 @@ function reorderContentViews() {
       if (!slot) continue;
       if (slot.attached && slot.view) orderedViews.push(slot.view);
       if (slot.headerAttached && slot.headerView) orderedViews.push(slot.headerView);
+      if (slot.launcherAttached && slot.launcherView) orderedViews.push(slot.launcherView);
     } else if (type === 'tool') {
       const entry = toolViews[id];
       if (!entry) continue;
@@ -3719,6 +3781,113 @@ const MARKET_SNAPSHOT_SCRIPT = `(() => {
     gameWatch: Array.isArray(S.watch) ? S.watch.slice(0, 60).map((row) => String((row && row.key) || row || '')) : []
   };
 })()`;
+
+// ดึงราคา/ยอดขาย/ไอคอนจากเกมแบบ on-demand ผ่าน MarketBoard (อ่านอย่างเดียว ไม่ซื้อ/ขาย)
+function marketPricesScript(keys) {
+  return `(async () => {
+    const MB = window.NC && window.NC.MarketBoard;
+    if (!MB || typeof MB.ask !== 'function') return { ok: false, reason: 'no-game' };
+    const keys = ${JSON.stringify(keys)};
+    try { MB.ask(keys); } catch (error) { return { ok: false, reason: 'error' }; }
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const until = Date.now() + 5500;
+    while (Date.now() < until) {
+      if (keys.every((key) => MB.price(key))) break;
+      await sleep(180);
+    }
+    const prices = {};
+    for (const key of keys) prices[key] = MB.price(key);
+    return { ok: true, prices };
+  })()`;
+}
+
+function marketSalesScript(key) {
+  return `(async () => {
+    const MB = window.NC && window.NC.MarketBoard;
+    if (!MB || typeof MB.askSales !== 'function') return { ok: false, reason: 'no-game' };
+    const key = ${JSON.stringify(key)};
+    try { MB.askSales(key); } catch (error) { return { ok: false, reason: 'error' }; }
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const until = Date.now() + 5000;
+    while (Date.now() < until) {
+      const row = MB.sales && MB.sales[key];
+      if (row && Array.isArray(row.v) && row.v.length) break;
+      await sleep(180);
+    }
+    const row = MB.sales && MB.sales[key];
+    return { ok: true, sales: row && Array.isArray(row.v) ? row.v.slice(0, 90) : [], at: (row && row.t) || 0 };
+  })()`;
+}
+
+function marketIconsScript(keys) {
+  return `(async () => {
+    const N = window.NC || {};
+    if (!N.CMarket) return { ok: false, reason: 'no-game' };
+    const keys = ${JSON.stringify(keys)};
+    const out = {};
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const split = (key) => {
+      const text = String(key || '');
+      const at = text.indexOf(':');
+      return at < 0 ? { k: '', id: text } : { k: text.slice(0, at), id: text.slice(at + 1) };
+    };
+    const fromPic = (k, id) => {
+      try {
+        const html = N.CMarket.pic(k, id);
+        const match = /src="([^"]+)"/.exec(String(html || ''));
+        if (!match || !match[1]) return '';
+        return new URL(match[1], location.origin).href;
+      } catch (error) { return ''; }
+    };
+    for (const key of keys) {
+      const { k, id } = split(key);
+      if (k === 'item' || k === 'pet') continue;
+      const url = fromPic(k, id);
+      if (url) out[key] = url;
+    }
+    const itemKeys = [];
+    for (const key of keys) {
+      const { k, id } = split(key);
+      if ((k === 'item' || k === 'pet') && id && typeof N.itemIconURL === 'function') itemKeys.push({ key, id });
+    }
+    for (let round = 0; round < 12 && itemKeys.length; round += 1) {
+      let pending = false;
+      for (const pair of itemKeys) {
+        if (out[pair.key]) continue;
+        try {
+          const url = N.itemIconURL(pair.id, 64);
+          if (url && url.length > 300) out[pair.key] = url;
+          const canvas = N.itemIcon ? N.itemIcon(pair.id, 64) : null;
+          if (canvas && canvas.ncIcon && canvas.ncIcon.pending) pending = true;
+        } catch (error) { /* ไอคอนของไอดีนี้ยังไม่มี */ }
+      }
+      if (!pending) break;
+      await sleep(140);
+    }
+    return { ok: true, icons: out };
+  })()`;
+}
+
+async function readFromGameSlot(script, timeoutMs = 8000) {
+  const order = [];
+  if (Number.isInteger(lastSlotFocus) && slots[lastSlotFocus]) order.push(lastSlotFocus);
+  for (const slot of slots) {
+    if (slot && !order.includes(slot.index)) order.push(slot.index);
+  }
+  for (const index of order) {
+    const slot = slots[index];
+    if (!slot || !slot.wc || slot.wc.isDestroyed() || slot.error || slot.sleeping) continue;
+    try {
+      const result = await withTimeout(slot.wc.executeJavaScript(script, false), timeoutMs, null);
+      if (result && result.ok) {
+        return { ...result, slot: index, slotName: slot.headerName || `จอ #${index + 1}` };
+      }
+    } catch {
+      /* จอนี้อ่านไม่ได้ ลองจอถัดไป */
+    }
+  }
+  return { ok: false, reason: 'no-game' };
+}
 
 async function readMarketSnapshot() {
   const order = [];
@@ -5284,6 +5453,19 @@ function registerIpc() {
     menu.popup({ window: mainWindow });
   });
 
+  // ปุ่มลอยบนจอเกม: เปิดเมนูเครื่องมือแบบ native (แสดงเหนือ WebContentsView)
+  ipcMain.on('launcher:open', (event, slotIndex) => {
+    const slot = slots[Number(slotIndex)];
+    if (!slot || !slot.launcherView || event.sender !== slot.launcherView.webContents) return;
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    const labels = { wiki: 'วิกิเกม', planner: 'จำลองบิ้ว', manual: 'คู่มือ by JAMESMER', telemetry: 'เทเลเมทรี', pricebook: 'สมุดราคาตลาด', help: 'คู่มือการใช้งาน' };
+    const template = ['wiki', 'planner', 'manual', 'telemetry', 'pricebook', 'help'].map((name) => ({
+      label: labels[name],
+      click: () => openTool(name)
+    }));
+    Menu.buildFromTemplate(template).popup({ window: mainWindow });
+  });
+
   ipcMain.on('tool:visible', (_event, payload) => {
     if (!payload || typeof payload !== 'object') return;
     setToolVisible(String(payload.tool || ''), Boolean(payload.visible));
@@ -5321,6 +5503,21 @@ function registerIpc() {
   ipcMain.on('wiki:popup-close', () => closeWikiPopup());
 
   ipcMain.handle('market:snapshot', () => readMarketSnapshot());
+  ipcMain.handle('market:prices', (_event, keys) => {
+    const list = (Array.isArray(keys) ? keys : []).map((key) => String(key || '').trim()).filter(Boolean).slice(0, 80);
+    if (!list.length) return { ok: false, reason: 'empty' };
+    return readFromGameSlot(marketPricesScript(list), 8000);
+  });
+  ipcMain.handle('market:sales', (_event, key) => {
+    const value = String(key || '').trim();
+    if (!value) return { ok: false, reason: 'empty' };
+    return readFromGameSlot(marketSalesScript(value), 7000);
+  });
+  ipcMain.handle('market:icons', (_event, ids) => {
+    const list = (Array.isArray(ids) ? ids : []).map((id) => String(id || '').trim()).filter(Boolean).slice(0, 60);
+    if (!list.length) return { ok: false, reason: 'empty' };
+    return readFromGameSlot(marketIconsScript(list), 4000);
+  });
   ipcMain.handle('market:watch:get', () => loadPricebookWatch());
   ipcMain.handle('market:watch:set', (_event, rows) => savePricebookWatch(rows));
   ipcMain.handle('market:wiki', (_event, expect) => readMarketWiki(expect && typeof expect === 'object' ? expect : null));
