@@ -1,6 +1,6 @@
 /* Chrome Extension UI logic (Side Panel & Popout Window).
  * Connects to background.js over 'nc-ui' port and renders telemetry summaries. */
-import { ELEMENT_META } from './lib/engine.js';
+import { ELEMENT_META, REACTION_META } from './lib/engine.js';
 import { SKILLS, RUNES, JOBS, RUNE_KIND_TH, SKILL_ATLAS, MAT_ATLAS } from './lib/catalog.js';
 
 const params = new URLSearchParams(location.search);
@@ -63,6 +63,27 @@ function elementIcon(el, size = 22) {
   const key = ELEMENT_ICON_IDS.has(el) ? el : 'neutral';
   return `<img class="game-icon game-icon--img game-icon--element" src="assets/elements/${key}.webp" width="${size}" height="${size}" alt="" title="ธาตุ: ${esc(elName(key))}" draggable="false">`;
 }
+function comboElementIcon(pair, size = 22) {
+  if (!Array.isArray(pair) || pair.length < 2) return '';
+  const a = ELEMENT_ICON_IDS.has(pair[0]) ? pair[0] : 'neutral';
+  const b = ELEMENT_ICON_IDS.has(pair[1]) ? pair[1] : 'neutral';
+  const title = `ธาตุ: ${elName(a)} + ${elName(b)}`;
+  return `<span class="game-icon game-icon--combo" style="width:${size}px;height:${size}px" title="${esc(title)}" aria-label="${esc(title)}">` +
+    `<img class="combo-half combo-half--a" src="assets/elements/${a}.webp" alt="" draggable="false">` +
+    `<img class="combo-half combo-half--b" src="assets/elements/${b}.webp" alt="" draggable="false">` +
+    `</span>`;
+}
+function reactionKey(id) {
+  const raw = String(id || '');
+  const m = /^(?:reaction|rx)_(.+)$/.exec(raw);
+  if (m && REACTION_META[m[1]]) return m[1];
+  return REACTION_META[raw] ? raw : null;
+}
+function reactionIcon(id, size = 22) {
+  const key = reactionKey(id);
+  const pair = key ? REACTION_META[key]?.pair : null;
+  return pair ? comboElementIcon(pair, size) : elementIcon(null, size);
+}
 function skillName(sk) {
   return skillMeta(sk?.id)?.n || SPECIAL_SKILL_NAMES[sk?.id] || sk?.name || sk?.id || 'ไม่ทราบสกิล';
 }
@@ -91,6 +112,7 @@ function skillIcon(sk, size = 38) {
   if (special) {
     return `<img class="game-icon game-icon--img" src="${special}" width="${size}" height="${size}" alt="" aria-hidden="true" draggable="false">`;
   }
+  if (reactionKey(sk?.id)) return reactionIcon(sk.id, size);
   const m = skillMeta(sk?.id);
   if (m?.icon) return atlasIcon(SKILL_ATLAS, m.icon, size);
   // แถวสังเคราะห์ (รูนรวม/ปฏิกิริยา/DoT/การ์ด/อาวุธ) ใช้ไอคอนธาตุจากวิกิแทน ?
@@ -985,7 +1007,7 @@ function renderElements() {
                   }
                   const comboSub = r.combo ? ` <span class="muted" style="font-size:9.5px">(${esc(r.combo)})</span>` : '';
                   return `<tr>
-                    <td>${elementIcon(r.element, 16)}<b style="margin-left:4px">${esc(r.name)}</b>${comboSub}</td>
+                    <td>${reactionIcon(r.key, 16)}<b style="margin-left:4px">${esc(r.name)}</b>${comboSub}</td>
                     <td class="num">${r.count}</td>
                     <td class="num cyan">${dmgCell}</td>
                     <td class="num">${r.dmg > 0 ? r.sharePct.toFixed(1) + '%' : '—'}</td>

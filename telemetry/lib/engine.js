@@ -34,6 +34,7 @@ export const REACTION_META = {
   overload: {
     name: 'โอเวอร์โหลด',
     combo: 'ไฟ + ช็อต',
+    pair: ['fire', 'wind'],
     element: 'fire',
     color: '#ff6b4a',
     mode: 'blast',
@@ -44,6 +45,7 @@ export const REACTION_META = {
   steam: {
     name: 'ไอน้ำระเบิด',
     combo: 'ไฟ + แช่แข็ง',
+    pair: ['fire', 'water'],
     element: 'fire',
     color: '#7dd3fc',
     mode: 'mult+blast',
@@ -54,6 +56,7 @@ export const REACTION_META = {
   superconduct: {
     name: 'ไฟฟ้าช็อตน้ำแข็ง',
     combo: 'ลม + เย็น/แข็ง',
+    pair: ['wind', 'water'],
     element: 'wind',
     color: '#67e8f9',
     mode: 'blast',
@@ -65,6 +68,7 @@ export const REACTION_META = {
   poisonfire: {
     name: 'พิษลุกไหม้',
     combo: 'ไฟ + พิษ',
+    pair: ['fire', 'poison'],
     element: 'poison',
     color: '#a3e635',
     mode: 'blast',
@@ -75,6 +79,7 @@ export const REACTION_META = {
   mist: {
     name: 'หมอกเดือด',
     combo: 'น้ำ + เผา',
+    pair: ['water', 'fire'],
     element: 'water',
     color: '#bae6fd',
     mode: 'blast',
@@ -87,6 +92,7 @@ export const REACTION_META = {
   cleanse: {
     name: 'ชำระล้าง',
     combo: 'แสง + คำสาป',
+    pair: ['holy', 'shadow'],
     element: 'holy',
     color: '#fde047',
     mode: 'mult',
@@ -97,6 +103,7 @@ export const REACTION_META = {
   wildfire: {
     name: 'ไฟลามทุ่ง',
     combo: 'ลม + เผา',
+    pair: ['wind', 'fire'],
     element: 'fire',
     color: '#f97316',
     mode: 'spread',
@@ -107,6 +114,7 @@ export const REACTION_META = {
   conduct: {
     name: 'กระแสนำไฟ',
     combo: 'น้ำ + ช็อต',
+    pair: ['water', 'wind'],
     element: 'wind',
     color: '#93c5fd',
     mode: 'cc',

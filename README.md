@@ -1,4 +1,4 @@
-# NightCamp Dual v2.0.13 (MarshmallowCamp)
+# NightCamp Dual v2.0.14 (MarshmallowCamp)
 
 โปรแกรมเดสก์ท็อป Windows สำหรับเปิดเกม **NightCamp** พร้อมกันสูงสุด 3 จอ
 แต่ละจอแยก Session จริง ล็อกอินคนละไอดีได้ พร้อม Night Mode, ตัววัด RAM, วิกิ,
@@ -28,6 +28,12 @@
 - ข้อมูลล็อกอินเก็บใน Chromium profile บนเครื่องผู้ใช้ ไม่ได้ส่งไปที่อื่น
 
 ---
+
+## ฟีเจอร์ใน v2.0.14
+
+### ใหม่ใน v2.0.14
+- **ไอคอนปฏิกิริยาแบบผสมธาตุ**: ไอคอนปฏิกิริยาในแถวสกิลและตารางปฏิกิริยาแบ่งครึ่งเป็นธาตุทั้งสองที่ผสมกัน พร้อม tooltip บอกคู่ธาตุ
+- จับคู่ธาตุตามสูตรในเกม เช่น ไฟ + ช็อต, ไฟ + แช่แข็ง, ลม + เย็น/แข็ง, น้ำ + ช็อต
 
 ## ฟีเจอร์ใน v2.0.13
 
@@ -238,7 +244,7 @@ node tools/night-mode-test.js --baseline=10 --night=60 --interval=15
 npm run build:installer
 ```
 
-ได้ไฟล์ใน `dist/` เช่น `NightCamp Dual Setup 2.0.13.exe` และ `latest.yml`
+ได้ไฟล์ใน `dist/` เช่น `NightCamp Dual Setup 2.0.14.exe` และ `latest.yml`
 
 ถ้าต้องการ build + อัปโหลด GitHub Release ในคำสั่งเดียว:
 

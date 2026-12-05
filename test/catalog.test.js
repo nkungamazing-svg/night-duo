@@ -45,6 +45,22 @@ test('basic attack uses the bundled sword icon', () => {
   assert.ok(fs.statSync(asset).size > 1000, 'basic-attack.webp is empty');
 });
 
+test('reaction icons combine the two source elements', async () => {
+  const { REACTION_META } = await import('../telemetry/lib/engine.js');
+  const panel = fs.readFileSync(path.join(root, 'telemetry', 'panel.js'), 'utf8');
+  const valid = new Set(['neutral', 'fire', 'water', 'wind', 'earth', 'holy', 'shadow', 'poison', 'ghost']);
+
+  assert.equal(Object.keys(REACTION_META).length, 8);
+  for (const [key, meta] of Object.entries(REACTION_META)) {
+    assert.equal(meta.pair?.length, 2, `${key} needs two elements`);
+    assert.notEqual(meta.pair[0], meta.pair[1], `${key} needs two different elements`);
+    for (const element of meta.pair) assert.ok(valid.has(element), `${key} uses unknown element ${element}`);
+  }
+  assert.match(panel, /game-icon--combo/);
+  assert.match(panel, /combo-half--a/);
+  assert.match(panel, /reactionIcon\(r\.key, 16\)/);
+});
+
 test('element icons from the wiki are bundled for synthetic skill rows', () => {
   const panel = fs.readFileSync(path.join(root, 'telemetry', 'panel.js'), 'utf8');
   assert.match(panel, /assets\/elements\//);
