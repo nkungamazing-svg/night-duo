@@ -187,7 +187,7 @@ html, body {
   align-items: center;
   min-width: 0;
 }
-.strip-lbl { font-size: 9.5px; color: var(--muted); white-space: nowrap; }
+.strip-lbl { font-size: 9.5px; color: var(--muted); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .strip-lbl small { font-size: 8.5px; }
 .strip-val {
   font-family: var(--mono);
@@ -275,14 +275,16 @@ html, body {
 }
 .card-hd {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 4px 8px;
   margin-bottom: 6px;
   font-weight: 700;
   font-size: 11.5px;
   color: #f1f5f9;
 }
+.card-hd > * { min-width: 0; max-width: 100%; }
 
 .toolbar-inline {
   display: flex;
@@ -523,7 +525,9 @@ html, body {
   display: flex;
   align-items: center;
   gap: 5px;
+  flex: 1 1 auto;
   min-width: 0;
+  overflow: hidden;
   font-weight: 700;
   font-size: 11.5px;
 }
@@ -534,6 +538,7 @@ html, body {
   flex: none;
 }
 .skill-dmg {
+  flex: 0 0 auto;
   font-family: var(--mono);
   font-variant-numeric: tabular-nums;
   font-weight: 700;
@@ -546,13 +551,17 @@ html, body {
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
+  min-width: 0;
   font-size: 10px;
   color: var(--muted);
 }
+.skill-row2 > span { min-width: 0; overflow-wrap: anywhere; }
 .rune-badges {
   display: flex;
   flex-wrap: wrap;
   gap: 3px;
+  min-width: 0;
+  max-width: 100%;
 }
 .rune-pill {
   font-size: 9.5px;
@@ -718,8 +727,17 @@ html, body { height: 100%; }
   font-weight: 700;
 }
 .sk-line { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
-.sk-name-block { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.sk-name { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 700; }
+.sk-name-block { display: flex; flex-direction: column; flex: 1 1 auto; gap: 3px; min-width: 0; overflow: hidden; }
+.sk-name {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.sk-name .el-dot { vertical-align: middle; margin-right: 5px; }
 .sk-tags { display: flex; flex-wrap: wrap; gap: 3px; }
 .sk-tag {
   font-size: 9px;

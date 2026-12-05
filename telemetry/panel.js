@@ -116,7 +116,7 @@ const SOURCE_PARTS = [
   { key: 'runeMod', label: 'รูนตัวคูณ', color: '#facc15' },
   { key: 'card', label: 'การ์ด', color: '#c084fc' },
   { key: 'gear', label: 'อาวุธ/เกียร์', color: '#f472b6' },
-  { key: 'dot', label: 'ดาเมจต่อเนื่อง', color: '#4ade80' },
+  { key: 'dot', label: 'DoT', color: '#4ade80' },
   { key: 'reaction', label: 'ปฏิกิริยา', color: '#ff6b4a' },
 ];
 
@@ -609,7 +609,7 @@ function renderOverview() {
     if (hasStatusOrRx) {
       const dotPct = k.totalDmgDealt > 0 ? ((srcAll.dot || 0) / tot) * 100 : 0;
       const rxPct = k.totalDmgDealt > 0 ? ((srcAll.reaction || 0) / tot) * 100 : 0;
-      $('overviewStatusBadge').textContent = `ดาเมจต่อเนื่อง ${dotPct.toFixed(1)}% · ปฏิกิริยา ${rxPct.toFixed(1)}%`;
+      $('overviewStatusBadge').textContent = `DoT ${dotPct.toFixed(1)}% · ปฏิกิริยา ${rxPct.toFixed(1)}%`;
 
       const items = [
         ...dotsList.map((d) => ({
@@ -784,7 +784,7 @@ function renderSkills() {
               : sk.sourceCat === 'reaction'
                 ? '<span class="cat-tag reaction">⚡ ปฏิกิริยา</span>'
                 : sk.sourceCat === 'dot'
-                  ? '<span class="cat-tag dot">ดาเมจต่อเนื่อง</span>'
+                  ? '<span class="cat-tag dot">DoT</span>'
                   : '';
           const srcObj = sk.sources || { skill: sk.directDmg, runeProc: sk.procChildDmg, dot: sk.dotDmg };
           const runeBadges = sk.equippedRunes
@@ -811,7 +811,7 @@ function renderSkills() {
               ? `<div>
                   <div class="sub-hd">รูนที่ทำให้เกิดดาเมจเพิ่ม <span class="exact-tag">ค่าจริง</span></div>
                   <table class="tbl">
-                    <thead><tr><th>รูน</th><th class="num">ดาเมจ</th><th class="num">% ของสกิล</th><th class="num">ครั้ง</th><th class="num">คริ%</th><th class="num">เฉลี่ย/สูงสุด</th></tr></thead>
+                    <thead><tr><th>รูน</th><th class="num">DMG</th><th class="num">% ของสกิล</th><th class="num">ครั้ง</th><th class="num">Crit %</th><th class="num">Avg/Max</th></tr></thead>
                     <tbody>
                       ${sk.runeChildren
                         .map(
@@ -889,7 +889,7 @@ function renderSkills() {
                 </div>
               </div>
               <div class="skill-row2">
-                <span>${fmtNum(sk.dps)}/วิ · ${sk.hits === 0 && sk.dotTicks > 0 ? `${sk.dotTicks} ครั้ง` : `${sk.hits} ครั้ง`} · คริ <b class="gold">${sk.critRate.toFixed(0)}%</b> · เฉลี่ย ${fmtNum(sk.avgHit)} (สูงสุด ${fmtNum(sk.maxHit)})</span>
+                <span>${fmtNum(sk.dps)} DPS · ${sk.hits === 0 && sk.dotTicks > 0 ? `${sk.dotTicks} ticks` : `${sk.hits} hits`} · Crit <b class="gold">${sk.critRate.toFixed(0)}%</b> · Avg ${fmtNum(sk.avgHit)} (Max ${fmtNum(sk.maxHit)})</span>
                 <div class="rune-badges">${runeBadges}</div>
               </div>
             </div>
@@ -901,7 +901,7 @@ function renderSkills() {
 
   $('runesSummaryContainer').innerHTML = s.runes.length
     ? `<table class="tbl">
-        <thead><tr><th>รูน</th><th>ติดกับสกิล</th><th class="num">ครั้ง</th><th class="num">DMG</th><th class="num">%รวม</th></tr></thead>
+        <thead><tr><th>รูน</th><th>ติดกับสกิล</th><th class="num">ครั้ง</th><th class="num">DMG</th><th class="num">% รวม</th></tr></thead>
         <tbody>
           ${s.runes
             .map((r) => {
@@ -961,14 +961,14 @@ function renderElements() {
     const dotPct = (s.kpis?.totalDmgDealt || 0) > 0 ? (dotSum / totDmg) * 100 : 0;
     const rxPct = (s.kpis?.totalDmgDealt || 0) > 0 ? (rxSum / totDmg) * 100 : 0;
     $('statusReactBadge').textContent = (dotsList.length || rxList.length)
-      ? `ดาเมจต่อเนื่อง ${fmtNum(dotSum)} (${dotPct.toFixed(1)}%) · ปฏิกิริยา ${fmtNum(rxSum)} (${rxPct.toFixed(1)}%)`
-      : 'ยังไม่มีดาเมจต่อเนื่อง / ปฏิกิริยา';
+      ? `DoT ${fmtNum(dotSum)} (${dotPct.toFixed(1)}%) · ปฏิกิริยา ${fmtNum(rxSum)} (${rxPct.toFixed(1)}%)`
+      : 'ยังไม่มี DoT / ปฏิกิริยา';
 
     const rxHtml = rxList.length
       ? `<div>
           <div class="sub-hd">ปฏิกิริยาธาตุ</div>
           <table class="tbl">
-            <thead><tr><th>ปฏิกิริยา</th><th class="num">ครั้ง</th><th class="num">ดาเมจ</th><th class="num">% รวม</th><th class="num">ดาเมจ/วิ</th><th class="num">เฉลี่ย/ครั้ง</th></tr></thead>
+            <thead><tr><th>ปฏิกิริยา</th><th class="num">ครั้ง</th><th class="num">DMG</th><th class="num">% รวม</th><th class="num">DPS</th><th class="num">Avg/ครั้ง</th></tr></thead>
             <tbody>
               ${rxList
                 .map((r) => {
@@ -1002,9 +1002,9 @@ function renderElements() {
     const hasRuneDot = dotsList.some((d) => d.sourceBucket === 'runeProc');
     const dotHtml = dotsList.length
       ? `<div style="${rxList.length ? 'margin-top:8px' : ''}">
-          <div class="sub-hd">สถานะ / ดาเมจต่อเนื่อง (เผา · พิษ · เลือดไหล · รูนพิษ)</div>
+          <div class="sub-hd">สถานะ / DoT (เผา · พิษ · เลือดไหล · รูนพิษ)</div>
           <table class="tbl">
-            <thead><tr><th>สถานะ</th><th class="num">ครั้ง</th><th class="num">ดาเมจ</th><th class="num">% รวม</th><th class="num">ดาเมจ/วิ</th><th class="num">เฉลี่ย / สูงสุด</th></tr></thead>
+            <thead><tr><th>สถานะ</th><th class="num">ครั้ง</th><th class="num">DMG</th><th class="num">% รวม</th><th class="num">DPS</th><th class="num">Avg / Max</th></tr></thead>
             <tbody>
               ${dotsList
                 .map((d) => {
@@ -1031,7 +1031,7 @@ function renderElements() {
 
     statusReactBox.innerHTML = (rxHtml || dotHtml)
       ? (rxHtml + dotHtml)
-      : '<div class="muted">ยังไม่มีดาเมจต่อเนื่องหรือปฏิกิริยาธาตุในรอบนี้</div>';
+      : '<div class="muted">ยังไม่มี DoT หรือปฏิกิริยาธาตุในรอบนี้</div>';
   }
 
   $('armoursContainer').innerHTML = s.armours.length
@@ -1063,7 +1063,7 @@ function renderElements() {
           <span class="badge ${b.killed ? 'good' : 'warn'}">${b.killed ? 'ปราบแล้ว' : b.ended ? 'จบแล้ว' : 'กำลังสู้'} · ${b.durSec.toFixed(1)} วิ</span>
         </div>
         <div class="muted" style="font-size:10.5px;margin-top:2px">
-          ดาเมจ/วิ <b class="cyan">${fmtNum(b.dps)}</b> · ดาเมจ ${fmtNum(b.dmgDealt)} · โดน <b class="red">${fmtNum(b.dmgTaken)}</b>
+          DPS <b class="cyan">${fmtNum(b.dps)}</b> · DMG ${fmtNum(b.dmgDealt)} · โดน <b class="red">${fmtNum(b.dmgTaken)}</b>
           ${b.topSkills.length ? ' · สกิลหลัก: ' + b.topSkills.map((t) => `${esc(skillName(t))} (${fmtNum(t.dmg)})`).join(', ') : ''}
         </div>
       </div>`
@@ -1171,7 +1171,7 @@ function renderParty() {
   $('partyBadge').textContent = s.hero?.inParty ? `ในปาร์ตี้ (${s.hero.partyMemberIds.length} คน)` : 'เล่นคนเดียว / ทั้งแมพ';
   $('partyContainer').innerHTML = s.actors.length
     ? `<table class="tbl">
-        <thead><tr><th>ตัวละคร</th><th class="num">ดาเมจ</th><th class="num">%</th><th class="num">ดาเมจ/วิ</th><th class="num">คริ%</th></tr></thead>
+        <thead><tr><th>ตัวละคร</th><th class="num">DMG</th><th class="num">%</th><th class="num">DPS</th><th class="num">Crit %</th></tr></thead>
         <tbody>
           ${s.actors
             .slice(0, 10)
@@ -1217,7 +1217,7 @@ function renderCompare() {
 
   const rows = [
     { label: 'ดาเมจรวม / 60 วิ', a: runA.kpis.dpsTotal, b: runB.kpis.dpsTotal, fmt: fmtNum, better: 'high' },
-    { label: 'คริติคอล %', a: runA.kpis.critRate, b: runB.kpis.critRate, fmt: (x) => Number(x).toFixed(1) + '%', better: 'high' },
+    { label: 'Crit %', a: runA.kpis.critRate, b: runB.kpis.critRate, fmt: (x) => Number(x).toFixed(1) + '%', better: 'high' },
     { label: 'EXP ฐาน / นาที', a: runA.kpis.xpPerMin, b: runB.kpis.xpPerMin, fmt: fmtNum, better: 'high' },
     { label: 'EXP อาชีพ / นาที', a: runA.kpis.jobXpPerMin || 0, b: runB.kpis.jobXpPerMin || 0, fmt: fmtNum, better: 'high' },
     { label: 'ดาเมจที่โดน / วิ', a: runA.kpis.dtpsTotal, b: runB.kpis.dtpsTotal, fmt: (x) => Number(x).toFixed(1), better: 'low' },
@@ -1265,9 +1265,9 @@ function renderCompare() {
     .slice(0, 6);
 
   const skHtml = skRows.length
-    ? `<div style="margin-top:8px"><div class="sub-hd">ดาเมจ/วิ แยกตามสกิล (Δ)</div>
+    ? `<div style="margin-top:8px"><div class="sub-hd">DPS แยกตามสกิล (Δ)</div>
       <table class="tbl">
-        <thead><tr><th>สกิล</th><th class="num">A ดาเมจ/วิ</th><th class="num">B ดาเมจ/วิ</th><th class="num">Δ</th></tr></thead>
+        <thead><tr><th>สกิล</th><th class="num">A DPS</th><th class="num">B DPS</th><th class="num">Δ</th></tr></thead>
         <tbody>${skRows.map((x) => {
           const sign = x.diff > 0 ? '+' : '';
           const cls = Math.abs(x.diff) < 1 ? 'muted' : x.diff >= 0 ? 'delta-pos' : 'delta-neg';

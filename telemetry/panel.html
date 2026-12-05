@@ -37,19 +37,19 @@
 
       <div class="kpi-strip">
         <div class="strip-cell">
-          <span class="strip-lbl">ดาเมจ/วิ <small id="dpsModeBadge">(ทั้งรอบ)</small></span>
+          <span class="strip-lbl" title="ดาเมจต่อวินาที">DPS <small id="dpsModeBadge">(ทั้งรอบ)</small></span>
           <span id="stripDps" class="strip-val cyan">0</span>
         </div>
         <div class="strip-cell">
-          <span class="strip-lbl">คริติคอล</span>
+          <span class="strip-lbl" title="อัตราคริติคอล">Crit</span>
           <span id="stripCrit" class="strip-val gold">0.0%</span>
         </div>
         <div class="strip-cell">
-          <span class="strip-lbl">EXP/นาที <small>(ฐาน/อาชีพ)</small></span>
+          <span class="strip-lbl" title="EXP ฐาน / EXP อาชีพ ต่อนาที">EXP/นาที <small>(ฐาน/อาชีพ)</small></span>
           <span id="stripXp" class="strip-val"><span id="stripBaseXp" class="gold">0</span><span class="muted">/</span><span id="stripJobXp" class="green">0</span></span>
         </div>
         <div class="strip-cell">
-          <span class="strip-lbl">โดนตี/วิ</span>
+          <span class="strip-lbl" title="ดาเมจที่โดนต่อวินาที">DTPS</span>
           <span id="stripDtps" class="strip-val red">0</span>
         </div>
         <div class="strip-cell">
@@ -85,8 +85,8 @@
         <div class="toolbar-inline">
           <span id="sessionTimer" class="muted">Elapsed 00:00 · Active 00:00</span>
           <div class="seg-group" id="dpsModeSeg">
-            <button class="seg active" data-mode="elapsed">ดาเมจเฉลี่ยทั้งรอบ</button>
-            <button class="seg" data-mode="active">ดาเมจเฉพาะตอนสู้</button>
+            <button class="seg active" data-mode="elapsed">DPS เฉลี่ยทั้งรอบ</button>
+            <button class="seg" data-mode="active">DPS เฉพาะตอนสู้</button>
           </div>
         </div>
 
@@ -145,9 +145,9 @@
           <div class="sort-row">
             <div class="seg-group" id="skillSortSeg">
               <button class="seg active" data-sort="dmg">ดาเมจ</button>
-              <button class="seg" data-sort="dps">ดาเมจ/วิ</button>
+              <button class="seg" data-sort="dps">DPS</button>
               <button class="seg" data-sort="hits">จำนวนครั้ง</button>
-              <button class="seg" data-sort="crit">คริ%</button>
+              <button class="seg" data-sort="crit">Crit %</button>
               <button class="seg" data-sort="avg">เฉลี่ย</button>
             </div>
             <button id="btnExpandAll" class="btn small">เปิดทั้งหมด</button>
@@ -161,7 +161,7 @@
         <div class="card">
           <div class="card-hd">
             <span>สรุปรูนทั้งหมดในรอบนี้</span>
-            <span class="muted">ค่าจริง = ดาเมจจริง · ประมาณ = จากตัวคูณ</span>
+            <span class="muted" title="ค่าจริง = ดาเมจจริง · ประมาณ = ประมาณจากตัวคูณ">จริง = DMG จริง · ~ = ประมาณ</span>
           </div>
           <div id="runesSummaryContainer"></div>
         </div>
