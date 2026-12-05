@@ -1,6 +1,7 @@
 /* Chrome Extension UI logic (Side Panel & Popout Window).
  * Connects to background.js over 'nc-ui' port and renders telemetry summaries. */
 import { ELEMENT_META } from './lib/engine.js';
+import { SKILLS, RUNES, JOBS, RUNE_KIND_TH, SKILL_ATLAS, MAT_ATLAS } from './lib/catalog.js';
 
 const params = new URLSearchParams(location.search);
 const isPopout = params.get('popout') === '1';
@@ -48,13 +49,62 @@ function elName(el) {
   return ELEMENT_META[el]?.name || el || 'ไร้ธาตุ';
 }
 
+function jobName(h) {
+  return JOBS[h?.job] || h?.jobName || '';
+}
+
+function skillMeta(id) {
+  return SKILLS[id] || null;
+}
+const SPECIAL_SKILL_NAMES = { __basic__: 'ตีปกติ', __rune_shared__: 'รูนรวม' };
+function skillName(sk) {
+  return skillMeta(sk?.id)?.n || SPECIAL_SKILL_NAMES[sk?.id] || sk?.name || sk?.id || 'ไม่ทราบสกิล';
+}
+function runeMeta(kind) {
+  return RUNES[kind] || null;
+}
+function runeName(r) {
+  const kind = typeof r === 'string' ? r : r?.kind;
+  return runeMeta(kind)?.n || (typeof r === 'object' && r?.name) || kind || 'รูน';
+}
+function runeKindTh(kind) {
+  const m = runeMeta(kind);
+  return RUNE_KIND_TH[m?.kind] || 'รูน';
+}
+
+// ไอคอนเกมใช้ atlas เดียว (สกิล 48px, วัตถุดิบ/รูน 48px) — ไม่ต้องโหลดรูปทีละไฟล์
+function atlasIcon(atlas, id, size) {
+  const idx = atlas.index[id];
+  if (idx == null) return '';
+  const col = idx % atlas.cols;
+  const row = Math.floor(idx / atlas.cols);
+  return `<i class="game-icon" style="width:${size}px;height:${size}px;background-image:url('${atlas.url}');background-size:${atlas.cols * size}px auto;background-position:-${col * size}px -${row * size}px"></i>`;
+}
+function skillIcon(sk, size = 38) {
+  const m = skillMeta(sk?.id);
+  return m?.icon ? atlasIcon(SKILL_ATLAS, m.icon, size) : `<i class="game-icon game-icon--empty" style="width:${size}px;height:${size}px">?</i>`;
+}
+function runeIcon(r, tier = 1, size = 22) {
+  const kind = typeof r === 'string' ? r : r?.kind;
+  const t = Math.max(1, Math.min(3, (typeof r === 'object' && r?.tier) || tier || 1));
+  return atlasIcon(MAT_ATLAS, `bl_rune_${kind}_${t}`, size);
+}
+function skillTags(sk) {
+  const m = skillMeta(sk?.id);
+  if (!m) return '';
+  const type = m.type === 'magic' ? 'เวท' : 'กายภาพ';
+  const mode = m.active ? 'ใช้งาน' : 'พาสซีฟ';
+  const el = m.el ? `<span class="sk-tag el">${esc(elName(m.el))}</span>` : '';
+  return `<span class="sk-tag mode">${mode}</span><span class="sk-tag type">${type}</span>${el}`;
+}
+
 const SOURCE_PARTS = [
   { key: 'skill', label: 'สกิลเอง', color: '#38bdf8' },
-  { key: 'runeProc', label: 'รูน Proc', color: '#f59e0b' },
+  { key: 'runeProc', label: 'รูนสุ่มผล', color: '#f59e0b' },
   { key: 'runeMod', label: 'รูนตัวคูณ', color: '#facc15' },
   { key: 'card', label: 'การ์ด', color: '#c084fc' },
   { key: 'gear', label: 'อาวุธ/เกียร์', color: '#f472b6' },
-  { key: 'dot', label: 'DoT', color: '#4ade80' },
+  { key: 'dot', label: 'ดาเมจต่อเนื่อง', color: '#4ade80' },
   { key: 'reaction', label: 'ปฏิกิริยา', color: '#ff6b4a' },
 ];
 
@@ -237,7 +287,7 @@ function updateSavedRuns(runs, justSavedId = '') {
 
   const optsA = runs.length
     ? runs.map((r) => `<option value="${esc(r.id)}" ${r.id === state.runAId ? 'selected' : ''}>${esc(r.label)} (${fmtTime(r.createdAt)})</option>`).join('')
-    : '<option value="">(กด Save ด้านบนเพื่อเก็บสถิติ)</option>';
+    : '<option value="">(กด “บันทึกรอบ” ด้านบนเพื่อเก็บสถิติ)</option>';
   $('selectRunA').innerHTML = optsA;
 
   const optsB = `<option value="LIVE" ${state.runBId === 'LIVE' ? 'selected' : ''}>🔴 LIVE (รอบปัจจุบัน)</option>` +
@@ -327,7 +377,7 @@ $('btnExpandAll').addEventListener('click', () => {
   state.expandAll = !state.expandAll;
   if (!state.expandAll) state.expandedSkills.clear();
   else for (const sk of state.summary?.skills || []) state.expandedSkills.add(sk.id);
-  $('btnExpandAll').textContent = state.expandAll ? 'Collapse All' : 'Expand All';
+  $('btnExpandAll').textContent = state.expandAll ? 'ย่อทั้งหมด' : 'เปิดทั้งหมด';
   renderSkills();
 });
 
@@ -417,14 +467,14 @@ function render() {
   const k = s.kpis;
   const ch = s.map.channelId ? ` CH${s.map.channelId}` : '';
   const tod = s.isNight ? '🌙' : '☀️';
-  $('heroTitle').textContent = `${h.name} · Lv${h.lv} ${h.jobName} (J${h.jobLv}) · ${s.map.name}${ch} ${tod}`;
+  $('heroTitle').textContent = `${h.name} · Lv${h.lv} ${jobName(h)} (อาชีพ ${h.jobLv}) · ${s.map.name}${ch} ${tod}`;
 
   const rttCur = s.rtt?.cur;
   const rttEl = $('rttBadge');
   rttEl.textContent = rttCur != null ? `RTT ${rttCur}ms` : 'RTT —';
   rttEl.className = 'badge ' + (rttCur == null ? 'muted' : rttCur < 120 ? 'good' : rttCur < 250 ? 'warn' : 'bad');
 
-  $('dpsModeBadge').textContent = s.dpsMode === 'active' ? '(Act)' : '(All)';
+  $('dpsModeBadge').textContent = s.dpsMode === 'active' ? '(ตอนสู้)' : '(ทั้งรอบ)';
   $('stripDps').textContent = `${fmtNum(k.dps5)} / ${fmtNum(k.dpsTotal)}`;
   $('stripCrit').textContent = `${k.critRate.toFixed(1)}%`;
   $('stripBaseXp').textContent = `${fmtNum(k.xpPerMin)}`;
@@ -451,7 +501,7 @@ function renderOverview() {
   const h = s.hero;
   const ec = s.econ;
 
-  $('sessionTimer').textContent = `Elapsed ${fmtDurMs(s.elapsedMs)} · Active Combat ${fmtDurMs(s.activeCombatMs)}`;
+  $('sessionTimer').textContent = `เวลาเก็บ ${fmtDurMs(s.elapsedMs)} · ต่อสู้จริง ${fmtDurMs(s.activeCombatMs)}`;
   for (const b of $('dpsModeSeg').querySelectorAll('.seg')) {
     b.classList.toggle('active', b.dataset.mode === s.dpsMode);
   }
@@ -459,12 +509,12 @@ function renderOverview() {
   // Alerts
   const alerts = [];
   if (Math.abs(s.map.lvGap) > 3 && s.map.mobAvgLv > 0) {
-    alerts.push({ cls: 'warn', text: `⚠ Lv Gap ${s.map.lvGap > 0 ? '+' : ''}${s.map.lvGap} (พ้น ±3 EXP ลด)` });
+    alerts.push({ cls: 'warn', text: `⚠ เลเวลต่างจากมอน ${s.map.lvGap > 0 ? '+' : ''}${s.map.lvGap} (เกิน ±3 EXP ลด)` });
   }
   if (h.minDur < 25) alerts.push({ cls: 'bad', text: `🔧 อาวุธ/เกราะทนทาน ${h.minDur}%` });
   if (h.loadPct >= 80) alerts.push({ cls: 'warn', text: `⚖ น้ำหนัก ${h.loadPct}%` });
-  if (ec.hpPotEtaMin != null && ec.hpPotEtaMin < 15) alerts.push({ cls: 'bad', text: `🧪 ยาแดงเหลือ ~${ec.hpPotEtaMin.toFixed(0)}m` });
-  if (ec.spPotEtaMin != null && ec.spPotEtaMin < 15) alerts.push({ cls: 'warn', text: `💧 ยาฟ้าเหลือ ~${ec.spPotEtaMin.toFixed(0)}m` });
+  if (ec.hpPotEtaMin != null && ec.hpPotEtaMin < 15) alerts.push({ cls: 'bad', text: `🧪 ยา HP เหลือ ~${ec.hpPotEtaMin.toFixed(0)} นาที` });
+  if (ec.spPotEtaMin != null && ec.spPotEtaMin < 15) alerts.push({ cls: 'warn', text: `💧 ยา SP เหลือ ~${ec.spPotEtaMin.toFixed(0)} นาที` });
   if (s.map.partyThread) alerts.push({ cls: 'good', text: `🧶 ด้ายเชิดทำงาน (+5% Drop/Regen)` });
 
   const ab = $('alertsBar');
@@ -472,17 +522,17 @@ function renderOverview() {
   ab.innerHTML = alerts.map((a) => `<span class="badge ${a.cls}">${esc(a.text)}</span>`).join('');
 
   $('overviewKpis').innerHTML = [
-    { t: 'Total / 60s DPS', m: `${fmtNum(k.dpsTotal)}`, s: `5s: ${fmtNum(k.dps5)} · Peak: ${fmtNum(k.peakDps5)}`, cls: 'cyan' },
-    { t: 'Critical Rate', m: `${k.critRate.toFixed(1)}%`, s: `Crit Share: ${k.critShare.toFixed(0)}% · ${k.totalHits} hits`, cls: 'gold' },
-    { t: 'Base / Job EXP /m', mHtml: `<span class="gold">${esc(fmtNum(k.xpPerMin))}</span> <span class="muted">/</span> <span class="green">${esc(fmtNum(k.jobXpPerMin))}</span>`, s: `Base ${k.baseMaxed ? 'MAX' : fmtEtaSec(k.xpEtaSec)} · Job ${k.jobMaxed ? 'MAX' : fmtEtaSec(k.jobXpEtaSec)}`, cls: '' },
-    { t: 'Kills & Total DMG', m: `${k.killsPerMin.toFixed(1)}/m`, s: `${k.kills} kills · ${fmtNum(k.totalDmgDealt)} DMG`, cls: '' },
-    { t: 'Damage Taken', m: `${fmtNum(k.dtpsTotal)}/s`, s: `HPS: ${fmtNum(k.hps60)}/s · Dodge ${k.dodgeRate.toFixed(0)}%`, cls: 'red' },
-    { t: 'Net Profit / hr', m: `${ec.netProfitPerHr >= 0 ? '+' : ''}${fmtNum(ec.netProfitPerHr)}c`, s: `ยา ${fmtNum(ec.potCostPerHr)}c/h · DPS/Pot ${fmtNum(ec.dpsPerPot)}`, cls: ec.netProfitPerHr >= 0 ? 'green' : 'red' },
+    { t: 'ดาเมจรวม / 60 วิ', m: `${fmtNum(k.dpsTotal)}`, s: `5 วิ: ${fmtNum(k.dps5)} · สูงสุด: ${fmtNum(k.peakDps5)}`, cls: 'cyan' },
+    { t: 'อัตราคริติคอล', m: `${k.critRate.toFixed(1)}%`, s: `สัดส่วนคริ: ${k.critShare.toFixed(0)}% · ${k.totalHits} ครั้ง`, cls: 'gold' },
+    { t: 'EXP ฐาน / อาชีพ ต่อนาที', mHtml: `<span class="gold">${esc(fmtNum(k.xpPerMin))}</span> <span class="muted">/</span> <span class="green">${esc(fmtNum(k.jobXpPerMin))}</span>`, s: `ฐาน ${k.baseMaxed ? 'MAX' : fmtEtaSec(k.xpEtaSec)} · อาชีพ ${k.jobMaxed ? 'MAX' : fmtEtaSec(k.jobXpEtaSec)}`, cls: '' },
+    { t: 'ฆ่ามอน & ดาเมจรวม', m: `${k.killsPerMin.toFixed(1)}/นาที`, s: `${k.kills} ตัว · ${fmtNum(k.totalDmgDealt)} ดาเมจ`, cls: '' },
+    { t: 'ดาเมจที่ได้รับ', m: `${fmtNum(k.dtpsTotal)}/วิ`, s: `ฮีล: ${fmtNum(k.hps60)}/วิ · หลบ ${k.dodgeRate.toFixed(0)}%`, cls: 'red' },
+    { t: 'กำไรสุทธิ / ชม.', m: `${ec.netProfitPerHr >= 0 ? '+' : ''}${fmtNum(ec.netProfitPerHr)} เหรียญ`, s: `ค่ายา ${fmtNum(ec.potCostPerHr)}/ชม. · ดาเมจ/ยา ${fmtNum(ec.dpsPerPot)}`, cls: ec.netProfitPerHr >= 0 ? 'green' : 'red' },
   ]
     .map((x) => `<div class="kpi-box"><div class="kpi-title">${esc(x.t)}</div><div class="kpi-main ${x.cls}">${x.mHtml || esc(x.m)}</div><div class="kpi-sub">${esc(x.s)}</div></div>`)
     .join('');
 
-  $('expSessionBadge').innerHTML = `รอบนี้ <span class="gold">+${esc(fmtNum(k.totalXp))} B</span> · <span class="green">+${esc(fmtNum(k.totalJobXp))} J</span>`;
+  $('expSessionBadge').innerHTML = `รอบนี้ <span class="gold">+${esc(fmtNum(k.totalXp))} EXP ฐาน</span> · <span class="green">+${esc(fmtNum(k.totalJobXp))} EXP อาชีพ</span>`;
   const baseValTxt = k.baseMaxed ? 'MAX' : `${fmtNum(h.xp)}/${fmtNum(h.xpNext)} (${k.xpPct.toFixed(1)}%)`;
   const jobValTxt = k.jobMaxed ? 'MAX' : `${fmtNum(h.jobXp)}/${fmtNum(h.jobXpNext)} (${k.jobXpPct.toFixed(1)}%)`;
   const baseGainTxt = k.baseLvGained > 0 ? ` <span class="badge good">+${k.baseLvGained}</span>` : '';
@@ -490,7 +540,7 @@ function renderOverview() {
   $('expProgressBox').innerHTML = `
     <div class="exp-row">
       <div class="bar-row-top">
-        <span><b>Base Lv ${h.lv}${h.lvMax ? '/' + h.lvMax : ''}</b>${baseGainTxt}</span>
+        <span><b>เลเวลฐาน ${h.lv}${h.lvMax ? '/' + h.lvMax : ''}</b>${baseGainTxt}</span>
         <span class="mono gold">${esc(baseValTxt)}</span>
       </div>
       <div class="bar-track"><div class="bar-fill base" style="width:${k.xpPct.toFixed(1)}%"></div></div>
@@ -501,7 +551,7 @@ function renderOverview() {
     </div>
     <div class="exp-row">
       <div class="bar-row-top">
-        <span><b>Job Lv ${h.jobLv}${h.jobMax ? '/' + h.jobMax : ''}</b>${jobGainTxt}</span>
+        <span><b>เลเวลอาชีพ ${h.jobLv}${h.jobMax ? '/' + h.jobMax : ''}</b>${jobGainTxt}</span>
         <span class="mono green">${esc(jobValTxt)}</span>
       </div>
       <div class="bar-track"><div class="bar-fill job" style="width:${k.jobXpPct.toFixed(1)}%"></div></div>
@@ -525,7 +575,7 @@ function renderOverview() {
     dot: k.dotDmg,
     reaction: k.reactionDmg || 0,
   };
-  $('compTotal').textContent = `${fmtNum(k.totalDmgDealt)} DMG`;
+  $('compTotal').textContent = `${fmtNum(k.totalDmgDealt)} ดาเมจ`;
   $('compBar').innerHTML = buildStackedSegments(srcAll, tot);
   $('compLegend').innerHTML = SOURCE_PARTS
     .filter((p) => (srcAll[p.key] || 0) > 0.5 || p.key === 'skill')
@@ -547,7 +597,7 @@ function renderOverview() {
     if (hasStatusOrRx) {
       const dotPct = k.totalDmgDealt > 0 ? ((srcAll.dot || 0) / tot) * 100 : 0;
       const rxPct = k.totalDmgDealt > 0 ? ((srcAll.reaction || 0) / tot) * 100 : 0;
-      $('overviewStatusBadge').textContent = `DoT ${dotPct.toFixed(1)}% · ปฏิกิริยา ${rxPct.toFixed(1)}%`;
+      $('overviewStatusBadge').textContent = `ดาเมจต่อเนื่อง ${dotPct.toFixed(1)}% · ปฏิกิริยา ${rxPct.toFixed(1)}%`;
 
       const items = [
         ...dotsList.map((d) => ({
@@ -557,9 +607,9 @@ function renderOverview() {
           dmg: d.dmg || 0,
           sharePct: d.sharePct || 0,
           dps: d.dps || 0,
-          sub: `${d.ticks} ticks`,
+          sub: `${d.ticks} ครั้ง`,
           tagHtml: d.sourceBucket === 'runeProc'
-            ? '<span class="muted" style="font-size:9px">[รูน Proc]</span>'
+            ? '<span class="muted" style="font-size:9px">[รูนสุ่มผล]</span>'
             : d.inferred
               ? '<span class="est-tag">~est</span>'
               : '<span class="exact-tag">จริง</span>',
@@ -610,7 +660,7 @@ function renderOverview() {
           const c = elColor(sk.element);
           return `<div class="bar-row">
             <div class="bar-row-top">
-              <span><i class="el-dot" style="display:inline-block;background:${c};margin-right:5px"></i>${esc(sk.name)}</span>
+              <span class="sk-line">${skillIcon(sk, 22)}<i class="el-dot" style="display:inline-block;background:${c};margin-right:5px"></i>${esc(skillName(sk))}</span>
               <span class="mono">${fmtNum(sk.totalDmg)} (${sk.sharePct.toFixed(1)}%) · ${fmtNum(sk.dps)}/s</span>
             </div>
             <div class="bar-track"><div class="bar-fill" style="width:${sk.sharePct.toFixed(1)}%;background:${c}"></div></div>
@@ -684,10 +734,12 @@ function renderSkills() {
   let list = s.skills.slice();
   if (q) {
     list = list.filter((sk) => {
-      if (sk.name.toLowerCase().includes(q) || sk.id.toLowerCase().includes(q)) return true;
-      if (sk.equippedRunes.some((r) => r.name.toLowerCase().includes(q) || r.kind.toLowerCase().includes(q))) return true;
-      if (sk.runeChildren.some((c) => c.name.toLowerCase().includes(q))) return true;
-      return sk.runeTriggers.some((t) => t.name.toLowerCase().includes(q));
+      const meta = skillMeta(sk.id);
+      const hay = [sk.name, sk.id, meta?.n, meta?.en, meta?.d, meta?.jobName].filter(Boolean).join(' ').toLowerCase();
+      if (hay.includes(q)) return true;
+      if (sk.equippedRunes.some((r) => `${r.name} ${r.kind} ${runeName(r)}`.toLowerCase().includes(q))) return true;
+      if (sk.runeChildren.some((c) => `${c.name} ${c.kind} ${runeName(c)}`.toLowerCase().includes(q))) return true;
+      return sk.runeTriggers.some((t) => `${t.name} ${t.kind} ${runeName(t)}`.toLowerCase().includes(q));
     });
   }
   const sorters = {
@@ -720,14 +772,14 @@ function renderSkills() {
               : sk.sourceCat === 'reaction'
                 ? '<span class="cat-tag reaction">⚡ ปฏิกิริยา</span>'
                 : sk.sourceCat === 'dot'
-                  ? '<span class="cat-tag dot">DoT</span>'
+                  ? '<span class="cat-tag dot">ดาเมจต่อเนื่อง</span>'
                   : '';
           const srcObj = sk.sources || { skill: sk.directDmg, runeProc: sk.procChildDmg, dot: sk.dotDmg };
           const runeBadges = sk.equippedRunes
             .map((r) => {
               const qbPct = Math.round((r.qb || 0) * 100);
-              const tip = `Roll bonus: ${qbPct >= 0 ? '+' : ''}${qbPct}%`;
-              return `<span class="rune-pill ${esc(r.grade)}" title="${esc(tip)}">${esc(r.name)} ${roman(r.tier)}</span>`;
+              const tip = `โบนัสทอย: ${qbPct >= 0 ? '+' : ''}${qbPct}%`;
+              return `<span class="rune-pill ${esc(r.grade)}" title="${esc(tip)}">${runeIcon(r, r.tier, 16)}${esc(runeName(r))} ${roman(r.tier)}</span>`;
             })
             .join('');
 
@@ -745,14 +797,14 @@ function renderSkills() {
 
             const childRows = sk.runeChildren.length
               ? `<div>
-                  <div class="sub-hd">Proc / Extra-Hit Runes <span class="exact-tag">EXACT</span></div>
+                  <div class="sub-hd">รูนที่ทำให้เกิดดาเมจเพิ่ม <span class="exact-tag">ค่าจริง</span></div>
                   <table class="tbl">
-                    <thead><tr><th>รูน</th><th class="num">DMG</th><th class="num">%สกิล</th><th class="num">Hits</th><th class="num">Crit%</th><th class="num">Avg/Max</th></tr></thead>
+                    <thead><tr><th>รูน</th><th class="num">ดาเมจ</th><th class="num">% ของสกิล</th><th class="num">ครั้ง</th><th class="num">คริ%</th><th class="num">เฉลี่ย/สูงสุด</th></tr></thead>
                     <tbody>
                       ${sk.runeChildren
                         .map(
                           (ch) => `<tr>
-                          <td><i class="el-dot" style="display:inline-block;background:${elColor(ch.element)};margin-right:4px"></i>${esc(ch.name)}</td>
+                          <td class="sk-line">${runeIcon(ch, 1, 18)}<i class="el-dot" style="display:inline-block;background:${elColor(ch.element)};margin-right:4px"></i>${esc(runeName(ch))}</td>
                           <td class="num cyan">${fmtNum(ch.totalDmg)}</td>
                           <td class="num">${ch.shareOfSkill.toFixed(1)}%</td>
                           <td class="num">${ch.hits || ch.nonDmgCount || ch.dotTicks}</td>
@@ -768,14 +820,14 @@ function renderSkills() {
 
             const trigRows = sk.runeTriggers.length
               ? `<div>
-                  <div class="sub-hd">Modifier / Triggered Runes <span class="est-tag">~EST BONUS</span></div>
+                  <div class="sub-hd">รูนเสริม / รูนที่ทำงานเมื่อเข้าเงื่อนไข <span class="est-tag">ประมาณ</span></div>
                   <table class="tbl">
-                    <thead><tr><th>รูน</th><th class="num">ติด/รวม</th><th class="num">ติด Avg</th><th class="num">ไม่ติด Avg</th><th class="num">~โบนัส DMG</th></tr></thead>
+                    <thead><tr><th>รูน</th><th class="num">ติด/รวม</th><th class="num">ติด เฉลี่ย</th><th class="num">ไม่ติด เฉลี่ย</th><th class="num">~โบนัสดาเมจ</th></tr></thead>
                     <tbody>
                       ${sk.runeTriggers
                         .map(
                           (rt) => `<tr>
-                          <td>${esc(rt.name)}${rt.alwaysOn ? ' <span class="muted">(ทั้งฮิต)</span>' : ''}</td>
+                          <td class="sk-line">${runeIcon(rt, 1, 18)}${esc(runeName(rt))}${rt.alwaysOn ? ' <span class="muted">(ทั้งฮิต)</span>' : ''}</td>
                           <td class="num">${rt.hits} (${rt.triggerRate.toFixed(0)}%)</td>
                           <td class="num">${fmtNum(rt.avgWith)}</td>
                           <td class="num muted">${rt.alwaysOn ? fmtNum(rt.avgWithout) : (rt.avgWithout > 0 ? fmtNum(rt.avgWithout) : '—')}</td>
@@ -795,10 +847,10 @@ function renderSkills() {
                 <div class="src-pills">${srcPills || '<span class="muted">ยังไม่มีดาเมจ</span>'}</div>
               </div>
               <div class="pots-breakdown" style="margin-top:0">
-                <span>Direct: <b class="cyan">${fmtNum(sk.directDmg)}</b></span>
-                <span>DoT: <b class="green">${fmtNum(sk.dotDmg)}</b> (${sk.dotTicks})</span>
-                <span>Proc Runes: <b class="amber">${fmtNum(sk.procChildDmg)}</b></span>
-                <span>Miss/Evade/Refused: <b>${sk.miss}/${sk.evade}/${sk.refused}</b></span>
+                <span>ดาเมจตรง: <b class="cyan">${fmtNum(sk.directDmg)}</b></span>
+                <span>ดาเมจต่อเนื่อง: <b class="green">${fmtNum(sk.dotDmg)}</b> (${sk.dotTicks} ครั้ง)</span>
+                <span>รูนสุ่มผล: <b class="amber">${fmtNum(sk.procChildDmg)}</b></span>
+                <span>พลาด/หลบ/ถูกปฏิเสธ: <b>${sk.miss}/${sk.evade}/${sk.refused}</b></span>
               </div>
               ${childRows}
               ${trigRows}
@@ -810,10 +862,12 @@ function renderSkills() {
             <div class="skill-head" data-sid="${esc(sk.id)}">
               <div class="skill-row1">
                 <div class="skill-name-wrap">
-                  <span>${open ? '▾' : '▸'}</span>
-                  <span class="el-dot" style="background:${color}"></span>
-                  <span>${esc(sk.name)}</span>
-                  ${catBadge}
+                  <span class="sk-chev">${open ? '▾' : '▸'}</span>
+                  ${skillIcon(sk, 38)}
+                  <span class="sk-name-block">
+                    <span class="sk-name"><span class="el-dot" style="background:${color}"></span>${esc(skillName(sk))}</span>
+                    <span class="sk-tags">${skillTags(sk)}${catBadge}</span>
+                  </span>
                 </div>
                 <div class="skill-dmg">${fmtNum(sk.totalDmg)} <span class="muted">(${sk.sharePct.toFixed(1)}%)</span></div>
               </div>
@@ -823,7 +877,7 @@ function renderSkills() {
                 </div>
               </div>
               <div class="skill-row2">
-                <span>${fmtNum(sk.dps)}/s · ${sk.hits === 0 && sk.dotTicks > 0 ? `${sk.dotTicks} ticks` : `${sk.hits}h`} · Crit <b class="gold">${sk.critRate.toFixed(0)}%</b> · Avg ${fmtNum(sk.avgHit)} (Max ${fmtNum(sk.maxHit)})</span>
+                <span>${fmtNum(sk.dps)}/วิ · ${sk.hits === 0 && sk.dotTicks > 0 ? `${sk.dotTicks} ครั้ง` : `${sk.hits} ครั้ง`} · คริ <b class="gold">${sk.critRate.toFixed(0)}%</b> · เฉลี่ย ${fmtNum(sk.avgHit)} (สูงสุด ${fmtNum(sk.maxHit)})</span>
                 <div class="rune-badges">${runeBadges}</div>
               </div>
             </div>
@@ -843,11 +897,11 @@ function renderSkills() {
                 r.exactDmg > 0
                   ? `${fmtNum(r.exactDmg)}<span class="exact-tag">จริง</span>`
                   : r.estBonusDmg > 0
-                    ? `~${fmtNum(r.estBonusDmg)}<span class="est-tag">est</span>`
+                    ? `~${fmtNum(r.estBonusDmg)}<span class="est-tag">ประมาณ</span>`
                     : '—';
               return `<tr>
-                <td><b>${esc(r.name)}</b></td>
-                <td class="muted">${esc(r.equippedOn.join(', ') || 'Auto')}</td>
+                <td><span class="sk-line">${runeIcon(r, 1, 20)}<b>${esc(runeName(r))}</b><span class="muted sk-kind">${esc(runeKindTh(r.kind))}</span></span></td>
+                <td class="muted">${esc(r.equippedOn.map((id) => skillName({ id })).join(', ') || 'อัตโนมัติ')}</td>
                 <td class="num">${r.triggers}</td>
                 <td class="num">${dmgText}</td>
                 <td class="num">${r.sharePct.toFixed(1)}%</td>
@@ -862,7 +916,7 @@ function renderSkills() {
 function renderElements() {
   const s = state.summary;
   if (!s) return;
-  $('activeElPill').innerHTML = `<i class="el-dot" style="display:inline-block;background:${elColor(s.activeElement)};margin-right:4px"></i>Active: ${esc(elName(s.activeElement))}`;
+  $('activeElPill').innerHTML = `<i class="el-dot" style="display:inline-block;background:${elColor(s.activeElement)};margin-right:4px"></i>ธาตุที่ใช้: ${esc(elName(s.activeElement))}`;
 
   $('elementsContainer').innerHTML = s.elements.length
     ? s.elements
@@ -870,7 +924,7 @@ function renderElements() {
           (e) => `<div class="bar-row">
           <div class="bar-row-top">
             <span><i class="el-dot" style="display:inline-block;background:${e.color};margin-right:5px"></i><b>${esc(e.name)}</b></span>
-            <span class="mono">${fmtNum(e.dmg)} (${e.sharePct.toFixed(1)}%) · ${fmtNum(e.dps)}/s · Crit ${e.critRate.toFixed(0)}% · Avg ${fmtNum(e.avgHit)}</span>
+            <span class="mono">${fmtNum(e.dmg)} (${e.sharePct.toFixed(1)}%) · ${fmtNum(e.dps)}/วิ · คริ ${e.critRate.toFixed(0)}% · เฉลี่ย ${fmtNum(e.avgHit)}</span>
           </div>
           <div class="bar-track"><div class="bar-fill" style="width:${e.sharePct.toFixed(1)}%;background:${e.color}"></div></div>
         </div>`
@@ -879,7 +933,7 @@ function renderElements() {
     : '<div class="muted">ยังไม่มีข้อมูลธาตุ</div>';
 
   $('reactionsRow').innerHTML = s.reactions.length
-    ? '<span class="muted" style="font-size:10px">Reactions:</span> ' +
+    ? '<span class="muted" style="font-size:10px">ปฏิกิริยา:</span> ' +
       s.reactions
         .map((r) => `<span class="badge good">${esc(r.name)} ×${r.count}${r.dmg > 0 ? ' · ' + fmtNum(r.dmg) : ''}</span>`)
         .join('')
@@ -895,14 +949,14 @@ function renderElements() {
     const dotPct = (s.kpis?.totalDmgDealt || 0) > 0 ? (dotSum / totDmg) * 100 : 0;
     const rxPct = (s.kpis?.totalDmgDealt || 0) > 0 ? (rxSum / totDmg) * 100 : 0;
     $('statusReactBadge').textContent = (dotsList.length || rxList.length)
-      ? `DoT ${fmtNum(dotSum)} (${dotPct.toFixed(1)}%) · ปฏิกิริยา ${fmtNum(rxSum)} (${rxPct.toFixed(1)}%)`
-      : 'ยังไม่มี DoT / ปฏิกิริยา';
+      ? `ดาเมจต่อเนื่อง ${fmtNum(dotSum)} (${dotPct.toFixed(1)}%) · ปฏิกิริยา ${fmtNum(rxSum)} (${rxPct.toFixed(1)}%)`
+      : 'ยังไม่มีดาเมจต่อเนื่อง / ปฏิกิริยา';
 
     const rxHtml = rxList.length
       ? `<div>
-          <div class="sub-hd">ปฏิกิริยาธาตุ (Elemental Reactions)</div>
+          <div class="sub-hd">ปฏิกิริยาธาตุ</div>
           <table class="tbl">
-            <thead><tr><th>ปฏิกิริยา</th><th class="num">ครั้ง</th><th class="num">DMG</th><th class="num">% รวม</th><th class="num">DPS</th><th class="num">Avg/ครั้ง</th></tr></thead>
+            <thead><tr><th>ปฏิกิริยา</th><th class="num">ครั้ง</th><th class="num">ดาเมจ</th><th class="num">% รวม</th><th class="num">ดาเมจ/วิ</th><th class="num">เฉลี่ย/ครั้ง</th></tr></thead>
             <tbody>
               ${rxList
                 .map((r) => {
@@ -936,14 +990,14 @@ function renderElements() {
     const hasRuneDot = dotsList.some((d) => d.sourceBucket === 'runeProc');
     const dotHtml = dotsList.length
       ? `<div style="${rxList.length ? 'margin-top:8px' : ''}">
-          <div class="sub-hd">สถานะ / DoT (เผา · พิษ · เลือดไหล · รูนพิษ)</div>
+          <div class="sub-hd">สถานะ / ดาเมจต่อเนื่อง (เผา · พิษ · เลือดไหล · รูนพิษ)</div>
           <table class="tbl">
-            <thead><tr><th>สถานะ</th><th class="num">Ticks</th><th class="num">DMG</th><th class="num">% รวม</th><th class="num">DPS</th><th class="num">Avg / Max</th></tr></thead>
+            <thead><tr><th>สถานะ</th><th class="num">ครั้ง</th><th class="num">ดาเมจ</th><th class="num">% รวม</th><th class="num">ดาเมจ/วิ</th><th class="num">เฉลี่ย / สูงสุด</th></tr></thead>
             <tbody>
               ${dotsList
                 .map((d) => {
                   const tag = d.sourceBucket === 'runeProc'
-                    ? '<span class="cat-tag" style="color:#f59e0b;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.35);margin-left:3px">รูน Proc</span>'
+                    ? '<span class="cat-tag" style="color:#f59e0b;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.35);margin-left:3px">รูนสุ่มผล</span>'
                     : d.inferred
                       ? '<span class="est-tag">~est</span>'
                       : '<span class="exact-tag">จริง</span>';
@@ -959,18 +1013,18 @@ function renderElements() {
                 .join('')}
             </tbody>
           </table>
-          ${hasRuneDot ? '<div class="muted" style="font-size:10px;margin-top:4px">* รูนพิษสะสม (Venom) นับรวมอยู่ในส่วน <b>รูน Proc</b> ของแถบองค์ประกอบดาเมจแล้ว (ไม่นับซ้ำ)</div>' : ''}
+          ${hasRuneDot ? '<div class="muted" style="font-size:10px;margin-top:4px">* รูนพิษสะสมนับรวมอยู่ในส่วน <b>รูนสุ่มผล</b> ของแถบที่มาดาเมจแล้ว (ไม่นับซ้ำ)</div>' : ''}
         </div>`
       : '';
 
     statusReactBox.innerHTML = (rxHtml || dotHtml)
       ? (rxHtml + dotHtml)
-      : '<div class="muted">ยังไม่มีดาเมจจาก DoT หรือปฏิกิริยาธาตุในรอบนี้</div>';
+      : '<div class="muted">ยังไม่มีดาเมจต่อเนื่องหรือปฏิกิริยาธาตุในรอบนี้</div>';
   }
 
   $('armoursContainer').innerHTML = s.armours.length
     ? `<table class="tbl">
-        <thead><tr><th>เกราะมอน</th><th>แพ้ทาง</th><th class="num">Hits</th><th class="num">DMG (%)</th><th class="num">Avg Hit</th></tr></thead>
+        <thead><tr><th>เกราะมอน</th><th>แพ้ทาง</th><th class="num">ครั้ง</th><th class="num">ดาเมจ (%)</th><th class="num">เฉลี่ย/ครั้ง</th></tr></thead>
         <tbody>
           ${s.armours
             .map(
@@ -994,11 +1048,11 @@ function renderElements() {
       (b) => `<div class="mini-box" style="margin-bottom:5px">
         <div class="bar-row-top">
           <b>👹 ${esc(b.name)}</b>
-          <span class="badge ${b.killed ? 'good' : 'warn'}">${b.killed ? 'Killed' : b.ended ? 'Ended' : 'Fighting'} · ${b.durSec.toFixed(1)}s</span>
+          <span class="badge ${b.killed ? 'good' : 'warn'}">${b.killed ? 'ปราบแล้ว' : b.ended ? 'จบแล้ว' : 'กำลังสู้'} · ${b.durSec.toFixed(1)} วิ</span>
         </div>
         <div class="muted" style="font-size:10.5px;margin-top:2px">
-          DPS <b class="cyan">${fmtNum(b.dps)}</b> · DMG ${fmtNum(b.dmgDealt)} · Taken <b class="red">${fmtNum(b.dmgTaken)}</b>
-          ${b.topSkills.length ? ' · Top: ' + b.topSkills.map((t) => `${esc(t.name)} (${fmtNum(t.dmg)})`).join(', ') : ''}
+          ดาเมจ/วิ <b class="cyan">${fmtNum(b.dps)}</b> · ดาเมจ ${fmtNum(b.dmgDealt)} · โดน <b class="red">${fmtNum(b.dmgTaken)}</b>
+          ${b.topSkills.length ? ' · สกิลหลัก: ' + b.topSkills.map((t) => `${esc(skillName(t))} (${fmtNum(t.dmg)})`).join(', ') : ''}
         </div>
       </div>`
     )
@@ -1006,7 +1060,7 @@ function renderElements() {
 
   $('monstersContainer').innerHTML = s.monsters.length
     ? `<table class="tbl">
-        <thead><tr><th>มอนสเตอร์</th><th class="num">Kills</th><th class="num">TTK</th><th class="num">DMG ทำได้</th><th class="num">DMG โดน</th></tr></thead>
+        <thead><tr><th>มอนสเตอร์</th><th class="num">ฆ่า</th><th class="num">เวลาฆ่า</th><th class="num">ดาเมจที่ทำ</th><th class="num">ดาเมจที่โดน</th></tr></thead>
         <tbody>
           ${s.monsters
             .slice(0, 25)
@@ -1032,34 +1086,34 @@ function renderEcon() {
   const h = s.hero;
   const ec = s.econ;
 
-  $('survivalBadge').textContent = `Deaths: ${k.deaths} · Dodges: ${k.dodgeRate.toFixed(1)}%`;
+  $('survivalBadge').textContent = `ตาย: ${k.deaths} · หลบ: ${k.dodgeRate.toFixed(1)}%`;
   $('survivalGrid').innerHTML = [
-    { k: 'DTPS (Total / 60s)', v: `${fmtNum(k.dtpsTotal)} / ${fmtNum(k.dtps60)}`, c: 'red' },
-    { k: 'Total Taken', v: fmtNum(k.totalDmgTaken), c: 'red' },
-    { k: 'Incoming HPS (60s)', v: `${fmtNum(k.hps60)}/s`, c: 'green' },
-    { k: 'Dodge / Lucky', v: `${k.dodgeRate.toFixed(1)}% (${k.luckyDodges})`, c: 'cyan' },
-    { k: 'Min Gear Dur', v: `${h.minDur}%`, c: h.minDur < 25 ? 'red' : '' },
-    { k: 'Weight', v: `${h.loadPct}%`, c: h.loadPct >= 80 ? 'amber' : '' },
+    { k: 'ดาเมจที่โดน (รวม / 60 วิ)', v: `${fmtNum(k.dtpsTotal)} / ${fmtNum(k.dtps60)}`, c: 'red' },
+    { k: 'โดนรวมทั้งรอบ', v: fmtNum(k.totalDmgTaken), c: 'red' },
+    { k: 'ฮีลที่ได้รับ (60 วิ)', v: `${fmtNum(k.hps60)}/วิ`, c: 'green' },
+    { k: 'หลบ / โชคช่วย', v: `${k.dodgeRate.toFixed(1)}% (${k.luckyDodges})`, c: 'cyan' },
+    { k: 'ความทนทานต่ำสุด', v: `${h.minDur}%`, c: h.minDur < 25 ? 'red' : '' },
+    { k: 'น้ำหนักที่แบก', v: `${h.loadPct}%`, c: h.loadPct >= 80 ? 'amber' : '' },
   ]
     .map((x) => `<div class="mini-box"><div class="k">${esc(x.k)}</div><div class="v ${x.c}">${esc(x.v)}</div></div>`)
     .join('');
 
-  $('crowdBadge').textContent = `Players: ${s.map.players} · Mobs: ${s.map.mobs}`;
+  $('crowdBadge').textContent = `ผู้เล่น: ${s.map.players} · มอน: ${s.map.mobs}`;
   $('econGrid').innerHTML = [
-    { k: 'Net Profit / hr', v: `${ec.netProfitPerHr >= 0 ? '+' : ''}${fmtNum(ec.netProfitPerHr)}c`, c: ec.netProfitPerHr >= 0 ? 'green' : 'red' },
-    { k: 'Pot Cost / hr (S2)', v: `${fmtNum(ec.potCostPerHr)}c`, c: 'amber' },
-    { k: 'ΔCoins / ΔMats', v: `${fmtNum(ec.coinsDelta)} / ${fmtNum(ec.matValDelta)}c`, c: '' },
-    { k: 'DPS/Pot · DMG/1c', v: `${fmtNum(ec.dpsPerPot)} · ${fmtNum(ec.dmgPerCoin)}`, c: 'cyan' },
-    { k: 'HP Pot ETA', v: ec.hpPotEtaMin != null ? `${ec.hpPotEtaMin.toFixed(0)}m` : '∞', c: '' },
-    { k: 'SP Pot ETA', v: ec.spPotEtaMin != null ? `${ec.spPotEtaMin.toFixed(0)}m` : '∞', c: '' },
+    { k: 'กำไรสุทธิ / ชม.', v: `${ec.netProfitPerHr >= 0 ? '+' : ''}${fmtNum(ec.netProfitPerHr)} เหรียญ`, c: ec.netProfitPerHr >= 0 ? 'green' : 'red' },
+    { k: 'ค่ายา / ชม.', v: `${fmtNum(ec.potCostPerHr)} เหรียญ`, c: 'amber' },
+    { k: 'เหรียญที่ได้ / วัตถุดิบที่ได้', v: `${fmtNum(ec.coinsDelta)} / ${fmtNum(ec.matValDelta)} เหรียญ`, c: '' },
+    { k: 'ดาเมจ/ยา · ดาเมจต่อ 1 เหรียญ', v: `${fmtNum(ec.dpsPerPot)} · ${fmtNum(ec.dmgPerCoin)}`, c: 'cyan' },
+    { k: 'ยา HP จะหมดใน', v: ec.hpPotEtaMin != null ? `${ec.hpPotEtaMin.toFixed(0)} นาที` : 'ไม่จำกัด', c: '' },
+    { k: 'ยา SP จะหมดใน', v: ec.spPotEtaMin != null ? `${ec.spPotEtaMin.toFixed(0)} นาที` : 'ไม่จำกัด', c: '' },
   ]
     .map((x) => `<div class="mini-box"><div class="k">${esc(x.k)}</div><div class="v ${x.c}">${esc(x.v)}</div></div>`)
     .join('');
 
   const pu = ec.potsUsed;
   $('potsBreakdown').innerHTML = `
-    <span>HP Used: <b>${ec.hpPotsUsedTotal}</b> (S:${pu.red} M:${pu.red_m} L:${pu.red_l}) [${ec.hpPotRateMin.toFixed(1)}/m]</span>
-    <span>SP Used: <b>${ec.spPotsUsedTotal}</b> (S:${pu.blue} M:${pu.blue_m} L:${pu.blue_l}) [${ec.spPotRateMin.toFixed(1)}/m]</span>
+    <span>ใช้ยา HP: <b>${ec.hpPotsUsedTotal}</b> (เล็ก:${pu.red} กลาง:${pu.red_m} ใหญ่:${pu.red_l}) [${ec.hpPotRateMin.toFixed(1)}/นาที]</span>
+    <span>ใช้ยา SP: <b>${ec.spPotsUsedTotal}</b> (เล็ก:${pu.blue} กลาง:${pu.blue_m} ใหญ่:${pu.blue_l}) [${ec.spPotRateMin.toFixed(1)}/นาที]</span>
   `;
 
   $('dryStreakBadge').textContent = `ตั้งแต่ดรอปล่าสุด: ${k.killsSinceCard} ตัว (การ์ด) · ${k.killsSinceRune} ตัว (รูน)`;
@@ -1074,7 +1128,7 @@ function renderEcon() {
         </div>`
         )
         .join('')
-    : '<div class="muted">ยังไม่มีดรอปแรร์ในรอบนี้ (นับเฉพาะการ์ด, รูน, ของมีค่า, เกียร์ G3+)</div>';
+    : '<div class="muted">ยังไม่มีดรอปหายากในรอบนี้ (นับเฉพาะการ์ด รูน ของมีค่า และเกียร์ G3+)</div>';
 
   $('buffsContainer').innerHTML = s.buffs.length
     ? s.buffs
@@ -1088,24 +1142,24 @@ function renderEcon() {
         </div>`
         )
         .join('')
-    : '<div class="muted">ยังไม่มีข้อมูล Buff Uptime ระหว่างต่อสู้</div>';
+    : '<div class="muted">ยังไม่มีข้อมูลบัฟระหว่างต่อสู้</div>';
 
   const ex = s.execution;
   const errSummary = ex.errors.slice(0, 4).map((e) => `${e.msg}: ${e.count}`).join(' · ');
   $('execContainer').innerHTML = `
-    <span>RTT avg/max: <b>${s.rtt.avg ?? '—'}/${s.rtt.max ?? '—'}ms</b></span>
-    <span>CastPush: <b>${ex.castPush}</b> · Cancel: <b>${ex.castCancel}</b></span>
-    ${errSummary ? `<span>Refusals: <b>${esc(errSummary)}</b></span>` : ''}
+    <span>RTT เฉลี่ย/สูงสุด: <b>${s.rtt.avg ?? '—'}/${s.rtt.max ?? '—'} ms</b></span>
+    <span>ร่ายไม่สำเร็จ: <b>${ex.castPush}</b> · ยกเลิก: <b>${ex.castCancel}</b></span>
+    ${errSummary ? `<span>ถูกปฏิเสธ: <b>${esc(errSummary)}</b></span>` : ''}
   `;
 }
 
 function renderParty() {
   const s = state.summary;
   if (!s) return;
-  $('partyBadge').textContent = s.hero?.inParty ? `ในปาร์ตี้ (${s.hero.partyMemberIds.length} คน)` : 'Solo / Map';
+  $('partyBadge').textContent = s.hero?.inParty ? `ในปาร์ตี้ (${s.hero.partyMemberIds.length} คน)` : 'เล่นคนเดียว / ทั้งแมพ';
   $('partyContainer').innerHTML = s.actors.length
     ? `<table class="tbl">
-        <thead><tr><th>ตัวละคร</th><th class="num">DMG</th><th class="num">%</th><th class="num">DPS</th><th class="num">Crit%</th></tr></thead>
+        <thead><tr><th>ตัวละคร</th><th class="num">ดาเมจ</th><th class="num">%</th><th class="num">ดาเมจ/วิ</th><th class="num">คริ%</th></tr></thead>
         <tbody>
           ${s.actors
             .slice(0, 10)
@@ -1145,22 +1199,22 @@ function renderCompare() {
   const runB = resolveCompareRun(state.runBId);
   const box = $('compareContainer');
   if (!runA || !runB) {
-    box.innerHTML = '<div class="muted">กดปุ่ม <b>💾 Save</b> ด้านบนอย่างน้อย 1 รอบเพื่อเทียบ Run A vs Run B (เช่น ก่อน-หลังเปลี่ยนรูน/อาวุธ)</div>';
+    box.innerHTML = '<div class="muted">กดปุ่ม <b>💾 บันทึกรอบ</b> ด้านบนอย่างน้อย 1 ครั้งเพื่อเทียบรอบ A กับรอบ B (เช่น ก่อน-หลังเปลี่ยนรูน/อาวุธ)</div>';
     return;
   }
 
   const rows = [
-    { label: 'Total DPS', a: runA.kpis.dpsTotal, b: runB.kpis.dpsTotal, fmt: fmtNum, better: 'high' },
-    { label: 'Crit %', a: runA.kpis.critRate, b: runB.kpis.critRate, fmt: (x) => Number(x).toFixed(1) + '%', better: 'high' },
-    { label: 'Base EXP / min', a: runA.kpis.xpPerMin, b: runB.kpis.xpPerMin, fmt: fmtNum, better: 'high' },
-    { label: 'Job EXP / min', a: runA.kpis.jobXpPerMin || 0, b: runB.kpis.jobXpPerMin || 0, fmt: fmtNum, better: 'high' },
-    { label: 'Taken / s', a: runA.kpis.dtpsTotal, b: runB.kpis.dtpsTotal, fmt: (x) => Number(x).toFixed(1), better: 'low' },
-    { label: 'Pot Cost / hr', a: runA.econ.potCostPerHr, b: runB.econ.potCostPerHr, fmt: fmtNum, better: 'low' },
-    { label: 'Net Profit / hr', a: runA.econ.netProfitPerHr, b: runB.econ.netProfitPerHr, fmt: fmtNum, better: 'high' },
+    { label: 'ดาเมจรวม / 60 วิ', a: runA.kpis.dpsTotal, b: runB.kpis.dpsTotal, fmt: fmtNum, better: 'high' },
+    { label: 'คริติคอล %', a: runA.kpis.critRate, b: runB.kpis.critRate, fmt: (x) => Number(x).toFixed(1) + '%', better: 'high' },
+    { label: 'EXP ฐาน / นาที', a: runA.kpis.xpPerMin, b: runB.kpis.xpPerMin, fmt: fmtNum, better: 'high' },
+    { label: 'EXP อาชีพ / นาที', a: runA.kpis.jobXpPerMin || 0, b: runB.kpis.jobXpPerMin || 0, fmt: fmtNum, better: 'high' },
+    { label: 'ดาเมจที่โดน / วิ', a: runA.kpis.dtpsTotal, b: runB.kpis.dtpsTotal, fmt: (x) => Number(x).toFixed(1), better: 'low' },
+    { label: 'ค่ายา / ชม.', a: runA.econ.potCostPerHr, b: runB.econ.potCostPerHr, fmt: fmtNum, better: 'low' },
+    { label: 'กำไรสุทธิ / ชม.', a: runA.econ.netProfitPerHr, b: runB.econ.netProfitPerHr, fmt: fmtNum, better: 'high' },
   ];
 
   const kpiHtml = `<table class="tbl">
-    <thead><tr><th>Metric</th><th class="num">Run A</th><th class="num">Run B</th><th class="num">Δ (B vs A)</th></tr></thead>
+    <thead><tr><th>ตัวชี้วัด</th><th class="num">รอบ A</th><th class="num">รอบ B</th><th class="num">Δ (B เทียบ A)</th></tr></thead>
     <tbody>
       ${rows
         .map((r) => {
@@ -1193,15 +1247,15 @@ function renderCompare() {
     .map((id) => {
       const a = skA.get(id), b = skB.get(id);
       const da = a?.dps || 0, db = b?.dps || 0;
-      return { name: b?.name || a?.name || id, da, db, diff: db - da, runesB: (b?.equippedRunes || []).join(', ') };
+      return { name: skillName(b || a || { id }), da, db, diff: db - da, runesB: (b?.equippedRunes || []).map((r) => runeName(r)).join(', ') };
     })
     .sort((x, y) => Math.max(y.da, y.db) - Math.max(x.da, x.db))
     .slice(0, 6);
 
   const skHtml = skRows.length
-    ? `<div style="margin-top:8px"><div class="sub-hd">Per-Skill DPS Δ</div>
+    ? `<div style="margin-top:8px"><div class="sub-hd">ดาเมจ/วิ แยกตามสกิล (Δ)</div>
       <table class="tbl">
-        <thead><tr><th>สกิล</th><th class="num">A DPS</th><th class="num">B DPS</th><th class="num">Δ</th></tr></thead>
+        <thead><tr><th>สกิล</th><th class="num">A ดาเมจ/วิ</th><th class="num">B ดาเมจ/วิ</th><th class="num">Δ</th></tr></thead>
         <tbody>${skRows.map((x) => {
           const sign = x.diff > 0 ? '+' : '';
           const cls = Math.abs(x.diff) < 1 ? 'muted' : x.diff >= 0 ? 'delta-pos' : 'delta-neg';
@@ -1231,7 +1285,7 @@ function renderLog() {
         </div>`
         )
         .join('')
-    : '<div class="muted">ไม่มี Log ในหมวดนี้</div>';
+    : '<div class="muted">ไม่มีบันทึกในหมวดนี้</div>';
 }
 
 connect();

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.0.5
+- เทเลเมทรีแสดงชื่อสกิล/รูนภาษาไทยพร้อมไอคอนจากวิกิทางการ (bundle ไว้ในแอป)
+- เพิ่มป้ายประเภทสกิล (ใช้งาน/พาสซีฟ, กายภาพ/เวท, ธาตุ) และค้นหาชื่อไทยได้
+- แปลแท็บ/KPI/การ์ดเศรษฐกิจ/ปาร์ตี้/บันทึกการต่อสู้เป็นภาษาไทย ลดศัพท์แบบแดชบอร์ดหุ้น
+
 ## 2.0.4
 - เปลี่ยนเทเลเมทรีเป็น snapshot แบบ realtime เบา (Hero/HP/Map/Channel) ไม่คำนวณ KPI/DPS/EXP/เงิน
 - ไม่ auto-stop 5 นาทีเมื่อ RP หรือ Night Mode เปิด
@@ -10,7 +15,7 @@
 - เพิ่ม CSP ให้ help/slot header/telemetry panel; ตรวจ index จาก renderer; เขียน config แบบ atomic; log process-level errors
 - เพิ่ม CI Windows, กล่องต้อนรับ/มีอะไรใหม่, ปุ่มบันทึกข้อมูลวินิจฉัย
 - เพิ่ม PRODUCT.md, DESIGN.md, CHANGELOG.md, LICENSE, AGENTS.md (กฎอัปเวอร์ชันทุกครั้ง)
-- เทสต์ 45 ตัว รวม presence/theme/atomic/telemetry host และ engine
+- เทสต์ 47 ตัว รวม presence/theme/atomic/telemetry host และ engine
 
 ## 2.0.2
 - ธีมสีเปลี่ยนทั้งหน้าจอ: แท็บ หัวข้อ ป้าย และขอบ ใช้ `--gold` ตามธีม (เดิมเปลี่ยนแค่ accent)
@@ -19,7 +24,7 @@
 - เพิ่มการ์ดต้อนรับครั้งแรกและ "มีอะไรใหม่" เมื่อเวอร์ชันเปลี่ยน
 - ปรับปรุงความทนทาน: เขียน config แบบ atomic, ตรวจ index ที่รับจาก renderer, log process-level errors
 - เพิ่ม CSP ให้ help/slot header/telemetry panel และ CI รันเทสต์บน Windows
-- เพิ่มเทสต์ธีม, presence, atomic writes, telemetry host และ engine (45 เทสต์)
+- เพิ่มเทสต์ธีม, presence, atomic writes, telemetry host และ engine (47 เทสต์)
 
 ## 2.0.1
 - เพิ่มปุ่มเปิดเทเลเมทรีต่อจอในการ์ด Night Mode โดยไม่ต้องเปิดแผงเทเลเมทรี

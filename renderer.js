@@ -1940,6 +1940,11 @@ els.slots.forEach((dom, index) => {
 
 const toolsButton = document.getElementById('btn-tools');
 
+// เปิดเทเลเมทรีได้ในคลิกเดียว (ทางลัดจากแถบหัวจอ)
+const telemetryQuickButton = document.getElementById('btn-telemetry-quick');
+if (telemetryQuickButton) {
+  telemetryQuickButton.addEventListener('click', () => bridge.openTool('telemetry'));
+}
 
 // เปิดเมนูเครื่องมือแบบ native (แสดงเหนือ BrowserViews)
 if (toolsButton) {

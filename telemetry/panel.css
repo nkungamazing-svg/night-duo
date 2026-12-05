@@ -696,3 +696,57 @@ html, body {
 /* --- NightCamp Dual integration --- */
 #btnPopout { display: none !important; }
 html, body { height: 100%; }
+
+/* --- ไอคอนเกม + การ์ดสกิลแบบอ่านง่าย --- */
+.game-icon {
+  display: inline-block;
+  flex: none;
+  border-radius: 6px;
+  background-repeat: no-repeat;
+  image-rendering: auto;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  vertical-align: middle;
+}
+.game-icon--empty {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--panel-alt);
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 700;
+}
+.sk-line { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+.sk-name-block { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.sk-name { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 700; }
+.sk-tags { display: flex; flex-wrap: wrap; gap: 3px; }
+.sk-tag {
+  font-size: 9px;
+  font-weight: 600;
+  padding: 0 4px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  background: rgba(15, 23, 42, 0.7);
+}
+.sk-tag.mode { color: var(--cyan); border-color: rgba(56, 189, 248, 0.35); }
+.sk-tag.type { color: var(--gold); border-color: rgba(250, 204, 21, 0.3); }
+.sk-tag.el { color: var(--green); border-color: rgba(74, 222, 128, 0.3); }
+.sk-kind { margin-left: 4px; font-size: 9.5px; }
+.sk-chev { width: 12px; color: var(--muted); flex: none; }
+.skill-card {
+  background: linear-gradient(180deg, rgba(23, 32, 51, 0.95), rgba(18, 24, 38, 0.98));
+  border-color: rgba(56, 189, 248, 0.14);
+}
+.skill-head { padding: 9px 10px; }
+.skill-name-wrap { gap: 8px; }
+.rune-pill { display: inline-flex; align-items: center; gap: 3px; }
+.rune-pill .game-icon { border-radius: 4px; }
+.game-icon + .sk-name, .sk-line .game-icon { margin-right: 1px; }
+
+/* ลดความรู้สึกเป็นแดชบอร์ดหุ้น: ตัวเลขยังอ่านง่าย แต่หัวข้อเป็นภาษาคน */
+.kpi-box { background: linear-gradient(180deg, rgba(23, 32, 51, 0.9), rgba(18, 24, 38, 0.95)); }
+.kpi-title { font-size: 10.5px; color: #a9b8cf; }
+.strip-val { font-size: 12.5px; }
+.card-hd { font-size: 12px; }
+
