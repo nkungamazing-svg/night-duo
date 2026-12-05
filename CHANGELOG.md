@@ -1,5 +1,8 @@
 # Changelog
 
+## 2.0.9
+- แก้การ์ด Night Mode แสดง `undefined` ใต้ช่อง `% EXP Lv` / `% EXP Job`
+
 ## 2.0.8
 - การ์ด Night Mode เพิ่ม `% EXP เลเวลฐาน` และ `% EXP อาชีพ`
 - Discord ใน Night Mode ยังแสดงชื่อ + EXP ของจอแรก แม้จอหลับหรือเปิด 2 จอ

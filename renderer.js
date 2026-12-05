@@ -740,14 +740,14 @@ function renderNightStats(index) {
     { k: 'Job', v: `${stats.jobLv || '?'}`, sub: stats.jobMax ? `/${stats.jobMax}` : '' },
     { k: 'HP', v: formatCompact(stats.hp), sub: `/${formatCompact(stats.maxHp)}`, bar: hpPct },
     { k: 'SP', v: formatCompact(stats.sp), sub: `/${formatCompact(stats.maxSp)}`, bar: spPct },
-    { k: 'EXP Lv', v: xpBar === null ? '–' : `${Math.round(xpBar)}%`, bar: xpBar },
-    { k: 'EXP Job', v: jobXpBar === null ? '–' : `${Math.round(jobXpBar)}%`, bar: jobXpBar }
+    { k: 'EXP Lv', v: xpBar === null ? '–' : `${Math.round(xpBar)}%`, sub: '', bar: xpBar },
+    { k: 'EXP Job', v: jobXpBar === null ? '–' : `${Math.round(jobXpBar)}%`, sub: '', bar: jobXpBar }
   ];
   host.hidden = false;
   host.innerHTML = (meta ? `<div class="night-stats-head">${escapeText(meta)}</div>` : '') + cells.map((cell) => `
     <div class="night-stat-cell">
       <span class="night-stat-k">${cell.k}</span>
-      <b class="night-stat-v${cell.tone ? ` is-${cell.tone}` : ''}">${cell.v}<small>${cell.sub}</small></b>
+      <b class="night-stat-v${cell.tone ? ` is-${cell.tone}` : ''}">${cell.v}${cell.sub ? `<small>${cell.sub}</small>` : ''}</b>
       ${typeof cell.bar === 'number' ? `<span class="night-stat-bar"><i style="width:${cell.bar}%"></i></span>` : ''}
     </div>`).join('');
 }
