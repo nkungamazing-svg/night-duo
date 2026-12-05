@@ -57,6 +57,7 @@ function skillMeta(id) {
   return SKILLS[id] || null;
 }
 const SPECIAL_SKILL_NAMES = { __basic__: 'ตีปกติ', __rune_shared__: 'รูนรวม' };
+const SPECIAL_SKILL_ICONS = { __basic__: 'assets/basic-attack.webp' };
 function skillName(sk) {
   return skillMeta(sk?.id)?.n || SPECIAL_SKILL_NAMES[sk?.id] || sk?.name || sk?.id || 'ไม่ทราบสกิล';
 }
@@ -81,6 +82,10 @@ function atlasIcon(atlas, id, size) {
   return `<i class="game-icon" style="width:${size}px;height:${size}px;background-image:url('${atlas.url}');background-size:${atlas.cols * size}px auto;background-position:-${col * size}px -${row * size}px"></i>`;
 }
 function skillIcon(sk, size = 38) {
+  const special = SPECIAL_SKILL_ICONS[sk?.id];
+  if (special) {
+    return `<img class="game-icon game-icon--img" src="${special}" width="${size}" height="${size}" alt="" aria-hidden="true" draggable="false">`;
+  }
   const m = skillMeta(sk?.id);
   return m?.icon ? atlasIcon(SKILL_ATLAS, m.icon, size) : `<i class="game-icon game-icon--empty" style="width:${size}px;height:${size}px">?</i>`;
 }

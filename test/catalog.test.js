@@ -28,3 +28,19 @@ test('bundled icon atlases exist', () => {
     assert.ok(fs.statSync(p).size > 1000, `${file} is empty`);
   }
 });
+
+test('every wiki skill points at an icon in the skill atlas', async () => {
+  const { SKILLS, SKILL_ATLAS } = await import('../telemetry/lib/catalog.js');
+  const missing = Object.entries(SKILLS)
+    .filter(([, skill]) => !skill.icon || !(skill.icon in SKILL_ATLAS.index))
+    .map(([id]) => id);
+  assert.deepEqual(missing, []);
+});
+
+test('basic attack uses the bundled sword icon', () => {
+  const panel = fs.readFileSync(path.join(root, 'telemetry', 'panel.js'), 'utf8');
+  const asset = path.join(root, 'telemetry', 'assets', 'basic-attack.webp');
+  assert.match(panel, /__basic__:\s*'assets\/basic-attack\.webp'/);
+  assert.ok(fs.existsSync(asset), 'basic-attack.webp missing');
+  assert.ok(fs.statSync(asset).size > 1000, 'basic-attack.webp is empty');
+});
