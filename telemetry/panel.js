@@ -1,6 +1,6 @@
 /* Chrome Extension UI logic (Side Panel & Popout Window).
  * Connects to background.js over 'nc-ui' port and renders telemetry summaries. */
-import { ELEMENT_META, REACTION_META } from './lib/engine.js';
+import { ELEMENT_META, REACTION_META, DOT_META } from './lib/engine.js';
 import { SKILLS, RUNES, JOBS, RUNE_KIND_TH, SKILL_ATLAS, MAT_ATLAS } from './lib/catalog.js';
 import { monsterArtOf } from './lib/monster-art.js';
 import { MONSTER_IMAGE_IDS } from './lib/monster-images.js';
@@ -91,7 +91,18 @@ function reactionIcon(id, size = 22) {
   return pair ? comboElementIcon(pair, size) : elementIcon(null, size);
 }
 function skillName(sk) {
-  return skillMeta(sk?.id)?.n || SPECIAL_SKILL_NAMES[sk?.id] || sk?.name || sk?.id || 'ไม่ทราบสกิล';
+  const id = sk?.id;
+  if (id && DOT_META[id]) return DOT_META[id].name;
+  if (id === 'reaction' || id === 'rx') return 'ปฏิกิริยา';
+  if (id && /^(?:reaction|rx)_/.test(id)) {
+    const k = id.replace(/^(?:reaction|rx)_/, '');
+    return (REACTION_META[k]?.name) || 'ปฏิกิริยา';
+  }
+  const rxKey = id ? reactionKey(id) : null;
+  if (rxKey && REACTION_META[rxKey]) return REACTION_META[rxKey].name;
+  if (id === '__basic__') return 'ตีปกติ';
+  if (id === '__rune_shared__') return 'รูนรวม';
+  return skillMeta(id)?.n || SPECIAL_SKILL_NAMES[id] || sk?.name || id || 'ไม่ทราบสกิล';
 }
 function runeMeta(kind) {
   return RUNES[kind] || null;
@@ -114,15 +125,18 @@ function atlasIcon(atlas, id, size) {
   return `<i class="game-icon" style="width:${size}px;height:${size}px;background-image:url('${atlas.url}');background-size:${atlas.cols * size}px auto;background-position:-${col * size}px -${row * size}px"></i>`;
 }
 function skillIcon(sk, size = 38) {
-  const special = SPECIAL_SKILL_ICONS[sk?.id];
+  const id = sk?.id;
+  const special = SPECIAL_SKILL_ICONS[id];
   if (special) {
     return `<img class="game-icon game-icon--img" src="${special}" width="${size}" height="${size}" alt="" aria-hidden="true" draggable="false">`;
   }
-  if (reactionKey(sk?.id)) return reactionIcon(sk.id, size);
-  const m = skillMeta(sk?.id);
+  if (reactionKey(id)) return reactionIcon(id, size);
+  const dm = id ? DOT_META[id] : null;
+  if (dm) return elementIcon(dm.element, size);
+  const m = skillMeta(id);
   if (m?.icon) return atlasIcon(SKILL_ATLAS, m.icon, size);
   // แถวสังเคราะห์ (รูนรวม/ปฏิกิริยา/DoT/การ์ด/อาวุธ) ใช้ไอคอนธาตุจากวิกิแทน ?
-  return elementIcon(sk?.element, size);
+  return elementIcon(sk?.element || (id && ELEMENT_META[id] ? id : null), size);
 }
 function runeIcon(r, tier = 1, size = 22) {
   const kind = typeof r === 'string' ? r : r?.kind;
@@ -641,17 +655,21 @@ function render() {
   $('stripNet').textContent = `${net >= 0 ? '+' : ''}${fmtNum(net)}`;
   $('stripNet').className = 'strip-val ' + (net >= 0 ? 'green' : 'red');
 
-  if (state.activeTab === 'overview') renderOverview();
-  else if (state.activeTab === 'skills') renderSkills();
-  else if (state.activeTab === 'elements') renderElements();
-  else if (state.activeTab === 'econ') renderEcon();
-  else if (state.activeTab === 'party') {
-    renderParty();
-    renderLog();
-  }
-  else if (state.activeTab === 'compare') {
-    renderCompare();
-    renderLog();
+  try {
+    if (state.activeTab === 'overview') renderOverview();
+    else if (state.activeTab === 'skills') renderSkills();
+    else if (state.activeTab === 'elements') renderElements();
+    else if (state.activeTab === 'econ') renderEcon();
+    else if (state.activeTab === 'party') {
+      renderParty();
+      renderLog();
+    }
+    else if (state.activeTab === 'compare') {
+      renderCompare();
+      renderLog();
+    }
+  } catch (e) {
+    console.error('render error:', e);
   }
 }
 
@@ -1254,8 +1272,12 @@ function renderElements() {
     )
     .join('');
 
-  $('monstersContainer').innerHTML = s.monsters.length
-    ? `<table class="tbl">
+  $('monstersContainer').innerHTML = monstersTableHtml(s);
+}
+
+function monstersTableHtml(s) {
+  if (!s || !s.monsters || !s.monsters.length) return '<div class="muted">ยังไม่มีข้อมูลมอนสเตอร์</div>';
+  return `<table class="tbl">
         <thead><tr><th>มอนสเตอร์</th><th class="num">ฆ่า</th><th class="num">เวลาฆ่า</th><th class="num">ดาเมจที่ทำ</th><th class="num">ดาเมจที่โดน</th></tr></thead>
         <tbody>
           ${s.monsters
@@ -1267,8 +1289,11 @@ function renderElements() {
                 const img = MONSTER_IMAGE_IDS.has(art.id)
                   ? `<img src="assets/m/${esc(art.id)}.webp" alt="" width="28" height="28" style="vertical-align:middle;border-radius:4px;margin-right:6px;${hue}" onerror="this.onerror=null;this.style.display='none'">`
                   : `<span style="display:inline-block;width:28px;height:28px;line-height:28px;text-align:center;border-radius:4px;margin-right:6px;background:rgba(255,255,255,.06);color:var(--muted,#888);font-weight:700">?</span>`;
+                const killersText = (m.killers || []).length
+                  ? `<div class="muted" style="font-size:0.75em;margin-top:2px">ผู้ฆ่า: ${(m.killers).map((k) => `${esc(k.name)} (${k.count}${k.dmg ? ' · ' + fmtNum(k.dmg) + ' dmg' : ''})`).join(', ')}</div>`
+                  : '';
                 return `<tr>
-              <td>${img}${esc(m.name)} <span class="muted">Lv${m.lv || '?'}</span></td>
+              <td style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px">${img}${esc(m.name)} <span class="muted">Lv${m.lv || '?'}</span>${killersText}</td>
               <td class="num">${m.kills}</td>
               <td class="num">${m.avgTtkSec != null ? m.avgTtkSec.toFixed(1) + 's' : '—'}</td>
               <td class="num cyan">${fmtNum(m.dmgDealt)}</td>
@@ -1278,8 +1303,40 @@ function renderElements() {
             )
             .join('')}
         </tbody>
-      </table>`
-    : '<div class="muted">ยังไม่มีข้อมูลมอนสเตอร์</div>';
+      </table>`;
+}
+
+function partyMonstersTableHtml(s) {
+  if (!s || !s.monsters || !s.monsters.length) return '<div class="muted">ยังไม่มีข้อมูลมอนสเตอร์</div>';
+  return `<table class="tbl">
+        <thead><tr><th>มอนสเตอร์</th><th class="num">ฆ่า</th><th class="num">ดาเมจที่ทำ</th><th class="num">ดาเมจที่โดน</th><th>ผู้ฆ่า</th></tr></thead>
+        <tbody>
+          ${s.monsters
+            .slice()
+            .sort((a, b) => (b.kills || 0) - (a.kills || 0))
+            .map(
+              (m) => {
+                const art = monsterArtOf(m.type || m.name);
+                const hue = art.hue ? `filter:hue-rotate(${art.hue}deg);` : '';
+                const img = MONSTER_IMAGE_IDS.has(art.id)
+                  ? `<img src="assets/m/${esc(art.id)}.webp" alt="" width="24" height="24" style="vertical-align:middle;border-radius:4px;margin-right:6px;${hue}" onerror="this.onerror=null;this.style.display='none'">`
+                  : `<span style="display:inline-block;width:24px;height:24px;line-height:24px;text-align:center;border-radius:4px;margin-right:6px;background:rgba(255,255,255,.06);color:var(--muted,#888);font-weight:700">?</span>`;
+                const killerColors = ['#ffd700', '#c0c0c0', '#cd7f32'];
+                const killersHtml = (m.killers || []).length
+                  ? (m.killers).slice().sort((a, b) => (b.count || 0) - (a.count || 0)).map((k, i) => `<span class="kill-chip"><b style="color:${killerColors[i] || 'inherit'}">${esc(k.name)}</b> ×${k.count}</span>`).join(' ')
+                  : '<span class="muted">—</span>';
+                return `<tr>
+              <td style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:200px">${img}${esc(m.name)} <span class="muted">Lv${m.lv || '?'}</span></td>
+              <td class="num">${m.kills}</td>
+              <td class="num cyan">${fmtNum(m.dmgDealt)}</td>
+              <td class="num ${m.dmgTaken > 0 ? 'red' : 'muted'}">${fmtNum(m.dmgTaken)}</td>
+              <td>${killersHtml}</td>
+            </tr>`;
+              }
+            )
+            .join('')}
+        </tbody>
+      </table>`;
 }
 
 function renderEcon() {
@@ -1368,31 +1425,28 @@ function renderParty() {
     ? `ปาร์ตี้: ${party.memberCount} คน · หัวหน้า ${esc(party.leaderName || party.leader || '-')}${mapTxt}`
     : 'เล่นคนเดียว / ทั้งแมพ';
   const rawMembers = (inParty && Array.isArray(party.members) && party.members.length) ? party.members : s.actors;
-  const partyMembers = (rawMembers || []).filter((a) => a && (a.lv || a.job));
+  const partyMembers = (rawMembers || []).filter((a) => a && (a.lv || a.job)).sort((a, b) => (b.dmg || 0) - (a.dmg || 0));
   const totDmg = partyMembers.reduce((s, m) => s + (m.dmg || 0), 0);
   const totTaken = partyMembers.reduce((s, m) => s + (m.taken || 0), 0);
   const totHeal = partyMembers.reduce((s, m) => s + (m.heal || 0), 0);
-  const totDeaths = partyMembers.reduce((s, m) => s + (m.deaths || 0), 0);
-  const totKills = partyMembers.reduce((s, m) => s + (m.kills || 0), 0);
-  $('partySummaryBox').innerHTML = `
-    <div class="mini-box"><div class="k">สมาชิก</div><div class="v">${partyMembers.length}</div></div>
-    <div class="mini-box"><div class="k">มอนรวม</div><div class="v" style="color:var(--gold,#ffd166)">${fmtNum(totKills)}</div></div>
-    <div class="mini-box"><div class="k">ดาเมจรวม</div><div class="v" style="color:var(--cyan,#5fd4ff)">${fmtNum(totDmg)}</div></div>
-    <div class="mini-box"><div class="k">โดนรวม</div><div class="v" style="color:var(--red,#ff6b6b)">${fmtNum(totTaken)}</div></div>
-    <div class="mini-box"><div class="k">ฮีลรวม</div><div class="v" style="color:var(--green,#5fe0a0)">${fmtNum(totHeal)}</div></div>
+     const totDeaths = partyMembers.reduce((s, m) => s + (m.deaths || 0), 0);
+   $('partySummaryBox').innerHTML = `
+    <div class="mini-box mini-compact"><div class="k">สมาชิก</div><div class="v">${partyMembers.length}</div></div>
+    <div class="mini-box mini-compact"><div class="k">ดาเมจรวม</div><div class="v" style="color:var(--cyan,#5fd4ff)">${fmtNum(totDmg)}</div></div>
+    <div class="mini-box mini-compact"><div class="k">โดนรวม</div><div class="v" style="color:var(--red,#ff6b6b)">${fmtNum(totTaken)}</div></div>
+    <div class="mini-box mini-compact"><div class="k">ฮีลรวม</div><div class="v" style="color:var(--green,#5fe0a0)">${fmtNum(totHeal)}</div></div>
   `;
   $('partyContainer').innerHTML = partyMembers.length
     ? `<table class="tbl">
-        <thead><tr><th>ตัวละคร</th><th class="num">มอน</th><th class="num">DMG</th><th class="num">DPS</th><th class="num">%</th><th class="num">โดน</th><th class="num">ฮีล</th><th class="num">ตาย/ฟื้น</th><th class="num">Crit %</th></tr></thead>
+        <thead><tr><th>ตัวละคร</th><th class="num">DMG</th><th class="num">DPS</th><th class="num">%</th><th class="num">โดน</th><th class="num">ฮีล</th><th class="num">ตาย/ฟื้น</th><th class="num">Crit %</th></tr></thead>
         <tbody>
           ${partyMembers
             .slice(0, 12)
             .map(
               (a) => `<tr>
-              <td>${a.isMe ? '⭐ ' : (a.inParty ? '👥 ' : '')}<b>${esc(a.name)}</b> <span class="muted">${a.lv ? 'Lv' + a.lv : ''}${a.jobLv ? ' · Job ' + a.jobLv : ''}${a.job ? ' · ' + esc(JOBS[a.job] || a.job) : ''}</span>${(() => { const entries = Object.entries(a.topSkills || {}).sort((x, y) => y[1] - x[1]).slice(0, 3); if (!entries.length) return ''; return `<div class="muted" style="font-size:10px;display:flex;flex-direction:column;gap:2px;margin-top:2px">${entries.map(([id, dmg], i) => `<div style="display:flex;align-items:center;gap:4px">ลำดับ ${i + 1}: ${skillIcon({ id }, 12)} ${esc(skillName({ id }))} <span style="margin-left:auto">${fmtNum(dmg)}</span></div>`).join('')}</div>`; })()}${(() => { const entries = Object.entries(a.topSkills || {}).sort((x, y) => y[1] - x[1]); const total = a.dmg || 1; const palette = ['#5fd4ff','#ff6b4a','#a855f7','#5fe0a0','#ffd166','#f472b6','#38bdf8','#fb923c']; const sumTop = entries.reduce((s, [, d]) => s + (d || 0), 0);
+              <td>${a.isMe ? '⭐ ' : (a.inParty ? '👥 ' : '')}<b>${esc(a.name)}</b> <span class="muted">${a.lv ? 'Lv' + a.lv : ''}${a.jobLv ? ' · Job ' + a.jobLv : ''}${a.job ? ' · ' + esc(JOBS[a.job] || a.job) : ''}</span>${(() => { const entries = Object.entries(a.topSkills || {}).sort((x, y) => y[1] - x[1]).slice(0, 3); if (!entries.length) return ''; return `<div class="muted" style="font-size:10px;display:flex;flex-direction:column;gap:2px;margin-top:2px">${entries.map(([id, dmg], i) => `<div style="display:flex;align-items:center;gap:4px">${i + 1}. ${skillIcon({ id }, 12)} ${esc(skillName({ id }))} <span style="margin-left:auto">${fmtNum(dmg)}</span></div>`).join('')}</div>`; })()}${(() => { const entries = Object.entries(a.topSkills || {}).sort((x, y) => y[1] - x[1]); const total = a.dmg || 1; const palette = ['#5fd4ff','#ff6b4a','#a855f7','#5fe0a0','#ffd166','#f472b6','#38bdf8','#fb923c']; const sumTop = entries.reduce((s, [, d]) => s + (d || 0), 0);
 const remainder = Math.max(0, total - sumTop);
 const segs = entries.map(([id, dmg], i) => `<div title="${esc(skillName({ id }))} ${fmtNum(dmg)}" style="width:${Math.max(0, (dmg / total) * 100).toFixed(1)}%;background:${palette[i % palette.length]};height:4px"></div>`).join('') + (remainder > 0 ? `<div title="อื่นๆ ${fmtNum(remainder)}" style="width:${Math.max(0, (remainder / total) * 100).toFixed(1)}%;background:rgba(255,255,255,.25);height:4px"></div>` : ''); return `<div style="height:4px;margin-top:3px;border-radius:2px;overflow:hidden;background:rgba(255,255,255,.08)"><div style="display:flex;width:${Math.max(0, Math.min(100, a.sharePct || 0)).toFixed(1)}%;height:100%">${segs}</div></div>`; })()}</td>
-              <td class="num gold">${fmtNum(a.kills || 0)}</td>
               <td class="num cyan">${fmtNum(a.dmg)}</td>
               <td class="num">${fmtNum(a.dps || 0)}</td>
               <td class="num">${(a.sharePct || 0).toFixed(1)}%</td>
@@ -1534,11 +1588,13 @@ function renderLog() {
       const dotIdx = fullLabel.indexOf(' · ');
       const namePart = dotIdx >= 0 ? fullLabel.slice(0, dotIdx) : '';
       const skillPart = dotIdx >= 0 ? fullLabel.slice(dotIdx + 3) : fullLabel;
+      const resolvedSkill = g.entry.skillKey ? skillName({ id: g.entry.skillKey }) : null;
+      const skillPartResolved = (resolvedSkill && resolvedSkill !== g.entry.skillKey && /^[A-Za-z0-9_ ]+$/.test(String(skillPart).trim())) ? resolvedSkill : skillPart;
       html += `<div class="log-item cat-${esc(g.entry.cat)}" style="display:flex;align-items:center;justify-content:flex-start;gap:6px">
         <span class="log-time">${fmtTime(g.entry.at)}</span>
         ${namePart ? `<span class="log-txt" style="flex:none">${esc(namePart)} · </span>` : ''}
         ${icon}
-        <span class="log-txt" style="flex:none">${esc(skillPart)}${g.count > 1 ? ` x${g.count}` : ''}${dmgPart}</span>
+        <span class="log-txt" style="flex:none">${esc(skillPartResolved)}${g.count > 1 ? ` x${g.count}` : ''}${dmgPart}</span>
         <span class="muted">${esc(g.entry.detail)}</span>
       </div>`;
       plainGroup = null;
@@ -1566,9 +1622,14 @@ function renderLog() {
         const icon = g.entry.skillKey ? skillIcon({ id: g.entry.skillKey }, 14) : (g.entry.itemKey && MAT_ATLAS.index?.[g.entry.itemKey] ? atlasIcon(MAT_ATLAS, g.entry.itemKey, 14) : '');
         const label = skillLabel(g.entry.text);
         const dmgPart = (g.dmg || 0) > 0 ? ` → ${fmtNum(g.dmg)}` : '';
+        const dotIdx2 = label.indexOf(' · ');
+        const skillPart2 = dotIdx2 >= 0 ? label.slice(dotIdx2 + 3) : label;
+        const resolvedSkill2 = g.entry.skillKey ? skillName({ id: g.entry.skillKey }) : null;
+        const skillPartResolved2 = (resolvedSkill2 && resolvedSkill2 !== g.entry.skillKey && /^[A-Za-z0-9_ ]+$/.test(String(skillPart2).trim())) ? resolvedSkill2 : skillPart2;
+        const labelResolved = dotIdx2 >= 0 ? label.slice(0, dotIdx2 + 3) + skillPartResolved2 : skillPartResolved2;
         html += `<div class="log-item cat-${esc(g.entry.cat)}" style="display:flex;align-items:center;justify-content:flex-start;gap:6px;padding-left:28px">
           ${icon}
-          <span class="log-txt" style="flex:none">${esc(label)}${g.count > 1 ? ` x${g.count}` : ''}${dmgPart}</span>
+          <span class="log-txt" style="flex:none">${esc(labelResolved)}${g.count > 1 ? ` x${g.count}` : ''}${dmgPart}</span>
         </div>`;
       }
       block = null;
@@ -1600,10 +1661,12 @@ function renderLog() {
 
   const html = logs.length ? renderBlocks(logs) : '<div class="muted">ไม่มีบันทึกในหมวดนี้</div>';
   $('logContainer').innerHTML = html;
-  const allLogs = s.combatLog || [];
+  const allLogs = (s.combatLog || []).slice(0, 8);
   const partyHtml = allLogs.length ? renderBlocks(allLogs) : '<div class="muted">ยังไม่มีบันทึกการต่อสู้</div>';
   const partyLog = $('partyLogContainer');
   if (partyLog) partyLog.innerHTML = partyHtml;
+  const partyMonsters = $('partyMonstersContainer');
+  if (partyMonsters) partyMonsters.innerHTML = partyMonstersTableHtml(s);
   const partyBadge = $('partyLogBadge');
   if (partyBadge) partyBadge.textContent = allLogs.length ? `${allLogs.length} รายการ` : '—';
 }
