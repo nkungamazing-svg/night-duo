@@ -1456,6 +1456,7 @@ export class TelemetryEngine {
         dmg: act.dmg || 0,
         hits: act.hits || 0,
         crits: act.crits || 0,
+        critRate: act.hits > 0 ? (act.crits / act.hits) * 100 : 0,
         taken: act.taken || 0,
         takenHits: act.takenHits || 0,
         heal: act.heal || 0,
@@ -2401,6 +2402,7 @@ export class TelemetryEngine {
       drops: this.drops.slice(0, 40),
       party: this._partySummary(),
       partySummary: this._partySummary(),
+      meta: { skills: this.meta.skills || {} },
       sources: formatSources(this.srcTotals),
       combatLog: includeLog ? this.combatLog.slice(-150).reverse() : [],
     };

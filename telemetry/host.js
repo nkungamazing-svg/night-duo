@@ -13,6 +13,7 @@ const { xpPctFor } = require('../lib/presence');
 const { writeJsonAtomic } = require('../lib/atomic');
 
 const HOOK_FILE = path.join(__dirname, 'main-hook.js');
+const FARM_STATE_PATH = path.join(app.getPath('userData'), 'farm-state.json');
 const MAX_SAVED_RUNS = 20;
 const MAX_SAVED_RUN_BYTES = 5 * 1024 * 1024;
 
@@ -29,6 +30,7 @@ const panels = new Map(); // webContents.id -> { sender, selectedTabId, activeTa
 let ticker = 0;
 let idleStopTimer = 0;
 let savedRunsCache = null;
+let farmFileCache = null;
 let nightActive = false;
 const IDLE_STOP_MS = 5 * 60 * 1000;
 
@@ -52,6 +54,7 @@ function init(options = {}) {
   if (typeof options.getSlots === 'function') runtime = { getSlots: options.getSlots };
   if (typeof options.log === 'function') logEvent = options.log;
   if (typeof options.openPopout === 'function') openPopout = options.openPopout;
+  ensureFarmTicker();
 }
 
 function slots() {
@@ -152,6 +155,19 @@ function ensureEntry(index) {
       lastSeen: 0
     };
     entry.engine.setPaused(true);
+    // ฟาร์ม: โหลดสถานะเดิมจากไฟล์ (ถ้ามี) เพื่อให้ทำงานต่อได้หลังปิดแผง/โหมดหลับ
+    const _farmFile = loadFarmFile();
+    const _savedFarm = _farmFile && (_farmFile[String(index)] || _farmFile[index]);
+    entry.farm = _savedFarm ? {
+      running: !!_savedFarm.running,
+      lapNumber: Number(_savedFarm.lapNumber) || 0,
+      current: _savedFarm.current || null,
+      laps: Array.isArray(_savedFarm.laps) ? _savedFarm.laps.slice(-10) : [],
+      prev: _savedFarm.prev || null,
+      prevDmg: Number(_savedFarm.prevDmg) || 0,
+      prevCombat: Number(_savedFarm.prevCombat) || 0,
+      pendingSell: _savedFarm.pendingSell || null,
+    } : { running: false, lapNumber: 0, current: null, laps: [], prev: null, prevDmg: 0, prevCombat: 0, pendingSell: null };
     entries.set(index, entry);
   }
   return entry;
@@ -337,6 +353,7 @@ function detachPanel(sender) {
 }
 
 function setCapture(index, enabled) {
+  ensureFarmTicker();
   const next = Boolean(enabled);
   loadEngine().then(() => {
     const entry = ensureEntry(index);
@@ -363,6 +380,12 @@ function ingest(index, batch) {
     entry.lastSeen = Date.now();
     entry.engine.ingestBatch(batch);
     entry.engine._dirty = true;
+    // ฟาร์ม: ติดตามหลังบ้าน (ทำงานแม้ไม่เปิดแผง/โหมดหลับ)
+    try {
+      const _now = Date.now();
+      const _summary = entry.engine.getSummary(_now, { includeLog: false });
+      if (_summary && _summary.hero) farmTickSlot(index, _summary);
+    } catch { /* ignore */ }
     const hero = entry.engine.hero || null;
     const meta = entry.engine.meta || {};
     const maps = (meta && meta.maps) || {};
@@ -393,6 +416,7 @@ function ingest(index, batch) {
 // เปิดเก็บอัตโนมัติเมื่อหน้าเกมพร้อม (ใช้กับ Rich Presence — ไม่ต้องกดเปิดเอง)
 function autoStart(index) {
   autoWanted.add(index);
+  ensureFarmTicker();
   loadEngine().then(() => {
     const entry = ensureEntry(index);
     // ถ้าผู้ใช้เปิด capture เองอยู่แล้ว อย่าตีตราว่าเป็น auto
@@ -423,6 +447,16 @@ function setAutoCaptureEnabled(enabled) {
 // เรียกเมื่อจอเกมโหลดใหม่: กลับสู่สแตนด์บายและล้างสถิติเดิม
 function resetSlot(index) {
   const entry = entries.get(index);
+  if (entry && entry.farm) {
+    // เก็บ laps ไว้ แต่รีเซ็ตรอบปัจจุบัน (เกมโหลดใหม่)
+    entry.farm.running = false;
+    entry.farm.current = null;
+    entry.farm.prev = null;
+    entry.farm.prevDmg = 0;
+    entry.farm.prevCombat = 0;
+    entry.farm.pendingSell = null;
+    saveFarmFile();
+  }
   if (!entry) return;
   entry.enabled = false;
   entry.autoStopped = false;
@@ -447,11 +481,15 @@ async function handleCommand(sender, msg) {
     if (msg.activeTab) panel.activeTab = msg.activeTab;
     if (typeof msg.visible === 'boolean') panel.visible = msg.visible;
     panel.selectedTabId = msg.preferTabId ? Number(msg.preferTabId) : resolveSelected(panel);
+    const _initSel = resolveSelected(panel);
+    const _initEntry = _initSel !== null ? entries.get(_initSel) : null;
+    if (_initEntry && !_initEntry.farm) ensureEntry(_initSel);
     post(panel, {
       type: 'init',
       tabs: tabsSnapshot(),
-      selectedTabId: resolveSelected(panel),
-      savedRuns: loadSavedRuns()
+      selectedTabId: _initSel,
+      savedRuns: loadSavedRuns(),
+      farm: _initEntry ? _initEntry.farm : null
     });
     sendSummary(panel, true);
     return;
@@ -477,6 +515,10 @@ async function handleCommand(sender, msg) {
 
   if (msg.cmd === 'selectTab') {
     panel.selectedTabId = msg.tabId === null || msg.tabId === undefined ? null : Number(msg.tabId);
+    const _selId = panel.selectedTabId;
+    if (_selId !== null && !entries.has(_selId)) ensureEntry(_selId);
+    const _selEntry = _selId !== null ? entries.get(_selId) : null;
+    post(panel, { type: 'farm', slotId: _selId, farm: _selEntry ? _selEntry.farm : null });
     sendSummary(panel, true);
     return;
   }
@@ -484,6 +526,43 @@ async function handleCommand(sender, msg) {
   if (msg.cmd === 'openPopout') {
     const popoutTab = Number(msg.tabId ?? panel.selectedTabId);
     if (openPopout) openPopout(Number.isFinite(popoutTab) ? popoutTab : panel.selectedTabId);
+    return;
+  }
+
+  if (msg.cmd === 'farmClear') {
+    const id = Number(msg.tabId ?? panel.selectedTabId);
+    if (Number.isFinite(id)) {
+      if (!entries.has(id)) ensureEntry(id);
+      const e = entries.get(id);
+      if (e && e.farm) {
+        e.farm.laps = [];
+        e.farm.running = false;
+        e.farm.current = null;
+        e.farm.prev = null;
+        e.farm.pendingSell = null;
+        e.farm.prevDmg = 0;
+        e.farm.prevCombat = 0;
+        e.farm.lapNumber = 0;
+        saveFarmFile();
+        broadcastFarm(id);
+        post(panel, { type: 'farm', slotId: id, farm: e.farm });
+      }
+    }
+    return;
+  }
+
+  if (msg.cmd === 'farmImport') {
+    const id = Number(msg.tabId ?? panel.selectedTabId);
+    if (Number.isFinite(id) && Array.isArray(msg.laps)) {
+      if (!entries.has(id)) ensureEntry(id);
+      const e = entries.get(id);
+      if (e && e.farm && (!e.farm.laps || e.farm.laps.length === 0)) {
+        e.farm.laps = msg.laps.slice(-10);
+        saveFarmFile();
+        broadcastFarm(id);
+        post(panel, { type: 'farm', slotId: id, farm: e.farm });
+      }
+    }
     return;
   }
 
@@ -616,6 +695,238 @@ function slotSnapshot(index) {
   };
 }
 
+function farmMakeRound(lapNumber, map, loadPct, coinsDelta) {
+  return {
+    lapNumber,
+    map,
+    startWeight: loadPct,
+    startCoinsDelta: coinsDelta,
+    startTime: Date.now(),
+    liveWeight: loadPct,
+    liveFarmed: 0,
+    sellWeight: null,
+    selling: false,
+    lapRecorded: false,
+    lapId: null,
+    sellEndTime: null,
+  };
+}
+
+function farmCalcLap(l) {
+  const minutes = Math.max(0.01, Number(l.minutes) || 0.01);
+  const gold = Number(l.goldGained) || 0;
+  const farmed = Number(l.farmed) || 0;
+  return {
+    ...l,
+    gpm: gold / minutes,
+    gph: (gold / minutes) * 60,
+    gpw: farmed !== 0 ? gold / farmed : null,
+    cleared: Math.abs((Number(l.afterWeight) || 0) - (Number(l.startWeight) || 0)) < 2,
+  };
+}
+
+function resetFarmState() {
+  farmFileCache = null;
+  entries.clear();
+  autoWanted.clear();
+  panels.clear();
+  try { fs.unlinkSync(FARM_STATE_PATH); } catch { /* ignore */ }
+}
+
+function loadFarmFile() {
+  if (farmFileCache && typeof farmFileCache === 'object') return farmFileCache;
+  farmFileCache = {};
+  try {
+    const raw = fs.readFileSync(FARM_STATE_PATH, 'utf8');
+    const obj = JSON.parse(raw);
+    if (obj && typeof obj === 'object' && !Array.isArray(obj)) farmFileCache = obj;
+  } catch { /* ยังไม่เคยบันทึก */ }
+  return farmFileCache;
+}
+
+function saveFarmFile() {
+  try {
+    const out = {};
+    for (const [idx, entry] of entries) {
+      if (entry && entry.farm) {
+        out[String(idx)] = {
+          running: !!entry.farm.running,
+          lapNumber: Number(entry.farm.lapNumber) || 0,
+          current: entry.farm.current || null,
+          laps: Array.isArray(entry.farm.laps) ? entry.farm.laps.slice(-10) : [],
+          prev: entry.farm.prev || null,
+          prevDmg: Number(entry.farm.prevDmg) || 0,
+          prevCombat: Number(entry.farm.prevCombat) || 0,
+          pendingSell: entry.farm.pendingSell || null,
+        };
+      }
+    }
+    farmFileCache = out;
+    writeJsonAtomic(FARM_STATE_PATH, out);
+  } catch { /* เขียนไม่ได้: เก็บในหน่วยความจำ */ }
+}
+
+function broadcastFarm(index) {
+  const entry = entries.get(index);
+  if (!entry || !entry.farm) return;
+  const msg = { type: 'farm', slotId: index, farm: entry.farm };
+  for (const panel of panels.values()) post(panel, msg);
+}
+
+function farmTickSlot(index, s) {
+  const entry = entries.get(index);
+  if (!entry) return;
+  if (!entry.farm) ensureEntry(index);
+  const f = entry.farm;
+  if (!f || !s) return;
+  const loadPct = Number(s.hero?.loadPct ?? s.loadPct) || 0;
+  const coinsDelta = Number(s.econ?.coinsDelta) || 0;
+  const map = (s.map && typeof s.map === 'object') ? (s.map.name || '\u2014') : (s.map || s.mapName || '\u2014');
+
+  if (!f.running) {
+    const dmg = Number(s.kpis?.totalDmgDealt || s.totalDmgDealt || 0);
+    const combatMs = Number(s.activeCombatMs || 0);
+    const prevDmg = f.prevDmg || 0;
+    const prevCombat = f.prevCombat || 0;
+    const damaged = dmg > prevDmg || combatMs > prevCombat;
+    f.prevDmg = dmg;
+    f.prevCombat = combatMs;
+    if (damaged && (dmg > 0 || combatMs > 0)) {
+      f.running = true;
+      const nextNum = f.laps.length ? (f.laps[f.laps.length - 1].lapNumber + 1) : 1;
+      f.lapNumber = nextNum;
+      f.current = farmMakeRound(nextNum, map, loadPct, coinsDelta);
+      f.prev = { loadPct, coinsDelta, map };
+      saveFarmFile();
+      broadcastFarm(index);
+      return;
+    }
+    f.prev = { loadPct, coinsDelta, map };
+    return;
+  }
+  if (!f.current) {
+    f.prev = { loadPct, coinsDelta, map };
+    return;
+  }
+  const cur = f.current;
+  cur.liveWeight = loadPct;
+  cur.liveFarmed = loadPct - cur.startWeight;
+
+  const dmg = Number(s.kpis?.totalDmgDealt || s.totalDmgDealt || 0);
+  const combatMs = Number(s.activeCombatMs || 0);
+  const prevDmg2 = f.prevDmg || 0;
+  const prevCombat2 = f.prevCombat || 0;
+  const damaged = dmg > prevDmg2 || combatMs > prevCombat2;
+  f.prevDmg = dmg;
+  f.prevCombat = combatMs;
+
+  if (damaged && (dmg > 0 || combatMs > 0) && cur.lapRecorded) {
+    const baseNum = f.laps.length ? (f.laps[f.laps.length - 1].lapNumber + 1) : (cur.lapNumber + 1);
+    const newNum = Math.max(baseNum, cur.lapNumber + 1);
+    f.lapNumber = newNum;
+    f.current = farmMakeRound(newNum, map, loadPct, coinsDelta);
+    f.prev = { loadPct, coinsDelta, map };
+    saveFarmFile();
+    broadcastFarm(index);
+    return;
+  }
+  if (damaged && (dmg > 0 || combatMs > 0) && !cur.startTime) {
+    cur.startTime = Date.now();
+  }
+
+  const prev = f.prev;
+  const isCamp = /\u0e04\u0e48\u0e32\u0e22|camp/i.test(String(map || ''));
+  const weightDropped = !!(prev && (prev.loadPct - loadPct) >= 2);
+  const coinsIncreased = !!(prev && coinsDelta > prev.coinsDelta);
+  const bigGoldGain = !!(prev && (coinsDelta - prev.coinsDelta) >= 100);
+  const anyDrop = !!(prev && loadPct < prev.loadPct);
+  const sellingSignal = weightDropped || bigGoldGain || coinsIncreased || (isCamp && anyDrop);
+
+  function recordSell(candidateSellWeight) {
+    if (cur.sellWeight == null) cur.sellWeight = candidateSellWeight;
+    const sw = cur.sellWeight;
+    cur.selling = true;
+    const afterWeight = loadPct;
+    cur.afterWeight = afterWeight;
+    cur.sellEndTime = Date.now();
+    const endTime = cur.sellEndTime;
+    const minutes = Math.max(0.01, (endTime - (cur.startTime || endTime)) / 60000);
+    const goldGained = Math.max(0, coinsDelta - cur.startCoinsDelta);
+    const farmed = sw - cur.startWeight;
+    const lap = farmCalcLap({
+      id: cur.lapId || (Date.now() + '-' + Math.random().toString(36).slice(2, 7)),
+      lapNumber: cur.lapNumber,
+      map: cur.map,
+      startWeight: cur.startWeight,
+      sellWeight: sw,
+      afterWeight,
+      startCoinsDelta: cur.startCoinsDelta,
+      endCoinsDelta: coinsDelta,
+      goldGained,
+      startTime: cur.startTime,
+      endTime,
+      minutes,
+      farmed,
+    });
+    if (!cur.lapId) cur.lapId = lap.id;
+    if (!cur.lapRecorded) {
+      f.laps.push(lap);
+      while (f.laps.length > 10) f.laps.shift();
+      cur.lapRecorded = true;
+    } else {
+      const idx = f.laps.findIndex((l) => l.id === cur.lapId);
+      if (idx >= 0) f.laps[idx] = lap;
+    }
+    saveFarmFile();
+  }
+
+  let pendingRecorded = false;
+  let soldThisTick = false;
+  if (f.pendingSell) {
+    const ps = f.pendingSell;
+    if (loadPct >= ps.prevLoadPct - 2) {
+      f.pendingSell = null;
+    } else if (coinsDelta > ps.startCoinsDelta || (Date.now() - ps.since) > 8000) {
+      recordSell(ps.prevLoadPct);
+      f.pendingSell = null;
+      pendingRecorded = true;
+      soldThisTick = true;
+    }
+  }
+
+  if (!pendingRecorded && !f.pendingSell && loadPct < (prev?.loadPct || 0) && sellingSignal) {
+    if (coinsIncreased || bigGoldGain) {
+      recordSell(prev.loadPct);
+      soldThisTick = true;
+    } else if ((prev.loadPct - loadPct) >= 5 || (isCamp && anyDrop)) {
+      f.pendingSell = { prevLoadPct: prev.loadPct, startCoinsDelta: cur.startCoinsDelta, since: Date.now() };
+    }
+  }
+
+  if (cur.selling && coinsIncreased && !pendingRecorded && !f.pendingSell && !soldThisTick) {
+    recordSell(cur.sellWeight);
+  }
+
+  f.prev = { loadPct, coinsDelta, map };
+}
+
+function ensureFarmTicker() {
+  if (farmTicker) return;
+  farmTicker = setInterval(() => {
+    for (const [index, entry] of entries) {
+      if (!entry || !entry.enabled) continue;
+      try {
+        const now = Date.now();
+        const summary = entry.engine.getSummary(now, { includeLog: false });
+        if (summary && summary.hero) farmTickSlot(index, summary);
+      } catch { /* ignore */ }
+    }
+  }, 2000);
+  farmTicker.unref?.();
+}
+
+let farmTicker = 0;
+
 function setNightMode(active) {
   nightActive = Boolean(active);
 }
@@ -637,5 +948,12 @@ module.exports = {
   slotStats,
   slotSnapshot,
   slotCapture,
-  setNightMode
+  setNightMode,
+  // test helpers (not part of public API)
+  _ensureEntry: ensureEntry,
+  _farmTickSlot: farmTickSlot,
+  _loadFarmFile: loadFarmFile,
+  _saveFarmFile: saveFarmFile,
+  _loadEngine: loadEngine,
+  _resetFarmState: resetFarmState
 };

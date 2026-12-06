@@ -102,7 +102,8 @@ function skillName(sk) {
   if (rxKey && REACTION_META[rxKey]) return REACTION_META[rxKey].name;
   if (id === '__basic__') return 'ตีปกติ';
   if (id === '__rune_shared__') return 'รูนรวม';
-  return skillMeta(id)?.n || SPECIAL_SKILL_NAMES[id] || sk?.name || id || 'ไม่ทราบสกิล';
+  const metaName = state?.summary?.meta?.skills?.[id]?.name;
+  return metaName || skillMeta(id)?.n || SPECIAL_SKILL_NAMES[id] || sk?.name || id || 'ไม่ทราบสกิล';
 }
 function runeMeta(kind) {
   return RUNES[kind] || null;
@@ -258,7 +259,16 @@ function connect() {
       state.captureError = '';
       updateTabs(msg.tabs || []);
       updateSavedRuns(msg.savedRuns || []);
+      if (msg.farm) state.farm = msg.farm;
       renderCaptureControls();
+      // migrate old localStorage laps once
+      try {
+        const raw = localStorage.getItem(FARM_STORAGE_KEY);
+        const arr = raw ? (JSON.parse(raw) || []) : [];
+        if (Array.isArray(arr) && arr.length && (!state.farm || !state.farm.laps || !state.farm.laps.length)) {
+          send({ cmd: 'farmImport', laps: arr });
+        }
+      } catch (e) {}
     } else if (msg.type === 'tabs') {
       updateTabs(msg.tabs || []);
       renderCaptureControls();
@@ -269,8 +279,11 @@ function connect() {
       if (msg.summary && !state.selectedTabId) state.selectedTabId = msg.summary.tabId;
       if (msg.summary?.enabled) state.captureError = '';
       state.summary = msg.summary;
-      try { farmTick(msg.summary); } catch (e) { console.error('farmTick', e); }
       scheduleRender();
+    } else if (msg.type === 'farm') {
+      if (msg.slotId !== null && msg.slotId !== undefined && msg.slotId !== state.selectedTabId) return;
+      if (msg.farm) state.farm = msg.farm;
+      if (state.activeTab === 'farm') renderFarm();
     } else if (msg.type === 'captureError') {
       state.captureError = msg.message || 'ไม่สามารถเชื่อมต่อแท็บเกมได้ กรุณารีเฟรชหน้าเกม (F5)';
       renderCaptureControls();
@@ -1685,33 +1698,8 @@ const FARM_STORAGE_KEY = 'nightcamp-farm-auto-laps';
 state.farm = state.farm || { running: false, lapNumber: 0, current: null, laps: [], prev: null, lapsLoaded: false };
 
 function farmLoad() {
-  if (state.farm.lapsLoaded) return;
-  state.farm.lapsLoaded = true;
-  try {
-    const raw = localStorage.getItem(FARM_STORAGE_KEY);
-    const arr = raw ? (JSON.parse(raw) || []) : [];
-    state.farm.laps = Array.isArray(arr) ? arr : [];
-  } catch (e) { state.farm.laps = []; }
-}
-function farmSave() {
-  try { localStorage.setItem(FARM_STORAGE_KEY, JSON.stringify(state.farm.laps)); } catch (e) {}
-}
-
-function farmMakeRound(lapNumber, map, loadPct, coinsDelta) {
-  return {
-    lapNumber,
-    map,
-    startWeight: loadPct,
-    startCoinsDelta: coinsDelta,
-    startTime: Date.now(),
-    liveWeight: loadPct,
-    liveFarmed: 0,
-    sellWeight: null,
-    selling: false,
-    lapRecorded: false,
-    lapId: null,
-    sellEndTime: null,
-  };
+  if (!state.farm) state.farm = { running: false, lapNumber: 0, current: null, laps: [], prev: null, prevDmg: 0, prevCombat: 0, pendingSell: null };
+  if (!Array.isArray(state.farm.laps)) state.farm.laps = [];
 }
 
 function farmCalcLap(l) {
@@ -1725,205 +1713,6 @@ function farmCalcLap(l) {
     gpw: farmed !== 0 ? gold / farmed : null,
     cleared: Math.abs((Number(l.afterWeight)||0) - (Number(l.startWeight)||0)) < 2,
   };
-}
-
-function farmTick(s) {
-  if (!s) return;
-  farmLoad();
-  const loadPct = Number(s.hero?.loadPct ?? s.loadPct) || 0;
-  const coinsDelta = Number(s.econ?.coinsDelta) || 0;
-  const map = (s.map && typeof s.map === 'object') ? (s.map.name || '\u2014') : (s.map || s.mapName || '\u2014');
-
-  const f = state.farm;
-  if (!f.running) {
-    const dmg = Number(s.kpis?.totalDmgDealt || s.totalDmgDealt || 0);
-    const combatMs = Number(s.activeCombatMs || 0);
-    const prevDmg = f.prevDmg || 0;
-    const prevCombat = f.prevCombat || 0;
-    const damaged = dmg > prevDmg || combatMs > prevCombat;
-    f.prevDmg = dmg;
-    f.prevCombat = combatMs;
-    if (damaged && (dmg > 0 || combatMs > 0)) {
-      f.running = true;
-      const nextNum = f.laps.length ? (f.laps[f.laps.length-1].lapNumber + 1) : 1;
-      f.lapNumber = nextNum;
-      f.current = farmMakeRound(nextNum, map, loadPct, coinsDelta);
-      f.prev = { loadPct, coinsDelta, map };
-      farmSave();
-      renderFarm();
-      return;
-    }
-    f.prev = { loadPct, coinsDelta, map };
-    return;
-  }
-  if (!f.current) {
-    f.prev = { loadPct, coinsDelta, map };
-    return;
-  }
-  const cur = f.current;
-  cur.liveWeight = loadPct;
-  cur.liveFarmed = loadPct - cur.startWeight;
-
-  // damage tracking
-  const dmg = Number(s.kpis?.totalDmgDealt || s.totalDmgDealt || 0);
-  const combatMs = Number(s.activeCombatMs || 0);
-  const prevDmg2 = f.prevDmg || 0;
-  const prevCombat2 = f.prevCombat || 0;
-  const damaged = dmg > prevDmg2 || combatMs > prevCombat2;
-  f.prevDmg = dmg;
-  f.prevCombat = combatMs;
-
-  // If a finished round is active and new damage begins -> start a new round
-  if (damaged && (dmg > 0 || combatMs > 0) && cur.lapRecorded) {
-    const baseNum = f.laps.length ? (f.laps[f.laps.length-1].lapNumber + 1) : (cur.lapNumber + 1);
-    const newNum = Math.max(baseNum, cur.lapNumber + 1);
-    f.lapNumber = newNum;
-    f.current = farmMakeRound(newNum, map, loadPct, coinsDelta);
-    f.prev = { loadPct, coinsDelta, map };
-    farmSave();
-    renderFarm();
-    return;
-  }
-  if (damaged && (dmg > 0 || combatMs > 0) && !cur.startTime) {
-    cur.startTime = Date.now();
-  }
-
-  const prev = f.prev;
-    const isCamp = /\u0e04\u0e48\u0e32\u0e22|camp/i.test(String(map || ''));
-  const weightDropped = !!(prev && (prev.loadPct - loadPct) >= 2);
-  const coinsIncreased = !!(prev && coinsDelta > prev.coinsDelta);
-  const bigGoldGain = !!(prev && (coinsDelta - prev.coinsDelta) >= 100);
-  const anyDrop = !!(prev && loadPct < prev.loadPct);
-  const sellingSignal = weightDropped || bigGoldGain || coinsIncreased || (isCamp && anyDrop);
-
-  function recordSell(candidateSellWeight) {
-    if (cur.sellWeight == null) cur.sellWeight = candidateSellWeight;
-    const sw = cur.sellWeight;
-    cur.selling = true;
-    const afterWeight = loadPct;
-    cur.afterWeight = afterWeight;
-        cur.sellEndTime = Date.now();
-    const endTime = cur.sellEndTime;
-    const minutes = Math.max(0.01, (endTime - (cur.startTime || endTime)) / 60000);
-    const goldGained = Math.max(0, coinsDelta - cur.startCoinsDelta);
-    const farmed = sw - cur.startWeight;
-    const lap = farmCalcLap({
-      id: cur.lapId || (Date.now() + '-' + Math.random().toString(36).slice(2,7)),
-      lapNumber: cur.lapNumber,
-      map: cur.map,
-      startWeight: cur.startWeight,
-      sellWeight: sw,
-      afterWeight,
-      startCoinsDelta: cur.startCoinsDelta,
-      endCoinsDelta: coinsDelta,
-      goldGained,
-      startTime: cur.startTime,
-      endTime,
-      minutes,
-      farmed,
-    });
-    if (!cur.lapId) cur.lapId = lap.id;
-    if (!cur.lapRecorded) {
-      f.laps.push(lap);
-      while (f.laps.length > 10) f.laps.shift();
-      cur.lapRecorded = true;
-    } else {
-      const idx = f.laps.findIndex(l => l.id === cur.lapId);
-      if (idx >= 0) f.laps[idx] = lap;
-    }
-    farmSave();
-  }
-
-  // pending sell handling
-  let pendingRecorded = false;
-  let soldThisTick = false;
-  if (f.pendingSell) {
-    const ps = f.pendingSell;
-    if (loadPct >= ps.prevLoadPct - 2) {
-      f.pendingSell = null;
-    } else if (coinsDelta > ps.startCoinsDelta || (Date.now() - ps.since) > 8000) {
-      recordSell(ps.prevLoadPct);
-      f.pendingSell = null;
-      pendingRecorded = true;
-      soldThisTick = true;
-    }
-  }
-
-  if (!pendingRecorded && !f.pendingSell && loadPct < (prev?.loadPct||0) && sellingSignal) {
-    if (coinsIncreased || bigGoldGain) {
-      recordSell(prev.loadPct);
-      soldThisTick = true;
-    } else if ((prev.loadPct - loadPct) >= 5 || (isCamp && anyDrop)) {
-      f.pendingSell = { prevLoadPct: prev.loadPct, startCoinsDelta: cur.startCoinsDelta, since: Date.now() };
-    }
-  }
-
-  // accumulate gold across later sell visits (camp) into the same lap
-  if (cur.selling && coinsIncreased && !pendingRecorded && !f.pendingSell && !soldThisTick) {
-    recordSell(cur.sellWeight);
-  }
-
-  f.prev = { loadPct, coinsDelta, map };
-}
-
-
-function farmStart() {
-  const s = state.summary;
-  if (!s) { alert('\u0e22\u0e31\u0e07\u0e44\u0e21\u0e48\u0e21\u0e35\u0e02\u0e49\u0e2d\u0e21\u0e39\u0e25\u0e40\u0e01\u0e21 \u2014 \u0e40\u0e1b\u0e34\u0e14\u0e40\u0e01\u0e47\u0e1a\u0e02\u0e49\u0e2d\u0e21\u0e39\u0e25\u0e41\u0e17\u0e47\u0e1a\u0e40\u0e01\u0e21\u0e01\u0e48\u0e2d\u0e19 (\u0e01\u0e14 \u25b6 \u0e40\u0e1b\u0e34\u0e14)'); return; }
-  farmLoad();
-  const f = state.farm;
-  f.running = true;
-  f.lapNumber = 1;
-  f.laps = [];
-  try { localStorage.removeItem(FARM_STORAGE_KEY); } catch(e){}
-  const loadPct = Number(s.hero?.loadPct ?? s.loadPct) || 0;
-  const coinsDelta = Number(s.econ?.coinsDelta) || 0;
-  const map = (s.map && typeof s.map === 'object') ? (s.map.name || '\u2014') : (s.map || s.mapName || '\u2014');
-  f.current = farmMakeRound(1, map, loadPct, coinsDelta);
-  f.prev = { loadPct, coinsDelta, map };
-  farmSave();
-  renderFarm();
-}
-
-function farmStop() {
-  const f = state.farm;
-  if (!f.running) return;
-  // finalize current round if it has data but no lap recorded yet
-  const cur = f.current;
-  if (cur && !cur.lapRecorded && f.prev) {
-    const afterWeight = f.prev.loadPct;
-    const coinsDelta = f.prev.coinsDelta;
-    const goldGained = Math.max(0, coinsDelta - cur.startCoinsDelta);
-    const sw = cur.sellWeight != null ? cur.sellWeight : cur.startWeight;
-    const farmed = sw - cur.startWeight;
-    if (goldGained > 0 || farmed !== 0) {
-      const endTime = Date.now();
-      const minutes = Math.max(0.01, (endTime - (cur.startTime || endTime)) / 60000);
-      const lap = farmCalcLap({
-        id: Date.now() + '-' + Math.random().toString(36).slice(2,7),
-        lapNumber: cur.lapNumber,
-        map: cur.map,
-        startWeight: cur.startWeight,
-        sellWeight: sw != null ? sw : cur.startWeight,
-        afterWeight,
-        startCoinsDelta: cur.startCoinsDelta,
-        endCoinsDelta: coinsDelta,
-        goldGained,
-        startTime: cur.startTime,
-        endTime,
-        minutes,
-        farmed,
-      });
-      f.laps.push(lap);
-      while (f.laps.length > 10) f.laps.shift();
-      farmSave();
-    }
-  }
-  f.running = false;
-  f.current = null;
-  f.prev = null;
-  farmSave();
-  renderFarm();
 }
 
 function renderFarm() {
@@ -1955,16 +1744,11 @@ function renderFarm() {
     }
   }
 
-  const startBtn = $('farmBtnStart');
-  const stopBtn = $('farmBtnStop');
-  if (startBtn) startBtn.disabled = f.running;
-  if (stopBtn) stopBtn.disabled = !f.running;
-
   const notice = $('farmNotice');
   if (notice) {
     if (!s) notice.textContent = '\u26a0 \u0e22\u0e31\u0e07\u0e44\u0e21\u0e48\u0e21\u0e35\u0e02\u0e49\u0e2d\u0e21\u0e39\u0e25\u0e40\u0e01\u0e21 \u2014 \u0e40\u0e1b\u0e34\u0e14\u0e40\u0e01\u0e47\u0e1a\u0e02\u0e49\u0e2d\u0e21\u0e39\u0e25\u0e41\u0e17\u0e47\u0e1a\u0e40\u0e01\u0e21 (\u0e01\u0e14 \u25b6 \u0e40\u0e1b\u0e34\u0e14) \u0e40\u0e1e\u0e37\u0e48\u0e2d\u0e14\u0e36\u0e07 \u0e41\u0e21\u0e1e/\u0e19\u0e49\u0e33\u0e2b\u0e19\u0e31\u0e01/Gold \u0e2d\u0e31\u0e15\u0e42\u0e19\u0e21\u0e31\u0e15\u0e34';
     else if (!f.running) notice.textContent = '\u0e23\u0e2d\u0e2d\u0e31\u0e15\u0e42\u0e19\u0e21\u0e31\u0e15\u0e34 \u2014 \u0e08\u0e30\u0e40\u0e23\u0e34\u0e48\u0e21\u0e08\u0e31\u0e1a\u0e40\u0e27\u0e25\u0e32\u0e2d\u0e31\u0e15\u0e42\u0e19\u0e21\u0e31\u0e15\u0e34\u0e40\u0e21\u0e37\u0e48\u0e2d\u0e21\u0e35\u0e01\u0e32\u0e23\u0e17\u0e33\u0e14\u0e32\u0e40\u0e21\u0e08 \u00b7 \u0e15\u0e31\u0e14\u0e23\u0e2d\u0e1a\u0e2d\u0e31\u0e15\u0e42\u0e19\u0e21\u0e31\u0e15\u0e34\u0e40\u0e21\u0e37\u0e48\u0e2d\u0e02\u0e32\u0e22\u0e02\u0e2d\u0e07';
-    else notice.textContent = '\u0e01\u0e33\u0e25\u0e31\u0e07\u0e1f\u0e32\u0e23\u0e4c\u0e21\u2026 \u0e02\u0e32\u0e22\u0e02\u0e2d\u0e07\u0e40\u0e1e\u0e37\u0e48\u0e2d\u0e15\u0e31\u0e14\u0e23\u0e2d\u0e1a\u0e2d\u0e31\u0e15\u0e42\u0e19\u0e21\u0e31\u0e15\u0e34 \u00b7 \u0e01\u0e14 \u23f9 \u0e2b\u0e22\u0e38\u0e14 \u0e40\u0e1e\u0e37\u0e48\u0e2d\u0e22\u0e01\u0e40\u0e25\u0e34\u0e01\u0e23\u0e2d\u0e1a\u0e1b\u0e31\u0e08\u0e08\u0e38\u0e1a\u0e31\u0e19';
+    else notice.textContent = '\u0e01\u0e33\u0e25\u0e31\u0e07\u0e1f\u0e32\u0e23\u0e4c\u0e21\u2026 \u0e02\u0e32\u0e22\u0e02\u0e2d\u0e07\u0e40\u0e1e\u0e37\u0e48\u0e2d\u0e15\u0e31\u0e14\u0e23\u0e2d\u0e1a\u0e2d\u0e31\u0e15\u0e42\u0e19\u0e21\u0e31\u0e15\u0e34 \u00b7 \u0e40\u0e23\u0e34\u0e48\u0e21\u0e23\u0e2d\u0e1a\u0e43\u0e2b\u0e21\u0e48\u0e40\u0e21\u0e37\u0e48\u0e2d\u0e21\u0e35\u0e01\u0e32\u0e23\u0e17\u0e33\u0e14\u0e32\u0e40\u0e21\u0e08\u0e43\u0e2b\u0e21\u0e48';
   }
 
   const laps = f.laps.map(farmCalcLap);
@@ -2049,23 +1833,11 @@ function renderFarm() {
   });
 }
 
-const _farmBtnStart = $('farmBtnStart');
-if (_farmBtnStart) _farmBtnStart.addEventListener('click', farmStart);
-const _farmBtnStop = $('farmBtnStop');
-if (_farmBtnStop) _farmBtnStop.addEventListener('click', farmStop);
 const _farmBtnClear = $('farmBtnClear');
 if (_farmBtnClear) _farmBtnClear.addEventListener('click', () => {
   if (!confirm('\u0e25\u0e49\u0e32\u0e07\u0e1b\u0e23\u0e30\u0e27\u0e31\u0e15\u0e34\u0e17\u0e31\u0e49\u0e07\u0e2b\u0e21\u0e14?')) return;
-    state.farm.laps = [];
   try { localStorage.removeItem(FARM_STORAGE_KEY); } catch(e){}
-  state.farm.lapNumber = 0;
-  state.farm.current = null;
-  state.farm.prev = null;
-  state.farm.pendingSell = null;
-  state.farm.running = false;
-  state.farm.prevDmg = 0;
-  state.farm.prevCombat = 0;
-  if (state.summary) farmStart(); else renderFarm();
+  send({ cmd: 'farmClear' });
 });
 const _farmBtnExport = $('farmBtnExport');
 if (_farmBtnExport) _farmBtnExport.addEventListener('click', () => {

@@ -21,7 +21,23 @@ const version = pkg.version;
 // Release notes come from package.json (curated, Thai) instead of git log,
 // so the announcement is always in Thai and matches the shipped release.
 const releaseNotes = (pkg.build && pkg.build.releaseInfo && pkg.build.releaseInfo.releaseNotes) || '';
-const notes = releaseNotes || `NightCamp Dual v${version}`;
+// เอาเฉพาะส่วนของเวอร์ชันปัจจุบัน (ขึ้นต้นด้วย "NightCamp Dual v{version}") ไม่เอาทั้งหมด
+let notes = `NightCamp Dual v${version}`;
+if (releaseNotes) {
+  const header = 'NightCamp Dual v' + version;
+  const idx = releaseNotes.indexOf(header);
+  if (idx >= 0) {
+    const rest = releaseNotes.slice(idx + header.length);
+    // ข้าม \n\n แล้วตัดที่ \n\nNightCamp Dual v ถัดไป
+    const bodyStart = rest.indexOf('\n\n');
+    const body = bodyStart >= 0 ? rest.slice(bodyStart + 2) : '';
+    const nextIdx = body.indexOf('\n\nNightCamp Dual v');
+    const section = nextIdx >= 0 ? body.slice(0, nextIdx) : body;
+    notes = header + (section.trim() ? '\n\n' + section.trim() : '');
+  } else {
+    notes = releaseNotes.split('\n\n').slice(0, 2).join('\n\n').trim() || notes;
+  }
+}
 
 // Resolve webhook URL
 let webhookUrl = process.env.DISCORD_ANNOUNCE_WEBHOOK || '';

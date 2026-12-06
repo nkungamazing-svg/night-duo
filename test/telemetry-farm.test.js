@@ -1,0 +1,154 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const os = require('node:os');
+const fs = require('node:fs');
+const path = require('node:path');
+const Module = require('node:module');
+
+const originalLoad = Module._load;
+Module._load = function patchedLoad(request, parent, isMain) {
+  if (request === 'electron') return { app: { getPath: () => os.tmpdir() } };
+  return originalLoad.call(this, request, parent, isMain);
+};
+const host = require('../telemetry/host');
+Module._load = originalLoad;
+
+function makeSlot(index = 0) {
+  const sent = [];
+  return {
+    sent,
+    slot: { index, wc: { isDestroyed: () => false, send: (c, v) => sent.push([c, v]) } }
+  };
+}
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test.beforeEach(async () => {
+  await host._loadEngine();
+  host._resetFarmState();
+});
+
+function summary(overrides = {}) {
+  return Object.assign({
+    hero: { loadPct: 80 },
+    econ: { coinsDelta: 1000 },
+    map: { name: 'mapA' },
+    kpis: { totalDmgDealt: 0 },
+    activeCombatMs: 0,
+  }, overrides);
+}
+
+test('farm: damage starts round 1', async () => {
+  const { slot } = makeSlot(0);
+  host.init({ getSlots: () => [slot] });
+  host._ensureEntry(0);
+  const s = summary({ kpis: { totalDmgDealt: 100 }, activeCombatMs: 500 });
+  host._farmTickSlot(0, s);
+  const e = host._ensureEntry(0);
+  assert.equal(e.farm.running, true);
+  assert.equal(e.farm.lapNumber, 1);
+  assert.equal(e.farm.current.startWeight, 80);
+});
+
+test('farm: sell records a lap with gold', async () => {
+  const { slot } = makeSlot(1);
+  host.init({ getSlots: () => [slot] });
+  host._ensureEntry(1);
+  host._farmTickSlot(1, summary({ kpis: { totalDmgDealt: 100 }, activeCombatMs: 500, hero: { loadPct: 50 }, econ: { coinsDelta: 1000 } }));
+  host._farmTickSlot(1, summary({ kpis: { totalDmgDealt: 100 }, activeCombatMs: 500, hero: { loadPct: 80 }, econ: { coinsDelta: 1000 } }));
+  host._farmTickSlot(1, summary({ kpis: { totalDmgDealt: 100 }, activeCombatMs: 500, hero: { loadPct: 30 }, econ: { coinsDelta: 1900 } }));
+  const e = host._ensureEntry(1);
+  assert.equal(e.farm.laps.length, 1);
+  assert.equal(e.farm.laps[0].goldGained, 900);
+  assert.equal(e.farm.laps[0].farmed, 30);
+});
+
+test('farm: new damage starts a new round', async () => {
+  const { slot } = makeSlot(2);
+  host.init({ getSlots: () => [slot] });
+  host._ensureEntry(2);
+  host._farmTickSlot(2, summary({ kpis: { totalDmgDealt: 100 }, activeCombatMs: 500 }));
+  host._farmTickSlot(2, summary({ kpis: { totalDmgDealt: 100 }, activeCombatMs: 500, hero: { loadPct: 30 }, econ: { coinsDelta: 1900 } }));
+  host._farmTickSlot(2, summary({ kpis: { totalDmgDealt: 200 }, activeCombatMs: 600, hero: { loadPct: 70 }, econ: { coinsDelta: 1900 } }));
+  const e = host._ensureEntry(2);
+  assert.equal(e.farm.laps.length, 1);
+  assert.equal(e.farm.running, true);
+  assert.equal(e.farm.lapNumber, 2);
+});
+
+test('farm: trim to 10 laps', async () => {
+  const { slot } = makeSlot(3);
+  host.init({ getSlots: () => [slot] });
+  host._ensureEntry(3);
+  // 12 rounds each with a sell
+  for (let i = 0; i < 12; i++) {
+    const dmg = (i + 1) * 100;
+    host._farmTickSlot(3, summary({ kpis: { totalDmgDealt: dmg }, activeCombatMs: 500 + i, hero: { loadPct: 80 }, econ: { coinsDelta: 1000 + i * 0 } }));
+    host._farmTickSlot(3, summary({ kpis: { totalDmgDealt: dmg }, activeCombatMs: 500 + i, hero: { loadPct: 30 }, econ: { coinsDelta: 1000 + (i + 1) * 100 } }));
+  }
+  const e = host._ensureEntry(3);
+  assert.equal(e.farm.laps.length, 10);
+});
+
+test('farm: persists to file', async () => {
+  const { slot } = makeSlot(4);
+  host.init({ getSlots: () => [slot] });
+  host._ensureEntry(4);
+  host._farmTickSlot(4, summary({ kpis: { totalDmgDealt: 100 }, activeCombatMs: 500 }));
+  host._farmTickSlot(4, summary({ kpis: { totalDmgDealt: 100 }, activeCombatMs: 500, hero: { loadPct: 30 }, econ: { coinsDelta: 1900 } }));
+  const fp = path.join(os.tmpdir(), 'farm-state.json');
+  assert.ok(fs.existsSync(fp));
+  const raw = JSON.parse(fs.readFileSync(fp, 'utf8'));
+  assert.ok(raw['4']);
+  assert.equal(raw['4'].laps.length, 1);
+});
+
+test('farm: farmClear empties laps', async () => {
+  const { slot, sent } = makeSlot(5);
+  host.init({ getSlots: () => [slot] });
+  await new Promise((r) => setTimeout(r, 10));
+  host._ensureEntry(5);
+  host._farmTickSlot(5, summary({ kpis: { totalDmgDealt: 100 }, activeCombatMs: 500 }));
+  host._farmTickSlot(5, summary({ kpis: { totalDmgDealt: 100 }, activeCombatMs: 500, hero: { loadPct: 30 }, econ: { coinsDelta: 1900 } }));
+  const before = host._ensureEntry(5).farm.laps.length;
+  assert.equal(before, 1);
+  // use handleCommand via a sender
+  const sender = { id: 999, isDestroyed: () => false, send: () => {} };
+  await host.handleCommand(sender, { cmd: 'farmClear', tabId: 5 });
+  const after = host._ensureEntry(5).farm.laps.length;
+  assert.equal(after, 0);
+});
+
+test('farm: multi-sell accumulates gold into same lap', async () => {
+  const { slot } = makeSlot(6);
+  host.init({ getSlots: () => [slot] });
+  host._ensureEntry(6);
+  // start round
+  host._farmTickSlot(6, summary({ kpis: { totalDmgDealt: 100 }, activeCombatMs: 500, hero: { loadPct: 80 }, econ: { coinsDelta: 1000 } }));
+  // first sell
+  host._farmTickSlot(6, summary({ kpis: { totalDmgDealt: 100 }, activeCombatMs: 500, hero: { loadPct: 50 }, econ: { coinsDelta: 1500 } }));
+  // second sell (camp) - weight back up? simulate another drop + coins increase
+  host._farmTickSlot(6, summary({ kpis: { totalDmgDealt: 100 }, activeCombatMs: 500, hero: { loadPct: 40 }, econ: { coinsDelta: 2100 } }));
+  const e = host._ensureEntry(6);
+  assert.equal(e.farm.laps.length, 1);
+  // gold should accumulate (at least first sell's 500)
+  assert.ok(e.farm.laps[0].goldGained >= 500);
+});
+
+test('farm: import migrates laps when empty', async () => {
+  const { slot } = makeSlot(7);
+  host.init({ getSlots: () => [slot] });
+  host._ensureEntry(7);
+  const sender = { id: 1000, isDestroyed: () => false, send: () => {} };
+  await host.handleCommand(sender, { cmd: 'farmImport', tabId: 7, laps: [{ id: 'x', lapNumber: 1, goldGained: 10 }] });
+  const e = host._ensureEntry(7);
+  assert.equal(e.farm.laps.length, 1);
+  assert.equal(e.farm.laps[0].id, 'x');
+  // second import should not overwrite
+  await host.handleCommand(sender, { cmd: 'farmImport', tabId: 7, laps: [{ id: 'y', lapNumber: 2, goldGained: 20 }] });
+  const e2 = host._ensureEntry(7);
+  assert.equal(e2.farm.laps.length, 1);
+  assert.equal(e2.farm.laps[0].id, 'x');
+});
