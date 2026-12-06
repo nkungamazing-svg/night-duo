@@ -295,7 +295,8 @@ function cancelIdleStop() {
 // ปิดแผงทิ้งไว้ 5 นาที = หยุดเก็บอัตโนมัติ (คืน CPU/RAM) เหมือนส่วนขยายต้นฉบับ
 // แต่ถ้า RP หรือ Night Mode เปิดอยู่ จะไม่หยุด (snapshot เบา ทำงาน realtime)
 function scheduleIdleStop() {
-  if (idleStopTimer || panels.size || !hasActiveCapture()) return;
+  // ผู้ใช้ต้องการไม่หยุดอัตโนมัติ: ไม่ตั้งเวลาหยุดเลย
+  return;
   if (nightActive) return;
   if (autoWanted.size > 0) return;
   idleStopTimer = setTimeout(() => {
