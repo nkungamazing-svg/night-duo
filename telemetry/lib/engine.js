@@ -416,6 +416,7 @@ export class TelemetryEngine {
 
     this.hero = null;
     this.mapId = '';
+    this._lastMapId = '';
     this.channelId = '';
     this.playerCount = 1;
     this.mobCount = 0;
@@ -429,6 +430,9 @@ export class TelemetryEngine {
     this.armours = {};
     this.monsters = {};
     this.reactions = {};
+    this._countedKills = new Map();
+    this._firstHitByTarget = new Map();
+    this._aliveMobIds = new Set();
     this.dots = {};
     this.actors = {};
     this.buffs = {};
@@ -497,6 +501,7 @@ export class TelemetryEngine {
     this._seenRuneIds = new Set();
 
     this._monsterMirrors = new Map(); // monsterId -> { id, type, lv, boss, rootBoss, storyBoss, dummy }
+    this._aliveMobIds = new Set();
     this._playerMirrors = new Map(); // id -> { id, name, job, lv }
     this._lootCache = new Map();
     this._firstHitByTarget = new Map();
@@ -865,8 +870,17 @@ export class TelemetryEngine {
       this.reset(now);
     }
     this._heroId = s.id || this._heroId;
+    const prevMap = this.mapId;
     this.mapId = snap.mapId || this.mapId;
     this.channelId = snap.channelId || this.channelId;
+    // เปลี่ยนแมพ -> เริ่มนับข้อมูลปาร์ตี้ใหม่
+    if (prevMap && this.mapId && prevMap !== this.mapId) {
+      this.actors = {};
+      this.partyInfo = null;
+      this._countedKills = new Map();
+      this._firstHitByTarget = new Map();
+      this._aliveMobIds = new Set();
+    }
     this.isNight = !!snap.isNight;
     if (snap.activeElement) this.activeElement = snap.activeElement;
     if (Number.isFinite(snap.rtt)) {
@@ -879,12 +893,40 @@ export class TelemetryEngine {
     // Crowd & monster mirrors
     const mobList = Array.isArray(snap.monsters) ? snap.monsters : [];
     const aliveMobs = mobList.filter((m) => m && !(m.dead > 0) && !m.dummy);
+    const aliveIds = new Set(aliveMobs.map((m) => m && m.id).filter(Boolean));
+    // Fallback kill attribution when game doesn't send ev.dead: monster disappeared from alive list
+    for (const id of (this._aliveMobIds || new Set())) {
+      if (aliveIds.has(id)) continue;
+      if (this._countedKills.has(id)) continue;
+      const mob = this._monsterMirrors.get(id);
+      if (!mob || mob.dummy) continue;
+      this._recordKill(id, mob.type, now);
+      const fh = this._firstHitByTarget.get(id);
+      const actor = fh && typeof fh === 'object' ? fh.actorId : null;
+      if (actor) {
+        const act = this._ensureActor(actor, now);
+        act.kills = (act.kills || 0) + 1;
+      }
+    }
+    this._aliveMobIds = aliveIds;
     this.mobCount = aliveMobs.length;
     this.mobAvgLv = aliveMobs.length
       ? Math.round(aliveMobs.reduce((acc, m) => acc + (m.lv || 0), 0) / aliveMobs.length)
       : 0;
     const players = Array.isArray(snap.players) ? snap.players : [];
     this.playerCount = 1 + players.filter((p) => p && p.id !== s.id).length;
+
+    // คนใกล้ๆ ที่ออกจากแมพ -> ลบข้อมูลของพวกเขา
+    if (players.length > 0) {
+      const currentIds = new Set(players.map((p) => p && p.id).filter(Boolean));
+      if (s.id) currentIds.add(s.id);
+      for (const id of Object.keys(this.actors || {})) {
+        if (id === this._heroId) continue;
+        if (currentIds.has(id)) continue;
+        if (this.partyInfo && Array.isArray(this.partyInfo.members) && this.partyInfo.members.some((m) => m && m.id === id)) continue;
+        delete this.actors[id];
+      }
+    }
 
     for (const pl of players) {
       if (pl && pl.id) {
@@ -1122,7 +1164,7 @@ export class TelemetryEngine {
         this._recordActorHit(actor, dmg, !!ev.crit, !!ev.miss || !!ev.evade || !!ev.refused, t, ev.skillId);
       }
 
-      const targetIsPlayer = !!ev.targetId && (ev.targetId === meId || (this.hero?.partyMemberIds || []).includes(ev.targetId) || (this.partyInfo?.members || []).some((m) => m && m.id === ev.targetId));
+      const targetIsPlayer = !!ev.targetId && (ev.targetId === meId || (this.hero?.partyMemberIds || []).includes(ev.targetId) || (this.partyInfo?.members || []).some((m) => m && m.id === ev.targetId) || !this._monsterMirrors.has(ev.targetId));
 
       // Track first hit per monster target for TTK and per-actor kill attribution (all party/nearby actors, not just self)
       if (ev.targetId && !targetIsPlayer && !this._firstHitByTarget.has(ev.targetId) && actor) {
@@ -1211,7 +1253,7 @@ export class TelemetryEngine {
     } else if (ev.type === 'heal') {
       const amt = Math.round(Number(ev.amount) || 0);
       if (amt > 0 && ev.targetId) {
-        const targetIsPlayer = ev.targetId === meId || (this.hero?.partyMemberIds || []).includes(ev.targetId) || (this.partyInfo?.members || []).some((m) => m && m.id === ev.targetId);
+        const targetIsPlayer = ev.targetId === meId || (this.hero?.partyMemberIds || []).includes(ev.targetId) || (this.partyInfo?.members || []).some((m) => m && m.id === ev.targetId) || !this._monsterMirrors.has(ev.targetId);
         if (targetIsPlayer) {
           if (ev.targetId === meId) {
             this.healTotal += amt;
@@ -1252,7 +1294,7 @@ export class TelemetryEngine {
     } else if (ev.type === 'revive') {
       const target = ev.targetId || ev.actorId || '';
       if (target) {
-        const targetIsPlayer = target === meId || (this.hero?.partyMemberIds || []).includes(target) || (this.partyInfo?.members || []).some((m) => m && m.id === target);
+        const targetIsPlayer = target === meId || (this.hero?.partyMemberIds || []).includes(target) || (this.partyInfo?.members || []).some((m) => m && m.id === target) || !this._monsterMirrors.has(target);
         if (targetIsPlayer) this._recordActorRevive(target, t);
       }
       if (ev.actorId && ev.actorId !== target) {
