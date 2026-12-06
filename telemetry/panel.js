@@ -513,8 +513,8 @@ function renderCaptureControls() {
   if (keepBtn) {
     keepBtn.disabled = !hasTabs;
     keepBtn.classList.toggle('active', pinned);
-    keepBtn.textContent = pinned ? '📌 เก็บตลอด (เปิด)' : '📌 เก็บตลอด';
-    keepBtn.title = pinned ? 'ปิดโหมดเก็บตลอด (กลับมาหยุดหลัง 5 นาที)' : 'เปิดโหมดเก็บตลอด (ไม่หยุดหลัง 5 นาที)';
+    keepBtn.textContent = pinned ? '📌 ดูอย่างเดียว (ไม่หยุด 5 นาที): เปิด' : '📌 ดูอย่างเดียว (ไม่หยุด 5 นาที)';
+    keepBtn.title = pinned ? 'ปิดโหมดดูอย่างเดียว (กลับมาหยุดหลัง 5 นาที)' : 'เปิดโหมดดูอย่างเดียว (ไม่หยุดหลัง 5 นาที)';
   }
 
   const noticeEl = $('captureNotice');
