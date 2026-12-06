@@ -421,6 +421,7 @@ export class TelemetryEngine {
     this.mobCount = 0;
     this.mobAvgLv = 0;
     this.partyThread = false;
+    this.partyInfo = null;
 
     this.skills = {};
     this.runesRollup = {};
@@ -812,8 +813,8 @@ export class TelemetryEngine {
     return this.s2.armourTypeOf?.[mobType] || 'unknown';
   }
 
-  _addLog(at, cat, text, detail = '', dmg = 0, crit = false) {
-    this.combatLog.push({ at, cat, text, detail, dmg, crit });
+  _addLog(at, cat, text, detail = '', dmg = 0, crit = false, skillKey = null, itemKey = null, mobType = null) {
+    this.combatLog.push({ at, cat, text, detail, dmg, crit, skillKey, itemKey, mobType });
     if (this.combatLog.length >= MAX_LOG_SIZE) {
       this.combatLog = this.combatLog.slice(-150);
     }
@@ -927,6 +928,7 @@ export class TelemetryEngine {
     };
     const partyMemberIds = new Set((s.party?.members || []).map((m) => m.id));
     this.partyThread = !!(s.meters?.ptThread > 0);
+    if (s.party && typeof s.party === 'object') this.partyInfo = s.party;
 
     const matsNow = s.mats || {};
     if (!this._baselineReady) {
@@ -973,14 +975,14 @@ export class TelemetryEngine {
             this.killsSinceCard = 0;
             const sp = matId.slice(8);
             const label = this.meta.mats?.[matId]?.name || (`การ์ด ${this.meta.monsters?.[sp]?.name || sp}`);
-            this._recordRareDrop(now, 'card', label, delta, this._matPrice(matId));
+            this._recordRareDrop(now, 'card', label, delta, this._matPrice(matId), matId);
           } else if (matId.startsWith('bl_rune_')) {
             this.killsSinceRune = 0;
             const label = this.meta.mats?.[matId]?.name || matId;
-            this._recordRareDrop(now, 'rune', label, delta, this._matPrice(matId));
+            this._recordRareDrop(now, 'rune', label, delta, this._matPrice(matId), matId);
           } else if (matId.startsWith('mat_vp_') || matId.startsWith('mat_rootcore_') || this.meta.mats?.[matId]?.rare) {
             const label = this.meta.mats?.[matId]?.name || matId;
-            this._recordRareDrop(now, 'valuable', label, delta, this._matPrice(matId));
+            this._recordRareDrop(now, 'valuable', label, delta, this._matPrice(matId), matId);
           }
         }
       }
@@ -993,7 +995,7 @@ export class TelemetryEngine {
           if (!this._seenRuneIds.has(r.id)) {
             this.killsSinceRune = 0;
             const label = `${runeName(r.kind, this.meta)} Tier ${r.tier || 1}`;
-            this._recordRareDrop(now, 'rune', label, 1, 0);
+            this._recordRareDrop(now, 'rune', label, 1, 0, `bl_rune_${r.kind}_${r.tier || 1}`);
           }
           if (nextSeen.size < MAX_SEEN_RUNES) nextSeen.add(r.id);
         }
@@ -1072,6 +1074,23 @@ export class TelemetryEngine {
       act.inParty = id === s.id || partyMemberIds.has(id);
     }
 
+    // Ensure party members (and hero) exist as actors even with 0 damage, so the
+    // party summary never drops a member who hasn't dealt damage yet.
+    const memberIds = new Set();
+    if (s.party && Array.isArray(s.party.members)) {
+      for (const m of s.party.members) if (m && m.id) memberIds.add(m.id);
+    }
+    memberIds.add(s.id);
+    if (this.hero && this.hero.partyMemberIds) for (const id of this.hero.partyMemberIds) memberIds.add(id);
+    for (const id of memberIds) {
+      const act = this._ensureActor(id, now);
+      const pl = id === s.id ? s : this._playerMirrors.get(id);
+      const pm = s.party && Array.isArray(s.party.members) ? s.party.members.find((m) => m && m.id === id) : null;
+      if (pl) { act.name = pl.name || act.name; act.job = pl.job || act.job; act.lv = pl.lv || act.lv; }
+      else if (pm) { act.name = pm.name || act.name; act.job = pm.job || act.job; act.lv = pm.lv || act.lv; }
+      act.inParty = id === s.id || partyMemberIds.has(id) || !!pm;
+    }
+
     // Auto-close idle boss encounter after 15s inactivity
     if (this._activeBoss && !this._activeBoss.ended && now - this._activeBoss.lastAt > 15000) {
       this._activeBoss.ended = true;
@@ -1082,10 +1101,10 @@ export class TelemetryEngine {
     this._dirty = true;
   }
 
-  _recordRareDrop(at, cat, name, count = 1, unitPrice = 0) {
+  _recordRareDrop(at, cat, name, count = 1, unitPrice = 0, itemKey = null) {
     this.drops.unshift({ at, cat, name, count, unitPrice });
     if (this.drops.length > 60) this.drops.pop();
-    this._addLog(at, 'drop', `ดรอป ${name}${count > 1 ? ` ×${count}` : ''}`, this.meta.maps[this.mapId]?.name || this.mapId);
+    this._addLog(at, 'drop', `ดรอป ${name}${count > 1 ? ` ×${count}` : ''}`, this.meta.maps[this.mapId]?.name || this.mapId, 0, false, null, itemKey);
   }
 
   recordEvent(ev, now = this._now()) {
@@ -1100,7 +1119,42 @@ export class TelemetryEngine {
 
       // Party / nearby hero DPS meter (excludes own monster hits? monsters aren't in actor unless target)
       if (actor && ev.targetId !== actor && !this._monsterMirrors.has(actor)) {
-        this._recordActorHit(actor, dmg, !!ev.crit, !!ev.miss || !!ev.evade || !!ev.refused, t);
+        this._recordActorHit(actor, dmg, !!ev.crit, !!ev.miss || !!ev.evade || !!ev.refused, t, ev.skillId);
+      }
+
+      const targetIsPlayer = !!ev.targetId && (ev.targetId === meId || (this.hero?.partyMemberIds || []).includes(ev.targetId) || (this.partyInfo?.members || []).some((m) => m && m.id === ev.targetId));
+
+      // Track first hit per monster target for TTK and per-actor kill attribution (all party/nearby actors, not just self)
+      if (ev.targetId && !targetIsPlayer && !this._firstHitByTarget.has(ev.targetId) && actor) {
+        this._firstHitByTarget.set(ev.targetId, { t, actorId: actor });
+        capMap(this._firstHitByTarget, MAX_FIRST_HITS);
+      }
+
+      // Record kills by party/nearby actors (not just self) so per-member monster counts update
+      if (ev.dead && ev.targetId && !targetIsPlayer) {
+        const mob = this._monsterMirrors.get(ev.targetId);
+        if (mob && !mob.dummy && !this._countedKills.has(ev.targetId)) {
+          this._recordKill(ev.targetId, mob.type, t);
+          if (actor) {
+            const act = this._ensureActor(actor, t);
+            act.kills = (act.kills || 0) + 1;
+          }
+        }
+      }
+
+      // Log party/nearby members' combat (not just self) so party battle log shows everyone
+      const isPartyActor = !!actor && actor !== meId && !this._monsterMirrors.has(actor);
+      if (isPartyActor && !targetIsPlayer && dmg > 0) {
+        const mob = ev.targetId ? this._monsterMirrors.get(ev.targetId) : null;
+        const monsterName = mob ? (this.meta.monsters?.[mob.type]?.name || mob.type) : (ev.targetId || '');
+        const monsterType = mob?.type || null;
+        const skillLabel = ev.skillId ? (this.meta.skills?.[ev.skillId]?.name || ev.skillId) : 'ตีปกติ';
+        const actorName = this.actors[actor]?.name || String(actor).slice(0, 8);
+        this._addLog(t, 'hit', `${actorName} · ${skillLabel} → ${dmg}${ev.crit ? ' CRIT!' : ''}`, monsterName, dmg, !!ev.crit, ev.skillId || '__basic__', null, monsterType);
+      }
+      if (targetIsPlayer && actor !== ev.targetId) {
+        this._recordActorTaken(ev.targetId, dmg, t);
+        if (ev.dead) this._recordActorDeath(ev.targetId, t);
       }
 
       if (meId && actor === meId && ev.targetId !== meId) {
@@ -1115,7 +1169,7 @@ export class TelemetryEngine {
         const rx = this._ensureReaction(key);
         rx.count++;
         const meta = REACTION_META[key];
-        this._addLog(t, 'reaction', `ปฏิกิริยา: ${meta?.name || key}${meta?.combo ? ' (' + meta.combo + ')' : ''}`);
+        this._addLog(t, 'reaction', `ปฏิกิริยา: ${meta?.name || key}${meta?.combo ? ' (' + meta.combo + ')' : ''}`, '', 0, false, `reaction_${key}`, null, null);
 
         this._prunePendingReactions(t, 150);
         const prev = ev.targetId ? this._lastDirectHitByTarget.get(ev.targetId) : null;
@@ -1155,14 +1209,20 @@ export class TelemetryEngine {
         this._handleNonDmgRuneEvent(ev, t);
       }
     } else if (ev.type === 'heal') {
-      if (meId && ev.targetId === meId && ev.amount > 0) {
-        const amt = Math.round(ev.amount);
-        this.healTotal += amt;
-        const idx = this._ringSlot(Math.floor(t / 1000));
-        this._ringHeal[idx] += amt;
-        if (ev.sourceId && ev.sourceId !== meId) {
-          const srcName = this._playerMirrors.get(ev.sourceId)?.name || 'เพื่อน';
-          this._addLog(t, 'heal', `${srcName} ฮีล +${amt}`, '', amt);
+      const amt = Math.round(Number(ev.amount) || 0);
+      if (amt > 0 && ev.targetId) {
+        const targetIsPlayer = ev.targetId === meId || (this.hero?.partyMemberIds || []).includes(ev.targetId) || (this.partyInfo?.members || []).some((m) => m && m.id === ev.targetId);
+        if (targetIsPlayer) {
+          if (ev.targetId === meId) {
+            this.healTotal += amt;
+            const idx = this._ringSlot(Math.floor(t / 1000));
+            this._ringHeal[idx] += amt;
+          }
+          this._recordActorHeal(ev.targetId, amt, t);
+          if (ev.sourceId && ev.sourceId !== meId && ev.targetId === meId) {
+            const srcName = this._playerMirrors.get(ev.sourceId)?.name || 'เพื่อน';
+            this._addLog(t, 'heal', `${srcName} ฮีล +${amt}`, '', amt, false, ev.skillId || null, null, null);
+          }
         }
       }
     } else if (ev.type === 'reward') {
@@ -1189,6 +1249,15 @@ export class TelemetryEngine {
         rec.casts++;
         rec.lastCastAt = t;
       }
+    } else if (ev.type === 'revive') {
+      const target = ev.targetId || ev.actorId || '';
+      if (target) {
+        const targetIsPlayer = target === meId || (this.hero?.partyMemberIds || []).includes(target) || (this.partyInfo?.members || []).some((m) => m && m.id === target);
+        if (targetIsPlayer) this._recordActorRevive(target, t);
+      }
+      if (ev.actorId && ev.actorId !== target) {
+        // actor who performed revive counts too? no
+      }
     } else if (ev.type === 'castPush') {
       const actor = ev.actorId || ev.sourceId || '';
       if (!meId || actor === meId) this.castPushCount++;
@@ -1200,7 +1269,7 @@ export class TelemetryEngine {
       const inst = ev.inst || cached?.inst;
       if (inst && ((inst.g || 0) >= 3 || inst.sh)) {
         const name = (inst.sh ? '✦ ' : '') + (this.meta.items[inst.id]?.name || inst.id);
-        this._recordRareDrop(t, 'gear', name, 1, 0);
+        this._recordRareDrop(t, 'gear', name, 1, 0, inst.id);
       }
     } else if (ev.type === 'error' && ev.message) {
       const msg = String(ev.message);
@@ -1217,56 +1286,156 @@ export class TelemetryEngine {
     this._dirty = true;
   }
 
-  _recordActorHit(actorId, dmg, crit, miss, t) {
+  _ensureActor(actorId, t = this._now()) {
     let act = this.actors[actorId];
-    if (!act) {
-      const keys = Object.keys(this.actors);
-      if (keys.length >= MAX_ACTORS) {
-        let victimKey = null;
-        let victimTime = Infinity;
+    if (act) { act.lastAt = t; return act; }
+    const keys = Object.keys(this.actors);
+    if (keys.length >= MAX_ACTORS) {
+      let victimKey = null;
+      let victimTime = Infinity;
+      for (const k of keys) {
+        if (k === this._heroId) continue;
+        const candidate = this.actors[k];
+        if (candidate.inParty) continue;
+        if (candidate.lastAt < victimTime) {
+          victimTime = candidate.lastAt;
+          victimKey = k;
+        }
+      }
+      if (!victimKey) {
         for (const k of keys) {
           if (k === this._heroId) continue;
           const candidate = this.actors[k];
-          if (candidate.inParty) continue;
           if (candidate.lastAt < victimTime) {
             victimTime = candidate.lastAt;
             victimKey = k;
           }
         }
-        if (!victimKey) {
-          for (const k of keys) {
-            if (k === this._heroId) continue;
-            const candidate = this.actors[k];
-            if (candidate.lastAt < victimTime) {
-              victimTime = candidate.lastAt;
-              victimKey = k;
-            }
-          }
-        }
-        if (victimKey) delete this.actors[victimKey];
       }
-      const pl = actorId === this._heroId ? this.hero : this._playerMirrors.get(actorId);
-      act = this.actors[actorId] = {
-        id: actorId,
-        name: pl?.name || (actorId === this._heroId ? 'คุณ' : actorId.slice(0, 8)),
-        job: pl?.job || '',
-        lv: pl?.lv || 0,
-        inParty: actorId === this._heroId || (this.hero?.partyMemberIds || []).includes(actorId),
-        dmg: 0,
-        hits: 0,
-        crits: 0,
-        miss: 0,
-        firstAt: t,
-        lastAt: t,
-      };
+      if (victimKey) delete this.actors[victimKey];
     }
+    const pl = actorId === this._heroId ? (this.hero || null) : this._playerMirrors.get(actorId);
+    const pm = this.partyInfo && Array.isArray(this.partyInfo.members)
+      ? this.partyInfo.members.find((m) => m && m.id === actorId) : null;
+    act = this.actors[actorId] = {
+      id: actorId,
+      name: pl?.name || pm?.name || (actorId === this._heroId ? 'คุณ' : String(actorId).slice(0, 8)),
+      job: pl?.job || pm?.job || '',
+      jobLv: pl?.jobLv || pm?.jobLv || 0,
+      lv: pl?.lv || pm?.lv || 0,
+      inParty: actorId === this._heroId || (this.hero?.partyMemberIds || []).includes(actorId) || !!pm,
+      dmg: 0,
+      hits: 0,
+      crits: 0,
+      miss: 0,
+      taken: 0,
+      takenHits: 0,
+      heal: 0,
+      deaths: 0,
+      revives: 0,
+      kills: 0,
+      topSkills: {},
+      firstAt: t,
+      lastAt: t,
+    };
+    return act;
+  }
+
+  _recordActorHit(actorId, dmg, crit, miss, t, skillId = null) {
+    const act = this._ensureActor(actorId, t);
     act.lastAt = t;
     if (miss) act.miss++;
     else {
       act.hits++;
       act.dmg += dmg;
       if (crit) act.crits++;
+      if (dmg > 0) {
+        const sk = skillId || '__basic__';
+        act.topSkills[sk] = (act.topSkills[sk] || 0) + dmg;
+      }
     }
+  }
+
+  _recordActorTaken(actorId, dmg, t) {
+    if (!actorId) return;
+    const act = this._ensureActor(actorId, t);
+    act.taken = (act.taken || 0) + Math.max(0, Math.round(Number(dmg) || 0));
+    act.takenHits = (act.takenHits || 0) + 1;
+    act.lastAt = t;
+  }
+
+  _recordActorHeal(actorId, amt, t) {
+    if (!actorId) return;
+    const act = this._ensureActor(actorId, t);
+    act.heal = (act.heal || 0) + Math.max(0, Math.round(Number(amt) || 0));
+    act.lastAt = t;
+  }
+
+  _recordActorDeath(actorId, t) {
+    if (!actorId) return;
+    const act = this._ensureActor(actorId, t);
+    act.deaths = (act.deaths || 0) + 1;
+    act.lastAt = t;
+  }
+
+  _recordActorRevive(actorId, t) {
+    if (!actorId) return;
+    const act = this._ensureActor(actorId, t);
+    act.revives = (act.revives || 0) + 1;
+    act.lastAt = t;
+  }
+
+  _partySummary() {
+    const seen = new Set();
+    const memberIds = [];
+    const add = (id) => { if (id && !seen.has(id)) { seen.add(id); memberIds.push(id); } };
+    if (this.partyInfo && Array.isArray(this.partyInfo.members)) {
+      for (const m of this.partyInfo.members) if (m && m.id) add(m.id);
+    }
+    if (this.hero && this.hero.id) add(this.hero.id);
+    if (!memberIds.length && this.hero && Array.isArray(this.hero.partyMemberIds)) {
+      for (const id of this.hero.partyMemberIds) add(id);
+    }
+    for (const id of memberIds) this._ensureActor(id, this._now());
+    const members = memberIds.map((id) => {
+      const act = this.actors[id] || {};
+      const topEntry = Object.entries(act.topSkills || {}).sort((a, b) => b[1] - a[1])[0];
+      return {
+        id,
+        name: act.name || id,
+        job: act.job || '',
+        jobLv: act.jobLv || 0,
+        lv: act.lv || 0,
+        inParty: act.inParty !== false,
+        dmg: act.dmg || 0,
+        hits: act.hits || 0,
+        crits: act.crits || 0,
+        taken: act.taken || 0,
+        takenHits: act.takenHits || 0,
+        heal: act.heal || 0,
+        deaths: act.deaths || 0,
+        revives: act.revives || 0,
+        kills: act.kills || 0,
+        topSkill: topEntry ? topEntry[0] : null,
+        topSkillDmg: topEntry ? topEntry[1] : 0,
+        topSkills: act.topSkills || {},
+        dps: act.firstAt != null && act.lastAt != null
+          ? (act.dmg || 0) / Math.max(1, (act.lastAt - act.firstAt) / 1000)
+          : 0,
+        sharePct: 0,
+      };
+    });
+    const tot = members.reduce((s, m) => s + (m.dmg || 0), 0);
+    for (const m of members) m.sharePct = tot > 0 ? (m.dmg / tot) * 100 : 0;
+    const leaderId = this.partyInfo?.leader || (this.hero ? this.hero.id : null);
+    const leaderMember = members.find((m) => m.id === leaderId);
+    return {
+      id: this.partyInfo?.id || null,
+      leader: leaderId,
+      leaderName: leaderMember ? leaderMember.name : (members[0] ? members[0].name : (this.hero ? this.hero.name : leaderId)),
+      memberCount: members.length,
+      members,
+    };
   }
 
   _handleOwnOutgoingCombat(ev, dmg, t) {
@@ -1356,7 +1525,7 @@ export class TelemetryEngine {
       capMap(this._lastHitByTarget, MAX_LAST_HITS);
     }
     if (ev.targetId && !this._firstHitByTarget.has(ev.targetId)) {
-      this._firstHitByTarget.set(ev.targetId, t);
+      this._firstHitByTarget.set(ev.targetId, { t, actorId: this._heroId });
       capMap(this._firstHitByTarget, MAX_FIRST_HITS);
     }
 
@@ -1643,10 +1812,13 @@ export class TelemetryEngine {
       this._addLog(
         t,
         matchedRxKey ? 'reaction' : (isChildRune ? 'rune' : 'hit'),
-        `${label} → ${dmg}${ev.crit ? ' CRIT!' : ''}`,
-        mob?.type || '',
+        `${this.hero?.name || 'คุณ'} · ${label} → ${dmg}${ev.crit ? ' CRIT!' : ''}`,
+        this.meta.monsters?.[mob?.type]?.name || mob?.type || '',
         dmg,
-        !!ev.crit
+        !!ev.crit,
+        parentSkillKey,
+        null,
+        mob?.type || null
       );
     }
   }
@@ -1675,7 +1847,7 @@ export class TelemetryEngine {
     if (ev.dead) {
       this.deaths++;
       if (srcMob?.type) this._ensureMonster(srcMob.type, srcMob.lv).deaths++;
-      this._addLog(t, 'taken', `ตัวละครตาย`, srcMob?.type ? `${this.meta.monsters[srcMob.type]?.name || srcMob.type} (-${dmg})` : `-${dmg}`, dmg);
+      this._addLog(t, 'taken', `ตัวละครตาย`, srcMob?.type ? `${this.meta.monsters[srcMob.type]?.name || srcMob.type} (-${dmg})` : `-${dmg}`, dmg, false, null, null, srcMob?.type || null);
     }
   }
 
@@ -1761,8 +1933,10 @@ export class TelemetryEngine {
       const spRec = this._ensureMonster(mobType);
       spRec.kills++;
       const firstHit = targetId ? this._firstHitByTarget.get(targetId) : null;
-      if (firstHit && t >= firstHit && t - firstHit <= 120000) {
-        spRec.ttkSumMs += t - firstHit;
+      const firstHitT = (firstHit && typeof firstHit === 'object') ? firstHit.t : firstHit;
+      const firstHitActor = (firstHit && typeof firstHit === 'object') ? firstHit.actorId : null;
+      if (firstHitT != null && t >= firstHitT && t - firstHitT <= 120000) {
+        spRec.ttkSumMs += t - firstHitT;
         spRec.ttkCount++;
       }
     }
@@ -2149,17 +2323,22 @@ export class TelemetryEngine {
         return list
           .map((a) => {
             const actSec = Math.max(1, (a.lastAt - a.firstAt) / 1000);
+            const topEntry = Object.entries(a.topSkills || {}).sort((x, y) => y[1] - x[1])[0];
             return {
               ...a,
               dps: a.dmg / actSec,
               sharePct: tot > 0 ? (a.dmg / tot) * 100 : 0,
               critRate: a.hits > 0 ? (a.crits / a.hits) * 100 : 0,
               isMe: a.id === this._heroId,
+              topSkill: topEntry ? topEntry[0] : null,
+              topSkillDmg: topEntry ? topEntry[1] : 0,
             };
           })
           .sort((a, b) => b.dmg - a.dmg);
       })(),
       drops: this.drops.slice(0, 40),
+      party: this._partySummary(),
+      partySummary: this._partySummary(),
       sources: formatSources(this.srcTotals),
       combatLog: includeLog ? this.combatLog.slice(-150).reverse() : [],
     };
@@ -2237,7 +2416,12 @@ export class TelemetryEngine {
     return JSON.stringify(this.getSummary(now), null, 2);
   }
 
-  exportCSV(now = this._now()) {
+  exportCSV(nowOrKind = this._now(), kind) {
+    let now = this._now();
+    let section = 'all';
+    if (typeof nowOrKind === 'string') { section = nowOrKind; }
+    else if (typeof nowOrKind === 'number') { now = nowOrKind; }
+    if (typeof kind === 'string') section = kind;
     const s = this.getSummary(now);
     const esc = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
     const lines = [
@@ -2259,6 +2443,16 @@ export class TelemetryEngine {
     }
     for (const r of s.reactions) {
       lines.push(['Reaction', r.key, r.name, r.element, Math.round(r.dmg), r.sharePct.toFixed(2), r.dps.toFixed(1), r.hits, '', r.avgDmg.toFixed(0), Math.round(r.maxHit), r.count, Math.round(r.estDmg), r.combo].map(esc).join(','));
+    }
+    if (section === 'all' || section === 'party') {
+      for (const m of (s.party?.members || [])) {
+        lines.push(['Party', m.id, m.name, m.job || '', m.dmg, (m.sharePct || 0).toFixed(2), (m.dps || 0).toFixed(1), m.hits, m.crits && m.hits ? ((m.crits / m.hits) * 100).toFixed(1) : '0.0', '', '', '', '', `taken=${m.taken || 0};heal=${m.heal || 0};deaths=${m.deaths || 0};revives=${m.revives || 0};top=${m.topSkill || ''}`].map(esc).join(','));
+      }
+    }
+    if (section === 'all' || section === 'monsters' || section === 'monster') {
+      for (const m of s.monsters) {
+        lines.push(['Monster', m.type, m.name, m.element || '', m.dmgDealt, m.sharePct != null ? Number(m.sharePct).toFixed(2) : '0.00', '', m.kills, '', m.avgTtkSec != null ? m.avgTtkSec.toFixed(1) : '', '', m.kills, '', `taken=${m.dmgTaken || 0}`].map(esc).join(','));
+      }
     }
     return lines.join('\n');
   }

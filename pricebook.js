@@ -2,7 +2,8 @@
 
 const api = window.marketApi;
 
-const PRICE_TTL_MS = 20000;
+const PRICE_TTL_MS = 60000;
+const MISS_TTL_MS = 150000;
 const SALES_TTL_MS = 60000;
 
 const state = {
@@ -18,10 +19,12 @@ const state = {
   selected: '',
   loading: false,
   fetching: false,
+  pending: new Set(),
   auto: false,
   timer: null,
   live: false,
   priceAt: new Map(),
+  missAt: new Map(),
   icons: new Map(),
   iconPending: new Set(),
   iconTries: new Map(),
@@ -68,6 +71,7 @@ const els = {
   dTarget: document.getElementById('d-target'),
   dTargetState: document.getElementById('d-target-state'),
   dStats: document.getElementById('d-stats'),
+  priceHint: document.getElementById('price-hint'),
   chart: document.getElementById('chart'),
   chartRange: document.getElementById('chart-range'),
   chartNote: document.getElementById('chart-note'),
@@ -163,8 +167,26 @@ function watchOf(key) {
   return state.watch.find((row) => row.key === key) || null;
 }
 
+// ราคาที่การ์ดตลาดให้มา (ถูกสุดจริง) ต่างจากราคากลาง/ราคาล่าสุดที่ RPC คืนมา
+function bestPrice(item) {
+  const cheapest = num(item && item.cheapest);
+  if (cheapest) return { value: cheapest, source: 'listing' };
+  const median = num(item && item.median);
+  if (median) return { value: median, source: 'median' };
+  const last = num(item && item.last);
+  if (last) return { value: last, source: 'last' };
+  return { value: null, source: 'none' };
+}
+
 function currentPrice(item) {
-  return num(item && item.cheapest) ?? num(item && item.median) ?? num(item && item.last);
+  return bestPrice(item).value;
+}
+
+function hasListings() {
+  for (const item of state.items.values()) {
+    if (item.cheapest || item.forSale || item.listings) return true;
+  }
+  return false;
 }
 
 function isHit(item) {
@@ -284,7 +306,7 @@ function setStatus() {
   const snapshot = state.snapshot;
   const parts = [];
   if (snapshot && snapshot.ok) {
-    parts.push(snapshot.total ? `ตลาด ${fmt(snapshot.total)} รายการ` : 'ไม่ต้องเปิดตลาดก็อ่านได้');
+    parts.push(snapshot.total ? `ตลาด ${fmt(snapshot.total)} รายการ` : 'ตลาดยังไม่ถูกอ่าน — เปิดตลาดในเกมเพื่อดูประกาศขาย');
     if (snapshot.slotName) parts.push(snapshot.slotName);
   } else {
     parts.push('ยังต่อเกมไม่ได้');
@@ -336,10 +358,19 @@ function sortRows(rows) {
       rows.sort((a, b) => value(b, (x) => x.sales) - value(a, (x) => x.sales) || byName(a, b));
       break;
     case 'price-asc':
-      rows.sort((a, b) => value(a, (x) => x.cheapest ?? x.median) - value(b, (x) => x.cheapest ?? x.median) || byName(a, b));
+      // ไอเทมที่ยังไม่มีราคาต้องไปท้าย ไม่ใช่ขึ้นหัวลิสต์
+      rows.sort((a, b) => {
+        const pa = bestPrice(a.item).value;
+        const pb = bestPrice(b.item).value;
+        return (pa == null ? Infinity : pa) - (pb == null ? Infinity : pb) || byName(a, b);
+      });
       break;
     case 'price-desc':
-      rows.sort((a, b) => value(b, (x) => x.cheapest ?? x.median) - value(a, (x) => x.cheapest ?? x.median) || byName(a, b));
+      rows.sort((a, b) => {
+        const pa = bestPrice(a.item).value;
+        const pb = bestPrice(b.item).value;
+        return (pb == null ? -Infinity : pb) - (pa == null ? -Infinity : pa) || byName(a, b);
+      });
       break;
     case 'name':
       rows.sort(byName);
@@ -448,18 +479,28 @@ function renderList() {
       best.textContent = fmt(row.total);
       delta.textContent = row.total == null ? 'ยังไม่มีราคากลาง' : 'มูลค่ารวม';
     } else {
-      best.textContent = fmt(item.cheapest ?? item.median ?? item.last);
-      const diff = discountOf(item);
-      if (diff == null) {
-        delta.textContent = item.median ? `กลาง ${fmt(item.median)}` : '—';
-      } else if (Math.abs(diff) < 0.5) {
-        delta.textContent = 'เท่าราคากลาง';
-      } else if (diff > 0) {
-        delta.textContent = `ถูกกว่า ${Math.round(diff)}%`;
-        delta.classList.add('good');
+      const q = bestPrice(item);
+      best.textContent = fmt(q.value);
+      if (q.source === 'listing') {
+        const diff = discountOf(item);
+        if (diff == null || Math.abs(diff) < 0.5) {
+          delta.textContent = 'เท่าราคากลาง';
+        } else if (diff > 0) {
+          delta.textContent = `ถูกกว่า ${Math.round(diff)}%`;
+          delta.classList.add('good');
+        } else {
+          delta.textContent = `แพงกว่า ${Math.round(Math.abs(diff))}%`;
+          delta.classList.add('bad');
+        }
+        button.title = `${item.name} · ถูกสุด ${fmt(q.value)}`;
+      } else if (q.source === 'median') {
+        delta.textContent = 'ราคากลาง';
+        button.title = `${item.name} · ราคากลาง ${fmt(q.value)} (ยังไม่มีประกาศขาย)`;
+      } else if (q.source === 'last') {
+        delta.textContent = 'ขายล่าสุด';
+        button.title = `${item.name} · ขายล่าสุด ${fmt(q.value)}`;
       } else {
-        delta.textContent = `แพงกว่า ${Math.round(Math.abs(diff))}%`;
-        delta.classList.add('bad');
+        delta.textContent = 'ยังไม่มีราคา';
       }
     }
     price.append(best, delta);
@@ -483,7 +524,9 @@ function renderList() {
       els.emptyText.textContent = 'กด “รีเฟรช” อีกครั้ง หรือพิมพ์ชื่อไอเทมเพื่อค้นหา';
     } else if (state.view === 'deals') {
       els.emptyTitle.textContent = 'ยังไม่พบดีลในรอบนี้';
-      els.emptyText.textContent = 'ดีล = ไอเทมที่มีของขายและถูกกว่าราคากลางตั้งแต่ 12% ขึ้นไป';
+      els.emptyText.textContent = hasListings()
+        ? 'ดีล = ไอเทมที่มีของขายและถูกกว่าราคากลางตั้งแต่ 12% ขึ้นไป'
+        : 'ดีลต้องมีประกาศขายในตลาด — เปิดตลาดในเกมหนึ่งครั้งแล้วกด “รีเฟรช”';
     } else {
       els.emptyTitle.textContent = 'ไม่พบไอเทมที่ตรงกับตัวกรอง';
       els.emptyText.textContent = 'ลองเปลี่ยนประเภทหรือล้างช่องค้นหา';
@@ -526,6 +569,28 @@ function statCard(label, value, tone) {
   return box;
 }
 
+function renderStats(item) {
+  const q = bestPrice(item);
+  const diff = discountOf(item);
+  els.dStats.textContent = '';
+  els.dStats.append(
+    statCard('ราคากลาง', fmt(item.median), ''),
+    statCard('ถูกสุดตอนนี้', q.source === 'listing' ? fmt(q.value) : 'ไม่มีประกาศ', q.source === 'listing' ? 'good' : ''),
+    statCard('ต่ำสุด / สูงสุด', `${fmt(item.low)} / ${fmt(item.high)}`),
+    statCard('ขาย 24 ชม.', fmt(item.sales), 'amber'),
+    statCard('ประกาศ · ร้าน', `${fmt(item.listings)} · ${fmt(item.sellers)}`),
+    statCard('ชิ้นวางขาย', fmt(item.forSale)),
+    statCard('เทียบราคากลาง', diff == null ? '—' : `${diff > 0 ? '−' : '+'}${Math.round(Math.abs(diff))}%`, diff != null && diff > 0 ? 'good' : diff != null ? 'bad' : ''),
+    statCard('ราคาล่าสุด', item.last == null ? '—' : `${fmt(item.last)}${item.lastAt ? ` · ${formatClock(item.lastAt)}` : ''}`)
+  );
+  if (els.priceHint) {
+    els.priceHint.hidden = q.source !== 'median' && q.source !== 'last';
+    els.priceHint.textContent = q.source === 'median'
+      ? 'ยังไม่เห็นประกาศขายของไอเทมนี้ — ตัวเลขที่เห็นคือราคากลาง เปิดตลาดในเกมหนึ่งครั้งเพื่ออ่านราคาถูกสุดจริง'
+      : 'ยังไม่เห็นประกาศขายของไอเทมนี้ — ตัวเลขที่เห็นคือราคาซื้อขายครั้งล่าสุด เปิดตลาดในเกมหนึ่งครั้งเพื่ออ่านราคาถูกสุดจริง';
+  }
+}
+
 function renderDetail() {
   const item = state.items.get(state.selected);
   if (!item) {
@@ -559,20 +624,12 @@ function renderDetail() {
   els.watchToggle.textContent = watched ? 'เลิกเฝ้า' : 'เฝ้าราคา';
   els.watchToggle.classList.toggle('active', Boolean(watched));
   els.watchBox.hidden = !watched;
-  els.dTarget.value = watched && watched.target ? String(watched.target) : '';
+  // ไม่เขียนทับค่าที่ผู้ใช้กำลังพิมพ์อยู่ (auto refresh เรียก renderDetail ทุก 30 วิ)
+  if (document.activeElement !== els.dTarget) {
+    els.dTarget.value = watched && watched.target ? String(watched.target) : '';
+  }
 
-  const diff = discountOf(item);
-  els.dStats.textContent = '';
-  els.dStats.append(
-    statCard('ราคากลาง', fmt(item.median), ''),
-    statCard('ถูกสุดตอนนี้', fmt(item.cheapest), diff != null && diff > 0 ? 'good' : 'cyan'),
-    statCard('ต่ำสุด / สูงสุด', `${fmt(item.low)} / ${fmt(item.high)}`),
-    statCard('ขาย 24 ชม.', fmt(item.sales), 'amber'),
-    statCard('ประกาศ · ร้าน', `${fmt(item.listings)} · ${fmt(item.sellers)}`),
-    statCard('ชิ้นวางขาย', fmt(item.forSale)),
-    statCard('เทียบราคากลาง', diff == null ? '—' : `${diff > 0 ? '−' : '+'}${Math.round(Math.abs(diff))}%`, diff != null && diff > 0 ? 'good' : diff != null ? 'bad' : ''),
-    statCard('ราคาล่าสุด', item.last == null ? '—' : `${fmt(item.last)}${item.lastAt ? ` · ${formatClock(item.lastAt)}` : ''}`)
-  );
+  renderStats(item);
 
   if (watched) {
     const target = watched.target;
@@ -662,16 +719,25 @@ function renderChart(item) {
   const points = buckets.map((bucket, index) => `${xAt(index).toFixed(1)},${yAt(Number(bucket.avg)).toFixed(1)}`);
   const area = document.createElementNS(svgNs, 'path');
   area.setAttribute('d', `M ${padX},${height - padY} L ${points.join(' L ')} L ${width - padX},${height - padY} Z`);
-  area.setAttribute('fill', 'rgba(232, 194, 124, 0.14)');
+  area.setAttribute('fill', 'rgba(220, 174, 99, 0.13)');
   svg.append(area);
 
   const line = document.createElementNS(svgNs, 'polyline');
   line.setAttribute('points', points.join(' '));
   line.setAttribute('fill', 'none');
-  line.setAttribute('stroke', '#e8c27c');
+  line.setAttribute('stroke', '#dcae63');
   line.setAttribute('stroke-width', '1.6');
   line.setAttribute('stroke-linejoin', 'round');
+  line.setAttribute('vector-effect', 'non-scaling-stroke');
   svg.append(line);
+
+  const end = points[points.length - 1].split(',');
+  const dot = document.createElementNS(svgNs, 'circle');
+  dot.setAttribute('cx', end[0]);
+  dot.setAttribute('cy', end[1]);
+  dot.setAttribute('r', '2.6');
+  dot.setAttribute('fill', '#dcae63');
+  svg.append(dot);
 
   const label = (text, x, y, anchor) => {
     const node = document.createElementNS(svgNs, 'text');
@@ -755,10 +821,16 @@ function renderSales(item) {
 /* ------------------------------------------------------------------ */
 
 function applyPrices(prices) {
-  if (!prices || typeof prices !== 'object') return 0;
+  if (!prices || typeof prices !== 'object') return { changed: 0, missing: 0 };
   let changed = 0;
+  let missing = 0;
   for (const [key, price] of Object.entries(prices)) {
-    if (!price || typeof price !== 'object') continue;
+    if (!price || typeof price !== 'object') {
+      // ตลาดไม่มีข้อมูลคีย์นี้ — พักไว้ก่อน ไม่ต้องถามซ้ำทุกรอบ
+      state.missAt.set(key, Date.now());
+      missing += 1;
+      continue;
+    }
     let item = state.items.get(key);
     if (!item) {
       item = {
@@ -778,30 +850,33 @@ function applyPrices(prices) {
     item.sales = num(price.sales) ?? item.sales;
     item.pieces = num(price.pieces) ?? item.pieces;
     state.priceAt.set(key, Date.now());
+    state.missAt.delete(key);
     changed += 1;
   }
-  if (changed) {
-    state.live = true;
-    for (const row of state.watch) {
-      const item = state.items.get(row.key);
-      if (item && !item.cheapest) item.cheapest = num(item.last) ?? num(item.median);
-    }
-  }
-  return changed;
+  if (changed) state.live = true;
+  return { changed, missing };
 }
 
-async function fetchPrices(keys) {
-  const list = Array.from(new Set(keys.filter(Boolean)));
-  if (!list.length || state.fetching) return 0;
+// คิวเดี่ยว: คำขอระหว่างกำลังดึงจะถูกต่อท้ายรอบปัจจุบัน ไม่ถูกทิ้ง
+function requestPrices(keys) {
+  for (const key of keys) {
+    if (key) state.pending.add(key);
+  }
+  return pumpPrices();
+}
+
+async function pumpPrices() {
+  if (state.fetching) return 0;
   state.fetching = true;
   let changed = 0;
   try {
-    for (let i = 0; i < list.length; i += 80) {
-      const chunk = list.slice(i, i + 80);
+    while (state.pending.size) {
+      const batch = Array.from(state.pending).slice(0, 80);
+      for (const key of batch) state.pending.delete(key);
       try {
-        const result = await api.prices(chunk);
+        const result = await api.prices(batch);
         if (result && result.ok) {
-          changed += applyPrices(result.prices);
+          changed += applyPrices(result.prices).changed;
           if (result.slotName) {
             state.snapshot = state.snapshot || {};
             state.snapshot.slotName = result.slotName;
@@ -810,12 +885,15 @@ async function fetchPrices(keys) {
       } catch {
         /* รอบนี้ดึงไม่ได้ */
       }
+      if (state.pending.size) {
+        els.status.textContent = `กำลังดึงราคา… เหลืออีก ${fmt(state.pending.size)} รายการ`;
+      }
     }
   } finally {
     state.fetching = false;
   }
+  setStatus();
   if (changed) {
-    setStatus();
     setUpdated();
     renderList();
     renderDetail();
@@ -823,20 +901,45 @@ async function fetchPrices(keys) {
   return changed;
 }
 
+let backfillTimer = null;
+
+// เติมราคาให้แถวที่เหลือหลังรอบหลักเสร็จ แบบไม่บล็อกปุ่มรีเฟรช
+function scheduleBackfill() {
+  clearTimeout(backfillTimer);
+  backfillTimer = setTimeout(async () => {
+    if (document.hidden) return;
+    const now = Date.now();
+    const keys = visibleRows()
+      .slice(60, 320)
+      .map((row) => row.item.key)
+      .filter((key) => {
+        if (!key || state.priceAt.get(key)) return false;
+        const miss = state.missAt.get(key) || 0;
+        return !(miss && now - miss < MISS_TTL_MS);
+      });
+    if (!keys.length) return;
+    const changed = await requestPrices(keys.slice(0, 60));
+    // ถ้าดึงไม่ได้เลย หยุด ไม่งั้นจะวนขอซ้ำไม่สิ้นสุด
+    if (changed) scheduleBackfill();
+  }, 1400);
+}
+
 function keysNeedingPrices() {
   const keys = [];
   const now = Date.now();
   const add = (key) => {
     if (!key) return;
-    const at = state.priceAt.get(key) || 0;
-    if (now - at > PRICE_TTL_MS) keys.push(key);
+    if (now - (state.priceAt.get(key) || 0) <= PRICE_TTL_MS) return;
+    const miss = state.missAt.get(key) || 0;
+    if (miss && now - miss < MISS_TTL_MS) return;
+    keys.push(key);
   };
   add(state.selected);
   for (const row of state.inventory) add(row.key);
   for (const row of state.watch) add(row.key);
-  // ดึงราคาของทุกรายการที่แสดง (fetchPrices แบ่งส่งทีละ 80 คีย์)
-  for (const row of visibleRows().slice(0, 420)) add(row.item.key);
-  return Array.from(new Set(keys)).slice(0, 500);
+  // เฉพาะแถวหัวลิสต์ที่มองเห็น — ลดจำนวน RPC ต่อรอบไม่ให้หน้าค้าง
+  for (const row of visibleRows().slice(0, 60)) add(row.item.key);
+  return Array.from(new Set(keys)).slice(0, 120);
 }
 
 function paintIcons() {
@@ -909,13 +1012,8 @@ async function loadSales(item) {
 }
 
 function renderDetailStatsOnly(item) {
-  const diff = discountOf(item);
-  const cards = els.dStats.querySelectorAll('.pb-stat b');
-  if (!cards.length) return;
-  const values = [fmt(item.median), fmt(item.cheapest), `${fmt(item.low)} / ${fmt(item.high)}`, fmt(item.sales), `${fmt(item.listings)} · ${fmt(item.sellers)}`, fmt(item.forSale), diff == null ? '—' : `${diff > 0 ? '−' : '+'}${Math.round(Math.abs(diff))}%`, item.last == null ? '—' : `${fmt(item.last)}${item.lastAt ? ` · ${formatClock(item.lastAt)}` : ''}`];
-  cards.forEach((node, index) => {
-    if (values[index] != null) node.textContent = values[index];
-  });
+  if (state.items.get(state.selected) !== item) return;
+  renderStats(item);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1008,7 +1106,8 @@ function selectItem(key) {
   try {
     if (window.matchMedia('(max-width: 1000px)').matches) document.body.classList.add('pb-show-detail');
   } catch { /* ไม่รองรับ matchMedia */ }
-  fetchPrices([key]);
+  savePrefs();
+  requestPrices([key]);
 }
 
 async function persistWatch() {
@@ -1041,7 +1140,7 @@ async function toggleWatch() {
   await persistWatch();
   renderList();
   renderDetail();
-  fetchPrices([item.key]);
+  requestPrices([item.key]);
 }
 
 async function updateTarget(value) {
@@ -1107,14 +1206,16 @@ async function refresh() {
     mergeItems(state.snapshot);
     setStatus();
     setUpdated();
-    checkAlerts(prevItems, state.snapshot);
     renderList();
     renderDetail();
     const keys = keysNeedingPrices();
     if (keys.length) {
       els.status.textContent = 'กำลังดึงราคาเรียลไทม์จากเกม…';
-      await fetchPrices(keys);
+      await requestPrices(keys);
     }
+    // ตรวจแจ้งเตือนหลังได้ราคาของรอบนี้แล้ว (เดิมช้าไปหนึ่งรอบ)
+    checkAlerts(prevItems, state.snapshot);
+    scheduleBackfill();
   } catch (error) {
     els.status.textContent = `อ่านข้อมูลไม่สำเร็จ: ${String((error && error.message) || error)}`;
   } finally {
@@ -1142,10 +1243,72 @@ function setAuto(enabled) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Preferences + tab semantics                                         */
+/* ------------------------------------------------------------------ */
+
+const PREF_KEY = 'nightcamp-pricebook-prefs';
+
+function savePrefs() {
+  try {
+    localStorage.setItem(PREF_KEY, JSON.stringify({
+      sort: state.sort,
+      cat: state.cat,
+      sub: state.sub,
+      view: state.view,
+      selected: state.selected
+    }));
+  } catch {
+    /* จำค่าไม่ได้ก็ไม่เป็นไร */
+  }
+}
+
+function loadPrefs() {
+  let prefs = null;
+  try {
+    prefs = JSON.parse(localStorage.getItem(PREF_KEY) || 'null');
+  } catch {
+    prefs = null;
+  }
+  if (!prefs || typeof prefs !== 'object') return;
+  if (['sales', 'discount', 'price-asc', 'price-desc', 'name'].includes(prefs.sort)) state.sort = prefs.sort;
+  if (els.catButtons.some((button) => button.dataset.cat === prefs.cat)) state.cat = prefs.cat;
+  if (els.subButtons.some((button) => button.dataset.sub === prefs.sub)) state.sub = prefs.sub;
+  if (els.views.some((button) => button.dataset.view === prefs.view)) state.view = prefs.view;
+  if (typeof prefs.selected === 'string' && prefs.selected) state.selected = prefs.selected;
+}
+
+function syncTabs(buttons, key, active) {
+  for (const button of buttons) {
+    const on = button.dataset[key] === active;
+    button.classList.toggle('is-active', on);
+    button.setAttribute('aria-selected', on ? 'true' : 'false');
+    button.tabIndex = on ? 0 : -1;
+  }
+}
+
+function wireArrowTabs(container, buttons) {
+  if (!container) return;
+  container.addEventListener('keydown', (event) => {
+    if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+    const list = buttons.filter((button) => !button.disabled && !button.hidden);
+    const at = list.indexOf(document.activeElement);
+    if (at < 0) return;
+    event.preventDefault();
+    const next = list[(at + (event.key === 'ArrowRight' ? 1 : list.length - 1)) % list.length];
+    next.focus();
+    next.click();
+  });
+}
+
+/* ------------------------------------------------------------------ */
 /* Events                                                              */
 /* ------------------------------------------------------------------ */
 
-els.refresh.addEventListener('click', refresh);
+els.refresh.addEventListener('click', () => {
+  // กดรีเฟรชเอง = ล้างการพักคีย์ที่ตลาดไม่ตอบ แล้วลองใหม่ทันที
+  state.missAt.clear();
+  refresh();
+});
 
 els.q.addEventListener('input', () => {
   state.query = els.q.value;
@@ -1154,6 +1317,7 @@ els.q.addEventListener('input', () => {
 
 els.sort.addEventListener('change', () => {
   state.sort = els.sort.value;
+  savePrefs();
   renderList();
 });
 
@@ -1171,24 +1335,23 @@ els.alertClose.addEventListener('click', () => {
 for (const button of els.views) {
   button.addEventListener('click', () => {
     state.view = button.dataset.view || 'market';
-    for (const other of els.views) {
-      other.classList.toggle('is-active', other === button);
-      other.setAttribute('aria-selected', other === button ? 'true' : 'false');
-    }
+    syncTabs(els.views, 'view', state.view);
     if (state.view === 'watch' && !state.selected && state.watch[0]) state.selected = state.watch[0].key;
     if (state.view === 'mine' && !state.selected && state.inventory[0]) state.selected = state.inventory[0].key;
+    savePrefs();
     renderList();
-    if (state.selected) fetchPrices([state.selected]);
+    if (state.selected) requestPrices([state.selected]);
   });
 }
 
 for (const button of els.catButtons) {
   button.addEventListener('click', () => {
     state.cat = button.dataset.cat || 'all';
-    for (const other of els.catButtons) other.classList.toggle('is-active', other === button);
+    syncTabs(els.catButtons, 'cat', state.cat);
     els.subs.hidden = state.cat !== 'equip';
     state.sub = 'all';
-    for (const other of els.subButtons) other.classList.toggle('is-active', other.dataset.sub === 'all');
+    syncTabs(els.subButtons, 'sub', state.sub);
+    savePrefs();
     renderList();
   });
 }
@@ -1196,15 +1359,24 @@ for (const button of els.catButtons) {
 for (const button of els.subButtons) {
   button.addEventListener('click', () => {
     state.sub = button.dataset.sub || 'all';
-    for (const other of els.subButtons) other.classList.toggle('is-active', other === button);
+    syncTabs(els.subButtons, 'sub', state.sub);
+    savePrefs();
     renderList();
   });
 }
+
+wireArrowTabs(document.querySelector('.pb-views'), els.views);
+wireArrowTabs(els.cats, els.catButtons);
+wireArrowTabs(els.subs, els.subButtons);
 
 els.watchToggle.addEventListener('click', toggleWatch);
 els.dTarget.addEventListener('change', () => updateTarget(els.dTarget.value));
 
 document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && document.body.classList.contains('pb-show-detail')) {
+    document.body.classList.remove('pb-show-detail');
+    return;
+  }
   if (event.key === '/' && document.activeElement !== els.q && !(document.activeElement instanceof HTMLInputElement)) {
     event.preventDefault();
     els.q.focus();
@@ -1223,7 +1395,12 @@ document.addEventListener('keydown', (event) => {
   } catch {
     setAuto(false);
   }
-  els.views[0].setAttribute('aria-selected', 'true');
+  loadPrefs();
+  els.sort.value = state.sort;
+  syncTabs(els.views, 'view', state.view);
+  syncTabs(els.catButtons, 'cat', state.cat);
+  els.subs.hidden = state.cat !== 'equip';
+  syncTabs(els.subButtons, 'sub', state.sub);
   await refresh();
   els.q.focus();
 })();

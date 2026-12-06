@@ -20,3 +20,7 @@ The upstream repository is bundled without a license file; keep this notice and 
 redistribution terms with the original author before publishing installers that include it.
 
 Telemetry stays read-only and only starts collecting after the user presses **เปิด** in the panel.
+
+Monster sprite images under `assets/m/` are fetched from the official Night Camp wiki
+(`https://play.nightcamp.app/wiki/assets/m/<id>.webp`) and remain the property of their
+original authors; they are bundled for offline display only.

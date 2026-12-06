@@ -245,7 +245,7 @@ function sendSummary(panel, force = false) {
   if (!force && !entry.enabled && !recentlyActive) return null;
   let summary = null;
   try {
-    summary = entry.engine.getSummary(now, { includeLog: panel.activeTab === 'compare' });
+    summary = entry.engine.getSummary(now, { includeLog: panel.activeTab === 'compare' || panel.activeTab === 'party' });
   } catch {
     summary = null;
   }
@@ -524,8 +524,12 @@ async function handleCommand(sender, msg) {
   }
 
   if (msg.cmd === 'exportData' && entry) {
-    const format = msg.format === 'csv' ? 'csv' : 'json';
-    const data = format === 'csv' ? entry.engine.exportCSV() : entry.engine.exportJSON();
+    const isCsv = String(msg.format || '').toLowerCase().startsWith('csv');
+    const format = isCsv ? 'csv' : 'json';
+    const kind = isCsv && String(msg.format).includes(':')
+      ? String(msg.format).split(':')[1]
+      : (typeof msg.kind === 'string' ? msg.kind : undefined);
+    const data = format === 'csv' ? entry.engine.exportCSV(kind) : entry.engine.exportJSON();
     const hero = String((entry.engine.hero && entry.engine.hero.name) || 'nightcamp')
       .replace(/[^a-zA-Z0-9ก-๙_-]/g, '_');
     const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);

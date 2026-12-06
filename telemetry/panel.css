@@ -630,7 +630,7 @@ html, body {
   border-bottom: 1px solid rgba(35, 48, 74, 0.45);
   font-variant-numeric: tabular-nums;
 }
-.tbl .num { text-align: right; font-family: var(--mono); }
+.tbl .num { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; }
 .tbl tr:last-child td { border-bottom: none; }
 
 .est-tag {
@@ -807,3 +807,9 @@ html, body { height: 100%; }
 .strip-val { font-size: 12.5px; }
 .card-hd { font-size: 12px; }
 
+
+.party-details { margin-top: 6px; }
+.party-details > summary { cursor: pointer; color: var(--gold, #d4a94a); font-weight: 600; padding: 4px 0; user-select: none; }
+.party-details > summary:hover { text-decoration: underline; }
+.party-details[open] > summary { margin-bottom: 6px; }
+.party-details > summary:focus-visible { outline: 2px solid var(--cyan, #5fd4ff); outline-offset: 2px; border-radius: 4px; }

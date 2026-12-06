@@ -23,6 +23,8 @@
             <button id="btnExport" class="btn" title="ส่งออกไฟล์ข้อมูล">ส่งออก ▾</button>
             <div id="exportMenu" class="menu hidden">
               <button data-export="csv">📄 CSV (สกิล &amp; รูน)</button>
+              <button data-export="csv:party">👥 CSV (ปาร์ตี้)</button>
+              <button data-export="csv:monsters">👹 CSV (มอนสเตอร์)</button>
               <button data-export="json">🧾 JSON (ข้อมูลทั้งหมด)</button>
             </div>
           </div>
@@ -63,7 +65,8 @@
         <button class="nav-tab" data-tab="skills" role="tab" aria-selected="false" aria-controls="tab-skills">สกิล &amp; รูน</button>
         <button class="nav-tab" data-tab="elements" role="tab" aria-selected="false" aria-controls="tab-elements">ธาตุ &amp; มอน</button>
         <button class="nav-tab" data-tab="econ" role="tab" aria-selected="false" aria-controls="tab-econ">อยู่รอด &amp; เงิน</button>
-        <button class="nav-tab" data-tab="compare" role="tab" aria-selected="false" aria-controls="tab-compare">ปาร์ตี้ &amp; เทียบรอบ</button>
+        <button class="nav-tab" data-tab="party" role="tab" aria-selected="false" aria-controls="tab-party">ปาร์ตี้</button>
+        <button class="nav-tab" data-tab="compare" role="tab" aria-selected="false" aria-controls="tab-compare">เทียบรอบ</button>
       </nav>
     </header>
 
@@ -249,16 +252,32 @@
         </div>
       </section>
 
-      <!-- TAB 5: PARTY & COMPARE -->
-      <section id="tab-compare" class="tab-pane" role="tabpanel">
+      <!-- TAB 5: PARTY -->
+      <section id="tab-party" class="tab-pane" role="tabpanel">
         <div class="card">
           <div class="card-hd">
             <span>ปาร์ตี้ &amp; คนใกล้ตัว</span>
             <span id="partyBadge" class="muted">—</span>
           </div>
-          <div id="partyContainer"></div>
+          <div id="partySummaryBox" class="mini-grid" style="margin-bottom:8px"></div>
+          <div style="overflow-x:auto">
+            <div id="partyContainer"></div>
+          </div>
         </div>
 
+        <div class="card">
+          <div class="card-hd">
+            <span>บันทึกการต่อสู้ (ในปาร์ตี้)</span>
+            <span id="partyLogBadge" class="muted">—</span>
+          </div>
+          <div id="partyLogContainer" class="log-list" style="max-height:260px;overflow:auto"></div>
+        </div>
+
+
+      </section>
+
+      <!-- TAB 6: COMPARE -->
+      <section id="tab-compare" class="tab-pane" role="tabpanel">
         <div class="card">
           <div class="card-hd">
             <span>เทียบ-build รอบ A/B</span>
