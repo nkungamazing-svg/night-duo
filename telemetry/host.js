@@ -187,6 +187,7 @@ function tabsSnapshot() {
       connected: Boolean(entry && entry.connected),
       enabled: Boolean(entry && entry.enabled),
       autoStopped: Boolean(entry && entry.autoStopped),
+      pinned: Boolean(entry && entry.pinned),
       lastSeen: entry ? entry.lastSeen : 0,
       heroName: engine && engine.hero ? engine.hero.name || '' : '',
       lv: engine && engine.hero ? engine.hero.lv || 0 : 0,
@@ -499,6 +500,16 @@ async function handleCommand(sender, msg) {
       sendSummary(panel, true);
       broadcastTabs();
     }, 120);
+    return;
+  }
+
+  if (msg.cmd === 'setPinned' && Number.isFinite(id)) {
+    loadEngine().then(() => {
+      const entry = ensureEntry(id);
+      entry.pinned = Boolean(msg.pinned);
+      if (entry.pinned) cancelIdleStop();
+      broadcastTabs();
+    }).catch(() => {});
     return;
   }
 

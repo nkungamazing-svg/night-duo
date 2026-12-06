@@ -348,6 +348,13 @@ function toggleCapture() {
   send({ cmd: 'setCapture', enabled: !curEnabled });
 }
 
+function toggleKeepAlive() {
+  const tabInfo = state.tabs.find((t) => t.tabId === state.selectedTabId);
+  const curPinned = !!(tabInfo?.pinned);
+  send({ cmd: 'setPinned', pinned: !curPinned });
+  setTimeout(() => send({ cmd: 'refreshTabs' }), 120);
+}
+
 $('tabSelect').addEventListener('change', (e) => {
   state.selectedTabId = Number(e.target.value) || null;
   state.expandedSkills.clear();
@@ -356,6 +363,7 @@ $('tabSelect').addEventListener('change', (e) => {
 });
 
 $('btnToggleCapture').addEventListener('click', toggleCapture);
+$('btnKeepAlive').addEventListener('click', toggleKeepAlive);
 $('btnEmptyStart').addEventListener('click', toggleCapture);
 $('btnRefreshTabs').addEventListener('click', () => {
   state.captureError = '';
@@ -477,6 +485,7 @@ function renderCaptureControls() {
   const tabInfo = state.tabs.find((t) => t.tabId === state.selectedTabId);
   const enabled = !!(tabInfo?.enabled ?? s?.enabled);
   const autoStopped = !!(tabInfo?.autoStopped ?? s?.autoStopped);
+  const pinned = !!(tabInfo?.pinned);
   const hasTabs = state.tabs.length > 0;
 
   const dot = $('liveDot');
@@ -500,6 +509,13 @@ function renderCaptureControls() {
     btn.title = 'เปิดเก็บข้อมูลแท็บที่เลือก';
   }
   $('btnEmptyStart').disabled = !hasTabs;
+  const keepBtn = $('btnKeepAlive');
+  if (keepBtn) {
+    keepBtn.disabled = !hasTabs;
+    keepBtn.classList.toggle('active', pinned);
+    keepBtn.textContent = pinned ? '📌 เก็บตลอด (เปิด)' : '📌 เก็บตลอด';
+    keepBtn.title = pinned ? 'ปิดโหมดเก็บตลอด (กลับมาหยุดหลัง 5 นาที)' : 'เปิดโหมดเก็บตลอด (ไม่หยุดหลัง 5 นาที)';
+  }
 
   const noticeEl = $('captureNotice');
   const noticeMsg = state.captureError
