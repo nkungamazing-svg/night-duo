@@ -20,7 +20,9 @@ When you do bump, update all of these together in the same commit:
    CHANGELOG and help history matching `package.json`.
 
 Do **not** build, publish a GitHub release, or announce to Discord unless the user
-explicitly asks. Bumping the version in git is not a release.
+explicitly asks. When the user says "อัพลง git" (or otherwise asks to push/release),
+do the full flow: bump version, commit, push, build, publish the GitHub release, and
+announce to Discord. Bumping the version in git alone is not a release.
 
 ## Other project rules
 
