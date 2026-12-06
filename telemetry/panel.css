@@ -953,3 +953,15 @@ html, body { height: 100%; }
   #tab-party .mini-box.mini-compact .k { font-size: 7.5px; }
   #tab-party .mini-box.mini-compact .v { font-size: 9.5px; }
 }
+
+/* Farm tab best row */
+#tab-farm tr.best-row { background: rgba(74, 222, 128, 0.14); }
+#tab-farm tr.best-row td:first-child { color: var(--green); font-weight: 700; }
+#tab-farm table.farm-tbl { font-size: 11px; }
+#tab-farm table.farm-tbl th, #tab-farm table.farm-tbl td { padding: 4px 6px; white-space: nowrap; }
+#tab-farm .farm-group-row th { background: rgba(250,204,21,0.08); font-size: 10px; text-transform: uppercase; letter-spacing: .04em; color: var(--gold); border-bottom: 1px solid rgba(250,204,21,0.2); }
+#tab-farm .farm-diff.good { color: var(--green); }
+#tab-farm .farm-diff.bad { color: #f87171; }
+#tab-farm .farm-diff.muted { color: var(--muted); }
+#tab-farm td.num { font-variant-numeric: tabular-nums; }
+#tab-farm tr.best-row td:nth-child(10) { color: var(--green); font-weight: 700; } /* Gold/ชม. */

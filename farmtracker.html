@@ -1,0 +1,514 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Farm Spot Tracker · NightCamp Dual</title>
+    <style>
+      :root {
+        --bg: #0f1115;
+        --panel: #171a21;
+        --panel-2: #1f232d;
+        --border: #2a2f3a;
+        --text: #e6e8ec;
+        --muted: #9aa3b2;
+        --accent: #4ade80;
+        --accent-2: #22c55e;
+        --warn: #f59e0b;
+        --bad: #ef4444;
+        --best: #16a34a;
+        --best-bg: rgba(34, 197, 94, 0.18);
+        --best-border: #22c55e;
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; padding: 0; }
+      body {
+        font-family: "Segoe UI", Tahoma, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        min-height: 100vh;
+      }
+      header {
+        padding: 16px 20px;
+        border-bottom: 1px solid var(--border);
+        background: linear-gradient(180deg, #1a1e27, #0f1115);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+      header h1 { margin: 0; font-size: 18px; }
+      header .sub { color: var(--muted); font-size: 12px; }
+      .toolbar { display: flex; gap: 8px; flex-wrap: wrap; }
+      button {
+        background: var(--panel-2);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 8px 12px;
+        cursor: pointer;
+        font-size: 13px;
+      }
+      button.primary { background: var(--accent-2); color: #052e16; border-color: var(--accent-2); font-weight: 600; }
+      button.danger { background: #7f1d1d; border-color: #991b1b; color: #fecaca; }
+      button:hover { filter: brightness(1.1); }
+      main { padding: 16px 20px; display: grid; gap: 16px; }
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 16px;
+      }
+      .card h2 { margin: 0 0 12px; font-size: 15px; color: var(--accent); }
+      .form-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: 10px;
+      }
+      .field { display: flex; flex-direction: column; gap: 4px; }
+      .field label { font-size: 12px; color: var(--muted); }
+      .field input, .field select {
+        background: var(--panel-2);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 8px 10px;
+        font-size: 14px;
+      }
+      .field input:focus { outline: 2px solid var(--accent-2); border-color: var(--accent-2); }
+      .actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+      .table-wrap { overflow-x: auto; }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+        min-width: 900px;
+      }
+      th, td {
+        padding: 8px 10px;
+        border-bottom: 1px solid var(--border);
+        text-align: left;
+        white-space: nowrap;
+      }
+      th { background: var(--panel-2); color: var(--muted); font-weight: 600; position: sticky; top: 0; }
+      tr.best { background: var(--best-bg); border-left: 3px solid var(--best-border); }
+      tr.best td:first-child { color: var(--accent); font-weight: 700; }
+      .num { text-align: right; font-variant-numeric: tabular-nums; }
+      .diff-up { color: var(--accent); }
+      .diff-down { color: var(--bad); }
+      .warn { color: var(--warn); font-size: 12px; }
+      .muted { color: var(--muted); font-size: 12px; }
+      .badge {
+        display: inline-block;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 600;
+      }
+      .badge.best { background: var(--best); color: #052e16; }
+      .badge.warn { background: #78350f; color: #fde68a; }
+      .badge.ok { background: #1e3a8a; color: #bfdbfe; }
+      .empty { text-align: center; padding: 24px; color: var(--muted); }
+      .summary-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+        gap: 10px;
+      }
+      .stat {
+        background: var(--panel-2);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 10px 12px;
+      }
+      .stat .label { font-size: 11px; color: var(--muted); }
+      .stat .value { font-size: 18px; font-weight: 700; margin-top: 4px; }
+      .stat.best .value { color: var(--accent); }
+      .row-actions button { padding: 4px 8px; font-size: 12px; }
+      .hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
+      @media (max-width: 600px) {
+        table { font-size: 12px; }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <h1>🌾 Farm Spot Tracker</h1>
+        <div class="sub">คำนวณและเปรียบเทียบความคุ้มค่าของจุดฟาร์ม · ข้อมูลเก็บในเครื่องนี้</div>
+      </div>
+      <div class="toolbar">
+        <button id="btnExport" type="button">ส่งออก CSV</button>
+        <button id="btnImport" type="button">นำเข้า CSV</button>
+        <input id="fileImport" type="file" accept=".csv,text/csv" hidden />
+        <button id="btnClear" class="danger" type="button">ล้างทั้งหมด</button>
+      </div>
+    </header>
+
+    <main>
+      <section class="card">
+        <h2>เพิ่มรอบการฟาร์ม</h2>
+        <div class="form-grid">
+          <div class="field">
+            <label>ชื่อจุดฟาร์ม / มอนสเตอร์ / แมพ</label>
+            <input id="f_name" type="text" placeholder="เช่น Slime Field" />
+          </div>
+          <div class="field">
+            <label>น้ำหนักเริ่มต้น (%)</label>
+            <input id="f_start" type="number" min="0" max="100" step="1" value="20" />
+          </div>
+          <div class="field">
+            <label>น้ำหนักตอนกลับไปขาย (%)</label>
+            <input id="f_sell" type="number" min="0" max="100" step="1" value="75" />
+          </div>
+          <div class="field">
+            <label>น้ำหนักหลังขายเสร็จ (%)</label>
+            <input id="f_after" type="number" min="0" max="100" step="1" value="20" />
+          </div>
+          <div class="field">
+            <label>จำนวนเงินที่ขายได้ (Gold)</label>
+            <input id="f_gold" type="number" min="0" step="1" value="0" />
+          </div>
+          <div class="field">
+            <label>เวลาที่ใช้ (นาที)</label>
+            <input id="f_min" type="number" min="1" step="1" value="20" />
+          </div>
+        </div>
+        <div class="actions">
+          <button id="btnAdd" class="primary" type="button">+ เพิ่มรอบ</button>
+          <button id="btnAddCompare" type="button">เพิ่มและเปรียบเทียบ</button>
+          <span class="hint">น้ำหนักที่ฟาร์มได้จริง = น้ำหนักตอนขาย − น้ำหนักเริ่มต้น · ถ้า "น้ำหนักหลังขายเสร็จ" ≠ "น้ำหนักเริ่มต้น" แสดงว่ามีของค้างกระเป๋า</span>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>สรุป</h2>
+        <div class="summary-grid" id="summary"></div>
+      </section>
+
+      <section class="card">
+        <h2>ตารางเปรียบเทียบ</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>จุดฟาร์ม / มอน / แมพ</th>
+                <th class="num">เริ่ม %</th>
+                <th class="num">ขาย %</th>
+                <th class="num">หลังขาย %</th>
+                <th class="num">ฟาร์มได้ %</th>
+                <th class="num">Gold</th>
+                <th class="num">นาที</th>
+                <th class="num">Gold/นาที</th>
+                <th class="num">Gold/ชม.</th>
+                <th class="num">Gold/%น้ำหนัก</th>
+                <th>Diff vs ก่อนหน้า</th>
+                <th>สถานะกระเป๋า</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="tbody"></tbody>
+          </table>
+          <div class="empty" id="empty" hidden>ยังไม่มีข้อมูล — เพิ่มรอบการฟาร์มด้านบน</div>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      'use strict';
+      const STORAGE_KEY = 'nightcamp-farmtracker-rows';
+      let rows = [];
+
+      const els = {
+        name: document.getElementById('f_name'),
+        start: document.getElementById('f_start'),
+        sell: document.getElementById('f_sell'),
+        after: document.getElementById('f_after'),
+        gold: document.getElementById('f_gold'),
+        min: document.getElementById('f_min'),
+        btnAdd: document.getElementById('btnAdd'),
+        btnAddCompare: document.getElementById('btnAddCompare'),
+        tbody: document.getElementById('tbody'),
+        empty: document.getElementById('empty'),
+        summary: document.getElementById('summary'),
+        btnExport: document.getElementById('btnExport'),
+        btnImport: document.getElementById('btnImport'),
+        fileImport: document.getElementById('fileImport'),
+        btnClear: document.getElementById('btnClear'),
+      };
+
+      function num(v) { const n = Number(v); return Number.isFinite(n) ? n : 0; }
+      function fmt(n) { if (n == null || !Number.isFinite(n)) return '—'; return Math.round(n * 100) / 100; }
+      function fmtInt(n) { if (n == null || !Number.isFinite(n)) return '—'; return Math.round(n).toLocaleString('th-TH'); }
+      function pct(n) { if (n == null || !Number.isFinite(n)) return '—'; return (Math.round(n * 100) / 100) + '%'; }
+
+      function calc(r) {
+        const start = num(r.start);
+        const sell = num(r.sell);
+        const after = num(r.after);
+        const gold = num(r.gold);
+        const minutes = Math.max(1, num(r.minutes));
+        const farmed = sell - start;
+        const goldPerMin = gold / minutes;
+        const goldPerHour = goldPerMin * 60;
+        const goldPerWeight = farmed !== 0 ? gold / farmed : null;
+        const cleared = Math.abs(after - start) < 0.001;
+        return { start, sell, after, gold, minutes, farmed, goldPerMin, goldPerHour, goldPerWeight, cleared };
+      }
+
+      function load() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) rows = JSON.parse(raw) || [];
+        } catch (e) { rows = []; }
+        if (!Array.isArray(rows)) rows = [];
+      }
+      function save() {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(rows)); } catch (e) {}
+      }
+
+      function addRow(fromForm) {
+        const r = {
+          id: Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+          name: fromForm ? els.name.value.trim() : '',
+          start: fromForm ? num(els.start.value) : 20,
+          sell: fromForm ? num(els.sell.value) : 75,
+          after: fromForm ? num(els.after.value) : 20,
+          gold: fromForm ? num(els.gold.value) : 0,
+          minutes: fromForm ? num(els.min.value) : 20,
+          createdAt: Date.now(),
+        };
+        if (fromForm) {
+          if (!r.name) r.name = 'รอบ ' + (rows.length + 1);
+          if (num(els.min.value) <= 0) { alert('เวลาต้องมากกว่า 0 นาที'); return; }
+        }
+        rows.push(r);
+        save();
+        render();
+      }
+
+      function removeRow(id) {
+        rows = rows.filter((r) => r.id !== id);
+        save();
+        render();
+      }
+
+      function clearAll() {
+        if (!confirm('ล้างข้อมูลทั้งหมด?')) return;
+        rows = [];
+        save();
+        render();
+      }
+
+      function diffText(prev, cur) {
+        if (!prev) return '— (รอบแรก)';
+        const c = calc(cur), p = calc(prev);
+        const parts = [];
+        const goldDiff = c.gold - p.gold;
+        const goldPct = p.gold ? (goldDiff / p.gold) * 100 : null;
+        parts.push(`Gold ${goldDiff >= 0 ? '+' : ''}${fmtInt(goldDiff)}${goldPct != null ? ` (${goldPct >= 0 ? '+' : ''}${fmt(goldPct)}%)` : ''}`);
+        const minDiff = c.minutes - p.minutes;
+        parts.push(`เวลา ${minDiff >= 0 ? '+' : ''}${fmt(minDiff)} นาที`);
+        const gpmDiff = c.goldPerMin - p.goldPerMin;
+        parts.push(`เฉลี่ย ${gpmDiff >= 0 ? '+' : ''}${fmt(gpmDiff)} บาท/นาที (${(gpmDiff * 60) >= 0 ? '+' : ''}${fmt(gpmDiff * 60)} บาท/ชม.)`);
+        const gpwDiff = (c.goldPerWeight != null && p.goldPerWeight != null) ? (c.goldPerWeight - p.goldPerWeight) : null;
+        if (gpwDiff != null) parts.push(`Gold/% ${gpwDiff >= 0 ? '+' : ''}${fmt(gpwDiff)}`);
+        return parts.join(' · ');
+      }
+
+      function render() {
+        // best by gold/hour
+        let bestIdx = -1;
+        let bestVal = -Infinity;
+        rows.forEach((r, i) => {
+          const c = calc(r);
+          if (c.goldPerHour > bestVal) { bestVal = c.goldPerHour; bestIdx = i; }
+        });
+
+        els.tbody.textContent = '';
+        if (rows.length === 0) {
+          els.empty.hidden = false;
+          renderSummary();
+          return;
+        }
+        els.empty.hidden = true;
+
+        rows.forEach((r, i) => {
+          const c = calc(r);
+          const prev = i > 0 ? rows[i - 1] : null;
+          const tr = document.createElement('tr');
+          if (i === bestIdx) tr.classList.add('best');
+          const cells = [
+            String(i + 1),
+            r.name || '—',
+            fmt(c.start),
+            fmt(c.sell),
+            fmt(c.after),
+            fmt(c.farmed),
+            fmtInt(c.gold),
+            fmt(c.minutes),
+            fmt(c.goldPerMin),
+            fmt(c.goldPerHour),
+            c.goldPerWeight == null ? '—' : fmt(c.goldPerWeight),
+          ];
+          cells.forEach((v, ci) => {
+            const td = document.createElement('td');
+            if (ci === 0 || ci >= 2) td.classList.add('num');
+            if (ci === 1) {
+              if (i === bestIdx) {
+                const span = document.createElement('span');
+                span.textContent = v;
+                const badge = document.createElement('span');
+                badge.className = 'badge best';
+                badge.textContent = 'ดีที่สุด';
+                badge.style.marginLeft = '6px';
+                td.append(span, badge);
+              } else {
+                td.textContent = v;
+              }
+            } else {
+              td.textContent = v;
+            }
+            tr.append(td);
+          });
+          // diff
+          const tdDiff = document.createElement('td');
+          tdDiff.style.fontSize = '11px';
+          tdDiff.textContent = diffText(prev, r);
+          tr.append(tdDiff);
+          // status
+          const tdStatus = document.createElement('td');
+          if (c.cleared) {
+            const b = document.createElement('span');
+            b.className = 'badge ok';
+            b.textContent = 'เคลียร์หมด';
+            tdStatus.append(b);
+          } else {
+            const b = document.createElement('span');
+            b.className = 'badge warn';
+            b.textContent = `ค้าง ${fmt(c.after - c.start)}%`;
+            tdStatus.append(b);
+          }
+          tr.append(tdStatus);
+          // actions
+          const tdAct = document.createElement('td');
+          tdAct.className = 'row-actions';
+          const btnDel = document.createElement('button');
+          btnDel.textContent = 'ลบ';
+          btnDel.addEventListener('click', () => removeRow(r.id));
+          tdAct.append(btnDel);
+          tr.append(tdAct);
+          els.tbody.append(tr);
+        });
+        renderSummary();
+      }
+
+      function renderSummary() {
+        els.summary.textContent = '';
+        if (rows.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'muted';
+          empty.textContent = 'ยังไม่มีข้อมูล';
+          els.summary.append(empty);
+          return;
+        }
+        const calcs = rows.map(calc);
+        const best = calcs.reduce((a, b) => (b.goldPerHour > a.goldPerHour ? b : a), calcs[0]);
+        const totalGold = calcs.reduce((s, c) => s + c.gold, 0);
+        const totalMin = calcs.reduce((s, c) => s + c.minutes, 0);
+        const avgGph = totalMin ? (totalGold / totalMin) * 60 : 0;
+        const bestRow = rows[calcs.indexOf(best)];
+        const stats = [
+          { label: 'จำนวนรอบ', value: rows.length, best: false },
+          { label: 'Gold รวม', value: fmtInt(totalGold), best: false },
+          { label: 'เวลารวม (นาที)', value: fmt(totalMin), best: false },
+          { label: 'เฉลี่ย Gold/ชม.', value: fmt(avgGph), best: false },
+          { label: 'ดีที่สุด Gold/ชม.', value: fmt(best.goldPerHour), best: true },
+          { label: 'จุดดีที่สุด', value: bestRow ? bestRow.name : '—', best: true },
+        ];
+        for (const s of stats) {
+          const div = document.createElement('div');
+          div.className = 'stat' + (s.best ? ' best' : '');
+          const l = document.createElement('div');
+          l.className = 'label';
+          l.textContent = s.label;
+          const v = document.createElement('div');
+          v.className = 'value';
+          v.textContent = s.value;
+          div.append(l, v);
+          els.summary.append(div);
+        }
+      }
+
+      function exportCSV() {
+        if (rows.length === 0) { alert('ไม่มีข้อมูลให้ส่งออก'); return; }
+        const header = ['name', 'start', 'sell', 'after', 'gold', 'minutes'];
+        const lines = [header.join(',')];
+        for (const r of rows) {
+          lines.push([JSON.stringify(r.name || ''), r.start, r.sell, r.after, r.gold, r.minutes].join(','));
+        }
+        const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'farm-spots.csv';
+        a.click();
+        URL.revokeObjectURL(url);
+      }
+
+      function importCSV(file) {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const text = String(reader.result || '');
+          const lines = text.split(/\r?\n/).filter((l) => l.trim());
+          if (lines.length < 2) { alert('ไฟล์ว่างหรือไม่ถูกต้อง'); return; }
+          let added = 0;
+          for (let i = 1; i < lines.length; i++) {
+            // simple CSV parse (name may be quoted)
+            const m = lines[i].match(/^"([^"]*)",(.*)$/) || [null, '', lines[i]];
+            const name = m[1];
+            const rest = m[2] ? m[2].split(',') : lines[i].split(',');
+            // if no quotes, parse whole line
+            let parts;
+            if (m[2]) parts = [name, ...rest];
+            else parts = lines[i].split(',');
+            if (parts.length < 6) continue;
+            const r = {
+              id: Date.now() + '-' + Math.random().toString(36).slice(2, 7) + '-' + i,
+              name: String(parts[0]).replace(/^"|"$/g, ''),
+              start: num(parts[1]),
+              sell: num(parts[2]),
+              after: num(parts[3]),
+              gold: num(parts[4]),
+              minutes: num(parts[5]),
+              createdAt: Date.now(),
+            };
+            if (r.minutes <= 0) r.minutes = 1;
+            rows.push(r);
+            added++;
+          }
+          save();
+          render();
+          alert(`นำเข้า ${added} รายการ`);
+        };
+        reader.readAsText(file);
+      }
+
+      els.btnAdd.addEventListener('click', () => addRow(true));
+      els.btnAddCompare.addEventListener('click', () => { addRow(true); });
+      els.btnExport.addEventListener('click', exportCSV);
+      els.btnImport.addEventListener('click', () => els.fileImport.click());
+      els.fileImport.addEventListener('change', (e) => {
+        const f = e.target.files && e.target.files[0];
+        if (f) importCSV(f);
+        e.target.value = '';
+      });
+      els.btnClear.addEventListener('click', clearAll);
+
+      load();
+      render();
+    </script>
+  </body>
+</html>

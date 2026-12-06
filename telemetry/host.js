@@ -79,6 +79,8 @@ function normalizeSavedRun(raw) {
   if (!isRecord(raw) || typeof raw.id !== 'string' || !raw.id.trim()) return null;
   const createdAt = Number(raw.createdAt);
   const elapsedMs = Number(raw.elapsedMs);
+  const activeCombatMs = Number(raw.activeCombatMs);
+  const loadPct = Number(raw.loadPct);
   const hero = isRecord(raw.hero) ? raw.hero : {};
   return {
     id: raw.id.slice(0, 80),
@@ -86,6 +88,9 @@ function normalizeSavedRun(raw) {
     createdAt: Number.isFinite(createdAt) ? createdAt : Date.now(),
     map: typeof raw.map === 'string' ? raw.map.slice(0, 120) : '',
     elapsedMs: Number.isFinite(elapsedMs) && elapsedMs >= 0 ? elapsedMs : 0,
+    activeCombatMs: Number.isFinite(activeCombatMs) && activeCombatMs >= 0 ? activeCombatMs : 0,
+    loadPct: Number.isFinite(loadPct) && loadPct >= 0 ? loadPct : 0,
+    drops: Array.isArray(raw.drops) ? raw.drops.filter(isRecord).slice(0, 60) : [],
     hero: {
       name: typeof hero.name === 'string' ? hero.name.slice(0, 80) : '',
       lv: Number.isFinite(Number(hero.lv)) ? Number(hero.lv) : 0,

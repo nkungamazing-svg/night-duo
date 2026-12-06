@@ -67,6 +67,7 @@
         <button class="nav-tab" data-tab="econ" role="tab" aria-selected="false" aria-controls="tab-econ">อยู่รอด &amp; เงิน</button>
         <button class="nav-tab" data-tab="party" role="tab" aria-selected="false" aria-controls="tab-party">ปาร์ตี้</button>
         <button class="nav-tab" data-tab="compare" role="tab" aria-selected="false" aria-controls="tab-compare">เทียบรอบ</button>
+        <button class="nav-tab" data-tab="farm" role="tab" aria-selected="false" aria-controls="tab-farm">ฟาร์ม</button>
       </nav>
     </header>
 
@@ -231,6 +232,9 @@
             <span id="crowdBadge" class="muted">แมพ: —</span>
           </div>
           <div id="econGrid" class="mini-grid"></div>
+          <div id="econIncomeGrid" class="mini-grid"></div>
+          <div id="econEffGrid" class="mini-grid"></div>
+          <div id="econLoadRow" class="pots-breakdown"></div>
           <div id="potsBreakdown" class="pots-breakdown"></div>
         </div>
 
@@ -239,6 +243,7 @@
             <span>ดรอปหายาก &amp; ช่วงดวงแตก</span>
             <span id="dryStreakBadge" class="muted">—</span>
           </div>
+          <div id="dropSummary" class="pots-breakdown"></div>
           <div id="dropsContainer"></div>
         </div>
 
@@ -314,6 +319,63 @@
             </div>
           </div>
           <div id="logContainer" class="log-list"></div>
+        </div>
+      </section>
+
+      <!-- TAB 7: FARM -->
+      <section id="tab-farm" class="tab-pane" role="tabpanel">
+        <div class="card">
+          <div class="card-hd">
+            <span>🌾 Farm Spot Tracker (อัตโนมัติ)</span>
+            <span class="muted">ดึงข้อมูลจากเกมอัตโนมัติ · กด เริ่ม แล้วไปฟาร์ม/ขายของ ระบบจะตัดรอบและคำนวณให้เอง</span>
+          </div>
+          <div id="farmStatus" class="farm-status"></div>
+          <div class="actions" style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
+            <button id="farmBtnExport" class="btn" type="button">ส่งออก CSV</button>
+            <button id="farmBtnClear" class="btn danger" type="button">ล้างประวัติ</button>
+          </div>
+          <div class="muted" style="font-size:11px;margin-top:4px">เริ่มอัตโนมัติเมื่อมีการทำดาเมจ · เก็บแค่ 10 รอบล่าสุด · ตัดรอบอัตโนมัติเมื่อขายของ</div>
+          <div id="farmNotice" class="muted" style="font-size:11px;margin-top:6px"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd"><span>สรุป</span></div>
+          <div id="farmSummary" class="mini-grid"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd"><span>ตารางเปรียบเทียบ (แต่ละรอบ)</span></div>
+          <div style="overflow-x:auto">
+            <table class="tbl farm-tbl" id="farmTable">
+              <thead>
+                <tr class="farm-group-row">
+                  <th colspan="2">รอบ</th>
+                  <th colspan="4">น้ำหนัก (%)</th>
+                  <th colspan="2">เงิน</th>
+                  <th colspan="3">ประสิทธิภาพ</th>
+                  <th colspan="1">เปรียบเทียบ</th>
+                  <th colspan="1">กระเป๋า</th>
+                </tr>
+                <tr>
+                  <th title="หมายเลขรอบ">#</th>
+                  <th title="แมพที่ฟาร์ม">แมพ</th>
+                  <th class="num" title="น้ำหนักตอนเริ่มรอบ">เริ่ม</th>
+                  <th class="num" title="น้ำหนักตอนขายของ">ขาย</th>
+                  <th class="num" title="น้ำหนักหลังขายเสร็จ">หลังขาย</th>
+                  <th class="num" title="น้ำหนักที่ฟาร์มได้จริง = ขาย − เริ่ม">ฟาร์มได้</th>
+                  <th class="num" title="Gold ที่ได้จากรอบนี้">Gold</th>
+                  <th class="num" title="เวลาที่ใช้ (นาที)">นาที</th>
+                  <th class="num" title="Gold ต่อนาที">/นาที</th>
+                  <th class="num" title="Gold ต่อชั่วโมง (ค่าหลัก)">/ชม.</th>
+                  <th class="num" title="Gold ต่อ 1% น้ำหนัก">/1%</th>
+                  <th title="เปรียบเทียบกับรอบก่อนหน้า (Gold, เวลา, เฉลี่ย)">Diff vs ก่อนหน้า</th>
+                  <th title="เคลียร์หมด = น้ำหนักหลังขาย = เริ่ม">สถานะ</th>
+                </tr>
+              </thead>
+              <tbody id="farmTbody"></tbody>
+            </table>
+            <div class="muted" id="farmEmpty" style="padding:12px;text-align:center">ยังไม่มีรอบ — กด เริ่ม แล้วไปฟาร์มและขายของ</div>
+          </div>
         </div>
       </section>
     </main>
