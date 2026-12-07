@@ -1,5 +1,6 @@
 /* Pure, zero-DOM, zero-Chrome Telemetry Engine for Night Camp Season 2.
  * Runs identically inside the MV3 background service worker and Node unit tests. */
+import { isKnownBoss } from './boss-art.js';
 
 export const DEFAULT_S2_POTIONS = {
   red: { price: 5, amt: 50 },
@@ -513,6 +514,7 @@ export class TelemetryEngine {
     this._countedKills = new Map(); // targetId -> t
 
     this.bossEncounters = [];
+    this.bossRace = null;
     this._activeBoss = null;
     this.combatLog = [];
     this._dirty = true;
@@ -536,6 +538,7 @@ export class TelemetryEngine {
       else if (msg.kind === 's2') this.applyS2(msg.s2);
       else if (msg.kind === 'snap' && !this.paused) this.recordSnapshot(msg.snap, msg.t);
       else if (msg.kind === 'ev' && !this.paused) this.recordEvent(msg.ev, msg.t || msg.ev?.t);
+      else if (msg.kind === 'bossRace') this.applyBossRace(msg.data);
     }
   }
 
@@ -546,6 +549,31 @@ export class TelemetryEngine {
         Object.assign(this.meta[cat], patch[cat]);
       }
     }
+    this._dirty = true;
+  }
+
+  applyBossRace(data) {
+    if (!data || typeof data !== 'object') return;
+    this.bossRace = {
+      fetchedAt: Date.now(),
+      on: data.on !== false,
+      gapMinutes: Array.isArray(data.gapMinutes) ? data.gapMinutes.map(Number) : [60, 120],
+      roundMinutes: Number(data.roundMinutes) || 30,
+      weights: Array.isArray(data.weights) ? data.weights.map(Number) : [0.6, 0.25, 0.15],
+      bosses: Array.isArray(data.bosses)
+        ? data.bosses.filter(Boolean).map((b) => ({
+            key: b.key || '',
+            name: b.name || b.boss || b.key || 'บอส',
+            lv: Number(b.lv) || 0,
+            mapId: b.mapId || b.map || '',
+            mapName: b.mapName || b.areaName || '',
+            area: b.area || '',
+            next: Number(b.next) || 0,
+            end: Number(b.end) || 0,
+            live: !!b.live,
+          }))
+        : [],
+    };
     this._dirty = true;
   }
 
@@ -1167,6 +1195,23 @@ export class TelemetryEngine {
       act.inParty = id === s.id || partyMemberIds.has(id) || !!pm;
     }
 
+    // Keep boss HP bars in sync with live monster snapshots
+    for (const m of mobList) {
+      if (!m || !m.id) continue;
+      if (!this._isBossMonster(m)) continue;
+      for (const b of this.bossEncounters) {
+        if (b.id !== m.id || b.ended || b.killed) continue;
+        if (m.maxHp != null) b.maxHp = Number(m.maxHp);
+        if (m.hp != null) b.hp = Number(m.hp);
+        if (Number.isFinite(Number(m.armorPct))) { b.armorPct = Number(m.armorPct); b.armorBroken = !!m.broken; }
+      }
+      if (this._activeBoss && this._activeBoss.id === m.id && !this._activeBoss.ended) {
+        if (m.maxHp != null) this._activeBoss.maxHp = Number(m.maxHp);
+        if (m.hp != null) this._activeBoss.hp = Number(m.hp);
+        if (Number.isFinite(Number(m.armorPct))) { this._activeBoss.armorPct = Number(m.armorPct); this._activeBoss.armorBroken = !!m.broken; }
+      }
+    }
+
     // Auto-close idle boss encounter after 15s inactivity
     if (this._activeBoss && !this._activeBoss.ended && now - this._activeBoss.lastAt > 15000) {
       this._activeBoss.ended = true;
@@ -1192,6 +1237,11 @@ export class TelemetryEngine {
     if (ev.type === 'combat') {
       const actor = ev.sourceId || ev.actorId || '';
       const dmg = Math.max(0, Math.round(Number(ev.damage) || 0));
+      const targetMob = ev.targetId ? this._monsterMirrors.get(ev.targetId) : null;
+      const targetIsBoss = this._isBossMonster(targetMob);
+      if (targetIsBoss && actor && actor !== meId && dmg > 0) {
+        this._recordBossHit(targetMob, actor, ev.skillId || '__basic__', dmg, 0, !!ev.dead, t);
+      }
 
       // Party / nearby hero DPS meter (excludes own monster hits? monsters aren't in actor unless target)
       if (actor && ev.targetId !== actor && !this._monsterMirrors.has(actor)) {
@@ -1593,7 +1643,7 @@ export class TelemetryEngine {
     if (ev.refused) { this.totalRefused++; skillRec.refused++; }
     if (isMiss) return;
 
-    const isBossTarget = !!(mob && !mob.dummy && (mob.boss || mob.rootBoss || mob.storyBoss));
+    const isBossTarget = this._isBossMonster(mob);
 
     // Track last direct non-child skill hit per monster for shared proc rune attribution
     if (!isChildRune && !isDot && !matchedRxKey && ev.targetId) {
@@ -1872,8 +1922,8 @@ export class TelemetryEngine {
       spRec.dmgDealt += dmg;
       if (!isDot) spRec.hitsDealt++;
 
-      if (mob.boss || mob.rootBoss || mob.storyBoss) {
-        this._recordBossHit(mob, parentSkillKey, dmg, 0, !!ev.dead, t);
+      if (this._isBossMonster(mob)) {
+        this._recordBossHit(mob, this._heroId, parentSkillKey, dmg, 0, !!ev.dead, t);
       }
     }
     if (ev.dead && ev.targetId && mob && !mob.dummy && !this._countedKills.has(ev.targetId)) {
@@ -1918,8 +1968,8 @@ export class TelemetryEngine {
         const spRec = this._ensureMonster(srcMob.type, srcMob.lv);
         spRec.dmgTaken += dmg;
         spRec.hitsTaken++;
-        if (srcMob.boss || srcMob.rootBoss || srcMob.storyBoss) {
-          this._recordBossHit(srcMob, null, 0, dmg, false, t);
+        if (this._isBossMonster(srcMob)) {
+          this._recordBossHit(srcMob, null, null, 0, dmg, false, t);
         }
       }
     }
@@ -2028,7 +2078,21 @@ export class TelemetryEngine {
     if (targetId) this._firstHitByTarget.delete(targetId);
   }
 
-  _recordBossHit(mob, skillKey, dmgDealt, dmgTaken, dead, t) {
+  // A monster is a boss only when it is one of the game's real bosses.
+  // Snapshots flag boss minions (e.g. the bats a Bat King summons) with boss:true,
+  // so a bare flag is not enough; elite/"ระดับถึก" variants must not open a run either.
+  _isBossMonster(m) {
+    if (!m || m.dummy) return false;
+    const meta = this.meta.monsters?.[m.type] || {};
+    const name = m.name || meta.name || '';
+    const elite = !!(m.elite || m.champ || meta.eliteOf ||
+      /ระดับ/.test(name) || /(?:^|_)(?:elite|champ)(?:_|$)/.test(m.type || ''));
+    if (elite) return false;
+    if (isKnownBoss(m.type, name)) return true;
+    return !!(m.rootBoss || m.storyBoss || m.worldBoss || m.guildBoss || m.dungeonBoss);
+  }
+
+  _recordBossHit(mob, actorId = null, skillKey = null, dmgDealt = 0, dmgTaken = 0, dead = false, t = this._now()) {
     let b = this._activeBoss;
     if (!b || b.id !== mob.id || b.ended) {
       const prev = this.bossEncounters.find((x) => x.id === mob.id && x.killed && t - x.lastAt <= 2000);
@@ -2039,6 +2103,9 @@ export class TelemetryEngine {
           id: mob.id,
           type: mob.type,
           name: this.meta.monsters[mob.type]?.name || mob.type,
+          element: this.meta.monsters[mob.type]?.element || 'neutral',
+          realBoss: true,
+          lv: mob.lv || 0,
           mapName: this.meta.maps[this.mapId]?.name || this.mapId,
           startedAt: t,
           lastAt: t,
@@ -2046,19 +2113,51 @@ export class TelemetryEngine {
           killed: false,
           dmgDealt: 0,
           dmgTaken: 0,
+          maxHp: (mob.maxHp != null ? Number(mob.maxHp) : null),
+          hp: (mob.hp != null ? Number(mob.hp) : null),
+          atk: Array.isArray(mob.atk) ? [...mob.atk] : null,
+          def: Number.isFinite(Number(mob.def)) ? Number(mob.def) : null,
+          mdef: Number.isFinite(Number(mob.mdef)) ? Number(mob.mdef) : null,
+          hit: Number.isFinite(Number(mob.hit)) ? Number(mob.hit) : null,
+          flee: Number.isFinite(Number(mob.flee)) ? Number(mob.flee) : null,
+          exp: Number.isFinite(Number(mob.exp)) ? Number(mob.exp) : null,
+          jexp: Number.isFinite(Number(mob.jexp)) ? Number(mob.jexp) : null,
+          armorPct: Number.isFinite(Number(mob.armorPct)) ? Number(mob.armorPct) : null,
+          armorParts: 3,
+          armorBroken: !!mob.broken,
           skills: {},
+          actors: {},
+          actorSkills: {},
         };
-        this.bossEncounters.unshift(b);
-        if (this.bossEncounters.length > 10) this.bossEncounters.pop();
+        // เกมมีบอสที่กำลังสู้ได้ทีละตัว: บอสตัวใหม่แทนการ์ดเดิมทันที
+        this.bossEncounters = [b];
       }
     }
     b.lastAt = t;
+    if (mob.maxHp != null) b.maxHp = Number(mob.maxHp);
+    if (mob.hp != null) b.hp = Number(mob.hp);
+    if (mob.lv) b.lv = Number(mob.lv);
+    if (Array.isArray(mob.atk)) b.atk = [...mob.atk];
+    for (const k of ['def', 'mdef', 'hit', 'flee', 'exp', 'jexp', 'armorPct']) {
+      if (Number.isFinite(Number(mob[k]))) b[k] = Number(mob[k]);
+    }
+    if (mob.armorPct != null) b.armorBroken = !!mob.broken;
+    const metaEl = this.meta.monsters?.[mob.type]?.element;
+    if (metaEl) b.element = metaEl;
     b.dmgDealt += dmgDealt;
     b.dmgTaken += dmgTaken;
     if (skillKey && dmgDealt > 0) b.skills[skillKey] = (b.skills[skillKey] || 0) + dmgDealt;
+    if (actorId && dmgDealt > 0) {
+      b.actors[actorId] = (b.actors[actorId] || 0) + dmgDealt;
+      if (skillKey) {
+        if (!b.actorSkills[actorId]) b.actorSkills[actorId] = {};
+        b.actorSkills[actorId][skillKey] = (b.actorSkills[actorId][skillKey] || 0) + dmgDealt;
+      }
+    }
     if (dead) {
       b.ended = true;
       b.killed = true;
+      b.hp = 0;
       if (this._activeBoss === b) this._activeBoss = null;
     }
   }
@@ -2391,7 +2490,8 @@ export class TelemetryEngine {
           }).sort((a, b) => b.dmg - a.dmg || b.count - a.count),
         }))
         .sort((a, b) => b.dmgTaken - a.dmgTaken || b.dmgDealt - a.dmgDealt),
-      bossEncounters: this.bossEncounters.map((b) => {
+      bossRace: this.bossRace,
+      bossEncounters: this.bossEncounters.filter((b) => b.realBoss).map((b) => {
         const durSec = Math.max(1, (b.lastAt - b.startedAt) / 1000);
         const topSkills = Object.entries(b.skills)
           .sort((x, y) => y[1] - x[1])

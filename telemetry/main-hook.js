@@ -9,6 +9,7 @@
   const BATCH_FLUSH_MS = 250;
   const BATCH_FLUSH_COUNT = 40;
   const SNAP_THROTTLE_MS = 1000;
+  const BOSS_RACE_FETCH_MS = 60000;
   const EL_ENUM = [null, 'fire', 'water', 'wind'];
   const INTERESTING_EVENTS = new Set([
     'combat', 'reward', 'reaction', 's2rune', 's2trap', 'shot',
@@ -35,6 +36,7 @@
   let fallbackBound = false;
   let captureEnabled = false;
   let checkTimer = 0;
+  let bossRaceTimer = 0;
   let fallbackChecks = 0;
 
   const nc = () => window.NC || {};
@@ -61,6 +63,27 @@
     } catch (_) {
       // Ignore transient structured-clone errors
     }
+  }
+
+  function fetchBossRace() {
+    const BR = nc().BossRace;
+    if (!BR || typeof BR.fetch !== 'function') return;
+    Promise.resolve(BR.fetch()).then((data) => {
+      if (!data || !data.ok) return;
+      const NC = nc();
+      for (const b of data.bosses || []) {
+        if (!b) continue;
+        const id = b.mapId || b.map || b.area || '';
+        b.mapName = (NC.areaLabel && NC.areaLabel(id)) || NC.MAPS?.[id]?.name || id;
+      }
+      pushMsg({ kind: 'bossRace', t: Date.now(), data });
+    }).catch(() => {});
+  }
+
+  function startBossRaceFetch() {
+    if (bossRaceTimer) clearInterval(bossRaceTimer);
+    fetchBossRace();
+    bossRaceTimer = setInterval(fetchBossRace, BOSS_RACE_FETCH_MS);
   }
 
   function emitMetaPatch(patch) {
@@ -495,16 +518,40 @@
         },
         monsters: Array.isArray(snap.monsters)
           ? snap.monsters.filter(Boolean).map((m) => {
+              const mobName = m.name || NC.MONSTERS?.[m.type]?.name || '';
+              const elite = !!(m.elite || m.champ ||
+                /ระดับ/.test(mobName) || NC.MONSTERS?.[m.type]?.eliteOf ||
+                /(?:^|_)(?:elite|champ)(?:_|$)/.test(m.type || ''));
               const rec = {
                 id: m.id,
                 type: m.type || '',
                 lv: m.lv || 0,
+                hp: (m.hp != null ? Number(m.hp) : undefined),
+                maxHp: (m.maxHp != null ? Number(m.maxHp) : undefined),
                 dead: m.dead || 0,
-                boss: !!(m.boss || NC.BOSSES?.[m.type]),
-                rootBoss: !!m.rootBoss,
-                storyBoss: !!(m.storyBoss || /^sb_/.test(m.type || '')),
+                boss: !elite && !!(m.boss || NC.BOSSES?.[m.type] || NC.DUNGEON_BOSSES?.[m.type] || NC.STORY_BOSSES?.[m.type]),
+                dungeonBoss: !elite && !!(NC.DUNGEON_BOSSES?.[m.type] || NC.STORY_BOSSES?.[m.type]),
+                rootBoss: !elite && !!m.rootBoss,
+                storyBoss: !elite && !!(m.storyBoss || /^sb_/.test(m.type || '')),
                 dummy: !!m.dummy,
               };
+              // stat sheet for the boss card (snapshot rows only carry HP; fill from the game's monster stats)
+              let st = null;
+              try { st = NC.monsterStats ? NC.monsterStats(m.type, m.lv || 1) : null; } catch (e) { st = null; }
+              const atk = Array.isArray(m.atk) ? m.atk : st?.atk;
+              if (Array.isArray(atk) && atk.length >= 2) rec.atk = [Number(atk[0]) || 0, Number(atk[1]) || 0];
+              for (const k of ['def', 'mdef', 'hit', 'flee', 'exp', 'jexp']) {
+                const v = m[k] != null ? m[k] : st?.[k];
+                if (Number.isFinite(Number(v))) rec[k] = Number(v);
+              }
+              const live = (NC.game?.enemies || []).find((e) => e && !e.dead && (e.id === m.id || e.sid === m.id));
+              if (live) {
+                if (typeof live.brk === 'number') rec.armorPct = Math.max(0, Math.min(100, Math.round((1 - live.brk) * 100)));
+                else if (live.brk && typeof live.brk === 'object' && live.brk.max > 0) {
+                  rec.armorPct = Math.max(0, Math.min(100, Math.round((1 - live.brk.v / live.brk.max) * 100)));
+                }
+                if (live.state === 'broken') rec.broken = true;
+              }
               if (m.poisoned) rec.poisoned = true;
               if (m.frozen) rec.frozen = true;
               if (m.st && typeof m.st === 'object') {
@@ -586,9 +633,14 @@
         clearInterval(checkTimer);
         checkTimer = 0;
       }
+      if (bossRaceTimer) {
+        clearInterval(bossRaceTimer);
+        bossRaceTimer = 0;
+      }
       return;
     }
     resetMetaState();
+    startBossRaceFetch();
     const s2v = nc().OnlineS2?.view;
     if (s2v && !sentMeta.s2) extractS2View(s2v);
     startFallbackCheck();

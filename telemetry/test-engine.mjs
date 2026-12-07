@@ -4,6 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TelemetryEngine, parseSocketedRune, rolledRuneBonusFactor } from './lib/engine.js';
+import { BOSSES, isKnownBoss } from './lib/boss-art.js';
+import { BOSS_DETAILS, BOSS_DETAIL_BY_ID } from './lib/boss-details.js';
+import { WIKI_ITEM_ATLAS } from './lib/wiki-items.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -29,7 +32,7 @@ function seedBaseMeta(eng, clock) {
           blue_l: { price: 22, amt: 250 },
         },
         materials: { mat_boar_tusk: 14, mat_king_crown: 135, mat_vp_silver_leaf: 18 },
-        armourTypeOf: { boar: 'flesh', golem: 'heavy', wolf: 'hide', phantom: 'spirit', boss_dragon: 'heavy' },
+        armourTypeOf: { boar: 'flesh', golem: 'heavy', wolf: 'hide', phantom: 'spirit', bat_king: 'heavy' },
       },
     },
     {
@@ -45,7 +48,8 @@ function seedBaseMeta(eng, clock) {
           boar: { name: 'หมูป่าเขี้ยวตัน', element: 'earth' },
           golem: { name: 'โกเลมหินแดง', element: 'neutral' },
           wolf: { name: 'หมาป่า', element: 'earth' },
-          boss_dragon: { name: 'มังกรลาวา', element: 'fire', boss: true },
+          dusk_beetle: { name: 'ด้วงคาวระดับถึก', element: 'shadow' },
+          bat_king: { name: 'ราชาค้างคาว', element: 'shadow', boss: true },
         },
         items: { bw_honeycomb: { name: 'ธนูรวงผึ้ง', slot: 'weapon', element: null } },
         maps: { canyon: { name: 'ผาหินแดง', lvText: 'Lv 60-72', minLv: 60, maxLv: 72 } },
@@ -104,7 +108,7 @@ function snapFrame(eng, clock, overrides = {}) {
     monsters: [
       { id: 'm1', type: 'boar', lv: 36, hp: 1000, maxHp: 1000, dead: 0 },
       { id: 'm2', type: 'golem', lv: 40, hp: 3000, maxHp: 3000, dead: 0 },
-      { id: 'b1', type: 'boss_dragon', lv: 45, hp: 50000, maxHp: 50000, dead: 0, boss: true },
+      { id: 'b1', type: 'bat_king', lv: 45, hp: 50000, maxHp: 50000, dead: 0, boss: true },
     ],
     players: [{ id: 'ally-2', name: 'พระเพื่อน', job: 'bishop', lv: 34 }],
     loot: [],
@@ -269,6 +273,100 @@ test('armour, monster TTK, boss split, economy S2, dry streak, party DPS, A/B co
   const csv = eng.exportCSV();
   assert.ok(csv.includes('RuneProc'));
   assert.ok(csv.includes('RuneMod'));
+});
+
+test('elite/ระดับถึก monster never opens a boss encounter', () => {
+  const clock = makeClock();
+  const eng = new TelemetryEngine({ tabId: 8, now: clock });
+  seedBaseMeta(eng, clock);
+  snapFrame(eng, clock, {
+    monsters: [
+      { id: 'e1', type: 'dusk_beetle', lv: 12, hp: 1238, maxHp: 1238, dead: 0, boss: true },
+    ],
+  });
+  eng.recordEvent({ type: 'combat', sourceId: 'hero-1', targetId: 'e1', skillId: 'rg_piercer', damage: 1238, dead: true });
+  const s = eng.getSummary(clock.get());
+  assert.equal(s.bossEncounters.length, 0);
+  assert.equal(s.monsters.find((m) => m.type === 'dusk_beetle')?.kills, 1);
+});
+
+test('a new boss replaces the previous boss encounter card', () => {
+  const clock = makeClock();
+  const eng = new TelemetryEngine({ tabId: 11, now: clock });
+  seedBaseMeta(eng, clock);
+  snapFrame(eng, clock, {
+    monsters: [{ id: 'b1', type: 'bat_king', lv: 45, hp: 50000, maxHp: 50000, dead: 0, boss: true }],
+  });
+  eng.recordEvent({ type: 'combat', sourceId: 'hero-1', targetId: 'b1', skillId: 'rg_piercer', damage: 50000, dead: true });
+  assert.equal(eng.getSummary(clock.get()).bossEncounters.length, 1);
+  assert.equal(eng.getSummary(clock.get()).bossEncounters[0].killed, true);
+
+  clock.advance(5000);
+  snapFrame(eng, clock, {
+    monsters: [{ id: 'b2', type: 'bat_king', lv: 45, hp: 50000, maxHp: 50000, dead: 0, boss: true }],
+  });
+  eng.recordEvent({ type: 'combat', sourceId: 'hero-1', targetId: 'b2', skillId: 'rg_piercer', damage: 1200, dead: false });
+  const s = eng.getSummary(clock.get());
+  assert.equal(s.bossEncounters.length, 1);
+  assert.equal(s.bossEncounters[0].id, 'b2');
+  assert.equal(s.bossEncounters[0].killed, false);
+});
+
+test('boss-flagged minions that are not real bosses never open a boss encounter', () => {
+  const clock = makeClock();
+  const eng = new TelemetryEngine({ tabId: 10, now: clock });
+  seedBaseMeta(eng, clock);
+  snapFrame(eng, clock, {
+    monsters: [
+      { id: 'bat1', type: 'bat', lv: 11, hp: 865, maxHp: 865, dead: 0, boss: true },
+    ],
+  });
+  eng.recordEvent({ type: 'combat', sourceId: 'hero-1', targetId: 'bat1', skillId: 'rg_piercer', damage: 865, dead: true });
+  const s = eng.getSummary(clock.get());
+  assert.equal(s.bossEncounters.length, 0);
+  assert.equal(s.monsters.find((m) => m.type === 'bat')?.kills, 1);
+});
+
+test('boss wiki data covers every race boss and only real bosses are known', () => {
+  assert.equal(BOSSES.length, 52);
+  assert.equal(BOSS_DETAILS.length, 52);
+  for (const [id] of BOSSES) assert.ok(BOSS_DETAIL_BY_ID.has(id), `${id} has wiki detail`);
+  assert.equal(isKnownBoss('bat'), false);
+  assert.equal(isKnownBoss('ค้างคาวดึกดำ'), false);
+  assert.equal(isKnownBoss('bat_king'), true);
+  assert.equal(isKnownBoss('ราชาค้างคาว'), true);
+  assert.ok(BOSS_DETAIL_BY_ID.get('lyria').drops.length > 0);
+});
+
+test('every boss equipment drop has a wiki item icon', () => {
+  assert.ok(fs.existsSync(path.join(HERE, 'assets/wiki_items.webp')));
+  const equip = BOSS_DETAILS.flatMap((b) => b.drops).filter((d) => d.k !== 'item');
+  assert.ok(equip.length > 0);
+  for (const d of equip) assert.ok(WIKI_ITEM_ATLAS.index[d.id] != null, `${d.id} has icon`);
+  const max = Math.max(...Object.values(WIKI_ITEM_ATLAS.index));
+  assert.ok(max < WIKI_ITEM_ATLAS.cols * 37);
+});
+
+test('boss race schedule is kept in the summary for the boss tab', () => {
+  const clock = makeClock();
+  const eng = new TelemetryEngine({ tabId: 9, now: clock });
+  seedBaseMeta(eng, clock);
+  snapFrame(eng, clock, {
+    monsters: [{ id: 'b1', type: 'bat_king', lv: 45, hp: 50000, maxHp: 50000, dead: 0, boss: true }],
+  });
+  eng.ingestBatch([{
+    kind: 'bossRace',
+    t: clock.get(),
+    data: {
+      ok: true, on: true, gapMinutes: [60, 120], roundMinutes: 30, weights: [0.6, 0.25, 0.15],
+      bosses: [{ key: 'bat_king', name: 'ราชาค้างคาว', lv: 45, mapId: 'canyon', mapName: 'ผาหินแดง', live: false, next: clock.get() + 3600000, end: 0 }],
+    },
+  }]);
+  const s = eng.getSummary(clock.get());
+  assert.equal(s.bossRace.on, true);
+  assert.equal(s.bossRace.bosses.length, 1);
+  assert.equal(s.bossRace.bosses[0].mapName, 'ผาหินแดง');
+  assert.equal(s.bossRace.bosses[0].next, clock.get() + 3600000);
 });
 
 test('zero in-game DOM injection in main-hook.js', () => {
