@@ -4806,66 +4806,93 @@ function openProcessWindow() {
   const html = `<!doctype html><html lang="th"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"><title>Task Manager · NightCamp Dual</title>
   <style>
     *{box-sizing:border-box;margin:0;padding:0}
-    body{background:#0b111d;color:#e6ecf8;font:13px/1.5 system-ui,sans-serif;padding:16px;overflow:hidden;display:flex;flex-direction:column;height:100vh}
-    .head,.stats,.bar-chart{flex:none}
-    .table-wrap{flex:1 1 auto;min-height:0;overflow:auto;border:1px solid #273043;border-radius:8px}
-    .head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
-    h1{font-size:18px;color:#ffcb73;font-weight:700}
-    .sub{color:#93a1ba;font-size:11.5px;margin-top:2px}
-    .stats{display:flex;gap:16px;margin-bottom:12px}
-    .stat{background:#101725;border:1px solid #273043;border-radius:8px;padding:8px 14px;flex:1}
-    .stat-label{color:#93a1ba;font-size:10px;text-transform:uppercase;letter-spacing:.5px}
-    .stat-value{font-size:20px;font-weight:700;margin-top:2px}
-    .stat-value.ram{color:#a7f3d0}
-    .stat-value.cpu{color:#ffcb73}
-    .stat-value.proc{color:#8fe8ff}
-    .bar-chart{display:flex;align-items:flex-end;gap:2px;height:60px;margin-bottom:12px;padding:0 2px}
-    .bar-col{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0}
-    .bar-fill{width:100%;border-radius:3px 3px 0 0;transition:height .3s ease;min-height:2px}
+    :root{color-scheme:dark;--bg:#080b12;--panel:#0f1623;--line:#223049;--text:#e8eefb;--muted:#8fa0b8;--gold:#ffd184;--green:#4ade80;--cyan:#67e8f9;--red:#fb7185}
+    body{background:radial-gradient(1100px 420px at 10% -20%,rgba(255,209,132,.10),transparent 60%),radial-gradient(800px 360px at 105% -10%,rgba(34,211,238,.08),transparent 55%),var(--bg);color:var(--text);font:13px/1.5 "Segoe UI",system-ui,sans-serif;padding:18px;overflow:hidden;display:flex;flex-direction:column;height:100vh}
+    .head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:14px;flex:none}
+    .eyebrow{font-size:9.5px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--gold);opacity:.9;margin-bottom:3px}
+    h1{font-size:21px;line-height:1.2;font-weight:800;letter-spacing:.2px}
+    .sub{color:var(--muted);font-size:11.5px;margin-top:5px;max-width:720px}
+    .live{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;border:1px solid rgba(74,222,128,.35);background:rgba(74,222,128,.08);color:var(--green);font-size:10.5px;font-weight:700;white-space:nowrap;flex:none}
+    .live::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;box-shadow:0 0 8px currentColor}
+    .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:10px;flex:none}
+    .stat{position:relative;overflow:hidden;padding:10px 13px 11px;border:1px solid var(--line);border-radius:10px;background:linear-gradient(180deg,rgba(18,28,44,.9),rgba(12,19,31,.95))}
+    .stat::before{content:"";position:absolute;inset:0 auto 0 0;width:2px;background:linear-gradient(180deg,var(--cyan),transparent);opacity:.65}
+    .stat-label{color:var(--muted);font-size:9.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+    .stat-value{font-family:ui-monospace,Consolas,monospace;font-size:21px;font-weight:700;margin-top:2px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+    .stat-value.ram{color:#86efac}
+    .stat-value.cpu{color:var(--gold)}
+    .stat-value.proc{color:var(--cyan)}
+    .stat-note{color:#6f8098;font-size:10px;margin-top:1px}
+    .chart-card{flex:none;margin-bottom:10px;padding:9px 12px 8px;border:1px solid var(--line);border-radius:10px;background:rgba(15,22,35,.72)}
+    .chart-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.07em;font-weight:700}
+    .bar-chart{display:flex;align-items:flex-end;gap:3px;height:68px;padding:0 2px}
+    .bar-col{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0}
+    .bar-fill{width:100%;border-radius:3px 3px 0 0;transition:height .3s ease;min-height:2px;opacity:.9}
     .bar-label{font-size:8px;color:#6b7a94;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;text-align:center}
-    table{width:100%;border-collapse:collapse;border:1px solid #273043;border-radius:8px;overflow:hidden}
-    th,td{padding:7px 9px;border-bottom:1px solid #1d2635;text-align:left;font-size:12px}
-    th{background:#101725;color:#ffcb73;font-size:10.5px;position:sticky;top:0;cursor:pointer;user-select:none}
-    th:hover{background:#1a2740}
-    th .sort{margin-left:4px;opacity:.5}
+    .table-wrap{flex:1 1 auto;min-height:0;overflow:auto;border:1px solid var(--line);border-radius:10px;background:rgba(15,22,35,.72)}
+    table{width:100%;border-collapse:separate;border-spacing:0}
+    th,td{padding:7px 10px;border-bottom:1px solid rgba(34,48,73,.6);text-align:left;font-size:12px}
+    th{background:rgba(15,22,35,.97);color:var(--muted);font-size:9.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;position:sticky;top:0;cursor:pointer;user-select:none;white-space:nowrap}
+    th:hover{color:var(--text);background:#172235}
+    th .sort{margin-left:4px;opacity:.45}
+    th.sorted{color:var(--gold)}
     th.sorted .sort{opacity:1}
     td:nth-child(2),td:nth-child(3),td:nth-child(4){white-space:nowrap;font-variant-numeric:tabular-nums;text-align:right}
+    tbody tr:nth-child(even) td{background:rgba(255,255,255,.012)}
+    tbody tr:hover td{background:rgba(56,189,248,.055)}
     tr:last-child td{border-bottom:0}
-    tr:hover td{background:#121c2d}
-    .type-badge{display:inline-block;padding:1px 6px;border-radius:4px;font-size:9.5px;font-weight:600}
-    .type-badge.game{background:#1a3a2a;color:#3ddc97}
-    .type-badge.header{background:#1a2a3a;color:#8fe8ff}
-    .type-badge.tool{background:#2a1a3a;color:#c4a9ff}
-    .type-badge.gpu{background:#3a2a1a;color:#ffcb73}
-    .type-badge.main{background:#3a1a1a;color:#ff7a7a}
-    .type-badge.util{background:#1a1a2a;color:#93a1ba}
-    .mem-bar{height:4px;border-radius:2px;background:#1d2635;margin-top:3px;overflow:hidden}
+    .type-badge{display:inline-block;padding:1px 6px;border-radius:5px;font-size:9px;font-weight:700;letter-spacing:.02em}
+    .type-badge.game{background:rgba(74,222,128,.12);color:#86efac}
+    .type-badge.header{background:rgba(103,232,249,.12);color:#a5f3fc}
+    .type-badge.tool{background:rgba(192,132,252,.14);color:#d8b4fe}
+    .type-badge.gpu{background:rgba(255,209,132,.14);color:var(--gold)}
+    .type-badge.main{background:rgba(251,113,133,.14);color:#fda4af}
+    .type-badge.util{background:rgba(143,160,184,.14);color:#cbd5e1}
+    .mem-bar{height:4px;border-radius:2px;background:#1a2436;margin-top:3px;overflow:hidden}
     .mem-bar-fill{height:100%;border-radius:2px;transition:width .3s ease}
     .refresh-row{display:flex;justify-content:space-between;align-items:center;margin-top:10px;flex:none;gap:8px;flex-wrap:wrap}
-    button{padding:6px 14px;border-radius:6px;border:1px solid #61749a;background:#1a2740;color:#e6ecf8;cursor:pointer;font-size:12px}
-    button:hover{background:#243656}
+    .auto{display:inline-flex;align-items:center;gap:5px;color:var(--muted);font-size:10.5px}
+    .auto input{accent-color:var(--gold)}
+    .updated{color:#6f8098;font-size:10px;margin-left:4px}
+    button{padding:6px 13px;border-radius:7px;border:1px solid #3b4c6b;background:#16233a;color:var(--text);cursor:pointer;font-size:11.5px;font-weight:600;transition:background .15s,border-color .15s}
+    button:hover{background:#1f3150;border-color:#5b729a}
     button:active{transform:translateY(1px)}
-    .auto{color:#93a1ba;font-size:10.5px}
-    .auto input{margin-right:4px;accent-color:#ffcb73}
+    button.primary{background:rgba(255,209,132,.12);border-color:rgba(255,209,132,.45);color:var(--gold)}
+    button.primary:hover{background:rgba(255,209,132,.2)}
+    button:focus-visible,th:focus-visible{outline:2px solid rgba(255,209,132,.7);outline-offset:2px}
+    button:disabled{opacity:.55;cursor:default}
+    @media (prefers-reduced-motion: reduce){*{transition:none!important}}
+    @media (max-width:620px){.stats{grid-template-columns:1fr}.head{flex-direction:column}.live{align-self:flex-start}}
   </style></head><body>
   <div class="head">
-    <div><h1>Task Manager</h1><div class="sub">ทุกแถวใน Windows Task Manager ชื่อ “NightCamp Dual” — ตารางนี้บอกว่าแถวไหนคืออะไร · หลับ/Night Mode ลด CPU/GPU แต่ไม่คืน RAM — ปิดจอเพื่อคืนแรม</div></div>
+    <div>
+      <div class="eyebrow">NightCamp Dual · System Monitor</div>
+      <h1>Task Manager</h1>
+      <div class="sub">ทุกแถวใน Windows Task Manager ชื่อ “NightCamp Dual” — ตารางนี้บอกว่าแถวไหนคืออะไร · หลับ/Night Mode ลด CPU/GPU แต่ไม่คืน RAM — ปิดจอเพื่อคืนแรม</div>
+    </div>
+    <span class="live">Live · อัปเดตทุก 2 วินาที</span>
   </div>
   <div class="stats">
-    <div class="stat"><div class="stat-label">RAM รวม</div><div class="stat-value ram" id="totalRam">${total} MB</div></div>
-    <div class="stat"><div class="stat-label">CPU รวม</div><div class="stat-value cpu" id="totalCpu">${totalCpu}%</div></div>
-    <div class="stat"><div class="stat-label">Process</div><div class="stat-value proc" id="procCount">${list.length}</div></div>
+    <div class="stat"><div class="stat-label">RAM รวม</div><div class="stat-value ram" id="totalRam">${total} MB</div><div class="stat-note">working set ของทุก process</div></div>
+    <div class="stat"><div class="stat-label">CPU รวม</div><div class="stat-value cpu" id="totalCpu">${totalCpu}%</div><div class="stat-note">ใช้งานเฉลี่ยทั้งแอป</div></div>
+    <div class="stat"><div class="stat-label">Process</div><div class="stat-value proc" id="procCount">${list.length}</div><div class="stat-note">process ที่กำลังทำงาน</div></div>
   </div>
-  <div class="bar-chart" id="barChart"></div>
+  <div class="chart-card">
+    <div class="chart-head"><span>RAM ตาม process</span><span>สูงสุด = 100%</span></div>
+    <div class="bar-chart" id="barChart"></div>
+  </div>
   <div class="table-wrap"><table><thead><tr>
-    <th onclick="sortBy('label')">Process <span class="sort" id="sort-label">↕</span></th>
-    <th onclick="sortBy('pid')">PID <span class="sort" id="sort-pid">↕</span></th>
-    <th onclick="sortBy('memoryMB')">RAM <span class="sort" id="sort-memoryMB">↕</span></th>
-    <th onclick="sortBy('cpu')">CPU <span class="sort" id="sort-cpu">↕</span></th>
+    <th data-sort="label" tabindex="0" role="button" aria-label="เรียงตามชื่อ process" onclick="sortBy('label')">Process <span class="sort" id="sort-label">↕</span></th>
+    <th data-sort="pid" tabindex="0" role="button" aria-label="เรียงตาม PID" onclick="sortBy('pid')">PID <span class="sort" id="sort-pid">↕</span></th>
+    <th data-sort="memoryMB" tabindex="0" role="button" aria-label="เรียงตาม RAM" onclick="sortBy('memoryMB')">RAM <span class="sort" id="sort-memoryMB">↕</span></th>
+    <th data-sort="cpu" tabindex="0" role="button" aria-label="เรียงตาม CPU" onclick="sortBy('cpu')">CPU <span class="sort" id="sort-cpu">↕</span></th>
   </tr></thead><tbody id="tbody"></tbody></table></div>
   <div class="refresh-row">
-    <label class="auto"><input type="checkbox" id="autoRefresh" checked> อัปเดตอัตโนมัติทุก 2 วินาที</label>
-    <div style="display:flex;gap:6px"><button id="btnClearCache">ล้างแคช</button><button id="btnRefresh">รีเฟรช</button><button onclick="window.close()">ปิด</button></div>
+    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+      <label class="auto"><input type="checkbox" id="autoRefresh" checked> อัปเดตอัตโนมัติทุก 2 วินาที</label>
+      <span class="updated" id="updatedAt">—</span>
+    </div>
+    <div style="display:flex;gap:6px"><button id="btnClearCache">ล้างแคช</button><button class="primary" id="btnRefresh">รีเฟรช</button><button onclick="window.close()">ปิด</button></div>
   </div>
   <script>
     let data = ${JSON.stringify(list)};
@@ -4888,7 +4915,7 @@ function openProcessWindow() {
       document.getElementById('tbody').innerHTML = sorted.map(e => {
         const t = typeOf(e.label);
         const pct = Math.round(e.memoryMB / totalMem * 100);
-        return '<tr><td><span class="type-badge '+t+'">'+typeLabel(t)+'</span> '+e.label+'</td><td>'+e.pid+'</td><td>'+e.memoryMB+' MB<div class="mem-bar"><div class="mem-bar-fill" style="width:'+pct+'%;background:'+(pct>40?'#ff5d73':pct>20?'#ffcb73':'#3ddc97')+'"></div></div></td><td>'+e.cpu+'%</td></tr>';
+        return '<tr><td><span class="type-badge '+t+'">'+typeLabel(t)+'</span> '+e.label+'</td><td>'+e.pid+'</td><td>'+e.memoryMB+' MB<div class="mem-bar"><div class="mem-bar-fill" style="width:'+pct+'%;background:'+(pct>40?'#fb7185':pct>20?'#ffd184':'#4ade80')+'"></div></div></td><td>'+e.cpu+'%</td></tr>';
       }).join('');
       document.getElementById('totalRam').textContent = data.reduce((s,e)=>s+e.memoryMB,0)+' MB';
       document.getElementById('totalCpu').textContent = data.reduce((s,e)=>s+e.cpu,0).toFixed(1)+'%';
@@ -4896,9 +4923,9 @@ function openProcessWindow() {
       // bar chart
       const maxMem = Math.max(...data.map(e=>e.memoryMB),1);
       document.getElementById('barChart').innerHTML = sorted.map(e => {
-        const h = Math.max(2, Math.round(e.memoryMB/maxMem*56));
+        const h = Math.max(2, Math.round(e.memoryMB/maxMem*52));
         const t = typeOf(e.label);
-        const colors = {game:'#3ddc97',header:'#8fe8ff',tool:'#c4a9ff',gpu:'#ffcb73',main:'#ff7a7a',util:'#93a1ba'};
+        const colors = {game:'#4ade80',header:'#67e8f9',tool:'#c084fc',gpu:'#ffd184',main:'#fb7185',util:'#94a3b8'};
         return '<div class="bar-col"><div class="bar-fill" style="height:'+h+'px;background:'+(colors[t]||'#93a1ba')+'"></div><div class="bar-label">'+e.label.replace(/[^ก-๙a-zA-Z0-9]/g,'').slice(0,6)+'</div></div>';
       }).join('');
       // sort indicators
@@ -4915,7 +4942,7 @@ function openProcessWindow() {
     async function refreshData() {
       try {
         const fresh = await window.processApi.refresh();
-        if (fresh && Array.isArray(fresh)) { data = fresh; render(); }
+        if (fresh && Array.isArray(fresh)) { data = fresh; render(); stamp(); }
       } catch(e){}
     }
     function startAuto() {
@@ -4935,8 +4962,18 @@ function openProcessWindow() {
       btn.textContent = 'ล้างแคช';
       btn.disabled = false;
     });
+    const updatedEl = document.getElementById('updatedAt');
+    function stamp() {
+      if (updatedEl) updatedEl.textContent = 'อัปเดตล่าสุด ' + new Date().toLocaleTimeString('th-TH');
+    }
+    document.querySelectorAll('th[data-sort]').forEach(th => {
+      th.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); sortBy(th.dataset.sort); }
+      });
+    });
     startAuto();
     render();
+    stamp();
   </script>
   </body></html>`;
   processWindow = new BrowserWindow({

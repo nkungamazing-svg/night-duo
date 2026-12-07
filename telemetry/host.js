@@ -804,6 +804,30 @@ function farmTickSlot(index, s) {
   const netProfit = Number.isFinite(Number(s.econ?.netProfit)) ? Number(s.econ.netProfit) : coinsDelta;
   const map = (s.map && typeof s.map === 'object') ? (s.map.name || '\u2014') : (s.map || s.mapName || '\u2014');
 
+  // 10-minute counter is independent of the main lap. If farm tracking is already
+  // running but the counter is missing (cleared history, restored state from an
+  // older build, or an incomplete current lap) start it right away and notify the
+  // panel. Without the broadcast the farm tab stays on "รอเริ่มนับ" forever.
+  if (f.running) {
+    if (!tm.current || !Number.isFinite(Number(tm.current.startTime))) {
+      const lastNum = tm.laps.length ? Number(tm.laps[tm.laps.length - 1].lapNumber) || 0 : 0;
+      const nextNum = Math.max(lastNum, Number(tm.current?.lapNumber) || 0, Number(tm.lapNumber) || 0) + 1;
+      tm.lapNumber = nextNum;
+      tm.current = {
+        lapNumber: nextNum,
+        map,
+        startWeight: loadPct,
+        startCoinsDelta: coinsDelta,
+        startNetProfit: netProfit,
+        startTime: Date.now(),
+      };
+      saveFarmFile();
+      broadcastFarm(index);
+    }
+  } else if (tm.current) {
+    tm.current = null;
+  }
+
   if (!f.running) {
     const dmg = Number(s.kpis?.totalDmgDealt || s.totalDmgDealt || 0);
     const combatMs = Number(s.activeCombatMs || 0);

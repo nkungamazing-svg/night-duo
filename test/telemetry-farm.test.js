@@ -191,6 +191,59 @@ test('farm: 10-min counts net profit without selling', async () => {
   }
 });
 
+test('farm: 10-min counter restarts after clearing history', async () => {
+  const { slot } = makeSlot(11);
+  host.init({ getSlots: () => [slot] });
+  host._ensureEntry(11);
+  const sender = {
+    id: 1002,
+    isDestroyed: () => false,
+    sent: [],
+    send(channel, msg) { this.sent.push([channel, msg]); },
+  };
+  const origNow = Date.now;
+  let t = origNow();
+  Date.now = () => t;
+  try {
+    host._farmTickSlot(11, summary({ kpis: { totalDmgDealt: 100 }, activeCombatMs: 500, econ: { coinsDelta: 1000, netProfit: 1000 } }));
+    await host.handleCommand(sender, { cmd: 'farmClearTen', tabId: 11 });
+    const e = host._ensureEntry(11);
+    assert.equal(e.farm.tenMin.current, null);
+    sender.sent.length = 0;
+    t += 2000;
+    host._farmTickSlot(11, summary({ kpis: { totalDmgDealt: 100 }, activeCombatMs: 500, econ: { coinsDelta: 1000, netProfit: 1000 } }));
+    assert.ok(e.farm.tenMin.current, '10-min counter should restart on the next tick');
+    assert.ok(Number.isFinite(e.farm.tenMin.current.startTime));
+    const farmMsgs = sender.sent
+      .filter(([channel, msg]) => channel === 'telemetry:panel:msg' && msg && msg.type === 'farm')
+      .map(([, msg]) => msg);
+    assert.ok(farmMsgs.length >= 1, 'panel should receive the restarted counter');
+    assert.ok(farmMsgs[farmMsgs.length - 1].farm.tenMin.current, 'farm message should include the live counter');
+  } finally {
+    Date.now = origNow;
+  }
+});
+
+test('farm: 10-min counter starts when the main round state is incomplete', async () => {
+  const { slot } = makeSlot(12);
+  host.init({ getSlots: () => [slot] });
+  host._ensureEntry(12);
+  const e = host._ensureEntry(12);
+  e.farm.running = true;
+  e.farm.current = null;
+  e.farm.tenMin.current = null;
+  const origNow = Date.now;
+  let t = origNow();
+  Date.now = () => t;
+  try {
+    host._farmTickSlot(12, summary({ kpis: { totalDmgDealt: 100 }, activeCombatMs: 500, econ: { coinsDelta: 1000, netProfit: 1000 } }));
+    assert.ok(e.farm.tenMin.current, '10-min counter should not depend on a complete main lap');
+    assert.equal(e.farm.tenMin.current.startTime, t);
+  } finally {
+    Date.now = origNow;
+  }
+});
+
 test('farm: farmClearTen clears only 10-min history', async () => {
   const { slot } = makeSlot(10);
   host.init({ getSlots: () => [slot] });

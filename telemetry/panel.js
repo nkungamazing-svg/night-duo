@@ -519,12 +519,14 @@ function renderCaptureControls() {
 
   const btn = $('btnToggleCapture');
   btn.disabled = !hasTabs;
+  const stopIcon = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" /></svg>';
+  const playIcon = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><polygon points="7 4 20 12 7 20" fill="currentColor" /></svg>';
   if (enabled) {
-    btn.textContent = '⏹ ปิด';
+    btn.innerHTML = stopIcon + 'ปิด';
     btn.className = 'btn stop-btn';
     btn.title = 'หยุดเก็บข้อมูลแท็บนี้';
   } else {
-    btn.textContent = '▶ เปิด';
+    btn.innerHTML = playIcon + 'เปิด';
     btn.className = 'btn start-btn';
     btn.title = 'เปิดเก็บข้อมูลแท็บที่เลือก';
   }

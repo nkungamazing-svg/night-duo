@@ -1,4 +1,4 @@
-# NightCamp Dual v2.2.3 (MarshmallowCamp)
+# NightCamp Dual v2.2.4 (MarshmallowCamp)
 
 โปรแกรมเดสก์ท็อป Windows สำหรับเปิดเกม **NightCamp** พร้อมกันสูงสุด 3 จอ
 แต่ละจอแยก Session จริง ล็อกอินคนละไอดีได้ พร้อม Night Mode, ตัววัด RAM, วิกิ,
@@ -28,6 +28,13 @@
 - ข้อมูลล็อกอินเก็บใน Chromium profile บนเครื่องผู้ใช้ ไม่ได้ส่งไปที่อื่น
 
 ---
+
+## ฟีเจอร์ใน v2.2.4
+
+### ใหม่ใน v2.2.4
+- **UI 5 ส่วนดูโปรขึ้น**: ปรับหน้าเทเลเมทรี, คู่มือ, หน้าว่าง, Night Mode และ Task Manager ให้อ่านง่ายขึ้น คงธีม dark/gold
+- **ตัวติดตั้งมีภาพ Sidebar**: เพิ่มภาพประกอบในหน้าติดตั้ง/ถอนการติดตั้ง
+- **แก้บั๊กฟาร์ม 10 นาทีไม่เริ่มนับ**: หลังล้างประวัติ 10 นาที ตัวนับเริ่มเดินทันที
 
 ## ฟีเจอร์ใน v2.2.3
 
@@ -280,7 +287,7 @@ node tools/night-mode-test.js --baseline=10 --night=60 --interval=15
 npm run build:installer
 ```
 
-ได้ไฟล์ใน `dist/` เช่น `NightCamp Dual Setup 2.2.3.exe` และ `latest.yml`
+ได้ไฟล์ใน `dist/` เช่น `NightCamp Dual Setup 2.2.4.exe` และ `latest.yml`
 
 ถ้าต้องการ build + อัปโหลด GitHub Release ในคำสั่งเดียว:
 
