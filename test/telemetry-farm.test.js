@@ -152,3 +152,63 @@ test('farm: import migrates laps when empty', async () => {
   assert.equal(e2.farm.laps.length, 1);
   assert.equal(e2.farm.laps[0].id, 'x');
 });
+
+test('farm: 10-min aggregation records a lap after 10 minutes', async () => {
+  const { slot } = makeSlot(8);
+  host.init({ getSlots: () => [slot] });
+  host._ensureEntry(8);
+  const origNow = Date.now;
+  let t = origNow();
+  Date.now = () => t;
+  try {
+    host._farmTickSlot(8, summary({ kpis: { totalDmgDealt: 100 }, activeCombatMs: 500, hero: { loadPct: 80 }, econ: { coinsDelta: 1000 } }));
+    t += 10 * 60 * 1000 + 1000;
+    host._farmTickSlot(8, summary({ kpis: { totalDmgDealt: 100 }, activeCombatMs: 500, hero: { loadPct: 70 }, econ: { coinsDelta: 1500 } }));
+    const e = host._ensureEntry(8);
+    assert.equal(e.farm.tenMin.laps.length, 1);
+    assert.equal(e.farm.tenMin.laps[0].goldGained, 500);
+  } finally {
+    Date.now = origNow;
+  }
+});
+
+test('farm: 10-min counts net profit without selling', async () => {
+  const { slot } = makeSlot(9);
+  host.init({ getSlots: () => [slot] });
+  host._ensureEntry(9);
+  const origNow = Date.now;
+  let t = origNow();
+  Date.now = () => t;
+  try {
+    host._farmTickSlot(9, summary({ kpis: { totalDmgDealt: 100 }, activeCombatMs: 500, hero: { loadPct: 80 }, econ: { coinsDelta: 0, netProfit: 0 } }));
+    t += 10 * 60 * 1000 + 1000;
+    host._farmTickSlot(9, summary({ kpis: { totalDmgDealt: 100 }, activeCombatMs: 500, hero: { loadPct: 70 }, econ: { coinsDelta: 0, netProfit: 4200 } }));
+    const e = host._ensureEntry(9);
+    assert.equal(e.farm.tenMin.laps.length, 1);
+    assert.equal(e.farm.tenMin.laps[0].goldGained, 4200);
+  } finally {
+    Date.now = origNow;
+  }
+});
+
+test('farm: farmClearTen clears only 10-min history', async () => {
+  const { slot } = makeSlot(10);
+  host.init({ getSlots: () => [slot] });
+  host._ensureEntry(10);
+  const origNow = Date.now;
+  let t = origNow();
+  Date.now = () => t;
+  try {
+    host._farmTickSlot(10, summary({ kpis: { totalDmgDealt: 100 }, activeCombatMs: 500, hero: { loadPct: 80 }, econ: { coinsDelta: 1000, netProfit: 1000 } }));
+    t += 10 * 60 * 1000 + 1000;
+    host._farmTickSlot(10, summary({ kpis: { totalDmgDealt: 100 }, activeCombatMs: 500, hero: { loadPct: 70 }, econ: { coinsDelta: 1000, netProfit: 5200 } }));
+    const e = host._ensureEntry(10);
+    assert.equal(e.farm.tenMin.laps.length, 1);
+    const sender = { id: 1001, isDestroyed: () => false, send: () => {} };
+    await host.handleCommand(sender, { cmd: 'farmClearTen', tabId: 10 });
+    assert.equal(e.farm.tenMin.laps.length, 0);
+    assert.equal(e.farm.tenMin.current, null);
+  } finally {
+    Date.now = origNow;
+  }
+});

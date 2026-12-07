@@ -757,3 +757,22 @@ test('elemental reactions (all 3 wire paths, both event orderings, 7-source sum 
   assert.ok(eng._pendingReactions.length <= 16);
   assert.ok(eng._lastDirectHitByTarget.size <= 400);
 });
+
+test('snapshot death transition increments deaths (self + party)', () => {
+  const clock = makeClock();
+  const eng = new TelemetryEngine(clock);
+  seedBaseMeta(eng, clock);
+  snapFrame(eng, clock);
+  // self dies
+  snapFrame(eng, clock, { self: { dead: 1 } });
+  assert.equal(eng.deaths, 1, 'self death should be counted');
+  // still dead -> no double count
+  snapFrame(eng, clock, { self: { dead: 1 } });
+  assert.equal(eng.deaths, 1, 'no double count while dead');
+  // revive
+  snapFrame(eng, clock, { self: { dead: 0 } });
+  assert.equal(eng.actors['hero-1'].revives, 1, 'self revive should be counted');
+  // party member dies
+  snapFrame(eng, clock, { players: [{ id: 'ally-2', name: 'พระเพื่อน', job: 'bishop', lv: 34, dead: 1 }] });
+  assert.equal(eng.actors['ally-2'].deaths, 1, 'party death should be counted');
+});

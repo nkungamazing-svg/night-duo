@@ -472,6 +472,8 @@ export class TelemetryEngine {
     this.luckyDodges = 0;
     this.deaths = 0;
     this.healTotal = 0;
+    this._prevDead = { self: false, players: new Map() };
+    this._prevDead = { self: false, players: new Map() };
 
     this.castPushCount = 0;
     this.castCancelCount = 0;
@@ -884,6 +886,7 @@ export class TelemetryEngine {
       this._countedKills = new Map();
       this._firstHitByTarget = new Map();
       this._aliveMobIds = new Set();
+      this._prevDead = { self: false, players: new Map() };
     }
     this.isNight = !!snap.isNight;
     if (snap.activeElement) this.activeElement = snap.activeElement;
@@ -975,6 +978,33 @@ export class TelemetryEngine {
     const partyMemberIds = new Set((s.party?.members || []).map((m) => m.id));
     this.partyThread = !!(s.meters?.ptThread > 0);
     if (s.party && typeof s.party === 'object') this.partyInfo = s.party;
+
+    // Track player deaths/revives via snapshot transitions (fallback when game doesn't send ev.dead)
+    const selfDead = !!(s.dead > 0);
+    const prevSelfDead = !!this._prevDead.self;
+    if (selfDead && !prevSelfDead && this._heroId) {
+      this.deaths = (this.deaths || 0) + 1;
+      const act = this._ensureActor(this._heroId, now);
+      act.deaths = (act.deaths || 0) + 1;
+      this._addLog(now, 'taken', 'ตัวละครตาย', '', 0, false, null, null, null);
+    }
+    if (!selfDead && prevSelfDead && this._heroId) {
+      const act = this._ensureActor(this._heroId, now);
+      act.revives = (act.revives || 0) + 1;
+    }
+    const currPlayerDead = new Map();
+    if (Array.isArray(players) && players.length) {
+      for (const pl of players) {
+        if (!pl || !pl.id) continue;
+        const dead = !!(pl.dead > 0);
+        currPlayerDead.set(pl.id, dead);
+        const prev = this._prevDead.players.get(pl.id);
+        if (dead && !prev) this._recordActorDeath(pl.id, now);
+        if (!dead && prev) this._recordActorRevive(pl.id, now);
+      }
+      this._prevDead.players = currPlayerDead;
+    }
+    this._prevDead.self = selfDead;
 
     const matsNow = s.mats || {};
     if (!this._baselineReady) {

@@ -167,7 +167,8 @@ function ensureEntry(index) {
       prevDmg: Number(_savedFarm.prevDmg) || 0,
       prevCombat: Number(_savedFarm.prevCombat) || 0,
       pendingSell: _savedFarm.pendingSell || null,
-    } : { running: false, lapNumber: 0, current: null, laps: [], prev: null, prevDmg: 0, prevCombat: 0, pendingSell: null };
+                tenMin: _savedFarm.tenMin || { lapNumber: 0, current: null, laps: [] },
+    } : { running: false, lapNumber: 0, current: null, laps: [], prev: null, prevDmg: 0, prevCombat: 0, pendingSell: null, tenMin: { lapNumber: 0, current: null, laps: [] } };
     entries.set(index, entry);
   }
   return entry;
@@ -551,6 +552,21 @@ async function handleCommand(sender, msg) {
     return;
   }
 
+  if (msg.cmd === 'farmClearTen') {
+    const id = Number(msg.tabId ?? panel.selectedTabId);
+    if (Number.isFinite(id)) {
+      if (!entries.has(id)) ensureEntry(id);
+      const e = entries.get(id);
+      if (e && e.farm) {
+        e.farm.tenMin = { lapNumber: 0, current: null, laps: [] };
+        saveFarmFile();
+        broadcastFarm(id);
+        post(panel, { type: 'farm', slotId: id, farm: e.farm });
+      }
+    }
+    return;
+  }
+
   if (msg.cmd === 'farmImport') {
     const id = Number(msg.tabId ?? panel.selectedTabId);
     if (Number.isFinite(id) && Array.isArray(msg.laps)) {
@@ -758,6 +774,7 @@ function saveFarmFile() {
           prevDmg: Number(entry.farm.prevDmg) || 0,
           prevCombat: Number(entry.farm.prevCombat) || 0,
           pendingSell: entry.farm.pendingSell || null,
+          tenMin: entry.farm.tenMin || { lapNumber: 0, current: null, laps: [] },
         };
       }
     }
@@ -779,8 +796,12 @@ function farmTickSlot(index, s) {
   if (!entry.farm) ensureEntry(index);
   const f = entry.farm;
   if (!f || !s) return;
+  if (!f.tenMin) f.tenMin = { lapNumber: 0, current: null, laps: [] };
+  const tm = f.tenMin;
   const loadPct = Number(s.hero?.loadPct ?? s.loadPct) || 0;
   const coinsDelta = Number(s.econ?.coinsDelta) || 0;
+  // 10-min profit counts loot value too, so it works without selling.
+  const netProfit = Number.isFinite(Number(s.econ?.netProfit)) ? Number(s.econ.netProfit) : coinsDelta;
   const map = (s.map && typeof s.map === 'object') ? (s.map.name || '\u2014') : (s.map || s.mapName || '\u2014');
 
   if (!f.running) {
@@ -796,6 +817,11 @@ function farmTickSlot(index, s) {
       const nextNum = f.laps.length ? (f.laps[f.laps.length - 1].lapNumber + 1) : 1;
       f.lapNumber = nextNum;
       f.current = farmMakeRound(nextNum, map, loadPct, coinsDelta);
+      if (!tm.current) {
+        const tmNum = tm.laps.length ? (tm.laps[tm.laps.length - 1].lapNumber + 1) : 1;
+        tm.lapNumber = tmNum;
+        tm.current = { lapNumber: tmNum, map, startWeight: loadPct, startCoinsDelta: coinsDelta, startNetProfit: netProfit, startTime: Date.now() };
+      }
       f.prev = { loadPct, coinsDelta, map };
       saveFarmFile();
       broadcastFarm(index);
@@ -825,6 +851,11 @@ function farmTickSlot(index, s) {
     const newNum = Math.max(baseNum, cur.lapNumber + 1);
     f.lapNumber = newNum;
     f.current = farmMakeRound(newNum, map, loadPct, coinsDelta);
+    if (!tm.current) {
+      const tmNum = tm.laps.length ? (tm.laps[tm.laps.length - 1].lapNumber + 1) : (tm.lapNumber || 0) + 1;
+      tm.lapNumber = tmNum;
+      tm.current = { lapNumber: tmNum, map, startWeight: loadPct, startCoinsDelta: coinsDelta, startNetProfit: netProfit, startTime: Date.now() };
+    }
     f.prev = { loadPct, coinsDelta, map };
     saveFarmFile();
     broadcastFarm(index);
@@ -905,6 +936,50 @@ function farmTickSlot(index, s) {
 
   if (cur.selling && coinsIncreased && !pendingRecorded && !f.pendingSell && !soldThisTick) {
     recordSell(cur.sellWeight);
+  }
+
+  // 10-min aggregation (profit every 10 minutes, no need to sell)
+  if (f.running) {
+    if (!tm.current) {
+      const nextNum = tm.laps.length ? (tm.laps[tm.laps.length - 1].lapNumber + 1) : 1;
+      tm.lapNumber = nextNum;
+      tm.current = { lapNumber: nextNum, map, startWeight: loadPct, startCoinsDelta: coinsDelta, startNetProfit: netProfit, startTime: Date.now() };
+      saveFarmFile();
+      broadcastFarm(index);
+    } else {
+      tm.current.map = map;
+      const elapsed = Date.now() - tm.current.startTime;
+      if (elapsed >= 10 * 60 * 1000) {
+        const c = tm.current;
+        const minutes = Math.max(0.01, elapsed / 60000);
+        const baseProfit = c.startNetProfit != null ? c.startNetProfit : (c.startCoinsDelta || 0);
+        const goldGained = Math.max(0, netProfit - baseProfit);
+        const lap = farmCalcLap({
+          id: Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+          lapNumber: c.lapNumber,
+          map: c.map,
+          startWeight: c.startWeight,
+          sellWeight: null,
+          afterWeight: loadPct,
+          startCoinsDelta: c.startCoinsDelta,
+          endCoinsDelta: coinsDelta,
+          goldGained,
+          startTime: c.startTime,
+          endTime: Date.now(),
+          minutes,
+          farmed: loadPct - c.startWeight,
+        });
+        tm.laps.push(lap);
+        while (tm.laps.length > 10) tm.laps.shift();
+        const nextNum = tm.laps.length ? (tm.laps[tm.laps.length - 1].lapNumber + 1) : (c.lapNumber + 1);
+        tm.lapNumber = nextNum;
+        tm.current = { lapNumber: nextNum, map, startWeight: loadPct, startCoinsDelta: coinsDelta, startNetProfit: netProfit, startTime: Date.now() };
+        saveFarmFile();
+        broadcastFarm(index);
+      }
+    }
+  } else {
+    tm.current = null;
   }
 
   f.prev = { loadPct, coinsDelta, map };

@@ -1698,8 +1698,10 @@ const FARM_STORAGE_KEY = 'nightcamp-farm-auto-laps';
 state.farm = state.farm || { running: false, lapNumber: 0, current: null, laps: [], prev: null, lapsLoaded: false };
 
 function farmLoad() {
-  if (!state.farm) state.farm = { running: false, lapNumber: 0, current: null, laps: [], prev: null, prevDmg: 0, prevCombat: 0, pendingSell: null };
+  if (!state.farm) state.farm = { running: false, lapNumber: 0, current: null, laps: [], prev: null, prevDmg: 0, prevCombat: 0, pendingSell: null, tenMin: { lapNumber: 0, current: null, laps: [] } };
   if (!Array.isArray(state.farm.laps)) state.farm.laps = [];
+  if (!state.farm.tenMin) state.farm.tenMin = { lapNumber: 0, current: null, laps: [] };
+  if (!Array.isArray(state.farm.tenMin.laps)) state.farm.tenMin.laps = [];
 }
 
 function farmCalcLap(l) {
@@ -1746,7 +1748,7 @@ function renderFarm() {
 
   const notice = $('farmNotice');
   if (notice) {
-    if (!s) notice.textContent = '\u26a0 \u0e22\u0e31\u0e07\u0e44\u0e21\u0e48\u0e21\u0e35\u0e02\u0e49\u0e2d\u0e21\u0e39\u0e25\u0e40\u0e01\u0e21 \u2014 \u0e40\u0e1b\u0e34\u0e14\u0e40\u0e01\u0e47\u0e1a\u0e02\u0e49\u0e2d\u0e21\u0e39\u0e25\u0e41\u0e17\u0e47\u0e1a\u0e40\u0e01\u0e21 (\u0e01\u0e14 \u25b6 \u0e40\u0e1b\u0e34\u0e14) \u0e40\u0e1e\u0e37\u0e48\u0e2d\u0e14\u0e36\u0e07 \u0e41\u0e21\u0e1e/\u0e19\u0e49\u0e33\u0e2b\u0e19\u0e31\u0e01/Gold \u0e2d\u0e31\u0e15\u0e42\u0e19\u0e21\u0e31\u0e15\u0e34';
+    if (!s) notice.textContent = '\u0e22\u0e31\u0e07\u0e44\u0e21\u0e48\u0e21\u0e35\u0e02\u0e49\u0e2d\u0e21\u0e39\u0e25\u0e40\u0e01\u0e21 \u2014 \u0e40\u0e1b\u0e34\u0e14\u0e40\u0e01\u0e47\u0e1a\u0e02\u0e49\u0e2d\u0e21\u0e39\u0e25\u0e41\u0e17\u0e47\u0e1a\u0e40\u0e01\u0e21 (\u0e01\u0e14 \u25b6 \u0e40\u0e1b\u0e34\u0e14) \u0e40\u0e1e\u0e37\u0e48\u0e2d\u0e14\u0e36\u0e07 \u0e41\u0e21\u0e1e/\u0e19\u0e49\u0e33\u0e2b\u0e19\u0e31\u0e01/Gold \u0e2d\u0e31\u0e15\u0e42\u0e19\u0e21\u0e31\u0e15\u0e34';
     else if (!f.running) notice.textContent = '\u0e23\u0e2d\u0e2d\u0e31\u0e15\u0e42\u0e19\u0e21\u0e31\u0e15\u0e34 \u2014 \u0e08\u0e30\u0e40\u0e23\u0e34\u0e48\u0e21\u0e08\u0e31\u0e1a\u0e40\u0e27\u0e25\u0e32\u0e2d\u0e31\u0e15\u0e42\u0e19\u0e21\u0e31\u0e15\u0e34\u0e40\u0e21\u0e37\u0e48\u0e2d\u0e21\u0e35\u0e01\u0e32\u0e23\u0e17\u0e33\u0e14\u0e32\u0e40\u0e21\u0e08 \u00b7 \u0e15\u0e31\u0e14\u0e23\u0e2d\u0e1a\u0e2d\u0e31\u0e15\u0e42\u0e19\u0e21\u0e31\u0e15\u0e34\u0e40\u0e21\u0e37\u0e48\u0e2d\u0e02\u0e32\u0e22\u0e02\u0e2d\u0e07';
     else notice.textContent = '\u0e01\u0e33\u0e25\u0e31\u0e07\u0e1f\u0e32\u0e23\u0e4c\u0e21\u2026 \u0e02\u0e32\u0e22\u0e02\u0e2d\u0e07\u0e40\u0e1e\u0e37\u0e48\u0e2d\u0e15\u0e31\u0e14\u0e23\u0e2d\u0e1a\u0e2d\u0e31\u0e15\u0e42\u0e19\u0e21\u0e31\u0e15\u0e34 \u00b7 \u0e40\u0e23\u0e34\u0e48\u0e21\u0e23\u0e2d\u0e1a\u0e43\u0e2b\u0e21\u0e48\u0e40\u0e21\u0e37\u0e48\u0e2d\u0e21\u0e35\u0e01\u0e32\u0e23\u0e17\u0e33\u0e14\u0e32\u0e40\u0e21\u0e08\u0e43\u0e2b\u0e21\u0e48';
   }
@@ -1796,41 +1798,99 @@ function renderFarm() {
     if (i === bestIdx) tr.classList.add('best-row');
     let html = '';
     html += `<td class="num">${l.lapNumber}</td>`;
-    html += `<td>${i===bestIdx ? esc(l.map)+' <span class="badge good">\u0e14\u0e35\u0e17\u0e35\u0e48\u0e2a\u0e38\u0e14</span>' : esc(l.map)}</td>`;
-    html += `<td class="num">${l.startWeight}</td>`;
-    html += `<td class="num">${l.sellWeight}</td>`;
-    html += `<td class="num">${l.afterWeight}</td>`;
-    html += `<td class="num">${l.farmed}</td>`;
+    const statusTxt = l.cleared ? 'เคลียร์' : `ค้าง ${l.afterWeight - l.startWeight}%`;
+    const bestTxt = i === bestIdx ? 'ดีที่สุด · ' : '';
+    html += `<td><div class="farm-map">${esc(l.map)}</div><div class="farm-sub">${bestTxt}${statusTxt}</div></td>`;
+    html += `<td class="num" title="เริ่ม ${l.startWeight}% · ขาย ${l.sellWeight}% · หลังขาย ${l.afterWeight}%">${l.startWeight}→${l.sellWeight}<span class="farm-sub">หลัง ${l.afterWeight}</span></td>`;
+    html += `<td class="num">${l.farmed}%</td>`;
     html += `<td class="num">${fmtNum(l.goldGained)}</td>`;
     html += `<td class="num">${(Math.round(l.minutes*100)/100)}</td>`;
-    html += `<td class="num">${(Math.round(l.gpm*100)/100)}</td>`;
     html += `<td class="num">${(Math.round(l.gph*100)/100)}</td>`;
-    html += `<td class="num">${l.gpw==null?'\u2014':(Math.round(l.gpw*100)/100)}</td>`;
-    let diffStr = '\u2014 (\u0e23\u0e2d\u0e1a\u0e41\u0e23\u0e01)';
-    let diffCls = 'muted';
+    let diffHtml = '<span class="muted">— (รอบแรก)</span>';
     if (prev) {
       const goldDiff = l.goldGained - prev.goldGained;
-      const goldPct = prev.goldGained ? (goldDiff/prev.goldGained)*100 : null;
-      const minDiff = l.minutes - prev.minutes;
-      const gpmDiff = l.gpm - prev.gpm;
       const gphDiff = l.gph - prev.gph;
-      const parts = [];
-      parts.push(`Gold ${goldDiff>=0?'+':''}${fmtNum(goldDiff)}${goldPct!=null?` (${goldPct>=0?'+':''}${(Math.round(goldPct*100)/100)}%)`:''}`);
-      parts.push(`\u0e40\u0e27\u0e25\u0e32 ${minDiff>=0?'+':''}${(Math.round(minDiff*100)/100)} \u0e19\u0e32\u0e17\u0e35`);
-      parts.push(`\u0e40\u0e09\u0e25\u0e35\u0e48\u0e22 ${gpmDiff>=0?'+':''}${(Math.round(gpmDiff*100)/100)} \u0e1a\u0e32\u0e17/\u0e19\u0e32\u0e17\u0e35 (${gphDiff>=0?'+':''}${(Math.round(gphDiff*100)/100)} \u0e1a\u0e32\u0e17/\u0e0a\u0e21.)`);
-      if (l.gpw!=null && prev.gpw!=null) {
-        const gpwDiff = l.gpw - prev.gpw;
-        parts.push(`Gold/% ${gpwDiff>=0?'+':''}${(Math.round(gpwDiff*100)/100)}`);
-      }
-      diffStr = parts.join(' \u00b7 ');
-      diffCls = gphDiff > 0 ? 'good' : (gphDiff < 0 ? 'bad' : 'muted');
+      diffHtml = `<span class="${goldDiff>=0?'delta-pos':'delta-neg'}">${goldDiff>=0?'+':''}${fmtNum(goldDiff)}</span> <span class="muted">Gold</span><span class="farm-sub ${gphDiff>=0?'delta-pos':'delta-neg'}">${gphDiff>=0?'+':''}${(Math.round(gphDiff*100)/100)} /ชม.</span>`;
     }
-    html += `<td style="font-size:11px" class="farm-diff ${diffCls}">${esc(diffStr)}</td>`;
-    if (l.cleared) html += `<td><span class="badge good">\u0e40\u0e04\u0e25\u0e35\u0e22\u0e23\u0e4c\u0e21\u0e2d\u0e14</span></td>`;
-    else html += `<td><span class="badge warn">\u0e04\u0e49\u0e32\u0e07 ${(l.afterWeight - l.startWeight)}%</span></td>`;
+    html += `<td class="farm-diff">${diffHtml}</td>`;
     tr.innerHTML = html;
     tbody.append(tr);
   });
+
+  // 10-min aggregation table
+  const ten = f.tenMin || { laps: [] };
+  const tenLaps = (ten.laps || []).map(farmCalcLap);
+  const tenStatusEl = $('farmTenStatus');
+  if (tenStatusEl) {
+    const cur = ten.current;
+    if (!f.running || !cur) {
+      tenStatusEl.innerHTML = `<div class="muted">สถานะ: <b>รอเริ่มนับ</b> · จะเริ่มเมื่อมีการทำดาเมจ · รอบที่บันทึกแล้ว: ${tenLaps.length}</div>`;
+    } else {
+      const elapsedSec = Math.max(0, Math.floor((Date.now() - (cur.startTime || Date.now())) / 1000));
+      const em = String(Math.floor(elapsedSec / 60)).padStart(2, '0');
+      const es = String(elapsedSec % 60).padStart(2, '0');
+      const remaining = Math.max(0, 10 * 60 - elapsedSec);
+      const rm = String(Math.floor(remaining / 60)).padStart(2, '0');
+      const rs = String(remaining % 60).padStart(2, '0');
+      tenStatusEl.innerHTML = `<div class="mini-grid">
+        <div class="mini-box"><div class="k">สถานะ</div><div class="v">กำลังนับ</div></div>
+        <div class="mini-box"><div class="k">รอบปัจจุบัน</div><div class="v">${cur.lapNumber}</div></div>
+        <div class="mini-box"><div class="k">แมพ</div><div class="v">${esc(cur.map || '—')}</div></div>
+        <div class="mini-box"><div class="k">เวลาที่ผ่าน</div><div class="v">${em}:${es}</div></div>
+        <div class="mini-box"><div class="k">เหลืออีก</div><div class="v">${rm}:${rs}</div></div>
+        <div class="mini-box"><div class="k">รอบที่บันทึก</div><div class="v">${tenLaps.length}</div></div>
+      </div>`;
+    }
+  }
+  const tenSummaryEl = $('farmTenSummary');
+  if (tenSummaryEl) {
+    if (tenLaps.length === 0) {
+      tenSummaryEl.innerHTML = '<div class="muted">ยังไม่มีรอบ 10 นาที</div>';
+    } else {
+      const totalGold = tenLaps.reduce((s,c)=>s+c.goldGained,0);
+      const totalMin = tenLaps.reduce((s,c)=>s+c.minutes,0);
+      const avgGph = totalMin ? (totalGold/totalMin)*60 : 0;
+      const best = tenLaps.reduce((a,b)=> b.gph > a.gph ? b : a, tenLaps[0]);
+      const stats = [
+        { label: 'จำนวนรอบ 10 นาที', value: tenLaps.length },
+        { label: 'Gold รวม', value: fmtNum(totalGold) },
+        { label: 'เวลา รวม (นาที)', value: (Math.round(totalMin*100)/100) },
+        { label: 'เฉลี่ย Gold/ชม.', value: (Math.round(avgGph*100)/100) },
+        { label: 'ดีที่สุด', value: best.map + ' (รอบ ' + best.lapNumber + ')' },
+      ];
+      tenSummaryEl.innerHTML = stats.map(s=>`<div class="mini-box"><div class="k">${esc(s.label)}</div><div class="v">${esc(String(s.value))}</div></div>`).join('');
+    }
+  }
+  const tenTbody = $('farmTenTbody');
+  const tenEmpty = $('farmTenEmpty');
+  if (tenTbody) {
+    tenTbody.innerHTML = '';
+    if (tenLaps.length === 0) {
+      if (tenEmpty) tenEmpty.style.display = '';
+    } else {
+      if (tenEmpty) tenEmpty.style.display = 'none';
+      let bestIdx = -1, bestVal = -Infinity;
+      tenLaps.forEach((l,i)=>{ if (l.gph > bestVal) { bestVal = l.gph; bestIdx = i; } });
+      tenLaps.forEach((l, i) => {
+        const prev = i > 0 ? tenLaps[i-1] : null;
+        const tr = document.createElement('tr');
+        if (i === bestIdx) tr.classList.add('best-row');
+        let html = '';
+        html += `<td class="num">${l.lapNumber}</td>`;
+        html += `<td><div class="farm-map">${esc(l.map)}</div>${i===bestIdx ? '<div class="farm-sub">ดีที่สุด</div>' : ''}</td>`;
+        html += `<td class="num">${(Math.round(l.minutes*100)/100)}</td>`;
+        const goldDiff = prev ? l.goldGained - prev.goldGained : null;
+        const gphDiff = prev ? l.gph - prev.gph : null;
+        const diffSub = (d, text) => d == null
+          ? '<span class="farm-sub muted">—</span>'
+          : `<span class="farm-sub ${d>=0?'delta-pos':'delta-neg'}">${d>=0?'+':''}${text}</span>`;
+        html += `<td class="num">${fmtNum(l.goldGained)}${diffSub(goldDiff, fmtNum(goldDiff))}</td>`;
+        html += `<td class="num">${(Math.round(l.gph*100)/100)}${diffSub(gphDiff, (Math.round(gphDiff*100)/100))}</td>`;
+        tr.innerHTML = html;
+        tenTbody.append(tr);
+      });
+    }
+  }
 }
 
 const _farmBtnClear = $('farmBtnClear');
@@ -1838,6 +1898,11 @@ if (_farmBtnClear) _farmBtnClear.addEventListener('click', () => {
   if (!confirm('\u0e25\u0e49\u0e32\u0e07\u0e1b\u0e23\u0e30\u0e27\u0e31\u0e15\u0e34\u0e17\u0e31\u0e49\u0e07\u0e2b\u0e21\u0e14?')) return;
   try { localStorage.removeItem(FARM_STORAGE_KEY); } catch(e){}
   send({ cmd: 'farmClear' });
+});
+const _farmTenBtnClear = $('farmTenBtnClear');
+if (_farmTenBtnClear) _farmTenBtnClear.addEventListener('click', () => {
+  if (!confirm('\u0e25\u0e49\u0e32\u0e07\u0e1b\u0e23\u0e30\u0e27\u0e31\u0e15\u0e34 10 \u0e19\u0e32\u0e17\u0e35\u0e17\u0e31\u0e49\u0e07\u0e2b\u0e21\u0e14?')) return;
+  send({ cmd: 'farmClearTen' });
 });
 const _farmBtnExport = $('farmBtnExport');
 if (_farmBtnExport) _farmBtnExport.addEventListener('click', () => {
