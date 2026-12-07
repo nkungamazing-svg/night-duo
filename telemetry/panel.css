@@ -39,7 +39,7 @@ html, body {
   background: rgba(11, 15, 23, 0.96);
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--border);
-  padding: 8px 10px 0;
+  padding: 5px 10px 0;
 }
 
 .topbar-row1 {
@@ -162,8 +162,8 @@ html, body {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-top: 5px;
-  font-size: 11px;
+  margin-top: 2px;
+  font-size: 10px;
 }
 .hero-title {
   color: #cbd5e1;
@@ -192,9 +192,9 @@ html, body {
 .kpi-strip {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 4px;
-  margin: 6px 0;
-  padding: 5px 6px;
+  gap: 3px;
+  margin: 3px 0;
+  padding: 3px 5px;
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 7px;
@@ -205,12 +205,12 @@ html, body {
   align-items: center;
   min-width: 0;
 }
-.strip-lbl { font-size: 9.5px; color: var(--muted); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.strip-lbl { font-size: 8.5px; color: var(--muted); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .strip-lbl small { font-size: 8.5px; }
 .strip-val {
   font-family: var(--mono);
   font-variant-numeric: tabular-nums;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 700;
   white-space: nowrap;
 }
@@ -236,8 +236,8 @@ html, body {
   color: var(--muted);
   border: none;
   border-bottom: 2px solid transparent;
-  padding: 6px 9px;
-  font-size: 11px;
+  padding: 4px 7px;
+  font-size: 10px;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
@@ -1208,6 +1208,10 @@ html, body { height: 100%; }
 .boss-stat:nth-last-child(-n+4) { border-bottom: 0; }
 .boss-stat .k { font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase; font-weight: 700; color: var(--muted); }
 .boss-stat .v { margin-top: 1px; font-family: var(--mono); font-size: 12px; font-weight: 700; color: var(--text); }
+.boss-stats--compact { margin-top: 6px; }
+.boss-stats--compact .boss-stat { padding: 3px 6px; }
+.boss-stats--compact .boss-stat .k { font-size: 8px; }
+.boss-stats--compact .boss-stat .v { font-size: 10.5px; }
 .boss-bar-row { margin-top: 11px; }
 .boss-bar-head { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 4px; font-size: 10.5px; }
 .boss-hp-track { position: relative; height: 22px; overflow: hidden; border-radius: 5px; border: 1px solid rgba(255, 255, 255, 0.08); background: #3a1118; }
@@ -1346,7 +1350,42 @@ html, body { height: 100%; }
 .boss-race-clock.live { color: var(--gold); }
 .boss-race-clock.done { color: var(--muted); }
 .boss-race-clock-label { font-size: 8px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+.boss-race-map-btn {
+  align-self: flex-end; display: inline-flex; align-items: center; justify-content: center;
+  width: 26px; height: 26px; margin-bottom: 3px; padding: 0;
+  border: 1px solid rgba(56, 189, 248, 0.28); border-radius: 7px;
+  background: linear-gradient(180deg, rgba(56, 189, 248, 0.12) 0%, rgba(56, 189, 248, 0.04) 100%);
+  color: var(--cyan); cursor: pointer; line-height: 1;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
+}
+.boss-race-map-btn .ic { width: 14px; height: 14px; }
+.boss-race-map-btn:hover {
+  background: linear-gradient(180deg, rgba(56, 189, 248, 0.22) 0%, rgba(56, 189, 248, 0.1) 100%);
+  border-color: rgba(56, 189, 248, 0.55); color: #7dd3fc;
+  transform: translateY(-1px); box-shadow: 0 2px 6px rgba(56, 189, 248, 0.18);
+}
+.boss-race-map-btn:active { transform: translateY(0); box-shadow: none; }
+.boss-race-map-btn:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.boss-race-map-btn[disabled], .boss-race-map-btn.is-disabled { opacity: 0.35; cursor: not-allowed; pointer-events: none; }
 .boss-race-empty { padding: 18px 10px; text-align: center; font-size: 10.5px; color: var(--muted); }
+.boss-fight-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 20px 16px; text-align: center; border: 1px dashed var(--line, #2a3346); border-radius: 14px; background: radial-gradient(circle at 50% 0%, rgba(95, 224, 160, 0.08), rgba(16, 22, 36, 0.6)); }
+.boss-fight-guide-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; max-width: 320px; }
+.boss-fight-guide-card { display: flex; flex-direction: column; gap: 4px; align-items: center; }
+.boss-fight-guide-card img { width: 100%; border-radius: 8px; }
+.boss-fight-guide-card span { font-size: 10px; color: var(--muted); }
+.boss-race-loading-card { display: flex; flex-direction: column; gap: 8px; }
+.boss-race-loading-text { font-size: 11px; color: var(--text, #e6edf7); }
+.boss-race-loading-bar { height: 6px; border-radius: 999px; background: rgba(148, 163, 184, 0.18); overflow: hidden; }
+.boss-race-loading-fill { height: 100%; width: 40%; border-radius: 999px; background: linear-gradient(90deg, #38bdf8, #5fe0a0); animation: bossRaceLoading 1.1s ease-in-out infinite; }
+@keyframes bossRaceLoading { 0% { transform: translateX(-100%); } 100% { transform: translateX(260%); } }
+.boss-fight-empty-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 4px; }
+.boss-fight-empty-btn { padding: 7px 14px; border-radius: 9px; border: 1px solid rgba(95, 224, 160, 0.4); background: rgba(95, 224, 160, 0.12); color: #a7f3d0; font-size: 11px; cursor: pointer; }
+.boss-fight-empty-icon { font-size: 28px; }
+.boss-fight-empty-title { font-size: 13px; font-weight: 700; color: var(--text, #e6edf7); }
+.boss-fight-empty-text { font-size: 11px; color: var(--muted); }
+.boss-fight-empty-link { margin-top: 6px; padding: 6px 12px; border-radius: 8px; background: #1f2a44; color: #9ec5ff; text-decoration: none; font-size: 11px; }
+.boss-info-card { animation: bossFadeIn .18s ease; }
+@keyframes bossFadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 .boss-race-foot { margin-top: 8px; font-size: 9px; color: #5f708a; text-align: right; }
 
 @media (max-width: 540px) {
@@ -1358,6 +1397,7 @@ html, body { height: 100%; }
 
 /* ===== Boss info (detail) ===== */
 .boss-info-card { padding: 14px; border-color: #26344d; background: linear-gradient(180deg, #161d30 0%, #0f1522 100%); }
+
 .boss-info-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .boss-back {
   display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 999px;
@@ -1390,6 +1430,7 @@ html, body { height: 100%; }
 .boss-inline-icon { flex: none; border-radius: 3px; object-fit: contain; }
 .boss-emoji { font-size: 11px; line-height: 1; }
 .boss-info-maps { display: flex; gap: 8px; align-items: baseline; margin-top: 11px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.06); font-size: 10.5px; color: #c7d3e4; }
+.boss-el-warn { margin-top: 8px; padding: 6px 9px; border-radius: 8px; background: rgba(251, 191, 36, 0.12); border: 1px solid rgba(251, 191, 36, 0.35); color: #fde68a; font-size: 10.5px; }
 .boss-info-label { flex: none; font-size: 8.5px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: #5f708a; }
 .boss-info-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1px; margin-top: 12px; overflow: hidden; border-radius: 10px; border: 1px solid var(--border); background: rgba(255, 255, 255, 0.07); }
 .boss-info-stats .boss-stat { border: 0; background: #121a2a; padding: 7px 10px; }
@@ -1437,3 +1478,12 @@ html, body { height: 100%; }
   .boss-info-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .boss-drop-grid { grid-template-columns: 1fr; }
 }
+
+.boss-stats-toggle-row { display: flex; justify-content: flex-end; margin: 4px 0 2px; }
+.boss-stats-toggle { font-size: 10px; padding: 2px 8px; border-radius: 6px; border: 1px solid rgba(148,163,184,.25); background: rgba(15,23,42,.35); color: var(--text, #e2e8f0); cursor: pointer; }
+.boss-stats-toggle:hover { border-color: var(--cyan, #38bdf8); color: var(--cyan, #38bdf8); }
+.boss-stats.is-collapsed { display: none; }
+.boss-taken-hd { font-size: 11px; font-weight: 700; margin: 6px 0 2px; display: flex; align-items: center; gap: 6px; }
+.boss-taken-list { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-bottom: 6px; }
+.boss-taken-row { font-size: 11px; padding: 2px 6px; border-radius: 6px; background: rgba(248,113,113,.08); border: 1px solid rgba(248,113,113,.2); }
+.boss-taken-row b { margin-left: 4px; }

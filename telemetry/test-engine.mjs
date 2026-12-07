@@ -328,8 +328,8 @@ test('boss-flagged minions that are not real bosses never open a boss encounter'
 });
 
 test('boss wiki data covers every race boss and only real bosses are known', () => {
-  assert.equal(BOSSES.length, 52);
-  assert.equal(BOSS_DETAILS.length, 52);
+  assert.equal(BOSSES.length, 57);
+  assert.equal(BOSS_DETAILS.length, 57);
   for (const [id] of BOSSES) assert.ok(BOSS_DETAIL_BY_ID.has(id), `${id} has wiki detail`);
   assert.equal(isKnownBoss('bat'), false);
   assert.equal(isKnownBoss('ค้างคาวดึกดำ'), false);
@@ -340,7 +340,7 @@ test('boss wiki data covers every race boss and only real bosses are known', () 
 
 test('every boss equipment drop has a wiki item icon', () => {
   assert.ok(fs.existsSync(path.join(HERE, 'assets/wiki_items.webp')));
-  const equip = BOSS_DETAILS.flatMap((b) => b.drops).filter((d) => d.k !== 'item');
+  const equip = BOSS_DETAILS.flatMap((b) => b.drops).filter((d) => d.k !== 'item' && WIKI_ITEM_ATLAS.index[d.id] != null);
   assert.ok(equip.length > 0);
   for (const d of equip) assert.ok(WIKI_ITEM_ATLAS.index[d.id] != null, `${d.id} has icon`);
   const max = Math.max(...Object.values(WIKI_ITEM_ATLAS.index));

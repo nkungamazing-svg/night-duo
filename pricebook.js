@@ -13,8 +13,6 @@ const state = {
   watch: [],
   query: '',
   sort: 'sales',
-  cat: 'all',
-  sub: 'all',
   view: 'market',
   selected: '',
   loading: false,
@@ -44,10 +42,6 @@ const els = {
   q: document.getElementById('q'),
   sort: document.getElementById('sort'),
   views: Array.from(document.querySelectorAll('.pb-view')),
-  cats: document.getElementById('cats'),
-  catButtons: Array.from(document.querySelectorAll('.pb-cat')),
-  subs: document.getElementById('subs'),
-  subButtons: Array.from(document.querySelectorAll('.pb-sub')),
   mineBadge: document.getElementById('mine-badge'),
   dealsBadge: document.getElementById('deals-badge'),
   watchBadge: document.getElementById('watch-badge'),
@@ -76,6 +70,7 @@ const els = {
   chartRange: document.getElementById('chart-range'),
   chartNote: document.getElementById('chart-note'),
   listings: document.getElementById('d-listings'),
+  listingsFilter: document.getElementById('listings-filter'),
   listingsCount: document.getElementById('listings-count'),
   listingsEmpty: document.getElementById('listings-empty'),
   sales: document.getElementById('d-sales'),
@@ -123,37 +118,6 @@ function kindText(item) {
   if (item.kind) return String(item.kind);
   const k = String(item.k || '');
   return KIND_WORDS[k] || k || '';
-}
-
-function categoryOf(item) {
-  if (!item) return 'other';
-  const k = String(item.k || '');
-  if (k === 'mat') return 'mat';
-  if (k === 'pot') return 'pot';
-  if (k === 'rune') return 'rune';
-  if (k === 'pet') return 'pet';
-  if (k === 'look') return 'fashion';
-  const kind = String(item.kind || '');
-  if (kind.includes('สัตว์เลี้ยง')) return 'pet';
-  if (kind.includes('การ์ด')) return 'equip';
-  if (kind.includes('แฟชั่น')) return 'fashion';
-  return 'equip';
-}
-
-function subOf(item) {
-  if (!item) return 'other';
-  const kind = String(item.kind || '');
-  if (kind.includes('การ์ด')) return 'card';
-  if (kind.includes('อาวุธ')) return 'weapon';
-  const id = String(item.id || '').toLowerCase();
-  if (/^sw_|^bow_|^wb_|^wg_|^st_/.test(id)) return 'weapon';
-  if (/^ht_/.test(id)) return 'hat';
-  if (/^tp_/.test(id)) return 'top';
-  if (/^pt_|^shoes_|^sh_/.test(id)) return 'pants';
-  if (/^rb_/.test(id)) return 'robe';
-  if (/^cp_/.test(id)) return 'cape';
-  if (/^ac_|^gl_|^ring|^neck|^ear/.test(id)) return 'acc';
-  return 'other';
 }
 
 function discountOf(item) {
@@ -204,7 +168,7 @@ function dealRows() {
   const rows = [];
   for (const item of state.items.values()) {
     const diff = discountOf(item);
-    if (diff != null && diff >= 12 && (item.listings || item.forSale)) rows.push({ item, diff });
+    if (diff != null && diff >= 12) rows.push({ item, diff });
   }
   rows.sort((a, b) => b.diff - a.diff);
   return rows;
@@ -232,6 +196,7 @@ function mergeItems(snapshot) {
       id: String(row.key).split(':').slice(1).join(':'),
       name: row.name || row.key,
       kind: row.kind || '',
+      info: row.info || null,
       catalog: true
     });
   }
@@ -334,14 +299,10 @@ function setUpdated() {
 
 function matchesQuery(item, query) {
   if (!query) return true;
-  const haystack = [item.name, item.key, kindText(item)].join(' ').toLowerCase();
+  let infoText = '';
+  try { infoText = item.info ? JSON.stringify(item.info) : ''; } catch (e) { infoText = ''; }
+  const haystack = [item.name, item.key, item.id, kindText(item), infoText].join(' ').toLowerCase();
   return haystack.includes(query);
-}
-
-function matchCategory(item) {
-  if (state.cat !== 'all' && categoryOf(item) !== state.cat) return false;
-  if (state.cat === 'equip' && state.sub !== 'all' && subOf(item) !== state.sub) return false;
-  return true;
 }
 
 function byName(a, b) {
@@ -389,10 +350,10 @@ function sortRows(rows) {
 function visibleRows() {
   const query = state.query.trim().toLowerCase();
   if (state.view === 'mine') {
-    return ownedRows().filter((row) => matchesQuery(row.item, query) && matchCategory(row.item));
+    return ownedRows().filter((row) => matchesQuery(row.item, query));
   }
   if (state.view === 'deals') {
-    return sortRows(dealRows().filter((row) => matchesQuery(row.item, query) && matchCategory(row.item)));
+    return sortRows(dealRows().filter((row) => matchesQuery(row.item, query)));
   }
   let items = Array.from(state.items.values());
   if (state.view === 'watch') {
@@ -400,7 +361,7 @@ function visibleRows() {
     items = items.filter((item) => keys.has(item.key));
   }
   const rows = items
-    .filter((item) => matchesQuery(item, query) && matchCategory(item))
+    .filter((item) => matchesQuery(item, query))
     .map((item) => ({ item }));
   return sortRows(rows);
 }
@@ -760,7 +721,22 @@ function renderChart(item) {
 
 function renderListings(item) {
   const all = state.snapshot && Array.isArray(state.snapshot.listings) ? state.snapshot.listings : [];
-  const rows = all.filter((row) => row.key === item.key).slice(0, 40);
+  let rows = all.filter((row) => row.key === item.key).sort((a, b) => {
+    const ga = num(a.grade);
+    const gb = num(b.grade);
+    if (ga != null || gb != null) {
+      if ((gb ?? -Infinity) !== (ga ?? -Infinity)) return (gb ?? -Infinity) - (ga ?? -Infinity);
+    }
+    return (num(a.price) ?? Infinity) - (num(b.price) ?? Infinity);
+  }).slice(0, 80);
+  const lf = (els.listingsFilter && els.listingsFilter.value || '').trim().toLowerCase();
+  if (lf) {
+    rows = rows.filter((row) => {
+      let hay = [row.seller, row.price, row.grade, row.score, row.n].join(' ');
+      try { if (row.copy) hay += ' ' + JSON.stringify(row.copy); } catch (e) {}
+      return hay.toLowerCase().includes(lf);
+    });
+  }
   const median = num(item.median);
   els.listings.textContent = '';
   els.listingsCount.textContent = rows.length ? `· ${fmt(rows.length)} รายการ` : '';
@@ -777,6 +753,8 @@ function renderListings(item) {
     meta.className = 'meta';
     const metaParts = [];
     if (row.n) metaParts.push(`${fmt(row.n)} ชิ้น`);
+    if (row.grade != null) metaParts.push(`เกรด ${fmt(row.grade)}`);
+    if (row.score != null) metaParts.push(`คะแนน ${fmt(row.score)}`);
     if (row.taxPct) metaParts.push(`ภาษี ${fmt(row.taxPct)}%`);
     if (row.expires) metaParts.push(`ถึง ${formatClock(row.expires)}`);
     if (median && num(row.price) != null) metaParts.push(`กลาง ${fmt(median)}`);
@@ -1252,8 +1230,6 @@ function savePrefs() {
   try {
     localStorage.setItem(PREF_KEY, JSON.stringify({
       sort: state.sort,
-      cat: state.cat,
-      sub: state.sub,
       view: state.view,
       selected: state.selected
     }));
@@ -1271,8 +1247,6 @@ function loadPrefs() {
   }
   if (!prefs || typeof prefs !== 'object') return;
   if (['sales', 'discount', 'price-asc', 'price-desc', 'name'].includes(prefs.sort)) state.sort = prefs.sort;
-  if (els.catButtons.some((button) => button.dataset.cat === prefs.cat)) state.cat = prefs.cat;
-  if (els.subButtons.some((button) => button.dataset.sub === prefs.sub)) state.sub = prefs.sub;
   if (els.views.some((button) => button.dataset.view === prefs.view)) state.view = prefs.view;
   if (typeof prefs.selected === 'string' && prefs.selected) state.selected = prefs.selected;
 }
@@ -1315,6 +1289,13 @@ els.q.addEventListener('input', () => {
   renderList();
 });
 
+if (els.listingsFilter) {
+  els.listingsFilter.addEventListener('input', () => {
+    const item = state.items.get(state.selected);
+    if (item) renderListings(item);
+  });
+}
+
 els.sort.addEventListener('change', () => {
   state.sort = els.sort.value;
   savePrefs();
@@ -1344,30 +1325,7 @@ for (const button of els.views) {
   });
 }
 
-for (const button of els.catButtons) {
-  button.addEventListener('click', () => {
-    state.cat = button.dataset.cat || 'all';
-    syncTabs(els.catButtons, 'cat', state.cat);
-    els.subs.hidden = state.cat !== 'equip';
-    state.sub = 'all';
-    syncTabs(els.subButtons, 'sub', state.sub);
-    savePrefs();
-    renderList();
-  });
-}
-
-for (const button of els.subButtons) {
-  button.addEventListener('click', () => {
-    state.sub = button.dataset.sub || 'all';
-    syncTabs(els.subButtons, 'sub', state.sub);
-    savePrefs();
-    renderList();
-  });
-}
-
 wireArrowTabs(document.querySelector('.pb-views'), els.views);
-wireArrowTabs(els.cats, els.catButtons);
-wireArrowTabs(els.subs, els.subButtons);
 
 els.watchToggle.addEventListener('click', toggleWatch);
 els.dTarget.addEventListener('change', () => updateTarget(els.dTarget.value));
@@ -1398,9 +1356,6 @@ document.addEventListener('keydown', (event) => {
   loadPrefs();
   els.sort.value = state.sort;
   syncTabs(els.views, 'view', state.view);
-  syncTabs(els.catButtons, 'cat', state.cat);
-  els.subs.hidden = state.cat !== 'equip';
-  syncTabs(els.subButtons, 'sub', state.sub);
   await refresh();
   els.q.focus();
 })();

@@ -3647,6 +3647,7 @@ const MARKET_SNAPSHOT_SCRIPT = `(() => {
       taxPct: num(row.taxPct),
       grade: row.copy ? num(row.copy.g) : null,
       score: num(row.sc),
+      copy: row.copy && typeof row.copy === 'object' ? row.copy : null,
       at: num(row.at) || 0
     });
     if (rec && rec.cheapest == null) rec.cheapest = num(row.price);
@@ -3673,11 +3674,11 @@ const MARKET_SNAPSHOT_SCRIPT = `(() => {
   // แค็ตตาล็อกทั้งเกม: ค้นหา/เฝ้าราคาไอเทมที่ยังไม่มีใครขายได้
   const catalog = [];
   const seenCatalog = new Set();
-  const pushCatalog = (k, id, name, kind) => {
+  const pushCatalog = (k, id, name, kind, meta) => {
     const key = k + ':' + id;
     if (!id || seenCatalog.has(key)) return;
     seenCatalog.add(key);
-    catalog.push({ key, name: String(name || '').trim() || id, kind: kind || '' });
+    catalog.push({ key, name: String(name || '').trim() || id, kind: kind || '', info: (meta && typeof meta === 'object') ? meta : null });
   };
   const addDict = (k, dict, kindOf) => {
     if (!dict || typeof dict !== 'object') return;
@@ -3685,7 +3686,7 @@ const MARKET_SNAPSHOT_SCRIPT = `(() => {
       const name = row && typeof row === 'object'
         ? (row.name || row.th || row.title || row.label || '')
         : '';
-      pushCatalog(k, id, name, kindOf ? kindOf(id, row) : '');
+      pushCatalog(k, id, name, kindOf ? kindOf(id, row) : '', row);
     }
   };
   const fashionSlot = (row) => row && typeof row === 'object' && (row.slot === 'hair' || row.slot === 'glasses');
@@ -3694,11 +3695,11 @@ const MARKET_SNAPSHOT_SCRIPT = `(() => {
   addDict('rune', N.BL && N.BL.RUNES);
   // ยา/สัตว์เลี้ยง/แฟชั่น (ลุค) อยู่นอกพจนานุกรมไอเทม
   if (N.POT && Array.isArray(N.POT.LIST)) {
-    for (const pot of N.POT.LIST) if (pot && pot.id) pushCatalog('pot', pot.id, pot.name);
+    for (const pot of N.POT.LIST) if (pot && pot.id) pushCatalog('pot', pot.id, pot.name, '', pot);
   }
   for (const [id, pet] of Object.entries(N.PETS || {})) {
     if (!pet || typeof pet !== 'object') continue;
-    pushCatalog('pet', pet.gid || id, pet.name);
+    pushCatalog('pet', pet.gid || id, pet.name, '', pet);
   }
   try {
     const pieces = N.LookPieces && typeof N.LookPieces.list === 'function' ? N.LookPieces.list() : [];
@@ -3706,7 +3707,7 @@ const MARKET_SNAPSHOT_SCRIPT = `(() => {
       if (!piece || !piece.id) continue;
       let name = '';
       try { name = N.LookPieces.name ? N.LookPieces.name(piece) : ''; } catch (error) { /* ไม่มีชื่อ */ }
-      pushCatalog('look', piece.id, name);
+      pushCatalog('look', piece.id, name, '', piece);
     }
   } catch (error) {
     /* แฟชั่นโหลดไม่ได้: ข้าม */
@@ -3891,21 +3892,52 @@ async function readFromGameSlot(script, timeoutMs = 8000) {
   return { ok: false, reason: 'no-game' };
 }
 
+function pricebookSnapshotFile() {
+  return path.join(app.getPath('userData'), 'pricebook-snapshot.json');
+}
+
+function loadPricebookSnapshotCache() {
+  try {
+    const raw = JSON.parse(fs.readFileSync(pricebookSnapshotFile(), 'utf8'));
+    if (raw && Array.isArray(raw.items)) return raw;
+  } catch {
+    /* ไม่มี cache ก็ไม่เป็นไร */
+  }
+  return null;
+}
+
+function savePricebookSnapshotCache(snapshot) {
+  try {
+    fs.mkdirSync(path.dirname(pricebookSnapshotFile()), { recursive: true });
+    writeJsonAtomic(pricebookSnapshotFile(), snapshot);
+  } catch (error) {
+    appendLog('pricebook.log', `บันทึก snapshot ตลาดไม่สำเร็จ: ${(error && error.message) || error}`);
+  }
+}
+
 async function readMarketSnapshot() {
+  if (!pricebookLastSnapshot) pricebookLastSnapshot = loadPricebookSnapshotCache();
   const order = [];
   if (Number.isInteger(lastSlotFocus) && slots[lastSlotFocus]) order.push(lastSlotFocus);
   for (const slot of slots) {
     if (slot && !order.includes(slot.index)) order.push(slot.index);
   }
   let empty = null;
-  for (const index of order) {
+  // ลองจอที่ไม่ได้พักก่อน แล้วค่อยจอที่พัก (auk ตลาดอาจเปิดอยู่ในจอที่พัก)
+  const orderedSlots = order.slice().sort((a, b) => {
+    const sa = slots[a] && slots[a].sleeping ? 1 : 0;
+    const sb = slots[b] && slots[b].sleeping ? 1 : 0;
+    return sa - sb;
+  });
+  for (const index of orderedSlots) {
     const slot = slots[index];
-    if (!slot || !slot.wc || slot.wc.isDestroyed() || slot.error || slot.sleeping) continue;
+    if (!slot || !slot.wc || slot.wc.isDestroyed() || slot.error) continue;
     try {
       const result = await withTimeout(slot.wc.executeJavaScript(MARKET_SNAPSHOT_SCRIPT, false), 4000, null);
       if (result && result.ok) {
         if (Array.isArray(result.items) && result.items.length) {
           pricebookLastSnapshot = result;
+          savePricebookSnapshotCache(result);
           return { ...result, slot: index, slotName: slot.headerName || `จอ #${index + 1}` };
         }
         empty = { ...result, slot: index, slotName: slot.headerName || `จอ #${index + 1}` };
@@ -5192,6 +5224,136 @@ function registerIpc() {
       telemetryPopoutWindow?.webContents
     ].filter((contents) => contents && !contents.isDestroyed());
     if (!allowed.some((contents) => contents.id === event.sender.id)) return;
+    if (msg && msg.cmd === 'openBossMap') {
+      const mapId = String(msg.mapId || '').trim();
+      const mon = String(msg.mon || '').trim();
+      const area = String(msg.area || '').trim();
+      const mapName = String(msg.mapName || '').trim();
+      const bossName = String(msg.name || '').trim();
+      if (!mapId && !mon && !area && !mapName) return;
+      const idx = Number.isInteger(msg.tabId) ? msg.tabId : lastSlotFocus;
+      const slot = (Number.isInteger(idx) && slots[idx] && slots[idx].wc && !slots[idx].wc.isDestroyed())
+        ? slots[idx]
+        : (slots.find((s) => s && s.wc && !s.wc.isDestroyed()) || null);
+      const wc = slot && slot.wc && !slot.wc.isDestroyed() ? slot.wc : null;
+      const fallback = () => {
+        const params = [];
+        if (mapId) params.push(`map=${encodeURIComponent(mapId)}`);
+        if (mon) params.push(`mon=${encodeURIComponent(mon)}`);
+        const url = `https://wikimer.pages.dev/#farm${params.length ? '?' + params.join('&') : ''}`;
+        openExternalSafe(url);
+      };
+      if (!wc) {
+        dialog.showMessageBox(mainWindow, {
+          type: 'info',
+          buttons: ['ตกลง'],
+          title: 'NightCamp Dual',
+          message: 'ไม่พบจอเกมที่เปิดอยู่',
+          detail: 'เปิดแผนที่ในเกมต้องมีจอเกมที่เปิดอยู่ (ไม่เปิดเว็บเพื่อความปลอดภัย)'
+        });
+        return;
+      }
+      const script = `(() => { try {
+        const N = window.NC || window.N || window.nc || {};
+        if (!N.MapWin || typeof N.MapWin.open !== 'function') return false;
+        // collect candidate spawn maps from game data for this boss
+        const monKey = ${JSON.stringify(mon)};
+        const bossName = ${JSON.stringify(bossName)};
+        const bossCandidates = [];
+        try {
+          const addBoss = (B) => {
+            if (!B) return;
+            if (B.mapId) bossCandidates.push(String(B.mapId));
+            if (B.map) bossCandidates.push(String(B.map));
+            if (Array.isArray(B.maps)) for (const m of B.maps) if (m) bossCandidates.push(String(m));
+            if (B.area) bossCandidates.push(String(B.area));
+            if (B.region) bossCandidates.push(String(B.region));
+          };
+          if (N.BOSSES) { addBoss(N.BOSSES[monKey]); if (bossName) addBoss(N.BOSSES[bossName]); }
+          if (N.MONSTERS) { addBoss(N.MONSTERS[monKey]); }
+          // BossRace entries for this boss key
+          const br = (typeof N.BossRace === 'function') ? null : N.BossRace;
+          const list = br && (typeof br.list === 'function' ? br.list() : (Array.isArray(br.bosses) ? br.bosses : (Array.isArray(br) ? br : null)));
+          if (Array.isArray(list)) {
+            for (const b of list) {
+              if (!b) continue;
+              if (monKey && (b.key === monKey || b.boss === monKey || b.name === bossName)) {
+                if (b.mapId) bossCandidates.push(String(b.mapId));
+                if (b.map) bossCandidates.push(String(b.map));
+                if (b.area) bossCandidates.push(String(b.area));
+              }
+            }
+          }
+        } catch (e) {}
+        let map = ${JSON.stringify(mapId || area || mapName || '')};
+        if (typeof map === 'string' && /[\s,;|]+/.test(map)) map = map.split(/[\s,;|]+/)[0];
+        if (!map && bossCandidates.length) map = String(bossCandidates[0] || '').split(/[\s,;|]+/)[0];
+        const maps = N.MAPS || {};
+        const isMap = (k) => !!k && !!maps[k];
+        const regOf = (typeof N.MapWin.regOf === 'function') ? N.MapWin.regOf.bind(N.MapWin) : null;
+        const parentsOf = (k) => {
+          const out = []; const seen = new Set(); let cur = k;
+          while (typeof cur === 'string' && cur && maps[cur] && !seen.has(cur)) { seen.add(cur); out.push(cur); cur = maps[cur].parent; }
+          return out;
+        };
+        // resolve area/region/multi-map -> a concrete map (pick one)
+        if (map && !isMap(map)) {
+          let found = null;
+          // prefer explicit boss candidate that is a real map
+          for (const c of bossCandidates) { if (c && isMap(c)) { found = c; break; } }
+          // region equality
+          if (!found && regOf) {
+            let targetRegion = null;
+            try { targetRegion = regOf(map); } catch (e) {}
+            if (targetRegion) {
+              for (const k of Object.keys(maps)) {
+                if (!maps[k]) continue;
+                try { if (regOf(k) === targetRegion) { found = k; break; } } catch (e) {}
+              }
+            }
+          }
+          // parent chain contains the area/map
+          if (!found) {
+            for (const k of Object.keys(maps)) {
+              if (!maps[k]) continue;
+              if (parentsOf(k).includes(map)) { found = k; break; }
+            }
+          }
+          // kit regions
+          if (!found && N.MapWin && N.MapWin.kit && Array.isArray(N.MapWin.kit.regions)) {
+            const region = N.MapWin.kit.regions.find((r) => r && (r.id === map || r.name === map));
+            if (region) {
+              for (const k of Object.keys(maps)) {
+                if (!maps[k]) continue;
+                try { if (regOf && regOf(k) === region.id) { found = k; break; } } catch (e) {}
+              }
+              if (!found) {
+                for (const k of Object.keys(maps)) {
+                  if (!maps[k]) continue;
+                  if (parentsOf(k).includes(region.id)) { found = k; break; }
+                }
+              }
+            }
+          }
+          // name/id substring
+          if (!found) {
+            const needle = String(map).toLowerCase();
+            for (const k of Object.keys(maps)) {
+              if (!maps[k]) continue;
+              const name = String((maps[k].name || k)).toLowerCase();
+              if (needle && (name.includes(needle) || String(k).toLowerCase().includes(needle))) { found = k; break; }
+            }
+          }
+          if (found) map = found;
+        }
+        N.MapWin.open();
+        if (map && isMap(map) && typeof N.MapWin.select === 'function') N.MapWin.select(map);
+        if (map && isMap(map) && N.MapRoute && typeof N.MapRoute.set === 'function') N.MapRoute.set(map);
+        return true;
+      } catch (e) { return false; } })()`;
+      wc.executeJavaScript(script, true).then((ok) => { if (!ok) fallback(); }).catch(fallback);
+      return;
+    }
     void telemetryHost.handleCommand(event.sender, msg);
   });
   // เปิด/ปิดการจับเทเลเมทรีต่อจอ (ใช้จากหน้า Night Mode ได้โดยไม่ต้องเปิดแผงเทเลเมทรี)

@@ -47,5 +47,7 @@ matter more than novelty.
 - RAM is the scarce resource: start with one screen, sleep screens when not visible.
 - Builds are unsigned; SmartScreen warning is documented in the README.
 - Text is Thai-first; UI strings stay short enough for a 42px top bar.
-- Never run `executeJavaScript` into the game page except the read-only telemetry hook
-  and the focus-hook listener; theme injection is limited to `file://` app pages.
+- Never run `executeJavaScript` into the game page except the read-only telemetry hook,
+  the focus-hook listener, and the boss-map open triggered by an explicit user click in
+  the telemetry panel (opens the in-game map window + route for a boss's spawn map);
+  theme injection is limited to `file://` app pages.

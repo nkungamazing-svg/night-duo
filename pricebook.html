@@ -35,28 +35,6 @@
       <button class="btn primary" id="refresh" type="button">รีเฟรช</button>
     </div>
 
-    <div class="pb-catbar">
-      <div class="pb-cats" id="cats" role="tablist" aria-label="ประเภทไอเทม">
-        <button class="pb-cat is-active" type="button" role="tab" aria-selected="true" data-cat="all">ทั้งหมด</button>
-        <button class="pb-cat" type="button" role="tab" aria-selected="false" tabindex="-1" data-cat="equip">อุปกรณ์</button>
-        <button class="pb-cat" type="button" role="tab" aria-selected="false" tabindex="-1" data-cat="mat">วัสดุ</button>
-        <button class="pb-cat" type="button" role="tab" aria-selected="false" tabindex="-1" data-cat="pot">ยา</button>
-        <button class="pb-cat" type="button" role="tab" aria-selected="false" tabindex="-1" data-cat="rune">รูน</button>
-        <button class="pb-cat" type="button" role="tab" aria-selected="false" tabindex="-1" data-cat="pet">สัตว์เลี้ยง</button>
-        <button class="pb-cat" type="button" role="tab" aria-selected="false" tabindex="-1" data-cat="fashion">แฟชั่น</button>
-      </div>
-      <div class="pb-subs" id="subs" role="tablist" aria-label="ชนิดอุปกรณ์" hidden>
-        <button class="pb-sub is-active" type="button" role="tab" aria-selected="true" data-sub="all">ทุกชนิด</button>
-        <button class="pb-sub" type="button" role="tab" aria-selected="false" tabindex="-1" data-sub="weapon">อาวุธ</button>
-        <button class="pb-sub" type="button" role="tab" aria-selected="false" tabindex="-1" data-sub="hat">หมวก</button>
-        <button class="pb-sub" type="button" role="tab" aria-selected="false" tabindex="-1" data-sub="top">เสื้อ</button>
-        <button class="pb-sub" type="button" role="tab" aria-selected="false" tabindex="-1" data-sub="pants">กางเกง/รองเท้า</button>
-        <button class="pb-sub" type="button" role="tab" aria-selected="false" tabindex="-1" data-sub="robe">ชุดคลุม</button>
-        <button class="pb-sub" type="button" role="tab" aria-selected="false" tabindex="-1" data-sub="cape">ผ้าคลุม</button>
-        <button class="pb-sub" type="button" role="tab" aria-selected="false" tabindex="-1" data-sub="acc">เครื่องประดับ</button>
-        <button class="pb-sub" type="button" role="tab" aria-selected="false" tabindex="-1" data-sub="card">การ์ด</button>
-      </div>
-    </div>
 
     <div class="pb-statusline">
       <span id="status" role="status" aria-live="polite">กำลังอ่านตลาด…</span>
@@ -123,6 +101,7 @@
 
           <section class="pb-listings-box">
             <h3>ประกาศขายในตลาด <span id="listings-count"></span></h3>
+            <input type="search" id="listings-filter" class="pb-listings-filter" placeholder="กรองตามสถานะ/ผู้ขาย/ราคา" />
             <ul class="pb-listings" id="d-listings"></ul>
             <p class="pb-listings-empty" id="listings-empty" hidden>ไม่มีประกาศในหน้าตลาดที่โหลดไว้ — ดูยอดขายล่าสุดด้านล่าง</p>
           </section>

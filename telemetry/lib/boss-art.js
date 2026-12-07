@@ -57,6 +57,11 @@ export const BOSSES = [
   ["pip", "พิพ เงาใต้สะพาน", "Pip, the Shadow Under the Bridge", "shadow"],
   ["casper", "แคสเปอร์ คนเชิดหุ่น", "Casper, the Puppeteer", "shadow"],
   ["baphomet_root", "บาโฟเม็ด ร่างรากสิง", "Baphomet · Root-Possessed Form", "shadow"],
+  ["frog_queen", "ราชินีกบน้ำตก", "Frog Queen", "water"],
+  ["scorpion_king", "ราชาแมงป่องทราย", "Scorpion King", "fire"],
+  ["poison_heart", "หัวใจต้นแม่พิษ", "Poison Heart", "poison"],
+  ["fl_glutton", "เจ้าตะกละใต้ราก", "Glutton of the Roots", "earth"],
+  ["fl_crawler_king", "ราชาแมงเอ็น", "Crawler King", "neutral"],
 ];
 
 const EL_BY_ID = new Map(BOSSES.map(([id, , , el]) => [id, el]));

@@ -5,6 +5,7 @@ import { SKILLS, RUNES, JOBS, RUNE_KIND_TH, SKILL_ATLAS, MAT_ATLAS } from './lib
 import { WIKI_ITEM_ATLAS } from './lib/wiki-items.js';
 import { monsterArtOf } from './lib/monster-art.js';
 import { MONSTER_IMAGE_IDS } from './lib/monster-images.js';
+import { BOSSES } from './lib/boss-art.js';
 import { bossArtOf } from './lib/boss-art.js';
 import { BOSS_DETAIL_BY_ID } from './lib/boss-details.js';
 
@@ -89,6 +90,10 @@ function reactionKey(id) {
   return REACTION_META[raw] ? raw : null;
 }
 function reactionIcon(id, size = 22) {
+  const key = reactionKey(id);
+  const pair = key ? REACTION_META[key]?.pair : null;
+  if (pair) return comboElementIcon(pair, size);
+  // ปฏิกิริยารวม (aggregate) หรือไม่ทราบคู่ธาตุ: ใช้รูป r.png
   return `<img class="game-icon game-icon--img game-icon--reaction" src="assets/r.png" width="${size}" height="${size}" alt="" title="ปฏิกิริยา" draggable="false" style="object-fit:contain">`;
 }
 const STATUS_ICON_FILES = {
@@ -161,7 +166,7 @@ function skillIcon(sk, size = 38) {
   if (special) {
     return `<img class="game-icon game-icon--img" src="${special}" width="${size}" height="${size}" alt="" aria-hidden="true" draggable="false">`;
   }
-  if (reactionKey(id)) return reactionIcon(id, size);
+  if (id === 'reaction' || id === 'rx' || reactionKey(id)) return reactionIcon(id, size);
   const dm = id ? DOT_META[id] : null;
   if (dm) return statusIcon(id, size) || elementIcon(dm.element, size);
   const m = skillMeta(id);
@@ -253,11 +258,13 @@ const state = {
   expandedSkills: new Set(),
   expandAll: false,
   bossView: 'race',
+  bossViewManualUntil: 0,
   bossRaceFilter: 'all',
   bossRaceSig: '',
   bossRaceScroll: 0,
   bossDetailId: '',
   bossDetailSig: '',
+  bossFightStatsCollapsed: false,
   lastBossCount: 0,
   logFilter: 'all',
   runAId: '',
@@ -1502,6 +1509,19 @@ const BOSS_RACE_FILTERS = [
 function bossEncounterArt(b) {
   const hit = bossArtOf(b?.key, b?.type, b?.id, b?.monster, b?.name);
   if (hit && MONSTER_IMAGE_IDS.has(hit.id)) return { id: hit.id, hue: 0, el: hit.el };
+  // fallback: match boss by name substring
+  const cand = [b?.key, b?.type, b?.id, b?.monster, b?.name].filter(Boolean).map(String);
+  for (const c of cand) {
+    const low = c.toLowerCase();
+    const found = BOSSES.find(([id, th, en]) =>
+      low.includes(String(id).toLowerCase()) ||
+      low.includes(String(th).toLowerCase()) ||
+      low.includes(String(en).toLowerCase()) ||
+      String(th).toLowerCase().includes(low) ||
+      String(en).toLowerCase().includes(low)
+    );
+    if (found && MONSTER_IMAGE_IDS.has(found[0])) return { id: found[0], hue: 0, el: found[3] || 'neutral' };
+  }
   const art = monsterArtOf(b?.type || b?.name || '');
   return { id: art.id, hue: art.hue, el: hit?.el || 'neutral' };
 }
@@ -1561,6 +1581,12 @@ function bossArtOfId(id) {
   const hit = bossArtOf(id);
   return { id: hit?.id || id, hue: 0, el: hit?.el || 'neutral' };
 }
+function bossElWarn(activeEl, bossEl) {
+  try {
+    if (!activeEl || !bossEl || activeEl !== bossEl) return '';
+    return `<div class="boss-el-warn">⚠️ ธาตุที่ใช้ (${esc(elName(activeEl))}) ตรงกับธาตุบอส — ดาเมจอาจเป็น 0</div>`;
+  } catch (e) { return ''; }
+}
 function bossDetailView(d) {
   const art = bossArtOfId(d.id);
   const atk = Array.isArray(d.atk) && d.atk.length >= 2 ? `${fmtNum(d.atk[0])}–${fmtNum(d.atk[1])}` : '—';
@@ -1571,6 +1597,10 @@ function bossDetailView(d) {
     ['ความเร็ว', d.spd != null ? fmtNum(d.spd) : '—'], ['เกิดใหม่', d.respawn ? `${Math.round(d.respawn / 60)} นาที` : '—'],
   ];
   const allMaps = d.maps || [];
+  const activeEl = state.summary?.activeElement || null;
+  const elWarn = activeEl && d.el && activeEl === d.el
+    ? `<div class="boss-el-warn">⚠️ ธาตุที่ใช้ (${esc(elName(activeEl))}) ตรงกับธาตุบอส — ดาเมจอาจเป็น 0</div>`
+    : '';
   const mapsShort = allMaps.length > 4 ? `${allMaps.slice(0, 4).join(' · ')} +${allMaps.length - 4} แผนที่` : allMaps.join(' · ');
   const drops = [...(d.drops || [])].sort((a, c) => (c.p || 0) - (a.p || 0));
   const dropChips = drops
@@ -1614,6 +1644,7 @@ function bossDetailView(d) {
       </div>
     </div>
     <div class="boss-info-maps"><span class="boss-info-label">แผนที่</span><span title="${esc((d.maps || []).join(' · '))}">${esc(mapsShort || 'ไม่ทราบแผนที่')}</span></div>
+    ${bossElWarn(activeEl, d.el)}
     <div class="boss-stats boss-info-stats">
       ${stats.map(([k, v]) => `<div class="boss-stat"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('')}
     </div>
@@ -1663,7 +1694,7 @@ function bossViewTabs(fightCount, view) {
   const n = Number(fightCount) || 0;
   return `<div class="boss-view-tabs">
     <button type="button" class="boss-view-tab${view === 'race' ? ' active' : ''}" data-boss-view="race">แข่งล่าบอส</button>
-    <button type="button" class="boss-view-tab${view === 'fight' ? ' active' : ''}" data-boss-view="fight" ${n ? '' : 'disabled'}>สู้บอส${n ? ` <span>${n}</span>` : ''}</button>
+    <button type="button" class="boss-view-tab${view === 'fight' ? ' active' : ''}" data-boss-view="fight">สู้บอส${n ? ` <span>${n}</span>` : ''}</button>
   </div>`;
 }
 function bindBossViewTabs(container) {
@@ -1671,6 +1702,7 @@ function bindBossViewTabs(container) {
     btn.addEventListener('click', () => {
       if (btn.disabled) return;
       state.bossView = btn.dataset.bossView;
+      state.bossViewManualUntil = Date.now() + 5000;
       renderSafely();
     });
   });
@@ -1684,6 +1716,19 @@ function bindBossRaceControls(container) {
       renderSafely();
       const list = container.querySelector('.boss-race-list');
       if (list) list.scrollTop = 0;
+    });
+  });
+  container.querySelectorAll('[data-boss-map]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      const mapId = btn.dataset.bossMap || '';
+      const mon = btn.dataset.bossMon || '';
+      const area = btn.dataset.bossArea || '';
+      const mapName = btn.dataset.bossMapname || '';
+      const name = btn.dataset.bossName || '';
+      if (!mapId && !mon && !area && !mapName) return;
+      try { window.telemetryBridge?.send({ cmd: 'openBossMap', mapId, mon, area, mapName, name, tabId: state.selectedTabId }); } catch { /* ignore */ }
     });
   });
   container.querySelectorAll('[data-boss-open]').forEach((row) => {
@@ -1759,8 +1804,9 @@ function bossRaceCard(race) {
             <span class="boss-race-sep">·</span>
             <span>${esc(when)}</span>
           </div>
-        </div>
+                </div>
         <div class="boss-race-timer">
+          <button type="button" class="boss-race-map-btn${(!b.mapId && !b.key && !b.area && !b.mapName) ? ' is-disabled' : ''}" data-boss-map="${esc(b.mapId || '')}" data-boss-mon="${esc(b.key || '')}" data-boss-area="${esc(b.area || '')}" data-boss-mapname="${esc(b.mapName || '')}" data-boss-name="${esc(b.name || '')}" title="เปิดแผนที่ของบอสนี้ในจอเกม" aria-label="เปิดแผนที่ในเกม"${(!b.mapId && !b.key && !b.area && !b.mapName) ? ' disabled' : ''}><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l-6 3V6l6-3 6 3 6-3v15l-6 3-6-3z" /><path d="M9 3v15M15 6v15" /></svg></button>
           <div class="boss-race-clock${live ? ' live' : ''}" data-countdown="${due}">${bossCountdown(due - now)}</div>
           <div class="boss-race-clock-label">${live ? 'เหลือ' : 'อีก'}</div>
         </div>
@@ -1810,11 +1856,13 @@ function renderBoss() {
   state.bossDetailSig = '';
   const fights = (s && Array.isArray(s.bossEncounters)) ? s.bossEncounters : [];
   const hasFights = fights.length > 0;
+  const activeEl = s?.activeElement || null;
   const prevCount = Number(state.lastBossCount) || 0;
-  if (!hasFights) state.bossView = 'race';
-  else if (hasFights > prevCount) state.bossView = 'fight';
+  const manual = (state.bossViewManualUntil || 0) > Date.now();
+  if (!hasFights && state.bossView !== 'fight') state.bossView = 'race';
+  else if (!manual && hasFights > prevCount) state.bossView = 'fight';
   state.lastBossCount = fights.length;
-  const view = (!hasFights || state.bossView === 'race') ? 'race' : 'fight';
+  const view = state.bossView === 'fight' ? 'fight' : 'race';
   const tabs = bossViewTabs(fights.length, view);
   if (view === 'race') {
     const race = s?.bossRace;
@@ -1826,10 +1874,7 @@ function renderBoss() {
       fights.length,
       ...(race?.bosses || []).map((b) => `${b.key}:${b.next}:${b.end}:${b.live}`),
     ].join('|');
-    if (sig === state.bossRaceSig && container.querySelector('.boss-race-card')) {
-      ensureBossTicker();
-      return;
-    }
+    // (no early return: always re-render on view switch so tabs stay responsive)
     state.bossRaceSig = sig;
     const prevList = container.querySelector('.boss-race-list');
     const prevScroll = prevList ? prevList.scrollTop : (state.bossRaceScroll || 0);
@@ -1842,6 +1887,25 @@ function renderBoss() {
     return;
   }
   state.bossRaceSig = '';
+
+  if (!hasFights) {
+    container.innerHTML = tabs + `<div class="boss-fight-empty">
+      <div class="boss-fight-empty-title">ยังไม่มีการสู้บอส</div>
+      <div class="boss-fight-guide-grid">
+        <div class="boss-fight-guide-card"><img src="assets/step5.webp" alt="1. เตรียมอุปกรณ์" /><span>1. เตรียมอุปกรณ์</span></div>
+        <div class="boss-fight-guide-card"><img src="assets/step6.webp" alt="2. ปาร์ตี้และบอส" /><span>2. ปาร์ตี้และบอส</span></div>
+      </div>
+      <div class="boss-fight-empty-text">เมื่อมีบอสเข้ามาในแมพ การสู้จะแสดงที่นี่ · ดูรายการบอสได้ที่แท็บแข่งล่าบอส</div>
+      <div class="boss-fight-empty-actions">
+        <button type="button" class="boss-fight-empty-btn" data-boss-empty-race>ไปแข่งล่าบอส</button>
+      </div>
+    </div>`;
+    bindBossViewTabs(container);
+    container.querySelectorAll('[data-boss-empty-race]').forEach((btn) => {
+      btn.addEventListener('click', () => { state.bossView = 'race'; renderSafely(); });
+    });
+    return;
+  }
 
   const actorMeta = (id) => {
     if (id === s.hero?.id) return { ...(s.hero || {}), isSelf: true };
@@ -1935,7 +1999,14 @@ function renderBoss() {
             .join('')
         : '<div class="muted" style="padding:8px 2px">ยังไม่มีข้อมูลดาเมจรายคน</div>';
 
+      const takenRows = Object.entries(b.actorTaken || {}).map(([id, dmg]) => ({ id, name: actorName(id), dmg: Number(dmg) || 0 })).sort((x, y) => y.dmg - x.dmg);
+      const takenHtml = takenRows.length
+        ? takenRows.map((r) => `<div class="boss-taken-row"><span>${esc(r.name)}</span><b class="red">${fmtNum(r.dmg)}</b></div>`).join('')
+        : '<div class="muted" style="padding:4px 2px">ยังไม่มีข้อมูลผู้ที่โดนบอสตี</div>';
       const elIcon = elementIcon(b.element || 'neutral', 16);
+      const elWarn = activeEl && b.element && activeEl === b.element
+        ? `<div class="boss-el-warn">⚠️ ธาตุที่ใช้ (${esc(elName(activeEl))}) ตรงกับธาตุบอส — ดาเมจอาจเป็น 0</div>`
+        : '';
       const hpTxt = maxHp > 0 ? `${fmtNum(hp)} / ${fmtNum(maxHp)} (${pct.toFixed(1)}%)` : 'ไม่ทราบ HP';
       return `<div class="boss-card">
         <div class="boss-head">
@@ -1944,6 +2015,7 @@ function renderBoss() {
             <div class="boss-title">${esc(b.name)} <span class="boss-lv">Lv${b.lv || '?'}</span></div>
             <div class="boss-sub">${elIcon}<span>${esc(elName(b.element || 'neutral'))}</span>${b.mapName ? `<span>·</span><span>${esc(b.mapName)}</span>` : ''}<span>·</span><span>ต่อสู้ ${durSec.toFixed(1)} วิ</span></div>
             <div class="boss-sub boss-sub--stats">DPS <b class="cyan">${fmtNum(b.dps)}</b><span>·</span>DMG ${fmtNum(b.dmgDealt)}<span>·</span>โดน <b class="red">${fmtNum(b.dmgTaken)}</b></div>
+            ${bossElWarn(activeEl, b.element)}
           </div>
           <div class="boss-head-actions">
             ${BOSS_DETAIL_BY_ID.has(art.id) ? `<button type="button" class="boss-info-btn" data-boss-info="${esc(art.id)}">ข้อมูลบอส</button>` : ''}
@@ -1951,7 +2023,10 @@ function renderBoss() {
           </div>
         </div>
 
-        <div class="boss-stats">
+        <div class="boss-stats-toggle-row">
+          <button type="button" class="boss-stats-toggle" data-boss-stats-toggle>${state.bossFightStatsCollapsed ? 'แสดงข้อมูลบอส ▾' : 'ย่อข้อมูลบอส ▴'}</button>
+        </div>
+        <div class="boss-stats boss-stats--compact${state.bossFightStatsCollapsed ? ' is-collapsed' : ''}">
           ${stats.map(([k, v]) => `<div class="boss-stat"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('')}
         </div>
 
@@ -1959,6 +2034,9 @@ function renderBoss() {
           <div class="boss-bar-head"><span>HP เหลืออยู่ <span class="muted">(HP Remaining)</span></span><span class="mono">${hpTxt}</span></div>
           <div class="boss-hp-track"><div class="boss-hp-fill" style="width:${pct.toFixed(1)}%"></div><div class="boss-hp-text">${hpTxt}</div></div>
         </div>
+
+        <div class="boss-taken-hd">โดนบอสตี <span class="muted">${takenRows.length} คน · รวม ${fmtNum(b.dmgTaken || 0)}</span></div>
+        <div class="boss-taken-list">${takenHtml}</div>
 
         <div class="boss-dmg-hd">ดาเมจรายคน (เรา + ปาร์ตี้) <span class="muted">${actorRows.length} คน · รวม ${fmtNum(totalActorDmg)} · เรียงจากมากไปน้อย</span></div>
         <div class="boss-dmg-list">${actorsHtml}</div>
@@ -1968,6 +2046,12 @@ function renderBoss() {
   container.innerHTML = tabs + fightsHtml;
   bindBossViewTabs(container);
   bindBossInfoButtons(container);
+  container.querySelectorAll('[data-boss-stats-toggle]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.bossFightStatsCollapsed = !state.bossFightStatsCollapsed;
+      renderSafely();
+    });
+  });
 }
 
 function renderParty() {

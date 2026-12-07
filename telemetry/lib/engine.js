@@ -1281,6 +1281,10 @@ export class TelemetryEngine {
       if (targetIsPlayer && actor !== ev.targetId) {
         this._recordActorTaken(ev.targetId, dmg, t);
         if (ev.dead) this._recordActorDeath(ev.targetId, t);
+        const srcMob2 = ev.sourceId ? this._monsterMirrors.get(ev.sourceId) : null;
+        if (srcMob2 && this._isBossMonster(srcMob2)) {
+          this._recordBossHit(srcMob2, null, null, 0, dmg, !!ev.dead, t, ev.targetId);
+        }
       }
 
       if (meId && actor === meId && ev.targetId !== meId) {
@@ -1969,7 +1973,7 @@ export class TelemetryEngine {
         spRec.dmgTaken += dmg;
         spRec.hitsTaken++;
         if (this._isBossMonster(srcMob)) {
-          this._recordBossHit(srcMob, null, null, 0, dmg, false, t);
+          this._recordBossHit(srcMob, null, null, 0, dmg, false, t, this._heroId);
         }
       }
     }
@@ -2092,7 +2096,7 @@ export class TelemetryEngine {
     return !!(m.rootBoss || m.storyBoss || m.worldBoss || m.guildBoss || m.dungeonBoss);
   }
 
-  _recordBossHit(mob, actorId = null, skillKey = null, dmgDealt = 0, dmgTaken = 0, dead = false, t = this._now()) {
+  _recordBossHit(mob, actorId = null, skillKey = null, dmgDealt = 0, dmgTaken = 0, dead = false, t = this._now(), takenActorId = null) {
     let b = this._activeBoss;
     if (!b || b.id !== mob.id || b.ended) {
       const prev = this.bossEncounters.find((x) => x.id === mob.id && x.killed && t - x.lastAt <= 2000);
@@ -2128,6 +2132,7 @@ export class TelemetryEngine {
           skills: {},
           actors: {},
           actorSkills: {},
+          actorTaken: {},
         };
         // เกมมีบอสที่กำลังสู้ได้ทีละตัว: บอสตัวใหม่แทนการ์ดเดิมทันที
         this.bossEncounters = [b];
@@ -2146,6 +2151,10 @@ export class TelemetryEngine {
     if (metaEl) b.element = metaEl;
     b.dmgDealt += dmgDealt;
     b.dmgTaken += dmgTaken;
+    if (dmgTaken > 0 && takenActorId) {
+      if (!b.actorTaken) b.actorTaken = {};
+      b.actorTaken[takenActorId] = (b.actorTaken[takenActorId] || 0) + dmgTaken;
+    }
     if (skillKey && dmgDealt > 0) b.skills[skillKey] = (b.skills[skillKey] || 0) + dmgDealt;
     if (actorId && dmgDealt > 0) {
       b.actors[actorId] = (b.actors[actorId] || 0) + dmgDealt;
