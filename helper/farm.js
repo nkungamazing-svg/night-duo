@@ -180,12 +180,14 @@ function mountNightCampHelper() {
   panel.style.cssText = 'position:fixed;top:166px;left:12px;z-index:2147483647;max-width:calc(100vw - 12px)';
   const helperPhrases = ['ยินดีรับใช้', 'วันนี้อากาศดี', 'พร้อมลุย', 'ลุยเลย!', 'ขอให้โชคดี', 'พักบ้างนะ', 'ฟาร์มสนุกดี', 'ตั้งใจทำงาน', 'คืนนี้สดใส', 'ระวังมอนนะ'];
   const pickHelperPhrase = () => helperPhrases[Math.floor(Math.random() * helperPhrases.length)];
-  const logo = chrome.runtime.getURL('nightcamp-logo.png');
+  const logo = (typeof chrome !== 'undefined' && chrome.runtime && typeof chrome.runtime.getURL === 'function')
+    ? chrome.runtime.getURL('nightcamp-logo.png')
+    : 'nightcamp-logo.png';
   const root = panel.attachShadow({ mode: 'open' });
   root.innerHTML = `
     <style>
       :host { font: 13.5px/1.45 'Segoe UI', system-ui, sans-serif; color: #e8edf5; pointer-events: auto }
-      details { width: max-content; max-width: calc(100vw - 12px) }
+      details { width: fit-content; max-width: calc(100vw - 12px) }
       :host(.dock-right) details { display: flex; flex-direction: column; align-items: flex-end; }
       summary { display: block; box-sizing: border-box; width: 54px; height: 54px; padding: 0;
         overflow: hidden; border: 1px solid #2d3f5a; border-radius: 14px; background: linear-gradient(135deg, #1a2332, #0f1724);
@@ -1718,7 +1720,7 @@ function mountNightCampHelper() {
 
   async function playStopVoice() {
     try {
-      stopVoice ??= new Audio(chrome.runtime.getURL('farm-stopped-th.wav'));
+      stopVoice ??= new Audio((typeof chrome !== 'undefined' && chrome.runtime && typeof chrome.runtime.getURL === 'function') ? chrome.runtime.getURL('farm-stopped-th.wav') : 'farm-stopped-th.wav');
       if (!stopVoice.paused) return true;
       stopVoice.currentTime = 0;
       await stopVoice.play();
