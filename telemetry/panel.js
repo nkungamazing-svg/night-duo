@@ -2513,11 +2513,11 @@ function renderBoss() {
                 .join('');
               const healSkillEntries = Object.entries(r.healSkills || {}).sort((a, b) => b[1] - a[1]);
               const healSkillTxt = healSkillEntries.length
-                ? healSkillEntries.map(([sid, v]) => `<span class="boss-skill-chip boss-skill-chip--heal" title="${esc(skillName({ id: sid }))} · ${fmtNum(v)}">${skillIcon({ id: sid }, 14)}<span class="n">${esc(skillName({ id: sid }))}</span><b>${fmtNum(v)}</b></span>`).join('')
+                ? healSkillEntries.map(([sid, v]) => `<span class="boss-skill-chip boss-skill-chip--heal" title="${esc(skillName({ id: sid }))} · ${fmtNum(v)}">${skillIcon({ id: sid }, 14)}<b>${fmtNum(v)}</b></span>`).join('')
                 : '';
               const buffSkillEntries = Object.entries(r.buffSkills || {});
               const buffSkillTxt = buffSkillEntries.length
-                ? buffSkillEntries.map(([sid, count]) => `<span class="boss-skill-chip boss-skill-chip--buff" title="${esc(skillName({ id: sid }))} ×${count}">${skillIcon({ id: sid }, 14)}<span class="n">${esc(skillName({ id: sid }))}</span><b>×${count}</b></span>`).join('')
+                ? buffSkillEntries.map(([sid, count]) => `<span class="boss-skill-chip boss-skill-chip--buff" title="${esc(skillName({ id: sid }))} ×${count}">${skillIcon({ id: sid }, 14)}<b>×${count}</b></span>`).join('')
                 : '';
               return `<div class="boss-dmg-row" style="--share:${share.toFixed(1)}%">
                 <span class="boss-rank${i < 3 ? ' r' + (i + 1) : ''}">${i + 1}</span>
@@ -2603,7 +2603,10 @@ function renderParty() {
   $('partyBadge').textContent = inParty && party.memberCount
     ? `ปาร์ตี้: ${party.memberCount} คน · หัวหน้า ${esc(party.leaderName || party.leader || '-')}${mapTxt}`
     : 'เล่นคนเดียว / ทั้งแมพ';
-  const rawMembers = (inParty && Array.isArray(party.members) && party.members.length) ? party.members : s.actors;
+  const actorMap = new Map((s.actors || []).map((a) => [a.id, a]));
+  const rawMembers = (inParty && Array.isArray(party.members) && party.members.length)
+    ? party.members.map((m) => ({ ...m, ...(actorMap.get(m.id) || {}) }))
+    : s.actors;
   const partyMembers = (rawMembers || []).filter((a) => a && (a.lv || a.job)).sort((a, b) => (b.dmg || 0) - (a.dmg || 0));
   const totDmg = partyMembers.reduce((s, m) => s + (m.dmg || 0), 0);
   const totTaken = partyMembers.reduce((s, m) => s + (m.taken || 0), 0);
@@ -2614,8 +2617,8 @@ function renderParty() {
     <div class="mini-box mini-compact"><div class="k">สมาชิก</div><div class="v">${partyMembers.length}</div></div>
     <div class="mini-box mini-compact"><div class="k">ดาเมจรวม</div><div class="v" style="color:var(--cyan,#5fd4ff)">${fmtNum(totDmg)}</div></div>
     <div class="mini-box mini-compact"><div class="k">โดนรวม</div><div class="v" style="color:var(--red,#ff6b6b)">${fmtNum(totTaken)}</div></div>
-    <div class="mini-box mini-compact"><div class="k">ฮีลรับรวม</div><div class="v" style="color:var(--green,#5fe0a0)">${fmtNum(totHeal)}</div></div>
-    <div class="mini-box mini-compact"><div class="k">ฮีลให้รวม</div><div class="v" style="color:var(--green,#34d399)">${fmtNum(totHealDone)}</div></div>
+    <div class="mini-box mini-compact"><div class="k">ฮีลรับ</div><div class="v" style="color:var(--green,#5fe0a0)">${fmtNum(totHeal)}</div></div>
+    <div class="mini-box mini-compact"><div class="k">ฮีลให้</div><div class="v" style="color:var(--green,#34d399)">${fmtNum(totHealDone)}</div></div>
   `;
   $('partyContainer').innerHTML = partyMembers.length
     ? `<table class="tbl">
@@ -2626,8 +2629,8 @@ function renderParty() {
             .map(
               (a) => `<tr>
               <td>${a.isMe ? '⭐ ' : (a.inParty ? '👥 ' : '')}<b>${esc(a.name)}</b> <span class="muted">${a.lv ? 'Lv' + a.lv : ''}${a.jobLv ? ' · Job ' + a.jobLv : ''}${a.job ? ' · ' + esc(JOBS[a.job] || a.job) : ''}</span>${(() => { const entries = Object.entries(a.topSkills || {}).sort((x, y) => y[1] - x[1]).slice(0, 3); if (!entries.length) return ''; return `<div class="muted" style="font-size:10px;display:flex;flex-direction:column;gap:2px;margin-top:2px">${entries.map(([id, dmg], i) => `<div style="display:flex;align-items:center;gap:4px">${i + 1}. ${skillIcon({ id }, 12)} ${esc(skillName({ id }))} <span style="margin-left:auto">${fmtNum(dmg)}</span></div>`).join('')}</div>`; })()}
-${(() => { const entries = Object.entries(a.healSkills || {}).sort((x, y) => y[1] - x[1]); if (!entries.length) return ''; return `<div class="muted" style="font-size:10px;color:var(--green,#5fe0a0);margin-top:2px">ฮีล: ${entries.map(([id, v]) => `${skillIcon({ id }, 12)} ${esc(skillName({ id }))} ${fmtNum(v)}`).join(' · ')}</div>`; })()}
-${(() => { const entries = Object.entries(a.buffSkills || {}); if (!entries.length) return ''; return `<div class="muted" style="font-size:10px;color:#a78bfa;margin-top:2px">บัพ: ${entries.map(([id, count]) => `${skillIcon({ id }, 12)} ${esc(skillName({ id }))} ×${count}`).join(' · ')}</div>`; })()}${(() => { const entries = Object.entries(a.topSkills || {}).sort((x, y) => y[1] - x[1]); const total = a.dmg || 1; const palette = ['#5fd4ff','#ff6b4a','#a855f7','#5fe0a0','#ffd166','#f472b6','#38bdf8','#fb923c']; const sumTop = entries.reduce((s, [, d]) => s + (d || 0), 0);
+${(() => { const entries = Object.entries(a.healSkills || {}).sort((x, y) => y[1] - x[1]); if (!entries.length) return ''; return `<div class="muted" style="font-size:10px;color:var(--green,#5fe0a0);margin-top:2px">ฮีล: ${entries.map(([id, v]) => `${skillIcon({ id }, 12)} ${fmtNum(v)}`).join(' ')}</div>`; })()}
+${(() => { const entries = Object.entries(a.buffSkills || {}); if (!entries.length) return ''; return `<div class="muted" style="font-size:10px;color:#a78bfa;margin-top:2px">บัพ: ${entries.map(([id, count]) => `${skillIcon({ id }, 12)} ×${count}`).join(' ')}</div>`; })()}${(() => { const entries = Object.entries(a.topSkills || {}).sort((x, y) => y[1] - x[1]); const total = a.dmg || 1; const palette = ['#5fd4ff','#ff6b4a','#a855f7','#5fe0a0','#ffd166','#f472b6','#38bdf8','#fb923c']; const sumTop = entries.reduce((s, [, d]) => s + (d || 0), 0);
 const remainder = Math.max(0, total - sumTop);
 const segs = entries.map(([id, dmg], i) => `<div title="${esc(skillName({ id }))} ${fmtNum(dmg)}" style="width:${Math.max(0, (dmg / total) * 100).toFixed(1)}%;background:${palette[i % palette.length]};height:4px"></div>`).join('') + (remainder > 0 ? `<div title="อื่นๆ ${fmtNum(remainder)}" style="width:${Math.max(0, (remainder / total) * 100).toFixed(1)}%;background:rgba(255,255,255,.25);height:4px"></div>` : ''); return `<div style="height:4px;margin-top:3px;border-radius:2px;overflow:hidden;background:rgba(255,255,255,.08)"><div style="display:flex;width:${Math.max(0, Math.min(100, a.sharePct || 0)).toFixed(1)}%;height:100%">${segs}</div></div>`; })()}</td>
               <td class="num cyan">${fmtNum(a.dmg)}</td>

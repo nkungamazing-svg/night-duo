@@ -933,7 +933,7 @@ html, body { height: 100%; }
 }
 #tab-party #partySummaryBox {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
   gap: 4px;
 }
 #tab-party .mini-box.mini-compact .k,
@@ -961,7 +961,7 @@ html, body { height: 100%; }
   font-weight: 600;
 }
 @media (max-width: 640px) {
-  #tab-party #partySummaryBox { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 3px; }
+  #tab-party #partySummaryBox { grid-template-columns: repeat(5, minmax(0, 1fr)) !important; gap: 3px; }
   #tab-party .mini-box.mini-compact { padding: 2px 3px; }
   #tab-party .mini-box.mini-compact .k { font-size: 7.5px; }
   #tab-party .mini-box.mini-compact .v { font-size: 9.5px; }
