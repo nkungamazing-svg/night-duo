@@ -308,17 +308,7 @@ function mergeFarmIntoEcon() {
 }
 mergeFarmIntoEcon();
 
-function updateAlertBadge(count) {
-  const n = Math.max(0, Number(count) || 0);
-  const badge = $('alertTabBadge');
-  const tab = $('navTabAlerts');
-  if (badge) {
-    badge.textContent = n > 99 ? '99+' : String(n);
-    badge.classList.toggle('hidden', n === 0);
-    badge.toggleAttribute('hidden', n === 0);
-  }
-  if (tab) tab.classList.toggle('has-alerts', n > 0);
-}
+
 
 function updateCombatView() {
   const view = state.combatView === 'elements' ? 'elements' : 'skills';
@@ -387,7 +377,6 @@ function alertPie(sources) {
     <div class="alert-death-legend">${rows.map((x, i) => `<span><i style="background:${colors[i % colors.length]}"></i>${monImg(x.mobType)}${esc(x.name)}${x.mobLv ? ` <small class="muted">Lv${x.mobLv}</small>` : ''}${x.element ? ` <small class="muted">${esc(x.element)}</small>` : ''}${x.skill && x.skill !== 'โจมตีปกติ' ? ` · ${esc(x.skill)}` : ''}${x.crits ? ` <small class="muted">${x.crits} crit</small>` : ''} <b>${x.pct.toFixed(0)}%</b><em>${fmtNum(x.dmg)}</em></span>`).join('')}</div>`;
 }
 function renderAlerts(s) {
-  const ab = $('alertsBar');
   // แจ้งเตือนถูกย้ายไปที่โปรแกรม (notifyUser) — ไม่แสดง UI ในแผงแล้ว
   // แต่ยังประเมิน alerts และส่งไป main process ผ่าน alertBridge
   const h = s.hero || {};
@@ -459,123 +448,10 @@ function renderAlerts(s) {
   for (const a of alerts) {
     if (notifyKeys.has(a.key) && !state.alertActive.has(a.key)) alertBridge(a.key, a.title || 'แจ้งเตือน NightCamp', `${who}\n${a.discord || a.text || ''}`);
   }
-  state.alertActive = activeKeys;
-    updateAlertBadge(alerts.length);
-
-  // UI rendering — only if alertsBar element exists (moved to program notifications)
-  if (ab) {
-    if (!alerts.length) {
-      ab.classList.add('hidden');
-      ab.innerHTML = '';
-      $('alertsEmpty')?.classList.remove('hidden');
-      return;
-    }
-    ab.classList.remove('hidden');
-    $('alertsEmpty')?.classList.add('hidden');
-    ab.classList.toggle('is-flashing', !!state.alertSettings.flash && alerts.some((a) => notifyKeys.has(a.key)));
-    const toggle = (key, label, on) => `<button type="button" class="alert-toggle${on ? ' is-on' : ''}" data-alert-toggle="${key}" aria-pressed="${on}">${esc(label)}: ${on ? 'เปิด' : 'ปิด'}</button>`;
-    ab.innerHTML = `<div class="alerts-head"><span class="alerts-title">⚠ แจ้งเตือน</span><div class="alert-controls">${toggle('flash', 'กระพริบ', state.alertSettings.flash)}${toggle('discord', 'Discord', state.alertSettings.discord)}</div></div>
-    <div class="alerts-list">${alerts.map((a) => {
-      if (a.key === 'death') {
-                const d = state.deathAlert || {};
-        const top = d.topName || 'ไม่ทราบสาเหตุ';
-        const skill = d.topSkill && d.topSkill !== 'โจมตีปกติ' ? ` สกิล ${esc(d.topSkill)}` : '';
-        const expl = (d.sources && d.sources.length)
-          ? `ตายเพราะ <b>${esc(top)}</b>${skill} · โดนรวม ${fmtNum(d.total)} ดาเมจ ใน ${d.windowSec || 15} วิสุดท้าย`
-          : 'ตายแต่ไม่พบข้อมูลแหล่งดาเมจ (อาจเป็นดาเมจต่อเนื่อง/สิ่งแวดล้อม)';
-        const meta = [
-          d.mapName ? `📍 ${esc(d.mapName)}` : '',
-          d.deathCount ? `💀 ตายครั้งที่ ${d.deathCount}` : '',
-          d.crits ? `💥 ${d.crits} crit` : '',
-          d.misses ? `🛡 ${d.misses} miss` : '',
-          d.dodges ? `💨 ${d.dodges} dodge` : '',
-        ].filter(Boolean).join(' · ');
-        return `<div class="alert-card alert-card--bad alert-card--death">
-          <div class="alert-card-hd"><span>💀 ตัวละครตาย</span><button type="button" class="alert-dismiss" data-alert-dismiss="death" aria-label="ปิด">✕</button></div>
-          ${meta ? `<div class="alert-death-meta">${meta}</div>` : ''}
-          <div class="alert-death-body">${alertPie(d.sources)}<div class="alert-death-expl">${expl}</div></div>
-        </div>`;
-      }
-      return `<span class="badge ${a.cls}">${esc(a.icon || '')} ${esc(a.text)}</span>`;
-        }).join('')}</div>`;
-  }
+    state.alertActive = activeKeys;
 }
 
-const ALERT_INFO = [
-  { icon: '⚖', key: 'weight', name: 'น้ำหนักเกิน', cond: (t) => `≥ ${t.weightPct}%` },
-  { icon: '🔧', key: 'dur', name: 'ความทนทานต่ำ', cond: (t) => `≤ ${t.durPct}%` },
-  { icon: '💀', key: 'death', name: 'ตัวละครตาย', cond: () => 'เมื่อตาย' },
-  { icon: '👥', key: 'party', name: 'หลุดปาร์ตี้', cond: () => 'สมาชิกหาย' },
-  { icon: '🔌', key: 'offline', name: 'ออฟไลน์', cond: () => 'จอเกมขาดการเชื่อมต่อ' },
-  { icon: '💤', key: 'afk', name: 'AFK ที่ค่าย', cond: (t) => `≥ ${t.afkMin} นาที` },
-  { icon: '⚠', key: 'lvgap', name: 'เลเวลต่างจากมอน', cond: (t) => `> ±${t.lvGap}` },
-  { icon: '🧪', key: 'hppot', name: 'ยา HP เหลือน้อย', cond: (t) => `< ${t.potMin} นาที` },
-  { icon: '💧', key: 'sppot', name: 'ยา SP เหลือน้อย', cond: (t) => `< ${t.potMin} นาที` },
-  { icon: '🧶', key: 'thread', name: 'ด้ายเชิดทำงาน', cond: () => ' party thread active' },
-];
 
-function renderAlertsInfo() {
-  const el = $('alertsInfoList');
-  if (!el) return;
-  const t = state.alertSettings.thresholds || ALERT_DEFAULTS;
-  el.innerHTML = ALERT_INFO.map((a) => `
-    <div class="alerts-info-row">
-      <span class="alerts-info-icon">${esc(a.icon)}</span>
-      <span class="alerts-info-key">${esc(a.name)}</span>
-      <span class="alerts-info-cond">${esc(a.cond(t))}</span>
-    </div>
-  `).join('');
-}
-
-// Unified threshold mapping: which threshold key each alert type uses
-const ALERT_THRESHOLD_KEY = {
-  weight: 'weightPct', dur: 'durPct', afk: 'afkMin', lvgap: 'lvGap',
-  hppot: 'potMin', sppot: 'potMin',
-};
-const THRESHOLD_META = {
-  weightPct: { label: 'น้ำหนักเกิน (%)', min: 50, max: 100, step: 5, unit: '%' },
-  durPct: { label: 'ความทนทานต่ำ (%)', min: 5, max: 50, step: 5, unit: '%' },
-  afkMin: { label: 'AFK (นาที)', min: 1, max: 60, step: 1, unit: 'นาที' },
-  lvGap: { label: 'เลเวลต่าง (±)', min: 1, max: 10, step: 1, unit: 'เลเวล' },
-  potMin: { label: 'ยาเหลือน้อย (นาที)', min: 5, max: 60, step: 5, unit: 'นาที' },
-};
-
-function renderAlertsSettings() {
-  const el = $('alertsSettingsBody');
-  if (!el) return;
-  const t = state.alertSettings.thresholds || ALERT_DEFAULTS;
-  const enabled = state.alertSettings.enabled || {};
-  // Build a unified row per alert type, combining toggle + threshold inline
-  const rows = ALERT_INFO.map((a) => {
-    const thKey = ALERT_THRESHOLD_KEY[a.key];
-    const meta = thKey ? THRESHOLD_META[thKey] : null;
-    const thresholdInput = meta
-      ? `<input type="number" class="alert-th-input" min="${meta.min}" max="${meta.max}" step="${meta.step}" value="${t[thKey]}" data-alert-th="${thKey}" title="${esc(meta.label)}">`
-      : '';
-    const thresholdLabel = meta ? `<span class="alert-th-unit">${esc(meta.unit)}</span>` : '';
-    const condText = a.cond(t);
-    return `
-      <div class="alerts-setting-row alerts-setting-row--unified ${enabled[a.key] === false ? 'is-disabled' : ''}">
-        <span class="alerts-setting-icon">${esc(a.icon)}</span>
-        <label class="alerts-setting-name">${esc(a.name)}</label>
-        <span class="alerts-setting-cond">${esc(condText)}</span>
-        <div class="alerts-setting-controls">
-          ${thresholdInput}${thresholdLabel}
-          <label class="alert-toggle-switch" title="เปิด/ปิดการเตือน">
-            <input type="checkbox" data-alert-enable="${a.key}" ${enabled[a.key] !== false ? 'checked' : ''}>
-            <span class="alert-toggle-knob"></span>
-          </label>
-        </div>
-      </div>
-    `;
-  }).join('');
-  el.innerHTML = `
-    <div class="alerts-setting-group">
-      <div class="alerts-setting-group-title">เปิด/ปิด · เกณฑ์ · แต่ละประเภท</div>
-      ${rows}
-    </div>
-  `;
-}
 
 document.addEventListener('change', (e) => {
   const toggle = e.target.closest?.('[data-alert-enable]');
@@ -594,8 +470,7 @@ document.addEventListener('change', (e) => {
   if (!Number.isFinite(val)) return;
   if (!state.alertSettings.thresholds) state.alertSettings.thresholds = { ...ALERT_DEFAULTS };
   state.alertSettings.thresholds[key] = val;
-  saveAlertSettings();
-  renderAlertsInfo();
+    saveAlertSettings();
   if (state.summary) renderAlerts(state.summary);
 });
 
@@ -984,8 +859,7 @@ function renderCaptureControls() {
   noticeEl.textContent = noticeMsg;
 }
 
-const SUMMARY_CONTAINER_IDS = [
-  'alertsBar',
+const SUMMARY_CONTAINER_IDS = [
   'overviewKpis',
   'expProgressBox',
   'overviewStatusBars',
@@ -1028,10 +902,7 @@ function clearDynamicView() {
     const el = $(id);
     if (el) el.innerHTML = '';
   }
-  for (const id of ['overviewStatusCard', 'bossSection']) $(id)?.classList.add('hidden');
-  $('#alertsBar')?.classList.add('hidden');
-  $('alertsEmpty')?.classList.remove('hidden');
-  updateAlertBadge(0);
+    for (const id of ['overviewStatusCard', 'bossSection']) $(id)?.classList.add('hidden');
   for (const id of ['stripDps', 'stripCrit', 'stripBaseXp', 'stripJobXp', 'stripDtps', 'stripNet']) {
     const el = $(id);
     if (el) el.textContent = '—';
@@ -1090,11 +961,10 @@ function render() {
   const enabled = !!(tabInfo?.enabled ?? s?.enabled);
 
     if (!hasData) {
-    clearDynamicView();
-    if (isEconTab) renderFarm();
-    if (state.activeTab === 'lab') renderLab();
-    renderAlertsInfo();
-    renderAlertsSettings();
+        clearDynamicView();
+    if (isEconTab) renderFarm();
+    if (state.activeTab === 'lab') renderLab();
+
     $('heroTitle').textContent = !state.tabs.length
       ? 'เปิดแท็บ https://play.nightcamp.app/ แล้วกดเช็กแท็บ'
       : enabled
@@ -1125,9 +995,8 @@ function render() {
   $('stripNet').textContent = `${net >= 0 ? '+' : ''}${fmtNum(net)}`;
   $('stripNet').className = 'strip-val ' + (net >= 0 ? 'green' : 'red');
 
-    renderAlerts(s);
-  renderAlertsInfo();
-  renderAlertsSettings();
+        renderAlerts(s);
+
 
   try {
     if (state.activeTab === 'overview') renderOverview();
