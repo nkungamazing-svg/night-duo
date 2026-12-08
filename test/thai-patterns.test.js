@@ -34,7 +34,7 @@ test('returnToCamp and goThere match Thai labels', () => {
   }
   assert.equal(patterns.returnToCamp.test('กลับบ้าน'), false);
 
-  for (const label of ['Go there', 'ไปที่นี่', 'ไปที่นั่น', 'ไปตรงนั้น']) {
+  for (const label of ['Go there', 'ไปที่นี่', 'ไปที่นั่น', 'ไปตรงนั้น', 'พาไปที่นั่น']) {
     assert.equal(patterns.goThere.test(label), true, label);
   }
   assert.equal(patterns.goThere.test('ไป'), false);

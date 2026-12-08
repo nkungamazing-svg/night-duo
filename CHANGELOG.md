@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.5.0
+
+- MR.Camp: ปรับ UI/UX ทุกแท็บ (โหมด dropdown, ย้ายแผนที่/ปักหมุด/เริ่มไปหน้าหลัก, ปุ่มเริ่มบน header, แก้คอลัมน์ยา&การพัก)
+- เหมือง: รองรับปุ่ม "พาไปที่นั่น" สำหรับเดินไปแมพ
+- DevTools: ไม่เปิดอัตโนมัติเมื่อเปิดโปรแกรม; เพิ่มในเมนู "..." ของ slot-header
+- แก้บั๊ก null guards, CSS scroll, weight verification, Thai patterns
+
 ## 2.4.0
 
 - เทเลเมทรี: เพิ่มหน้าค่าย (camp page) พร้อม MR.Camp panel

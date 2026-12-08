@@ -1,7 +1,17 @@
 /* Copyright (c) 2026 Androidmodthai. All rights reserved. */
 /* SPDX-License-Identifier: LicenseRef-Androidmodthai-Proprietary */
 /* Written authorization from the rights holder is required to modify, bypass licensing, or redistribute this software. See LICENSE.txt. */
-nightCampLicense.watch(mountNightCampHelper());
+try {
+  nightCampLicense.watch(mountNightCampHelper());
+} catch (e) {
+  console.error('[farm.js] mount failed:', e, e.stack);
+  if (document.body) {
+    const d = document.createElement('div');
+    d.style.cssText = 'position:fixed;top:0;left:0;z-index:2147483647;background:red;color:white;padding:8px;font-size:12px;max-width:100vw;word-break:break-all';
+    d.textContent = 'MR.Camp error: ' + (e && e.message ? e.message : e) + (e && e.stack ? '\n' + e.stack.split('\n').slice(0,5).join('\n') : '');
+    document.body.appendChild(d);
+  }
+}
 
 function mountNightCampHelper() {
   'use strict';
@@ -193,11 +203,11 @@ function mountNightCampHelper() {
         overflow: hidden; border: 1px solid #2d3f5a; border-radius: 14px; background: linear-gradient(135deg, #1a2332, #0f1724);
         box-shadow: 0 4px 12px rgba(0,0,0,0.3), 0 0 0 1px rgba(255,215,0,0.06);
         cursor: grab; touch-action: none; user-select: none; transition: box-shadow .2s ease, transform .15s ease; }
-      summary:hover { box-shadow: 0 6px 16px rgba(0,0,0,0.4), 0 0 0 1px rgba(255,215,0,0.12); transform: translateY(-1px); }
+      summary:hover { box-shadow: 0 6px 16px rgba(0,0,0,0.4), 0 0 0 1px rgba(255,215,0,0.12), 0 0 12px rgba(255,215,0,0.15); transform: translateY(-1px); }
       summary::-webkit-details-marker { display: none }
       summary:active { cursor: grabbing }
       summary img { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none }
-      .settings { width: 340px; max-width: calc(100vw - 34px); max-height: min(430px, calc(100vh - 140px));
+      .settings { width: 420px; max-width: calc(100vw - 34px); max-height: min(520px, calc(100vh - 100px));
         overflow-y: auto; margin-top: 5px; border: 1px solid #61749a; border-radius: 9px;
         padding: 7px 9px; background: #172841; box-shadow: 0 5px 16px #0007; font-size: 12.5px; box-sizing: border-box; }
       .settings [hidden], dialog [hidden] { display: none }
@@ -264,13 +274,15 @@ function mountNightCampHelper() {
       .farm-loot li { display: grid; grid-template-columns: 30px minmax(0, 1fr); align-items: center; gap: 8px }
       .farm-loot img { width: 30px; height: 30px; object-fit: contain }
       /* --- compact dark layout + tabs --- */
-      .settings { width: 340px; max-width: calc(100vw - 30px); padding: 12px 13px 13px;
+      .settings { width: 420px; max-width: calc(100vw - 30px); padding: 12px 13px 13px;
         border-color: #2d3f5a; border-radius: 14px;
         background: linear-gradient(180deg, #151f30, #0d1520);
         overscroll-behavior: contain; scroll-padding-top: 46px; box-sizing: border-box;
         box-shadow: 0 8px 24px rgba(0,0,0,0.35), 0 0 0 1px rgba(255,215,0,0.04); }
       .settings header { display: flex; align-items: center; justify-content: space-between;
         gap: 6px; margin: 0 0 8px; padding: 8px 10px; border-radius: 10px; background: linear-gradient(135deg, rgba(255,215,0,0.12), rgba(255,215,0,0.02)); font-size: 13.5px; border-bottom: 1px solid rgba(255,215,0,0.2); box-shadow: 0 2px 6px rgba(0,0,0,0.15); }
+      .settings header .head-left { display: flex; align-items: center; gap: 6px; min-width: 0; }
+      .settings header .head-actions { display: flex; align-items: center; gap: 4px; margin-left: auto; }
       .settings label { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px;
         margin-top: 6px; font-size: 12.5px; line-height: 1.4; color: #d6e3f5; }
       .settings label > select, .settings label > input { margin-top: 3px; }
@@ -305,9 +317,11 @@ function mountNightCampHelper() {
       .settings .tabs button.is-active { background: linear-gradient(180deg, #2a3d5a, #1e2f48); color: #ffd700;
         border-color: #5a7aa6; box-shadow: inset 0 1px 0 rgba(255,215,0,0.15), 0 1px 3px rgba(0,0,0,0.3); }
       .tab-panel[hidden] { display: none; }
-      .tab-hint { margin: 2px 0 9px; color: #93a6c2; font-size: 11.5px; line-height: 1.5; }
-      .section-title { display: block; margin: 10px 0 4px; padding: 4px 8px; border-radius: 8px; background: linear-gradient(90deg, rgba(255,215,0,0.15), rgba(255,215,0,0.02)); color: #ffd700; font-size: 12px; font-weight: 700; letter-spacing: 0.4px; border-left: 3px solid #ffd700; box-shadow: 0 1px 4px rgba(0,0,0,0.2); }
+      .tab-hint { margin: 2px 0 4px; color: #93a6c2; font-size: 11.5px; line-height: 1.5; }
+      .section-title { display: block; margin: 6px 0 2px; padding: 4px 8px; border-radius: 8px; background: linear-gradient(90deg, rgba(255,215,0,0.15), rgba(255,215,0,0.02)); color: #ffd700; font-size: 12px; font-weight: 700; letter-spacing: 0.4px; border-left: 3px solid #ffd700; box-shadow: 0 1px 4px rgba(0,0,0,0.2); text-shadow: 0 0 8px rgba(255,215,0,0.25); }
       .mode-row { display: flex; align-items: center; gap: 6px; margin: 4px 0 6px; flex-wrap: wrap; }
+      .mode-row select { width: auto; min-width: 88px; flex: 0 0 auto; }
+      .mode-row button[data-map-picker] { flex: 1 1 auto; min-width: 0; }
       .mode-buttons { display: flex; gap: 4px; flex: 0 0 auto; }
       .mode-btn { width: auto !important; min-height: 30px; padding: 4px 8px; font-size: 11.5px; font-weight: 600; border-radius: 6px; background: #1e2d44; color: #c4d4ea; border: 1px solid #2d3f5a; cursor: pointer; white-space: nowrap; flex: none; }
       .mode-btn:hover { background: #263a56; border-color: #4a658c; }
@@ -320,7 +334,7 @@ function mountNightCampHelper() {
       .settings label.cb-row { padding: 3px 5px; border-radius: 6px; background: rgba(30,45,68,0.5); border: 1px solid #2d3f5a; margin-top: 4px; display: flex; align-items: center; gap: 4px; flex-wrap: nowrap; }
       .settings label.cb-row > select { width: auto !important; min-width: 72px; margin-left: auto; }
       .settings label.cb-row:hover { background: rgba(38,58,86,0.7); border-color: #4a658c; }
-      .check-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 4px 0; }
+      .check-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 4px 0; align-items: center; }
       .check-grid label { margin-top: 0; }
       .map-picker-btn, .save-spot-btn { width: auto !important; min-height: 30px; padding: 4px 8px; font-size: 11.5px; font-weight: 600; border-radius: 6px; cursor: pointer; white-space: nowrap; flex: none; }
       .map-picker-btn { background: #22344f; color: #eaf1ff; border: 1px solid #3a4e6f; }
@@ -328,10 +342,10 @@ function mountNightCampHelper() {
       .save-spot-btn { background: #2d6b52; color: #eafff6; border: 1px solid #3f9a77; }
       .save-spot-btn:hover { background: #37835f; }
       .mode-row { flex-wrap: wrap; }
-      .test-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-      .test-actions button { width: 100%; min-width: 0; min-height: 38px; font-size: 11.5px;
-        padding: 6px 8px; white-space: normal; line-height: 1.25; overflow-wrap: break-word; word-break: break-word;
-        text-align: left; display: flex; align-items: center; gap: 6px; border-radius: 8px;
+      .test-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+      .test-actions button { width: 100%; min-width: 0; min-height: 30px; font-size: 11px;
+        padding: 4px 6px; white-space: normal; line-height: 1.2; overflow-wrap: break-word; word-break: break-word;
+        text-align: left; display: flex; align-items: center; gap: 4px; border-radius: 6px;
         transition: background .15s ease, border-color .15s ease, transform .1s ease, box-shadow .15s ease; }
       .test-actions button:hover { background: #263a56; border-color: #5a7aa6; transform: translateY(-1px); box-shadow: 0 2px 6px rgba(0,0,0,0.2); }
       .test-log { list-style: none; margin: 4px 0 6px; padding: 0; max-height: 100px; overflow-y: auto;
@@ -377,8 +391,8 @@ function mountNightCampHelper() {
         transform: translateY(-6px); margin-top: 0;
         transition: max-height .24s ease, opacity .18s ease, transform .18s ease, margin .18s ease;
         pointer-events: none; }
-      details[open] .settings { max-height: min(430px, calc(100vh - 140px));
-        opacity: 1; transform: translateY(0); margin-top: 5px; pointer-events: auto; }
+      details[open] .settings { max-height: min(520px, calc(100vh - 100px));
+        opacity: 1; transform: translateY(0); margin-top: 5px; pointer-events: auto; overflow-y: auto; }
       /* minimize mode */
       details.is-minimized .settings { display: none !important; }
       details.is-minimized summary { width: 40px; height: 40px; border-radius: 50% !important; overflow: hidden; padding: 0; clip-path: circle(50%); }
@@ -401,19 +415,22 @@ function mountNightCampHelper() {
         background: #172841; padding-top: 4px; z-index: 2; }
       .copy-row button { flex: 1 1 0; min-height: 26px; font-size: 11.5px; }
       .settings .min-btn:hover { background: #2c4463; color: #eaf1ff; }
+      .settings .min-btn.hdr-start { background: #13362a; color: #8fe8c4; border-color: #2a6b52; font-weight: 700; }
+      .settings .min-btn.hdr-start:hover { background: #1b4d3a; color: #c8ffe4; border-color: #3ddc97; }
       /* empty state styling */
       .test-log li:only-child { color: #7c8aa4; font-style: italic; text-align: center; }
       /* drag affordance */
       summary { cursor: grab; }
       summary::before { content: '⋮⋮'; position: absolute; top: 2px; left: 50%; transform: translateX(-50%);
         font-size: 8px; color: #6b7a90; letter-spacing: -1px; pointer-events: none; opacity: 0.6; }
-    </style>
+          @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; } }
+</style>
     <details>
       <summary aria-label="MR.Camp" title="คลิกเพื่อเปิด · ลากเพื่อย้าย">
         <img src="${logo}" alt="" draggable="false">
       </summary>
       <div class="settings">
-      <header><span>MR.Camp</span> <small data-helper-phrase>${pickHelperPhrase()}</small> <button type="button" class="min-btn" data-minimize title="ย่อแผง" aria-label="ย่อแผง">−</button></header>
+      <header><div class="head-left"><span>MR.Camp</span> <small data-helper-phrase>${pickHelperPhrase()}</small></div><div class="head-actions"><button type="button" class="min-btn hdr-start" data-header-start title="เริ่ม/หยุดการทำงาน" aria-label="เริ่มหรือหยุดการทำงาน">▶</button><button type="button" class="min-btn" data-minimize title="ย่อแผง" aria-label="ย่อแผง">−</button></div></header>
       <div class="tabs" role="tablist" aria-label="เมนู MR.Camp">
         <button type="button" class="is-active" data-helper-tab="main" role="tab" aria-selected="true">🏠 หลัก</button>
         <button type="button" data-helper-tab="settings" role="tab" aria-selected="false">⚙️ ตั้งค่า</button>
@@ -423,14 +440,17 @@ function mountNightCampHelper() {
       <div class="tab-panel" data-helper-panel="main">
       <span class="section-title">⚙️ โหมดการทำงาน</span>
       <div class="mode-row">
-        <label>โหมด <select data-mode>
+        <select aria-label="โหมดการทำงาน" data-mode>
           <option value="farm">🌾 ฟาร์ม</option>
           <option value="mine">⛏️ ขุด</option>
           <option value="quest">📜 เควส</option>
-        </select></label>
+        </select>
         <button type="button" data-map-picker aria-expanded="false" aria-controls="nightcamp-map-picker" class="map-picker-btn">🗺️ แมพ</button>
         <button type="button" data-toggle-farm-spot class="save-spot-btn">📌 ปักหมุด</button>
       </div>
+      <label class="cb-row" title="ใช้เหรียญตามราคาที่เกมแสดง ถ้าวาร์ปไม่ได้จะเดิน"><input type="checkbox" data-farm-warp> วาร์ปไปแมพฟาร์มเมื่อทำได้</label>
+      <select aria-label="แผนที่ฟาร์ม" hidden></select>
+      <small data-farm-spot-label hidden></small>
       <div id="nightcamp-map-picker" class="map-picker-menu" data-map-menu hidden>
         <input type="search" data-map-search aria-label="ค้นหาแผนที่ฟาร์ม" aria-controls="nightcamp-map-results"
           placeholder="พิมพ์ชื่อแมพ…" autocomplete="off" spellcheck="false">
@@ -457,31 +477,20 @@ function mountNightCampHelper() {
       <p role="status" data-status-text>พร้อม</p>
       </div>
       <div class="tab-panel" data-helper-panel="settings" hidden>
-      <span class="section-title">🗺️ แผนที่ & การตั้งค่าฟาร์ม</span>
       <section data-farm-settings>
-        <span class="map-caption">แผนที่ฟาร์ม</span>
-        <select aria-label="แผนที่ฟาร์ม" hidden></select>
-         <div class="utility-row farm-spot-actions">
-           <button type="button" data-clear-farm-spot hidden>ลบจุด</button>
-         </div>
-         <small data-farm-spot-label hidden></small>
-
-        <span class="section-title">🗺️ แมพ & วาร์ป</span>
-        <label class="cb-row" title="ใช้เหรียญตามราคาที่เกมแสดง ถ้าวาร์ปไม่ได้จะเดิน"><input type="checkbox" data-farm-warp> วาร์ปไปแมพฟาร์มเมื่อทำได้</label>
-
         <span class="section-title">💊 ยา & การพัก</span>
           <div class="potion-row">
-            <label>ยาแดง HP <select data-hp-potion>${ratioOptions(1)}</select></label>
-            <label>ยาฟ้า SP <select data-sp-potion>${ratioOptions(1)}</select></label>
+            <label>ยาแดง <select data-hp-potion>${ratioOptions(1)}</select></label>
+            <label>ยาฟ้า <select data-sp-potion>${ratioOptions(1)}</select></label>
           </div>
           <div class="check-grid">
             <label class="cb-row"><input type="checkbox" data-auto-rest> นั่งพักเมื่อยาหมด</label>
             <label class="cb-row"><input type="checkbox" data-auto-restart> เริ่มใหม่เมื่อหยุด</label>
           </div>
-          <label class="cb-row"><input type="checkbox" data-travel-heal> ยาแดงระหว่างทางเมื่อ HP <select data-travel-heal-at>${travelHealAtOptions}</select></label>
+          <label class="cb-row"><input type="checkbox" data-travel-heal> ยาแดงระหว่างทาง HP <select data-travel-heal-at>${travelHealAtOptions}</select></label>
           <div class="check-grid">
             <label class="cb-row"><input type="checkbox" data-low-warp> วาร์ปกลับ HP <select data-low-warp-at>${lowWarpAtOptions}</select></label>
-            <label class="cb-row restock-toggle"><input type="checkbox" data-restock> เติมยาอัตโนมัติ</label>
+            <label class="cb-row restock-toggle"><input type="checkbox" data-restock> เติมยา</label>
           </div>
 
         <span class="section-title">💰 ขาย & ซ่อม</span>
@@ -493,7 +502,7 @@ function mountNightCampHelper() {
           <button type="button" data-go-shop title="วาร์ปกลับค่ายกลางป่า 20 เหรียญ แล้วเดินไปร้านลุงโกโก้">ไปร้าน</button>
         </div>
       </section>
-
+      <section data-mine-settings hidden>
         <label>แร่ที่ต้องการขุด <select data-ore></select></label>
         <div class="ore-info">
           <span class="ore-icon" data-ore-icon aria-hidden="true"></span>
@@ -522,13 +531,13 @@ function mountNightCampHelper() {
         <span class="section-title">🧪 ทดสอบการทำงาน</span>
         <p class="tab-hint">ทดสอบการทำงานจริง 1 ครั้ง · ใช้เหรียญ/เวลาในเกมตามปกติ</p>
         <div class="test-actions">
-          <button type="button" data-test-repair title="ทดสอบซ่อมอาวุธทันที 1 ครั้ง">🔧 ทดสอบซ่อมอาวุธ</button>
-          <button type="button" data-test-sell title="ทดสอบขายวัสดุทันที 1 ครั้ง">💰 ทดสอบขายของ</button>
-          <button type="button" data-test-warp title="ทดสอบวาร์ปไปค่ายกลางป่า 1 ครั้ง">🌀 ทดสอบ Warp</button>
-          <button type="button" data-test-restock title="ทดสอบเติมยาที่ค่าย 1 ครั้ง">💊 ทดสอบ Restock</button>
-          <button type="button" data-test-mine title="ทดสอบขุดแร่ 1 รอบ">⛏️ ทดสอบขุดแร่</button>
-          <button type="button" data-test-quest title="ทดสอบ Auto Quest เนื้อเรื่อง">📜 ทดสอบ Auto Quest</button>
-          <button type="button" data-test-discord title="ส่ง DM ทดสอบด้วยค่าที่บันทึกไว้">💬 ทดสอบ Discord</button>
+          <button type="button" data-test-repair title="ทดสอบซ่อมอาวุธทันที 1 ครั้ง">🔧 ซ่อมอาวุธ</button>
+          <button type="button" data-test-sell title="ทดสอบขายวัสดุทันที 1 ครั้ง">💰 ขายของ</button>
+          <button type="button" data-test-warp title="ทดสอบวาร์ปไปค่ายกลางป่า 1 ครั้ง">🌀 Warp</button>
+          <button type="button" data-test-restock title="ทดสอบเติมยาที่ค่าย 1 ครั้ง">💊 Restock</button>
+          <button type="button" data-test-mine title="ทดสอบขุดแร่ 1 รอบ">⛏️ ขุดแร่</button>
+          <button type="button" data-test-quest title="ทดสอบ Auto Quest เนื้อเรื่อง">📜 Auto Quest</button>
+          <button type="button" data-test-discord title="ส่ง DM ทดสอบด้วยค่าที่บันทึกไว้">💬 Discord</button>
         </div>
         <label class="discord-mute"><input type="checkbox" data-no-discord> ไม่ส่งข้อความ Discord</label>
         <small>สถานะล่าสุด</small>
@@ -721,6 +730,21 @@ function mountNightCampHelper() {
     ['size', 'threshold', 'quantity'].map(name => [name,
       root.querySelector(`[data-purchase-potion="${index}"] [name="${name}"]`)])));
   const startButton = root.querySelector('[data-start]');
+  const headerStartButton = root.querySelector('[data-header-start]');
+  if (headerStartButton) {
+    headerStartButton.addEventListener('click', () => { if (startButton) startButton.click(); });
+    const syncHeaderStart = () => {
+      if (!startButton) return;
+      headerStartButton.disabled = startButton.disabled;
+      headerStartButton.textContent = startButton.textContent === 'หยุด' ? '■' : '▶';
+      headerStartButton.title = startButton.textContent === 'หยุด' ? 'หยุดการทำงาน' : 'เริ่มการทำงาน';
+    };
+    syncHeaderStart();
+    if (typeof MutationObserver !== 'undefined') {
+      const mo = new MutationObserver(syncHeaderStart);
+      mo.observe(startButton, { attributes: true, childList: true, subtree: true, characterData: true });
+    }
+  }
   const testRepairButton = root.querySelector('[data-test-repair]');
   const testSellButton = root.querySelector('[data-test-sell]');
   const testWarpButton = root.querySelector('[data-test-warp]');
@@ -773,7 +797,7 @@ function mountNightCampHelper() {
   const ores = nightCampOreCatalog;
   const oreSamples = { ...preferences.oreSamples };
   const builtinOres = new Set(['Copper Ore', 'Quartz']);
-  mapMenu.hidden = true;
+  if (mapMenu) mapMenu.hidden = true;
   mapSort.value = Object.hasOwn(mapSortModes, preferences.mapSort) ? preferences.mapSort : 'match';
   fillMapPicker(preferences.map);
   farmWarpToggle.checked = preferences.farmWarp === true;
@@ -791,7 +815,7 @@ function mountNightCampHelper() {
   lowWarpAtSelect.disabled = !lowWarpEnabled;
   autoRestartToggle.checked = preferences.autoRestart === true;
   restockToggle.checked = restockEnabled;
-  restockEdit.hidden = !restockEnabled;
+  if (restockEdit) restockEdit.hidden = !restockEnabled;
   modeSelect.value = ['mine', 'quest'].includes(preferences.mode) ? preferences.mode : 'farm';
   miningMaterials.value = preferences.miningMaterials === 'sell' ? 'sell' : 'keep';
   oreSelect.append(new Option('ขุดทั้งหมดตามเลเวล', 'all'));
@@ -829,7 +853,7 @@ function mountNightCampHelper() {
   });
   mapPicker.addEventListener('click', () => {
     if (mapPicker.disabled) return;
-    setMapMenu(mapMenu.hidden);
+    setMapMenu(mapMenu ? mapMenu.hidden : true);
     if (!mapMenu.hidden) {
       mapSearch.focus();
       refreshMapCatalog();
@@ -965,12 +989,12 @@ function mountNightCampHelper() {
   autoRestartToggle.addEventListener('change', saveSettings);
   function showRestockMethod() {
     const buying = restockMethodSelect.value === 'buy';
-    brewSettingsSection.hidden = buying;
-    purchaseSettingsSection.hidden = !buying;
+    if (brewSettingsSection) brewSettingsSection.hidden = buying;
+    if (purchaseSettingsSection) purchaseSettingsSection.hidden = !buying;
     minimumPotionsBeforeSaleInput.disabled = buying;
     for (const fields of restockFields) for (const field of Object.values(fields)) field.disabled = buying;
     for (const fields of purchaseFields) for (const field of Object.values(fields)) field.disabled = !buying;
-    restockError.hidden = true;
+    if (restockError) restockError.hidden = true;
   }
   function showRestockSettings() {
     restockMethodSelect.value = restockMethod;
@@ -989,14 +1013,14 @@ function mountNightCampHelper() {
     if (restockToggle.checked) showRestockSettings();
     else {
       restockEnabled = false;
-      restockEdit.hidden = true;
+      if (restockEdit) restockEdit.hidden = true;
       saveSettings();
     }
   });
   restockEdit.addEventListener('click', showRestockSettings);
   restockDialog.addEventListener('close', () => {
     restockToggle.checked = restockEnabled;
-    restockEdit.hidden = !restockEnabled;
+    if (restockEdit) restockEdit.hidden = !restockEnabled;
   });
   for (const type of ['keydown', 'keyup']) {
     restockDialog.addEventListener(type, event => event.stopPropagation());
@@ -1008,7 +1032,7 @@ function mountNightCampHelper() {
     const minimum = buying ? minimumPotionsBeforeSale : minimumPotionsBeforeSaleInput.valueAsNumber;
     if (!Number.isSafeInteger(minimum) || minimum < 0) {
       restockError.textContent = 'ใส่จำนวนขวดก่อนขายเป็นจำนวนเต็มตั้งแต่ 0 ขึ้นไป';
-      restockError.hidden = false;
+      if (restockError) restockError.hidden = false;
       return;
     }
     const settings = (buying ? purchaseFields : restockFields).map(fields => ({
@@ -1021,7 +1045,7 @@ function mountNightCampHelper() {
         Number.isSafeInteger(quantity * times) && times > 0 && Number.isInteger(times)));
     if (!valid) {
       restockError.textContent = 'เลือกขนาดยาอย่างน้อยหนึ่งชนิดและตรวจจำนวนที่ตั้งไว้';
-      restockError.hidden = false;
+      if (restockError) restockError.hidden = false;
       return;
     }
     minimumPotionsBeforeSale = minimum;
@@ -1055,8 +1079,8 @@ function mountNightCampHelper() {
   });
   updateMode();
   root.querySelector('[data-history-open]').addEventListener('click', () => {
-    showFarmHistory(historyActivityView.hidden);
-    voiceFeedback.hidden = true;
+    showFarmHistory(historyActivityView ? historyActivityView.hidden : false);
+    if (voiceFeedback) voiceFeedback.hidden = true;
     historyDialog.showModal();
   });
   historyActivityButton.addEventListener('click', () => showFarmHistory(false));
@@ -1071,10 +1095,10 @@ function mountNightCampHelper() {
     saveSettings();
   });
   root.querySelector('[data-voice-preview]').addEventListener('click', async () => {
-    voiceFeedback.hidden = true;
+    if (voiceFeedback) voiceFeedback.hidden = true;
     if (await playStopVoice()) return;
     voiceFeedback.textContent = 'เล่นเสียงไม่ได้ · ลองรีเฟรชเกมแล้วทดสอบอีกครั้ง';
-    voiceFeedback.hidden = false;
+    if (voiceFeedback) voiceFeedback.hidden = false;
   });
   document.body.append(panel);
   document.documentElement.classList.remove('nightcamp-helper-off');
@@ -1146,7 +1170,7 @@ function mountNightCampHelper() {
       button.classList.toggle('is-active', active);
       button.setAttribute('aria-selected', String(active));
     }
-    for (const tabPanel of tabPanels) tabPanel.hidden = tabPanel.dataset.helperPanel !== name;
+    for (const tabPanel of tabPanels) if (tabPanel) tabPanel.hidden = tabPanel.dataset.helperPanel !== name;
     positionPanel();
   };
   for (const button of tabButtons) {
@@ -1280,7 +1304,7 @@ function mountNightCampHelper() {
     // value ต้องเป็นชื่ออังกฤษ (ใช้ค้น entry) แต่ข้อความที่แสดงแปลตามภาษาเกม
     for (const name of available) mineMapSelect.append(new Option(mapLabel(name), name));
     mineMapSelect.value = selected === 'here' || available.includes(selected) ? selected : available[0];
-    recordButton.hidden = oreSelect.value === 'all';
+    if (recordButton) recordButton.hidden = oreSelect.value === 'all';
     recordButton.textContent = oreSamples[oreSelect.value] ? 'บันทึกรูปสายแร่ใหม่' : 'จำรูปสายแร่';
     showOreDetails();
   }
@@ -1303,9 +1327,9 @@ function mountNightCampHelper() {
   }
 
   function updateMode() {
-    farmSettings.hidden = modeSelect.value !== 'farm';
-    mineSettings.hidden = modeSelect.value !== 'mine';
-    questSettings.hidden = modeSelect.value !== 'quest';
+    if (farmSettings) farmSettings.hidden = modeSelect.value !== 'farm';
+    if (mineSettings) mineSettings.hidden = modeSelect.value !== 'mine';
+    if (questSettings) questSettings.hidden = modeSelect.value !== 'quest';
   }
 
   const mapSelector = '#sq [data-sq="map"]';
@@ -1446,7 +1470,7 @@ function mountNightCampHelper() {
   }
 
   function setMapMenu(open) {
-    mapMenu.hidden = !open;
+    if (mapMenu) mapMenu.hidden = !open;
     mapPicker.setAttribute('aria-expanded', String(open));
     mapSearch.value = '';
     renderMapSearch();
@@ -1472,7 +1496,7 @@ function mountNightCampHelper() {
     const spot = savedFarmSpot(mapSelect.value);
     if (toggleFarmSpotButton) toggleFarmSpotButton.textContent = spot ? '🗑️ ลบหมุด' : '📌 ปักหมุด';
     if (farmSpotLabel) farmSpotLabel.hidden = !spot;
-    farmSpotLabel.textContent = spot ? 'จุดที่บันทึก · ' + mapLabel(spot.zone || spot.name) : '';
+    if (farmSpotLabel) farmSpotLabel.textContent = spot ? 'จุดที่บันทึก · ' + mapLabel(spot.zone || spot.name) : '';
   }
 
   function farmSpotGame(action, spot) {
@@ -1512,7 +1536,7 @@ function mountNightCampHelper() {
         if (current.walking) stoppedAt = undefined;
         else {
           // The last position update may arrive just after the game's route ends.
-          stoppedAt ??= performance.now();
+          if (stoppedAt == null) stoppedAt = performance.now();
           if (performance.now() - stoppedAt >= 1000) {
             throw new Error(error + ' · ยังห่าง ' + Math.round(current.distance) + ' หน่วย');
           }
@@ -1531,10 +1555,10 @@ function mountNightCampHelper() {
     mapPicker.textContent = mapLabel(mapSelect.value) || 'เลือกแมพฟาร์ม';
     mapPicker.setAttribute('aria-label', mapSelect.value ? 'เลือกแมพฟาร์ม · ' + mapLabel(mapSelect.value) : 'เลือกแมพฟาร์ม');
     hideFarmMapButton.disabled = !mapSelect.value;
-    restoreFarmMapsButton.hidden = !hiddenFarmMaps.size;
+    if (restoreFarmMapsButton) restoreFarmMapsButton.hidden = !hiddenFarmMaps.size;
     updateFarmSpotLabel();
     mapResults.replaceChildren();
-    mapResults.hidden = mapMenu.hidden;
+    if (mapResults) mapResults.hidden = mapMenu.hidden;
     if (mapMenu.hidden) return;
 
     const words = query.split(' ');
@@ -1602,14 +1626,15 @@ function mountNightCampHelper() {
   }
 
   function weight() {
-    const match = visible('#sq [data-f="wt"]')?.textContent
+    const element = visible('#sq [data-f="wt"]') || visible('[data-f="wt"]') || visible('#wt') || visible('.weight');
+    const match = element?.textContent
       .replaceAll(',', '').match(/(\d+)\s*\/\s*(\d+)/);
     return match && Number(match[2]) > 0 ? Number(match[1]) / Number(match[2]) : null;
   }
 
   function renderFarmHistory() {
-    historyEmpty.hidden = farmHistory.length > 0;
-    historyList.hidden = !farmHistory.length;
+    if (historyEmpty) historyEmpty.hidden = farmHistory.length > 0;
+    if (historyList) historyList.hidden = !farmHistory.length;
     historyList.replaceChildren(...farmHistory.map(({ at, message }) => {
       const item = document.createElement('li');
       const detail = document.createElement('span');
@@ -1628,8 +1653,8 @@ function mountNightCampHelper() {
   }
 
   function showFarmHistory(showLoot) {
-    historyActivityView.hidden = showLoot;
-    historyLootView.hidden = !showLoot;
+    if (historyActivityView) historyActivityView.hidden = showLoot;
+    if (historyLootView) historyLootView.hidden = !showLoot;
     historyActivityButton.setAttribute('aria-pressed', String(!showLoot));
     historyLootButton.setAttribute('aria-pressed', String(showLoot));
     if (showLoot) {
@@ -1663,8 +1688,8 @@ function mountNightCampHelper() {
   }
 
   function renderFarmLoot() {
-    lootEmpty.hidden = farmLoot.length > 0;
-    lootList.hidden = !farmLoot.length;
+    if (lootEmpty) lootEmpty.hidden = farmLoot.length > 0;
+    if (lootList) lootList.hidden = !farmLoot.length;
     lootList.replaceChildren(...farmLoot.map(({ id, name, quantity, map, at, icon }) => {
       const item = document.createElement('li');
       const image = document.createElement('img');
@@ -1720,7 +1745,7 @@ function mountNightCampHelper() {
 
   async function playStopVoice() {
     try {
-      stopVoice ??= new Audio((typeof chrome !== 'undefined' && chrome.runtime && typeof chrome.runtime.getURL === 'function') ? chrome.runtime.getURL('farm-stopped-th.wav') : 'farm-stopped-th.wav');
+      if (!stopVoice) stopVoice = new Audio((typeof chrome !== 'undefined' && chrome.runtime && typeof chrome.runtime.getURL === 'function') ? chrome.runtime.getURL('farm-stopped-th.wav') : 'farm-stopped-th.wav');
       if (!stopVoice.paused) return true;
       stopVoice.currentTime = 0;
       await stopVoice.play();
@@ -2380,7 +2405,7 @@ function mountNightCampHelper() {
           if (shop) triedShopCross = true;
         }
       } else {
-        closedSince ??= now;
+        if (closedSince == null) closedSince = now;
         if (now - closedSince >= 750) return;
       }
       await new Promise(resolve => setTimeout(resolve, 300));
@@ -2487,8 +2512,13 @@ function mountNightCampHelper() {
     press(signal, confirm, 'ยืนยันการขายไม่ได้');
     await verifyGameAction(signal, runStep, () => {
       const load = weight();
-      return load !== null && load < before && (!forPurchase || (shopCoins() ?? 0) > coinsBefore);
-    }, 7000, 'ยังยืนยันไม่ได้ว่าน้ำหนักลดหลังขาย');
+      const saleButton = sellAll();
+      // ยืนยันว่าน้ำหนักลด หรือปุ่มขายถูก disable (ขายเสร็จแล้ว)
+      const weightDecreased = load !== null && load < before;
+      const buttonDisabled = !saleButton || saleButton.disabled;
+      const coinsIncreased = !forPurchase || (shopCoins() ?? 0) > coinsBefore;
+      return weightDecreased || (buttonDisabled && coinsIncreased);
+    }, 30000, 'ยังยืนยันไม่ได้ว่าน้ำหนักลดหลังขาย');
     if (!forPurchase) await dismissSaleWindows(signal);
     if (weight() >= sellAt) throw new Error(`ขายแล้วแต่น้ำหนักยังถึง ${Math.round(sellAt * 100)}% กรุณาฝากของในคลัง`);
   }
@@ -2889,7 +2919,7 @@ function mountNightCampHelper() {
       const panel = craftWindow();
       const now = performance.now();
       if (!panel) {
-        closedSince ??= now;
+        if (closedSince == null) closedSince = now;
         if (now - closedSince >= quietMs) return;
       } else {
         closedSince = undefined;
@@ -3019,7 +3049,7 @@ function mountNightCampHelper() {
         await waitForBrewResult(signal, potion, before, false, label);
         return;
       }
-      before ??= { ...balance, stock };
+      if (before == null) before = { ...balance, stock };
 
       say(attempt ? label + ' · ลองกดอีกครั้ง' : label);
       press(signal, ready.button, 'กด Brew ไม่ได้');
@@ -3814,7 +3844,7 @@ function mountNightCampHelper() {
           return false;
         }
         // AUTO can turn off before the death screen appears.
-        autoStoppedAt ??= performance.now();
+        if (autoStoppedAt == null) autoStoppedAt = performance.now();
         return performance.now() - autoStoppedAt >= 1200;
       }, 180000, 'เควสยังไม่เปลี่ยน · ' + step.name + (step.objective ? ' · ' + step.objective : ''), 400);
       if (result !== true) step = result;

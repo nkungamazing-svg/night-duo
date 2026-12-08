@@ -442,6 +442,10 @@ function createSlot(index, options = {}) {
   headerView.webContents.loadFile(path.join(__dirname, 'slot-header.html'), { query: { slot: String(index) } });
 
   const wc = view.webContents;
+  // เปิด DevTools อัตโนมัติเฉพาะเมื่อมี --devtools (ไม่เปิดเองตอน dev ปกติ)
+  if (process.argv.includes('--devtools')) {
+    wc.openDevTools({ mode: 'detach' });
+  }
   const slot = {
     index,
     partition,
@@ -5875,6 +5879,8 @@ function registerIpc() {
         click: () => sendToMain('slot:overlay-action', { index, action: 'helper' })
       },
       { type: 'separator' },
+      { label: '🛠️  DevTools (จอ #'+ (index + 1) + ')', click: () => { try { if (slot.wc && !slot.wc.isDestroyed()) slot.wc.toggleDevTools(); } catch { /* ignore */ } } },
+      { type: 'separator' },
       { label: '🎨  ธีมสี', submenu: themeMenuTemplate() }
     ]);
     menu.popup({ window: mainWindow });
@@ -6118,6 +6124,10 @@ function onReady() {
   registerIpc();
   globalShortcut.register('F9', () => {
     if (botManager) botManager.emergencyStop();
+  });
+  globalShortcut.register('F12', () => {
+    const win = BrowserWindow.getFocusedWindow();
+    if (win) win.webContents.toggleDevTools();
   });
   // ปิด Background Throttling ทันที (โหมดปลอดภัย) แม้ไม่โฟกัสหน้าต่างแอป
   globalShortcut.register('CommandOrControl+Alt+T', () => {

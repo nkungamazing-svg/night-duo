@@ -11,7 +11,7 @@ const ThaiPatterns = (() => {
   const forestCampZone = /^(?:(?:Forest Camp|Campfire Yard|Market Square|Guild Yard|Training Yard|Meeting Yard|Stargazing Hill|ค่ายกลางป่า|ค่ายป่ากลาง|ลานกองไฟ|ลานตลาด|ลานกิลด์|ลานสมาคม|ลานฝึกซ้อม|ลานประชุม|ลานชุมนุม|เนินดูดาว)(?:\s*[·(].*)?)$/i;
 
   const returnToCamp = /^(?:Return to Camp|กลับค่าย|กลับไปที่ค่าย|กลับสู่ค่าย|กลับแคมป์)(?=$|[\s(\d])/i;
-  const goThere = /^(?:Go there|ไปที่นั่น|ไปที่นี่|ไปตรงนั้น)$/i;
+  const goThere = /^(?:Go there|ไปที่นั่น|ไปที่นี่|ไปตรงนั้น|พาไปที่นั่น)$/i;
   const walkToCoco = /Walk to Uncle Coco|โกโก้/i;
 
   const mapFit = {
