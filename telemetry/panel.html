@@ -68,7 +68,7 @@
         <button class="nav-tab" data-tab="party" role="tab" aria-selected="false" aria-controls="tab-party">ปาร์ตี้</button>
         <button class="nav-tab" data-tab="econ" role="tab" aria-selected="false" aria-controls="tab-econ">เศรษฐกิจ</button>
         <button class="nav-tab" data-tab="compare" role="tab" aria-selected="false" aria-controls="tab-compare">เทียบรอบ</button>
-
+        <button class="nav-tab" id="navTabAlerts" data-tab="alerts" role="tab" aria-selected="false" aria-controls="tab-alerts">เตือน <span id="alertTabBadge" class="nav-tab-badge" hidden>0</span></button>
         <button class="nav-tab" data-tab="lab" role="tab" aria-selected="false" aria-controls="tab-lab">แล็บ</button>
       </nav>
     </header>
@@ -414,6 +414,26 @@
         </div>
       </section>
 
+      <!-- TAB 8: ALERTS -->
+      <section id="tab-alerts" class="tab-pane" role="tabpanel">
+        <div class="card">
+          <div class="card-hd">
+            <span>ศูนย์แจ้งเตือน</span>
+            <span class="muted">รวมทุกการเตือนของแท็บที่เลือก</span>
+          </div>
+          <div class="muted" style="font-size:11px;margin-bottom:8px">น้ำหนัก · ความทนทาน · ตาย · ปาร์ตี้หลุด · ออฟไลน์ · AFK · เลเวลมอน · ยาเหลือน้อย</div>
+          <div id="captureNotice" class="notice-bar hidden"></div>
+          <div id="alertsBar" class="alerts-bar hidden"></div>
+          <div id="alertsEmpty" class="alerts-empty">
+            <div class="alerts-empty-icon"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg></div>
+            <div><b>ยังไม่มีการเตือน</b><div class="muted">เมื่อน้ำหนัก ความทนทาน หรือสถานะสำคัญเริ่มมีปัญหา รายการจะมาแสดงที่นี่ · ดูเงื่อนไขด้านล่าง</div></div>
+          </div>
+          <div id="alertsSettings" class="card" style="margin-top:8px">
+            <div class="card-hd"><span>ตั้งค่าการเตือน</span><span class="muted">เปิด/ปิด · เกณฑ์ · บันทึกในเครื่องนี้</span></div>
+            <div id="alertsSettingsBody" class="alerts-settings-body"></div>
+          </div>
+        </div>
+      </section>
 
       <!-- TAB 9: LAB -->
       <section id="tab-lab" class="tab-pane" role="tabpanel">
