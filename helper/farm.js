@@ -470,13 +470,10 @@ function mountNightCampHelper() {
          </div>
          <small data-farm-spot-label hidden></small>
 
-        <details open>
-          <summary class="details-summary">🗺️ แมพ & วาร์ป</summary>
-          <label class="cb-row" title="ใช้เหรียญตามราคาที่เกมแสดง ถ้าวาร์ปไม่ได้จะเดิน"><input type="checkbox" data-farm-warp> วาร์ปไปแมพฟาร์มเมื่อทำได้</label>
-        </details>
+        <span class="section-title">🗺️ แมพ & วาร์ป</span>
+        <label class="cb-row" title="ใช้เหรียญตามราคาที่เกมแสดง ถ้าวาร์ปไม่ได้จะเดิน"><input type="checkbox" data-farm-warp> วาร์ปไปแมพฟาร์มเมื่อทำได้</label>
 
-        <details open>
-          <summary class="section-title" style="cursor:pointer;margin:8px 0 4px;">💊 ยา & การพัก</summary>
+        <span class="section-title">💊 ยา & การพัก</span>
           <div class="potion-row">
             <label>ยาแดง HP <select data-hp-potion>${ratioOptions(1)}</select></label>
             <label>ยาฟ้า SP <select data-sp-potion>${ratioOptions(1)}</select></label>
@@ -490,13 +487,10 @@ function mountNightCampHelper() {
             <label class="cb-row"><input type="checkbox" data-low-warp> วาร์ปกลับ HP <select data-low-warp-at>${lowWarpAtOptions}</select></label>
             <label class="cb-row restock-toggle"><input type="checkbox" data-restock> เติมยาอัตโนมัติ</label>
           </div>
-        </details>
 
-        <details open>
-          <summary class="section-title" style="cursor:pointer;margin:8px 0 4px;">💰 ขาย & ซ่อม</summary>
+        <span class="section-title">💰 ขาย & ซ่อม</span>
           <label class="cb-row"><input type="checkbox" data-sell> ขายวัสดุเมื่อกระเป๋าถึง <select data-sell-at>${sellAtOptions}</select></label>
           <label class="cb-row"><input type="checkbox" data-auto-repair> ซ่อมเมื่ออาวุธเหลือ <select data-repair-at>${repairAtOptions}</select></label>
-        </details>
 
         <div class="utility-row">
           <button type="button" data-restock-edit class="restock-edit" hidden>ตั้งค่าเติมยา</button>
