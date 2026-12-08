@@ -948,7 +948,7 @@ function render() {
   const s = state.summary;
   const hasData = !!(s && s.hero);
   const isEconTab = state.activeTab === 'econ';
-  const standaloneTab = state.activeTab === 'alerts' || state.activeTab === 'lab';
+  const standaloneTab = state.activeTab === 'lab';
   const showEmpty = !hasData && !isEconTab && !standaloneTab;
   $('emptyState').classList.toggle('hidden', !showEmpty);
   $('navTabs').classList.remove('hidden');
@@ -995,7 +995,7 @@ function render() {
   $('stripNet').textContent = `${net >= 0 ? '+' : ''}${fmtNum(net)}`;
   $('stripNet').className = 'strip-val ' + (net >= 0 ? 'green' : 'red');
 
-        renderAlerts(s);
+        try { renderAlerts(s); } catch (e) { console.error('renderAlerts error:', e); }
 
 
   try {
