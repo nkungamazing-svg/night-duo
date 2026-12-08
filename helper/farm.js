@@ -195,9 +195,9 @@ function mountNightCampHelper() {
       summary::-webkit-details-marker { display: none }
       summary:active { cursor: grabbing }
       summary img { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none }
-      .settings { width: 208px; max-width: calc(100vw - 34px); max-height: calc(100vh - 70px);
+      .settings { width: 280px; max-width: calc(100vw - 34px); max-height: calc(100vh - 70px);
         overflow-y: auto; margin-top: 5px; border: 1px solid #61749a; border-radius: 9px;
-        padding: 7px 9px; background: #172841; box-shadow: 0 5px 16px #0007; font-size: 12.5px }
+        padding: 7px 9px; background: #172841; box-shadow: 0 5px 16px #0007; font-size: 12.5px; box-sizing: border-box; }
       .settings [hidden], dialog [hidden] { display: none }
       header { color: #ffda82; font-weight: 700 }
       small { color: #bed0e8; font-weight: 400 }
@@ -211,7 +211,7 @@ function mountNightCampHelper() {
       .utility-row { display: flex; gap: 5px; justify-content: flex-end; margin-top: 3px }
       .utility-row button, button[data-load-maps] { width: auto; font-size: 11.5px;
         background: #283f60; color: #f4f6fc }
-       .farm-spot-actions { justify-content: flex-start }
+       .farm-spot-actions { justify-content: flex-start; flex-wrap: wrap; }
       button[data-go-shop]:disabled { opacity: .55; cursor: default }
       button[data-map-picker] { display: flex; align-items: center; justify-content: space-between; gap: 5px;
         text-align: left; background: #f4f6fc; color: #14233a; min-height: 27px }
@@ -232,9 +232,9 @@ function mountNightCampHelper() {
       .map-results button[data-map-fit="easy"] { color: #aebbcf }
       .map-result-fit { font-size: 10px; font-weight: 400 }
       .map-results small { display: block; padding: 4px 6px }
-      .map-picker-actions { display: flex; gap: 5px; align-items: center }
-      .map-picker-actions select { flex: 1; min-width: 0; font-size: 11.5px; color: #14233a; background: #f4f6fc }
-      .map-picker-actions button { flex: none }
+      .map-picker-actions { display: flex; gap: 5px; align-items: center; flex-wrap: wrap }
+      .map-picker-actions select { flex: 1; min-width: 0; font-size: 11.5px; color: #14233a; background: #f4f6fc; box-sizing: border-box; }
+      .map-picker-actions button { flex: none; white-space: nowrap; }
       label { display: block; margin-top: 6px }
       p { margin: 6px 0 0; overflow-wrap: anywhere }
       .ore-info { display: grid; grid-template-columns: 24px 1fr; align-items: center;
@@ -262,10 +262,10 @@ function mountNightCampHelper() {
       .farm-loot li { display: grid; grid-template-columns: 30px minmax(0, 1fr); align-items: center; gap: 8px }
       .farm-loot img { width: 30px; height: 30px; object-fit: contain }
       /* --- compact dark layout + tabs --- */
-      .settings { width: 244px; max-width: calc(100vw - 30px); padding: 10px 11px 11px;
+      .settings { width: 280px; max-width: calc(100vw - 30px); padding: 10px 11px 11px;
         border-color: #2d3f5a; border-radius: 12px;
         background: linear-gradient(180deg, #151f30, #0d1520);
-        overscroll-behavior: contain; scroll-padding-top: 46px; }
+        overscroll-behavior: contain; scroll-padding-top: 46px; box-sizing: border-box; }
       .settings header { display: flex; align-items: center; justify-content: space-between;
         gap: 6px; margin: 0 0 4px; font-size: 13px; }
       .settings label { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px;
@@ -278,7 +278,8 @@ function mountNightCampHelper() {
       .settings button { min-height: 36px; padding: 7px 9px; border: 1px solid #2d3f5a;
         background: #1e2d44; color: #eaf1ff; font-size: 12.5px; font-weight: 600;
         border-radius: 8px; touch-action: manipulation; user-select: none;
-        transition: background .12s ease, border-color .12s ease, transform .08s ease, box-shadow .12s ease; }
+        transition: background .12s ease, border-color .12s ease, transform .08s ease, box-shadow .12s ease;
+        overflow-wrap: break-word; white-space: normal; word-break: break-word; }
       .settings button:hover { background: #263a56; border-color: #4a658c; box-shadow: 0 2px 6px rgba(0,0,0,0.2); }
       .settings button:active { transform: translateY(1px); background: #1a2b42; }
       .settings button:focus-visible, .settings select:focus-visible, .settings input:focus-visible {
@@ -304,7 +305,7 @@ function mountNightCampHelper() {
       .tab-hint { margin: 2px 0 9px; color: #93a6c2; font-size: 11.5px; line-height: 1.5; }
       .test-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
       .test-actions button { width: 100%; min-width: 0; min-height: 36px; font-size: 12px;
-        padding: 6px; white-space: normal; line-height: 1.25; }
+        padding: 6px; white-space: normal; line-height: 1.25; overflow-wrap: break-word; word-break: break-word; }
       .test-log { list-style: none; margin: 4px 0 6px; padding: 0; max-height: 52px; overflow-y: auto;
         border: 1px solid #2d3f5a; border-radius: 6px; background: #0a1420; padding: 4px 6px; font-size: 11px; }
       .test-log li { padding: 2px 0; border-bottom: 1px dashed #1f2f4a; color: #a9c6e5; }
@@ -316,7 +317,7 @@ function mountNightCampHelper() {
       .settings .map-results button { background: transparent; border: 0; color: #eaf1ff; }
       .settings .map-results button:hover, .settings .map-results button:focus-visible { background: #2b4466; }
       .settings .utility-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
-      .settings .utility-row > button { width: 100%; min-height: 34px; }
+      .settings .utility-row > button { width: 100%; min-height: 34px; overflow-wrap: break-word; white-space: normal; word-break: break-word; }
       .settings .utility-row > button:only-child { grid-column: 1 / -1; }
       .settings p[role="status"] { margin-top: 7px; padding: 6px 8px; border-radius: 8px;
         border: 1px solid #2d3f5a; background: #0a1420; color: #a9c6e5;
