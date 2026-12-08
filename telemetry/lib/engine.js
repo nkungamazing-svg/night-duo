@@ -1359,6 +1359,9 @@ export class TelemetryEngine {
             this._ringHeal[idx] += amt;
           }
           this._recordActorHeal(ev.targetId, amt, t);
+          if (ev.sourceId) {
+            this._recordActorHealDone(ev.sourceId, amt, t, ev.skillId);
+          }
           const ab = this._activeBoss;
           if (ab && !ab.ended) {
             if (!ab.actorHeal) ab.actorHeal = {};
@@ -1405,13 +1408,16 @@ export class TelemetryEngine {
       }
       // Track buff/heal skill casts in boss encounters for support visibility
       const ab = this._activeBoss;
-      if (ab && !ab.ended && actor && ev.skillId) {
+      if (actor && ev.skillId) {
         const skillMeta = this.meta.skills?.[ev.skillId];
         const isBuffOrHeal = skillMeta && (skillMeta.type === 'buff' || skillMeta.type === 'heal' || skillMeta.type === 'support');
         if (isBuffOrHeal) {
-          if (!ab.actorBuffSkills) ab.actorBuffSkills = {};
-          if (!ab.actorBuffSkills[actor]) ab.actorBuffSkills[actor] = {};
-          ab.actorBuffSkills[actor][ev.skillId] = (ab.actorBuffSkills[actor][ev.skillId] || 0) + 1;
+          this._recordActorBuffSkill(actor, ev.skillId, t);
+          if (ab && !ab.ended) {
+            if (!ab.actorBuffSkills) ab.actorBuffSkills = {};
+            if (!ab.actorBuffSkills[actor]) ab.actorBuffSkills[actor] = {};
+            ab.actorBuffSkills[actor][ev.skillId] = (ab.actorBuffSkills[actor][ev.skillId] || 0) + 1;
+          }
         }
       }
     } else if (ev.type === 'revive') {
@@ -1533,6 +1539,25 @@ export class TelemetryEngine {
     if (!actorId) return;
     const act = this._ensureActor(actorId, t);
     act.heal = (act.heal || 0) + Math.max(0, Math.round(Number(amt) || 0));
+    act.lastAt = t;
+  }
+
+  _recordActorHealDone(actorId, amt, t, skillId = null) {
+    if (!actorId) return;
+    const act = this._ensureActor(actorId, t);
+    act.healDone = (act.healDone || 0) + Math.max(0, Math.round(Number(amt) || 0));
+    if (skillId) {
+      if (!act.healSkills) act.healSkills = {};
+      act.healSkills[skillId] = (act.healSkills[skillId] || 0) + Math.max(0, Math.round(Number(amt) || 0));
+    }
+    act.lastAt = t;
+  }
+
+  _recordActorBuffSkill(actorId, skillId, t) {
+    if (!actorId || !skillId) return;
+    const act = this._ensureActor(actorId, t);
+    if (!act.buffSkills) act.buffSkills = {};
+    act.buffSkills[skillId] = (act.buffSkills[skillId] || 0) + 1;
     act.lastAt = t;
   }
 
