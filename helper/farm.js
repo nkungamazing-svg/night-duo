@@ -302,6 +302,12 @@ function mountNightCampHelper() {
       .settings .tabs button:hover { background: #22344f; color: #f2f7ff; }
       .settings .tabs button.is-active { background: linear-gradient(180deg, #2a3d5a, #1e2f48); color: #ffd700;
         border-color: #5a7aa6; box-shadow: inset 0 1px 0 rgba(255,215,0,0.15), 0 1px 3px rgba(0,0,0,0.3); }
+      .settings details { margin: 2px 0; border: 1px solid #2d3f5a; border-radius: 8px; background: rgba(10,20,32,0.4); }
+      .settings details > summary { list-style: none; padding: 6px 8px; cursor: pointer; user-select: none; font-weight: 700; color: #ffd700; font-size: 12px; }
+      .settings details > summary::-webkit-details-marker { display: none; }
+      .settings details > summary::before { content: "▸ "; color: #ffd700; }
+      .settings details[open] > summary::before { content: "▾ "; }
+      .settings details > div, .settings details > label, .settings details > .potion-row, .settings details > .check-grid { padding: 4px 8px 8px; }
       .tab-panel[hidden] { display: none; }
       .tab-hint { margin: 2px 0 9px; color: #93a6c2; font-size: 11.5px; line-height: 1.5; }
       .section-title { display: block; margin: 10px 0 4px; padding: 4px 8px; border-radius: 8px; background: linear-gradient(90deg, rgba(255,215,0,0.15), rgba(255,215,0,0.02)); color: #ffd700; font-size: 12px; font-weight: 700; letter-spacing: 0.4px; border-left: 3px solid #ffd700; box-shadow: 0 1px 4px rgba(0,0,0,0.2); }
@@ -455,7 +461,7 @@ function mountNightCampHelper() {
       <p role="status" data-status-text>พร้อม</p>
       </div>
       <div class="tab-panel" data-helper-panel="settings" hidden>
-      <span class="section-title">🗺️ แผนที่ & การตั้งค่าฟาร์ม</span>
+<span class="section-title">🗺️ แผนที่ & การตั้งค่าฟาร์ม</span>
       <section data-farm-settings>
         <span class="map-caption">แผนที่ฟาร์ม</span>
         <select aria-label="แผนที่ฟาร์ม" hidden></select>
@@ -463,28 +469,41 @@ function mountNightCampHelper() {
            <button type="button" data-clear-farm-spot hidden>ลบจุด</button>
          </div>
          <small data-farm-spot-label hidden></small>
-        <label class="cb-row" title="ใช้เหรียญตามราคาที่เกมแสดง ถ้าวาร์ปไม่ได้จะเดิน"><input type="checkbox" data-farm-warp> วาร์ปไปแมพฟาร์มเมื่อทำได้</label>
-        <div class="potion-row">
-          <label>ยาแดง HP <select data-hp-potion>${ratioOptions(1)}</select></label>
-          <label>ยาฟ้า SP <select data-sp-potion>${ratioOptions(1)}</select></label>
-        </div>
-        <div class="check-grid">
-          <label class="cb-row"><input type="checkbox" data-auto-rest> นั่งพักเมื่อยาหมด</label>
-          <label><input type="checkbox" data-auto-restart> เริ่มใหม่เมื่อหยุด</label>
-        </div>
-        <label class="cb-row"><input type="checkbox" data-sell> ขายวัสดุเมื่อกระเป๋าถึง <select data-sell-at>${sellAtOptions}</select></label>
-        <label class="cb-row"><input type="checkbox" data-auto-repair> ซ่อมเมื่ออาวุธเหลือ <select data-repair-at>${repairAtOptions}</select></label>
-        <label class="cb-row"><input type="checkbox" data-travel-heal> ยาแดงระหว่างทางเมื่อ HP <select data-travel-heal-at>${travelHealAtOptions}</select></label>
-        <div class="check-grid">
-          <label class="cb-row"><input type="checkbox" data-low-warp> วาร์ปกลับ HP <select data-low-warp-at>${lowWarpAtOptions}</select></label>
-          <label class="cb-row restock-toggle"><input type="checkbox" data-restock> เติมยาอัตโนมัติ</label>
-        </div>
+
+        <details open>
+          <summary class="details-summary">🗺️ แมพ & วาร์ป</summary>
+          <label class="cb-row" title="ใช้เหรียญตามราคาที่เกมแสดง ถ้าวาร์ปไม่ได้จะเดิน"><input type="checkbox" data-farm-warp> วาร์ปไปแมพฟาร์มเมื่อทำได้</label>
+        </details>
+
+        <details open>
+          <summary class="section-title" style="cursor:pointer;margin:8px 0 4px;">💊 ยา & การพัก</summary>
+          <div class="potion-row">
+            <label>ยาแดง HP <select data-hp-potion>${ratioOptions(1)}</select></label>
+            <label>ยาฟ้า SP <select data-sp-potion>${ratioOptions(1)}</select></label>
+          </div>
+          <div class="check-grid">
+            <label class="cb-row"><input type="checkbox" data-auto-rest> นั่งพักเมื่อยาหมด</label>
+            <label class="cb-row"><input type="checkbox" data-auto-restart> เริ่มใหม่เมื่อหยุด</label>
+          </div>
+          <label class="cb-row"><input type="checkbox" data-travel-heal> ยาแดงระหว่างทางเมื่อ HP <select data-travel-heal-at>${travelHealAtOptions}</select></label>
+          <div class="check-grid">
+            <label class="cb-row"><input type="checkbox" data-low-warp> วาร์ปกลับ HP <select data-low-warp-at>${lowWarpAtOptions}</select></label>
+            <label class="cb-row restock-toggle"><input type="checkbox" data-restock> เติมยาอัตโนมัติ</label>
+          </div>
+        </details>
+
+        <details open>
+          <summary class="section-title" style="cursor:pointer;margin:8px 0 4px;">💰 ขาย & ซ่อม</summary>
+          <label class="cb-row"><input type="checkbox" data-sell> ขายวัสดุเมื่อกระเป๋าถึง <select data-sell-at>${sellAtOptions}</select></label>
+          <label class="cb-row"><input type="checkbox" data-auto-repair> ซ่อมเมื่ออาวุธเหลือ <select data-repair-at>${repairAtOptions}</select></label>
+        </details>
+
         <div class="utility-row">
           <button type="button" data-restock-edit class="restock-edit" hidden>ตั้งค่าเติมยา</button>
           <button type="button" data-go-shop title="วาร์ปกลับค่ายกลางป่า 20 เหรียญ แล้วเดินไปร้านลุงโกโก้">ไปร้าน</button>
         </div>
       </section>
-      <section data-mine-settings hidden>
+
         <label>แร่ที่ต้องการขุด <select data-ore></select></label>
         <div class="ore-info">
           <span class="ore-icon" data-ore-icon aria-hidden="true"></span>

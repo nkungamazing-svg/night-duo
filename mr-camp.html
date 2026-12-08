@@ -4,1101 +4,355 @@
 <meta charset="utf-8">
 <title>MR.Camp Panel</title>
 <style>
-  :root {
-    --bg-canvas: #0f1724;
-    --bg-panel-top: #151f30;
-    --bg-panel-bottom: #0d1520;
-    --bg-surface: #0a1420;
-    --bg-control: #0e1a2b;
-    --bg-btn: #1e2d44;
-    --bg-btn-hover: #283c5a;
-    --bg-accent: #2d6b52;
-    --bg-accent-hover: #37835f;
-    --border-subtle: #2d3f5a;
-    --border-control: #3a4e6f;
-    --border-accent: #3f9a77;
-    --text-main: #eaf1ff;
-    --text-muted: #9eb2cf;
-    --gold: #ffd700;
-    --gold-soft: #ffda82;
-    --radius-panel: 14px;
-    --radius-control: 8px;
-    --radius-small: 6px;
-  }
-
-  body {
-    background: var(--bg-canvas);
-    margin: 20px;
-  }
-
-  :host {
-    font: 13.5px/1.45 'Segoe UI', system-ui, sans-serif;
-    color: var(--text-main);
-    pointer-events: auto;
-  }
-
-  details {
-    width: max-content;
-    max-width: calc(100vw - 12px);
-  }
-
-  :host(.dock-right) details {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-  }
-
-  /* --- Floating Toggle Button --- */
-  summary {
-    position: relative;
-    display: block;
-    box-sizing: border-box;
-    width: 54px;
-    height: 54px;
-    padding: 0;
-    overflow: hidden;
-    border: 1px solid #3d4f6f;
-    border-radius: 14px;
-    background: linear-gradient(135deg, #1a2332, #0f1724);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 215, 0, 0.06);
-    cursor: grab;
-    touch-action: none;
-    user-select: none;
-    transition: box-shadow 0.2s ease, border-color 0.2s ease;
-  }
-
-  summary:hover {
-    border-color: #556d96;
-    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 215, 0, 0.14);
-  }
-
-  summary:active {
-    cursor: grabbing;
-  }
-
-  summary::-webkit-details-marker {
-    display: none;
-  }
-
-  summary::before {
-    content: '⋮⋮';
-    position: absolute;
-    top: 2px;
-    left: 50%;
-    transform: translateX(-50%);
-    font-size: 8px;
-    letter-spacing: -1px;
-    color: #7c8aa4;
-    opacity: 0.65;
-    pointer-events: none;
-    z-index: 1;
-  }
-
-  summary::after {
-    content: '';
-    position: absolute;
-    right: 4px;
-    bottom: 4px;
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    background: #6b7a90;
-    border: 2px solid rgba(13, 25, 41, 0.92);
-    transition: background 0.25s ease, box-shadow 0.25s ease;
-    z-index: 1;
-  }
-
-  summary.is-running {
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
-  }
-
-  summary.is-running::after {
-    background: #4ade80;
-    box-shadow: 0 0 6px rgba(74, 222, 128, 0.55);
-  }
-
-  summary img {
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    pointer-events: none;
-  }
-
-  details.is-minimized summary {
-    width: 40px;
-    height: 40px;
-    border-radius: 50%;
-    clip-path: circle(50%);
-  }
-
-  details.is-minimized summary img {
-    border-radius: 50%;
-    clip-path: circle(50%);
-  }
-
-  details.is-minimized summary::before {
-    display: none;
-  }
-
-  /* --- Main Settings Panel --- */
-  .settings {
-    display: block;
-    box-sizing: border-box;
-    width: 340px;
-    max-width: calc(100vw - 24px);
-    max-height: 0;
-    opacity: 0;
-    overflow: hidden;
-    transform: translateY(-6px);
-    margin-top: 0;
-    padding: 0 13px;
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-panel);
-    background: linear-gradient(180deg, var(--bg-panel-top), var(--bg-panel-bottom));
-    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 215, 0, 0.04);
-    font-size: 12.5px;
-    overscroll-behavior: contain;
-    pointer-events: none;
-    transition: max-height 0.24s ease, opacity 0.18s ease, transform 0.18s ease, margin-top 0.18s ease, padding 0.18s ease;
-    scrollbar-width: thin;
-    scrollbar-color: var(--border-control) var(--bg-surface);
-  }
-
-  details[open] .settings {
-    max-height: min(430px, calc(100vh - 140px));
-    opacity: 1;
-    overflow-y: auto;
-    transform: translateY(0);
-    margin-top: 6px;
-    padding: 12px 13px 13px;
-    pointer-events: auto;
-  }
-
-  details.is-minimized .settings {
-    display: none;
-  }
-
-  .settings::-webkit-scrollbar {
-    width: 8px;
-  }
-
-  .settings::-webkit-scrollbar-track {
-    background: var(--bg-surface);
-    border-radius: 4px;
-  }
-
-  .settings::-webkit-scrollbar-thumb {
-    background: var(--border-control);
-    border-radius: 4px;
-  }
-
-  .settings::-webkit-scrollbar-thumb:hover {
-    background: #5a7aa6;
-  }
-
-  .settings [hidden],
-  dialog [hidden] {
-    display: none;
-  }
-
-  .settings header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 6px;
-    margin: 0 0 8px;
-    padding: 8px 10px;
-    border-radius: 10px;
-    border-bottom: 1px solid rgba(255, 215, 0, 0.22);
-    background: linear-gradient(135deg, rgba(255, 215, 0, 0.13), rgba(255, 215, 0, 0.02));
-    color: var(--gold);
-    font-size: 13.5px;
-    font-weight: 700;
-    letter-spacing: 0.3px;
-  }
-
-  .settings header small {
-    margin-right: auto;
-    color: var(--text-muted);
-    font-size: 11px;
-    font-weight: 400;
-  }
-
-  .settings .min-btn {
-    width: auto;
-    min-height: 24px;
-    margin: 0;
-    padding: 2px 8px;
-    border: 1px solid var(--border-control);
-    border-radius: var(--radius-small);
-    background: #1b2c44;
-    color: #c9d7ea;
-    font-size: 11.5px;
-  }
-
-  .settings .min-btn:hover {
-    background: #2c4463;
-    color: var(--text-main);
-  }
-
-  /* --- Tabs --- */
-  .settings .tabs {
-    position: sticky;
-    top: 0;
-    z-index: 3;
-    display: flex;
-    gap: 4px;
-    margin: 0 0 10px;
-    padding: 3px;
-    border: 1px solid var(--border-subtle);
-    border-radius: 10px;
-    background: var(--bg-surface);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
-  }
-
-  .settings .tabs button {
-    flex: 1 1 0;
-    width: auto;
-    min-height: 34px;
-    margin: 0;
-    padding: 0 4px;
-    border: 1px solid transparent;
-    border-radius: var(--radius-control);
-    background: #16253b;
-    color: #c4d4ea;
-    font-size: 11.5px;
-    font-weight: 600;
-    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
-  }
-
-  .settings .tabs button:hover {
-    background: #22344f;
-    color: var(--text-main);
-  }
-
-  .settings .tabs button.is-active {
-    background: linear-gradient(180deg, #2a3d5a, #1e2f48);
-    border-color: #5a7aa6;
-    color: var(--gold);
-    box-shadow: inset 0 1px 0 rgba(255, 215, 0, 0.15);
-  }
-
-  .tab-panel[hidden] {
-    display: none;
-  }
-
-  .section-title {
-    display: block;
-    margin: 10px 0 4px;
-    padding: 4px 8px;
-    border-left: 3px solid var(--gold);
-    border-radius: var(--radius-control);
-    background: linear-gradient(90deg, rgba(255, 215, 0, 0.14), rgba(255, 215, 0, 0.02));
-    color: var(--gold);
-    font-size: 12px;
-    font-weight: 700;
-    letter-spacing: 0.35px;
-  }
-
-  .section-title:first-child {
-    margin-top: 2px;
-  }
-
-  .tab-hint {
-    margin: 4px 0 9px;
-    color: var(--text-muted);
-    font-size: 11.5px;
-    line-height: 1.5;
-  }
-
-  /* --- Form Controls --- */
-  .settings label {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 4px 8px;
-    margin-top: 6px;
-    color: #d6e3f5;
-    font-size: 12.5px;
-    line-height: 1.4;
-  }
-
-  .settings select,
-  .settings input[type="search"],
-  .settings input[type="number"] {
-    box-sizing: border-box;
-    width: 100%;
-    min-height: 32px;
-    margin: 3px 0;
-    padding: 5px 8px;
-    border: 1px solid var(--border-control);
-    border-radius: var(--radius-small);
-    background: var(--bg-control);
-    color: var(--text-main);
-    font: inherit;
-  }
-
-  .settings select option {
-    background: #132136;
-    color: var(--text-main);
-  }
-
-  .settings input[type="search"] {
-    background: #f4f6fc;
-    color: #14233a;
-    border-color: #8799b3;
-  }
-
-  .settings button {
-    box-sizing: border-box;
-    min-height: 36px;
-    margin: 3px 0;
-    padding: 6px 9px;
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-control);
-    background: var(--bg-btn);
-    color: var(--text-main);
-    font: inherit;
-    font-size: 12px;
-    font-weight: 600;
-    cursor: pointer;
-    touch-action: manipulation;
-    user-select: none;
-    white-space: normal;
-    overflow-wrap: break-word;
-    transition: background 0.12s ease, border-color 0.12s ease, transform 0.08s ease;
-  }
-
-  .settings button:hover {
-    background: var(--bg-btn-hover);
-    border-color: #4a658c;
-  }
-
-  .settings button:active {
-    transform: translateY(1px);
-  }
-
-  .settings button:focus-visible,
-  .settings select:focus-visible,
-  .settings input:focus-visible {
-    outline: 2px solid var(--gold);
-    outline-offset: 2px;
-  }
-
-  .settings button:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-    transform: none;
-  }
-
-  .settings input[type="checkbox"] {
-    flex: none;
-    width: 17px;
-    height: 17px;
-    margin: 0 2px 0 0;
-    accent-color: #4fb58a;
-    cursor: pointer;
-  }
-
-  .settings label.cb-row {
-    justify-content: flex-start;
-    flex-wrap: nowrap;
-    margin-top: 3px;
-    padding: 4px 6px;
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-small);
-    background: rgba(30, 45, 68, 0.45);
-    transition: background 0.12s ease, border-color 0.12s ease;
-  }
-
-  .settings label.cb-row:hover {
-    background: rgba(38, 58, 86, 0.72);
-    border-color: #4a658c;
-  }
-
-  /* Inline select inside checkbox row (e.g. ขายวัสดุเมื่อกระเป๋าถึง [65%]) */
-  .settings label.cb-row > select {
-    width: auto !important;
-    min-width: 72px;
-    min-height: 28px;
-    margin: 0 0 0 auto !important;
-    padding: 2px 6px;
-    font-size: 11.5px;
-  }
-
-  /* --- Main Tab: Mode Row & Map Picker --- */
-  .mode-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1.35fr) auto auto;
-    align-items: end;
-    gap: 6px;
-    margin: 4px 0 6px;
-  }
-
-  .mode-row > label {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 3px;
-    margin-top: 0;
-    font-size: 11.5px;
-  }
-
-  .mode-row > label > select {
-    margin: 0;
-  }
-
-  .map-picker-btn,
-  .save-spot-btn {
-    width: auto;
-    min-height: 32px;
-    margin: 0;
-    padding: 0 10px;
-    font-size: 11.5px;
-    white-space: nowrap;
-  }
-
-  button[data-map-picker]::after {
-    content: '▾';
-    margin-left: 4px;
-  }
-
-  button[data-map-picker][aria-expanded="true"]::after {
-    content: '▴';
-  }
-
-  .save-spot-btn {
-    background: var(--bg-accent);
-    border-color: var(--border-accent);
-    color: #eafff6;
-  }
-
-  .save-spot-btn:hover {
-    background: var(--bg-accent-hover);
-  }
-
-  .map-picker-menu {
-    margin-top: 6px;
-    padding: 8px;
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-control);
-    background: var(--bg-surface);
-  }
-
-  .map-results {
-    max-height: 116px;
-    margin-top: 6px;
-    padding: 3px;
-    overflow-y: auto;
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-small);
-    background: #070e18;
-  }
-
-  .settings .map-results button {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 2px 6px;
-    width: 100%;
-    min-height: 28px;
-    margin: 0;
-    padding: 4px 6px;
-    border: 0;
-    border-radius: 5px;
-    background: transparent;
-    color: var(--text-main);
-    font-weight: 500;
-    text-align: left;
-    overflow-wrap: anywhere;
-  }
-
-  .settings .map-results button:hover,
-  .settings .map-results button:focus-visible {
-    background: #2b4466;
-  }
-
-  .map-result-meta,
-  .map-result-fit {
-    font-size: 10px;
-    font-weight: 400;
-    white-space: nowrap;
-  }
-
-  .map-result-meta {
-    color: #b9cee9;
-  }
-
-  .map-results button[data-map-fit="fit"] {
-    color: #a5e6b6;
-  }
-
-  .map-results button[data-map-fit="hard"] {
-    color: #ffb0b0;
-  }
-
-  .map-results button[data-map-fit="easy"] {
-    color: #aebbcf;
-  }
-
-  .map-results small {
-    display: block;
-    padding: 4px 6px;
-  }
-
-  .map-picker-actions {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    margin-top: 6px;
-  }
-
-  .map-picker-actions select {
-    flex: 1;
-    min-width: 0;
-    min-height: 30px;
-    margin: 0;
-    font-size: 11.5px;
-  }
-
-  .map-picker-actions button,
-  button[data-load-maps] {
-    width: auto;
-    min-height: 30px;
-    margin: 0;
-    padding: 0 8px;
-    font-size: 11.5px;
-    white-space: nowrap;
-  }
-
-  /* Start Button & Status */
-  .settings button[data-start] {
-    position: sticky;
-    bottom: 0;
-    z-index: 2;
-    width: 100%;
-    min-height: 38px;
-    margin-top: 4px;
-    border-color: var(--border-accent);
-    border-radius: 9px;
-    background: linear-gradient(180deg, var(--bg-accent), #235a44);
-    color: #eafff6;
-    font-size: 13px;
-    font-weight: 700;
-    letter-spacing: 0.3px;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.1);
-  }
-
-  .settings button[data-start]:hover {
-    background: linear-gradient(180deg, var(--bg-accent-hover), #2a6b51);
-    border-color: #55c294;
-  }
-
-  .settings p[role="status"] {
-    margin: 6px 0 0;
-    padding: 8px 10px;
-    min-height: 34px;
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-control);
-    background: var(--bg-surface);
-    color: #b8cde8;
-    font-size: 11.5px;
-    line-height: 1.45;
-    overflow-wrap: anywhere;
-  }
-
-  /* --- Settings Tab --- */
-  .map-caption {
-    display: block;
-    margin-bottom: 2px;
-    color: var(--text-muted);
-    font-size: 11.5px;
-  }
-
-  .potion-row,
-  .check-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 6px;
-    margin: 5px 0;
-  }
-
-  .potion-row label {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 2px;
-    margin-top: 0;
-    font-size: 11.5px;
-  }
-
-  .potion-row select {
-    min-height: 30px;
-    margin: 0;
-    font-size: 11.5px;
-  }
-
-  .check-grid label {
-    margin-top: 0;
-    font-size: 12px;
-  }
-
-  .settings .utility-row {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 6px;
-    margin-top: 7px;
-  }
-
-  .settings .utility-row > button {
-    width: 100%;
-    min-height: 34px;
-    margin: 0;
-  }
-
-  .settings .utility-row > button:only-child {
-    grid-column: 1 / -1;
-  }
-
-  .settings button[data-go-shop] {
-    background: #263c5a;
-  }
-
-  .ore-info {
-    display: grid;
-    grid-template-columns: 24px minmax(0, 1fr);
-    align-items: center;
-    gap: 8px;
-    margin: 6px 0 8px;
-    color: #bed0e8;
-    font-size: 12px;
-  }
-
-  .ore-icon {
-    width: 24px;
-    height: 24px;
-    background-repeat: no-repeat;
-  }
-
-  .ore-info a {
-    color: var(--gold-soft);
-  }
-
-  .settings small {
-    display: block;
-    margin-top: 4px;
-    color: var(--text-muted);
-    font-size: 11px;
-  }
-
-  /* --- Test Tab --- */
-  .test-actions {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 4px;
-  }
-
-  .test-actions button {
-    width: 100%;
-    min-height: 36px;
-    margin: 0;
-    padding: 5px 7px;
-    font-size: 11.5px;
-    line-height: 1.25;
-    text-align: left;
-  }
-
-  .test-actions button:last-child:nth-child(odd) {
-    grid-column: 1 / -1;
-  }
-
-  .settings .discord-mute {
-    justify-content: flex-start;
-    margin: 8px 0 0;
-    padding: 7px 9px;
-    border: 1px solid #2a3d5a;
-    border-radius: 7px;
-    background: #0d1929;
-    color: #c9d7ea;
-    font-size: 11.5px;
-  }
-
-  .test-log {
-    list-style: none;
-    max-height: 104px;
-    margin: 4px 0 8px;
-    padding: 4px 7px;
-    overflow-y: auto;
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-small);
-    background: var(--bg-surface);
-    font-size: 11.5px;
-  }
-
-  .test-log li {
-    padding: 3px 0;
-    border-bottom: 1px dashed #1f2f4a;
-    color: #a9c6e5;
-    line-height: 1.4;
-  }
-
-  .test-log li:last-child {
-    border-bottom: 0;
-  }
-
-  .test-log li:only-child {
-    color: #7c8aa4;
-    font-style: italic;
-    text-align: center;
-  }
-
-  .test-log time {
-    margin-right: 4px;
-    color: #7c8aa4;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .copy-row {
-    position: sticky;
-    bottom: 0;
-    z-index: 2;
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 6px;
-    padding-top: 6px;
-    background: linear-gradient(180deg, rgba(13, 21, 32, 0), var(--bg-panel-bottom) 35%);
-  }
-
-  .copy-row button {
-    min-height: 30px;
-    margin: 0;
-    font-size: 11.5px;
-  }
-
-  /* --- Dialogs & History --- */
-  dialog {
-    box-sizing: border-box;
-    width: 460px;
-    max-width: calc(100vw - 24px);
-    max-height: calc(100dvh - 28px);
-    padding: 14px;
-    border: 1px solid var(--border-subtle);
-    border-radius: 12px;
-    background: linear-gradient(180deg, var(--bg-panel-top), var(--bg-panel-bottom));
-    color: #f4f6fc;
-    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 215, 0, 0.04);
-  }
-
-  dialog::backdrop {
-    background: rgba(7, 14, 25, 0.68);
-  }
-
-  dialog h2 {
-    margin: 0 0 12px;
-    color: var(--gold);
-    font-size: 17px;
-    font-weight: 700;
-    letter-spacing: 0.3px;
-  }
-
-  dialog fieldset {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0 10px;
-    margin: 0 0 10px;
-    padding: 6px 10px;
-    border: 1px solid #61749a;
-    border-radius: 5px;
-  }
-
-  dialog legend {
-    padding: 0 5px;
-    color: var(--gold-soft);
-  }
-
-  dialog input[type="number"] {
-    box-sizing: border-box;
-    width: 100%;
-    margin: 6px 0;
-    padding: 6px 8px;
-    border: 1px solid #8799b3;
-    border-radius: 5px;
-    background: #f4f6fc;
-    color: #14233a;
-    font: inherit;
-  }
-
-  .restock-actions,
-  .history-views {
-    display: flex;
-    gap: 8px;
-  }
-
-  .history-views button[aria-pressed="false"] {
-    background: #283f60;
-    color: #f4f6fc;
-  }
-
-  .farm-history {
-    list-style: none;
-    max-height: min(45vh, 290px);
-    margin: 8px 0;
-    padding: 0;
-    overflow-y: auto;
-  }
-
-  .farm-history li {
-    padding: 6px 4px;
-    border-bottom: 1px solid var(--border-subtle);
-    overflow-wrap: anywhere;
-    transition: background 0.12s ease;
-  }
-
-  .farm-history li:hover {
-    background: #1a2840;
-  }
-
-  .farm-history time {
-    display: block;
-    color: #bed0e8;
-    font-size: 11px;
-  }
-
-  .farm-loot li {
-    display: grid;
-    grid-template-columns: 30px minmax(0, 1fr);
-    align-items: center;
-    gap: 8px;
-  }
-
-  .farm-loot img {
-    width: 30px;
-    height: 30px;
-    object-fit: contain;
-  }
+body { background: #0f1724; margin: 20px; }
+</style>
+<style>
+
+      :host { font: 13.5px/1.45 'Segoe UI', system-ui, sans-serif; color: #e8edf5; pointer-events: auto }
+      details { width: max-content; max-width: calc(100vw - 12px) }
+      :host(.dock-right) details { display: flex; flex-direction: column; align-items: flex-end; }
+      summary { display: block; box-sizing: border-box; width: 54px; height: 54px; padding: 0;
+        overflow: hidden; border: 1px solid #2d3f5a; border-radius: 14px; background: linear-gradient(135deg, #1a2332, #0f1724);
+        box-shadow: 0 4px 12px rgba(0,0,0,0.3), 0 0 0 1px rgba(255,215,0,0.06);
+        cursor: grab; touch-action: none; user-select: none; transition: box-shadow .2s ease, transform .15s ease; }
+      summary:hover { box-shadow: 0 6px 16px rgba(0,0,0,0.4), 0 0 0 1px rgba(255,215,0,0.12); transform: translateY(-1px); }
+      summary::-webkit-details-marker { display: none }
+      summary:active { cursor: grabbing }
+      summary img { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none }
+      .settings { width: 340px; max-width: calc(100vw - 34px); max-height: min(430px, calc(100vh - 140px));
+        overflow-y: auto; margin-top: 5px; border: 1px solid #61749a; border-radius: 9px;
+        padding: 7px 9px; background: #172841; box-shadow: 0 5px 16px #0007; font-size: 12.5px; box-sizing: border-box; }
+      .settings [hidden], dialog [hidden] { display: none }
+      header { color: #ffda82; font-weight: 700 }
+      small { color: #bed0e8; font-weight: 400 }
+      select, button, input[type="search"], dialog input[type="number"] { box-sizing: border-box; width: 100%; margin: 6px 0;
+        padding: 6px 8px; border-radius: 5px; font: inherit }
+      button { background: #ffcc55; color: #14233a; border: 0; font-weight: 700; cursor: pointer }
+      button[data-record] { background: #253d5b; color: #f4f6fc }
+      .settings select, .settings button, .settings input[type="search"] { margin: 3px 0; padding: 4px 6px }
+      .settings label { margin-top: 3px }
+      .settings input[type="checkbox"] { margin: 0 4px 0 0; vertical-align: -2px }
+      .utility-row { display: flex; gap: 5px; justify-content: flex-end; margin-top: 3px }
+      .utility-row button, button[data-load-maps] { width: auto; font-size: 11.5px;
+        background: #283f60; color: #f4f6fc }
+       .farm-spot-actions { justify-content: flex-start; flex-wrap: wrap; }
+      button[data-go-shop]:disabled { opacity: .55; cursor: default }
+      button[data-map-picker] { display: flex; align-items: center; justify-content: space-between; gap: 5px;
+        text-align: left; background: #f4f6fc; color: #14233a; min-height: 27px }
+      button[data-map-picker]::after { content: '▾'; flex: none }
+      button[data-map-picker][aria-expanded="true"]::after { content: '▴' }
+      .map-picker-menu { padding: 4px; border: 1px solid #2d3f5a; border-radius: 8px; background: #0a1420; }
+      .map-caption { display: block; margin-top: 3px }
+      input[type="search"] { background: #f4f6fc; color: #14233a; border: 1px solid #8799b3 }
+      .map-results { max-height: 112px; overflow-y: auto;
+        border-radius: 6px; padding: 2px; background: #0a1420; border: 1px solid #2d3f5a; }
+      .map-results button { display: flex; flex-wrap: wrap; align-items: baseline; gap: 1px 6px;
+        margin: 0; text-align: left; background: transparent;
+        color: #f4f6fc; font-weight: 500; overflow-wrap: anywhere }
+      .map-results button:hover, .map-results button:focus-visible { background: #365173 }
+      .map-result-meta { color: #b9cee9; font-size: 10px; font-weight: 400; white-space: nowrap }
+      .map-results button[data-map-fit="fit"] { color: #a5e6b6 }
+      .map-results button[data-map-fit="hard"] { color: #ffb0b0 }
+      .map-results button[data-map-fit="easy"] { color: #aebbcf }
+      .map-result-fit { font-size: 10px; font-weight: 400 }
+      .map-results small { display: block; padding: 4px 6px }
+      .map-picker-actions { display: flex; gap: 5px; align-items: center; flex-wrap: wrap }
+      .map-picker-actions select { flex: 1; min-width: 0; font-size: 11.5px; color: #14233a; background: #f4f6fc; box-sizing: border-box; }
+      .map-picker-actions button { flex: none; white-space: nowrap; }
+      label { display: block; margin-top: 6px }
+      p { margin: 6px 0 0; overflow-wrap: anywhere }
+      .ore-info { display: grid; grid-template-columns: 24px 1fr; align-items: center;
+        gap: 7px; margin: 6px 0 8px; color: #bed0e8; font-size: 12px }
+      .ore-icon { width: 24px; height: 24px; background-repeat: no-repeat }
+      .ore-info a { color: #ffda82 }
+      .restock-toggle { display: flex; align-items: start; gap: 5px }
+      .restock-edit, .restock-cancel { background: #283f60; color: #f4f6fc }
+      dialog { box-sizing: border-box; width: 460px; max-width: calc(100vw - 24px); max-height: calc(100dvh - 28px);
+        background: linear-gradient(180deg, #151f30, #0d1520); color: #f4f6fc; border: 1px solid #2d3f5a; border-radius: 12px; padding: 14px;
+        box-shadow: 0 12px 36px rgba(0,0,0,0.4), 0 0 0 1px rgba(255,215,0,0.04); }
+      dialog::backdrop { background: #070e19a8 }
+      dialog h2 { color: #ffd700; margin: 0 0 12px; font-size: 17px; font-weight: 700; letter-spacing: 0.3px; }
+      dialog fieldset { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 10px;
+        border: 1px solid #61749a; border-radius: 5px; margin: 0 0 10px; padding: 5px 10px }
+      dialog legend { color: #ffda82; padding: 0 5px }
+      dialog input[type="number"] { border: 1px solid #8799b3; background: #f4f6fc; color: #14233a }
+      .restock-actions { display: flex; gap: 8px }
+      .farm-history { list-style: none; margin: 8px 0; padding: 0; max-height: min(45vh, 290px); overflow-y: auto }
+      .farm-history li { padding: 6px 4px; border-bottom: 1px solid #2d3f5a; overflow-wrap: anywhere; transition: background .12s ease; }
+      .farm-history li:hover { background: #1a2840; }
+      .farm-history time { display: block; color: #bed0e8; font-size: 11px }
+      .history-views { display: flex; gap: 5px }
+      .history-views button[aria-pressed="false"] { background: #283f60; color: #f4f6fc }
+      .farm-loot li { display: grid; grid-template-columns: 30px minmax(0, 1fr); align-items: center; gap: 8px }
+      .farm-loot img { width: 30px; height: 30px; object-fit: contain }
+      /* --- compact dark layout + tabs --- */
+      .settings { width: 340px; max-width: calc(100vw - 30px); padding: 12px 13px 13px;
+        border-color: #2d3f5a; border-radius: 14px;
+        background: linear-gradient(180deg, #151f30, #0d1520);
+        overscroll-behavior: contain; scroll-padding-top: 46px; box-sizing: border-box;
+        box-shadow: 0 8px 24px rgba(0,0,0,0.35), 0 0 0 1px rgba(255,215,0,0.04); }
+      .settings header { display: flex; align-items: center; justify-content: space-between;
+        gap: 6px; margin: 0 0 8px; padding: 8px 10px; border-radius: 10px; background: linear-gradient(135deg, rgba(255,215,0,0.12), rgba(255,215,0,0.02)); font-size: 13.5px; border-bottom: 1px solid rgba(255,215,0,0.2); box-shadow: 0 2px 6px rgba(0,0,0,0.15); }
+      .settings label { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px;
+        margin-top: 6px; font-size: 12.5px; line-height: 1.4; color: #d6e3f5; }
+      .settings label > select, .settings label > input { margin-top: 3px; }
+      .settings select { min-height: 32px; }
+      .settings select, .settings input[type="search"], .settings input[type="number"] {
+        background: #0e1a2b; color: #eaf1ff; border: 1px solid #3a4e6f; }
+      .settings select option { background: #132136; color: #eaf1ff; }
+      .settings button { min-height: 36px; padding: 7px 9px; border: 1px solid #2d3f5a;
+        background: #1e2d44; color: #eaf1ff; font-size: 12.5px; font-weight: 600;
+        border-radius: 8px; touch-action: manipulation; user-select: none;
+        transition: background .12s ease, border-color .12s ease, transform .08s ease, box-shadow .12s ease;
+        overflow-wrap: break-word; white-space: normal; word-break: break-word; }
+      .settings button:hover { background: #263a56; border-color: #4a658c; box-shadow: 0 2px 6px rgba(0,0,0,0.2); }
+      .settings button:active { transform: translateY(1px); background: #1a2b42; }
+      .settings button:focus-visible, .settings select:focus-visible, .settings input:focus-visible {
+        outline: 2px solid #ffd700; outline-offset: 2px; box-shadow: 0 0 0 4px rgba(255,215,0,0.15); }
+      .settings button:disabled { opacity: .5; cursor: not-allowed; transform: none; }
+      .settings button[data-start] { min-height: 40px; position: sticky; bottom: 6px; z-index: 2;
+        background: linear-gradient(180deg, #2d6b52, #235a44); border-color: #3f9a77; color: #eafff6;
+        font-weight: 700; letter-spacing: 0.3px;
+        box-shadow: 0 -6px 10px #132136, 0 2px 8px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.08); }
+      .settings button[data-start]:hover { background: #37835f; border-color: #55c294; }
+      .settings button[data-go-shop] { background: #263c5a; }
+      .settings .tabs { display: flex; gap: 4px; margin: 4px 0 9px; padding: 3px;
+        position: sticky; top: -10px; z-index: 3;
+        border: 1px solid #2d3f5a; border-radius: 10px; background: #0a1420;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.03); }
+      .settings .tabs button { flex: 1 1 0; width: auto; min-height: 36px; margin: 0; padding: 0 4px;
+        border: 1px solid transparent; border-radius: 8px; background: #16253b; color: #c4d4ea;
+        font-size: 11.5px; font-weight: 600; transition: background .15s ease, color .15s ease, border-color .15s ease; }
+      .settings .tabs button:hover { background: #22344f; color: #f2f7ff; }
+      .settings .tabs button.is-active { background: linear-gradient(180deg, #2a3d5a, #1e2f48); color: #ffd700;
+        border-color: #5a7aa6; box-shadow: inset 0 1px 0 rgba(255,215,0,0.15), 0 1px 3px rgba(0,0,0,0.3); }
+      .settings details { margin: 2px 0; border: 1px solid #2d3f5a; border-radius: 8px; background: rgba(10,20,32,0.4); }
+      .settings details > summary { list-style: none; padding: 6px 8px; cursor: pointer; user-select: none; font-weight: 700; color: #ffd700; font-size: 12px; }
+      .settings details > summary::-webkit-details-marker { display: none; }
+      .settings details > summary::before { content: "▸ "; color: #ffd700; }
+      .settings details[open] > summary::before { content: "▾ "; }
+      .settings details > div, .settings details > label, .settings details > .potion-row, .settings details > .check-grid { padding: 4px 8px 8px; }
+      .tab-panel[hidden] { display: none; }
+      .tab-hint { margin: 2px 0 9px; color: #93a6c2; font-size: 11.5px; line-height: 1.5; }
+      .section-title { display: block; margin: 10px 0 4px; padding: 4px 8px; border-radius: 8px; background: linear-gradient(90deg, rgba(255,215,0,0.15), rgba(255,215,0,0.02)); color: #ffd700; font-size: 12px; font-weight: 700; letter-spacing: 0.4px; border-left: 3px solid #ffd700; box-shadow: 0 1px 4px rgba(0,0,0,0.2); }
+      .mode-row { display: flex; align-items: center; gap: 6px; margin: 4px 0 6px; flex-wrap: wrap; }
+      .mode-buttons { display: flex; gap: 4px; flex: 0 0 auto; }
+      .mode-btn { width: auto !important; min-height: 30px; padding: 4px 8px; font-size: 11.5px; font-weight: 600; border-radius: 6px; background: #1e2d44; color: #c4d4ea; border: 1px solid #2d3f5a; cursor: pointer; white-space: nowrap; flex: none; }
+      .mode-btn:hover { background: #263a56; border-color: #4a658c; }
+      .mode-btn.is-active { background: linear-gradient(180deg, #2d6b52, #235a44); border-color: #3f9a77; color: #eafff6; font-weight: 700; }
+      .potion-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 4px 0; }
+      .potion-row label { margin-top: 0; font-size: 11.5px; }
+      .potion-row select { min-height: 30px; font-size: 11.5px; }
+      /* more visible checkboxes */
+      .settings input[type="checkbox"] { width: 18px; height: 18px; margin: 0 4px 0 0; accent-color: #4fb58a; cursor: pointer; vertical-align: -3px; }
+      .settings label.cb-row { padding: 3px 5px; border-radius: 6px; background: rgba(30,45,68,0.5); border: 1px solid #2d3f5a; margin-top: 4px; display: flex; align-items: center; gap: 4px; flex-wrap: nowrap; }
+      .settings label.cb-row > select { width: auto !important; min-width: 72px; margin-left: auto; }
+      .settings label.cb-row:hover { background: rgba(38,58,86,0.7); border-color: #4a658c; }
+      .check-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 4px 0; }
+      .check-grid label { margin-top: 0; }
+      .map-picker-btn, .save-spot-btn { width: auto !important; min-height: 30px; padding: 4px 8px; font-size: 11.5px; font-weight: 600; border-radius: 6px; cursor: pointer; white-space: nowrap; flex: none; }
+      .map-picker-btn { background: #22344f; color: #eaf1ff; border: 1px solid #3a4e6f; }
+      .map-picker-btn:hover { background: #2c4463; }
+      .save-spot-btn { background: #2d6b52; color: #eafff6; border: 1px solid #3f9a77; }
+      .save-spot-btn:hover { background: #37835f; }
+      .mode-row { flex-wrap: wrap; }
+      .test-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+      .test-actions button { width: 100%; min-width: 0; min-height: 38px; font-size: 11.5px;
+        padding: 6px 8px; white-space: normal; line-height: 1.25; overflow-wrap: break-word; word-break: break-word;
+        text-align: left; display: flex; align-items: center; gap: 6px; border-radius: 8px;
+        transition: background .15s ease, border-color .15s ease, transform .1s ease, box-shadow .15s ease; }
+      .test-actions button:hover { background: #263a56; border-color: #5a7aa6; transform: translateY(-1px); box-shadow: 0 2px 6px rgba(0,0,0,0.2); }
+      .test-log { list-style: none; margin: 4px 0 6px; padding: 0; max-height: 100px; overflow-y: auto;
+        border: 1px solid #2d3f5a; border-radius: 6px; background: #0a1420; padding: 4px 6px; font-size: 11px; }
+      .test-log li { padding: 2px 0; border-bottom: 1px dashed #1f2f4a; color: #a9c6e5; }
+      .test-log li:last-child { border-bottom: 0; }
+      .test-log time { color: #7c8aa4; margin-right: 4px; font-variant-numeric: tabular-nums; }
+      button[data-map-picker] { background: #22344f; color: #eaf1ff; border: 1px solid #3a4e6f; }
+      button[data-map-picker]:hover { background: #2c4463; }
+      .map-picker-actions select { background: #0e1a2b; color: #eaf1ff; border: 1px solid #3a4e6f; }
+      .settings .map-results button { background: transparent; border: 0; color: #eaf1ff; }
+      .settings .map-results button:hover, .settings .map-results button:focus-visible { background: #2b4466; }
+      .settings .utility-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
+      .settings .utility-row > button { width: 100%; min-height: 34px; overflow-wrap: break-word; white-space: normal; word-break: break-word; }
+      .settings .utility-row > button:only-child { grid-column: 1 / -1; }
+      .settings p[role="status"] { margin-top: 8px; padding: 7px 10px; border-radius: 8px;
+        border: 1px solid #2d3f5a; background: #0a1420; color: #a9c6e5;
+        font-size: 11.5px; min-height: 32px; line-height: 1.45; box-shadow: inset 0 1px 3px rgba(0,0,0,0.2); }
+      .settings small { color: #93a6c2; font-size: 11px; }
+      .settings .restock-toggle { display: flex; align-items: center; gap: 6px; }
+      .settings input[type="checkbox"] { flex: none; width: 17px; height: 17px;
+        margin: 0 2px 0 0; accent-color: #4fb58a; }
+      .settings .discord-mute { display: flex; align-items: center; gap: 6px; margin: 9px 0 0;
+        padding: 7px 8px; border: 1px solid #2a3d5a; border-radius: 7px;
+        background: #0d1929; font-size: 11.5px; color: #c9d7ea; }
+      /* no pulse: keep appearance calm / not like a bot overlay */
+      summary.is-running { box-shadow: 0 3px 10px #0007, inset 0 0 0 1px #ffffff0d; }
+      /* Night Mode glassmorphism — professional dark/gold theme */
+      summary { background: linear-gradient(135deg, #1a2332, #0f1724); border-color: #3d4f6f; box-shadow: 0 4px 12px #0008, 0 0 0 1px rgba(255,215,0,0.06); }
+      .settings { background: linear-gradient(180deg, #151f30, #0d1520); border-color: #2d3f5a; box-shadow: 0 8px 24px #0009, 0 0 0 1px rgba(255,215,0,0.04); }
+      header { color: #ffd700; font-weight: 700; letter-spacing: 0.3px; }
+      /* status dot on floating button */
+      summary { position: relative; }
+      summary::after { content: ''; position: absolute; right: 4px; bottom: 4px; width: 10px; height: 10px;
+        border-radius: 50%; background: #6b7a90; border: 2px solid rgba(13,25,41,0.9);
+        transition: background .25s, box-shadow .25s; }
+      summary.is-running::after { background: #4ade80; box-shadow: 0 0 6px rgba(74,222,128,0.5); }
+      /* no hover scale: keep calm */
+      /* slide/fade panel open (override UA display:none so transitions run) */
+      .settings { display: block !important; }
+      details.is-minimized .settings { display: none !important; }
+      details .settings { box-sizing: border-box; max-height: 0; opacity: 0; overflow: hidden;
+        transform: translateY(-6px); margin-top: 0;
+        transition: max-height .24s ease, opacity .18s ease, transform .18s ease, margin .18s ease;
+        pointer-events: none; }
+      details[open] .settings { max-height: min(430px, calc(100vh - 140px));
+        opacity: 1; transform: translateY(0); margin-top: 5px; pointer-events: auto; }
+      /* minimize mode */
+      details.is-minimized .settings { display: none !important; }
+      details.is-minimized summary { width: 40px; height: 40px; border-radius: 50% !important; overflow: hidden; padding: 0; clip-path: circle(50%); }
+      details.is-minimized summary img { border-radius: 50% !important; object-fit: cover; width: 100%; height: 100%; clip-path: circle(50%); display: block; }
+      details.is-minimized summary::before { display: none; }
+      /* scrollbar for settings panel */
+      .settings { scrollbar-width: thin; scrollbar-color: #3a4e6f #0c1727; }
+      .settings::-webkit-scrollbar { width: 8px; }
+      .settings::-webkit-scrollbar-track { background: #0c1727; border-radius: 4px; }
+      .settings::-webkit-scrollbar-thumb { background: #3a4e6f; border-radius: 4px; }
+      .settings::-webkit-scrollbar-thumb:hover { background: #5a7aa6; }
+      /* contrast bump */
+      .test-log { font-size: 11.5px; }
+      .test-log li { line-height: 1.45; }
+      /* minimize button */
+      .settings .min-btn { width: auto; min-height: 22px; padding: 2px 8px; font-size: 11px;
+        background: #1b2c44; color: #c9d7ea; border: 1px solid #3a4e6f; border-radius: 6px; }
+      /* keep copy/debug buttons visible while scrolling long test log */
+      .copy-row { display: flex; gap: 5px; position: sticky; bottom: 0;
+        background: #172841; padding-top: 4px; z-index: 2; }
+      .copy-row button { flex: 1 1 0; min-height: 26px; font-size: 11.5px; }
+      .settings .min-btn:hover { background: #2c4463; color: #eaf1ff; }
+      /* empty state styling */
+      .test-log li:only-child { color: #7c8aa4; font-style: italic; text-align: center; }
+      /* drag affordance */
+      summary { cursor: grab; }
+      summary::before { content: '⋮⋮'; position: absolute; top: 2px; left: 50%; transform: translateX(-50%);
+        font-size: 8px; color: #6b7a90; letter-spacing: -1px; pointer-events: none; opacity: 0.6; }
+    
 </style>
 </head>
 <body>
-  <details>
-    <summary aria-label="MR.Camp" title="คลิกเพื่อเปิด · ลากเพื่อย้าย">
-      <img src="nightcamp-logo.png" alt="" draggable="false">
-    </summary>
-    <div class="settings">
-      <header>
-        <span>MR.Camp</span>
-        <small data-helper-phrase>ยินดีรับใช้</small>
-        <button type="button" class="min-btn" data-minimize title="ย่อแผง" aria-label="ย่อแผง">−</button>
-      </header>
-
+    <details>
+      <summary aria-label="MR.Camp" title="คลิกเพื่อเปิด · ลากเพื่อย้าย">
+        <img src="nightcamp-logo.png" alt="" draggable="false">
+      </summary>
+      <div class="settings">
+      <header><span>MR.Camp</span> <small data-helper-phrase>ยินดีรับใช้</small> <button type="button" class="min-btn" data-minimize title="ย่อแผง" aria-label="ย่อแผง">−</button></header>
       <div class="tabs" role="tablist" aria-label="เมนู MR.Camp">
         <button type="button" class="is-active" data-helper-tab="main" role="tab" aria-selected="true">🏠 หลัก</button>
         <button type="button" data-helper-tab="settings" role="tab" aria-selected="false">⚙️ ตั้งค่า</button>
         <button type="button" data-helper-tab="test" role="tab" aria-selected="false">🧪 ทดสอบ</button>
         <button type="button" data-helper-tab="history" role="tab" aria-selected="false">📜 ประวัติ</button>
       </div>
-
       <div class="tab-panel" data-helper-panel="main">
-        <span class="section-title">⚙️ โหมดการทำงาน</span>
-        <div class="mode-row">
-          <label>โหมด
-            <select data-mode>
-              <option value="farm">🌾 ฟาร์ม</option>
-              <option value="mine">⛏️ ขุด</option>
-              <option value="quest">📜 เควส</option>
-            </select>
-          </label>
-          <button type="button" data-map-picker aria-expanded="false" aria-controls="nightcamp-map-picker" class="map-picker-btn">🗺️ แมพ</button>
-          <button type="button" data-toggle-farm-spot class="save-spot-btn">📌 ปักหมุด</button>
-        </div>
-
-        <div id="nightcamp-map-picker" class="map-picker-menu" data-map-menu hidden>
-          <input type="search" data-map-search aria-label="ค้นหาแผนที่ฟาร์ม" aria-controls="nightcamp-map-results"
-            placeholder="พิมพ์ชื่อแมพ…" autocomplete="off" spellcheck="false">
-          <div class="map-results" id="nightcamp-map-results" data-map-results role="group"
-            aria-label="ผลการค้นหาแผนที่" hidden></div>
-          <div class="map-picker-actions">
-            <select data-map-sort aria-label="เรียงผลค้นหาแมพ">
-              <option value="match">ตามคำค้น</option>
-              <option value="level-asc">เลเวลน้อยก่อน</option>
-              <option value="level-desc">เลเวลมากก่อน</option>
-              <option value="exp-desc">EXP มากก่อน</option>
-              <option value="exp-asc">EXP น้อยก่อน</option>
-            </select>
-            <button type="button" data-load-maps>โหลดแมพจากเกม</button>
-          </div>
-          <div class="utility-row farm-spot-actions">
-            <button type="button" data-hide-farm-map>ลบแมพที่เลือก</button>
-            <button type="button" data-restore-farm-maps hidden>คืนแมพที่ลบ</button>
-          </div>
-        </div>
-
-        <span class="section-title">🚀 เริ่มการทำงาน</span>
-        <button type="button" data-start>เริ่ม</button>
-
-        <span class="section-title">📍 สถานะ</span>
-        <p role="status" data-status-text>พร้อม</p>
+      <span class="section-title">⚙️ โหมดการทำงาน</span>
+      <div class="mode-row">
+        <label>โหมด <select data-mode>
+          <option value="farm">🌾 ฟาร์ม</option>
+          <option value="mine">⛏️ ขุด</option>
+          <option value="quest">📜 เควส</option>
+        </select></label>
+        <button type="button" data-map-picker aria-expanded="false" aria-controls="nightcamp-map-picker" class="map-picker-btn">🗺️ แมพ</button>
+        <button type="button" data-toggle-farm-spot class="save-spot-btn">📌 ปักหมุด</button>
       </div>
-
+      <div id="nightcamp-map-picker" class="map-picker-menu" data-map-menu hidden>
+        <input type="search" data-map-search aria-label="ค้นหาแผนที่ฟาร์ม" aria-controls="nightcamp-map-results"
+          placeholder="พิมพ์ชื่อแมพ…" autocomplete="off" spellcheck="false">
+        <div class="map-results" id="nightcamp-map-results" data-map-results role="group"
+          aria-label="ผลการค้นหาแผนที่" hidden></div>
+         <div class="map-picker-actions">
+           <select data-map-sort aria-label="เรียงผลค้นหาแมพ">
+             <option value="match">ตามคำค้น</option>
+             <option value="level-asc">เลเวลน้อยก่อน</option>
+             <option value="level-desc">เลเวลมากก่อน</option>
+             <option value="exp-desc">EXP มากก่อน</option>
+             <option value="exp-asc">EXP น้อยก่อน</option>
+           </select>
+           <button type="button" data-load-maps>โหลดแมพจากเกม</button>
+         </div>
+         <div class="utility-row farm-spot-actions">
+           <button type="button" data-hide-farm-map>ลบแมพที่เลือก</button>
+           <button type="button" data-restore-farm-maps hidden>คืนแมพที่ลบ</button>
+         </div>
+      </div>
+      <span class="section-title">🚀 เริ่มการทำงาน</span>
+      <button type="button" data-start>เริ่ม</button>
+      <span class="section-title">📍 สถานะ</span>
+      <p role="status" data-status-text>พร้อม</p>
+      </div>
       <div class="tab-panel" data-helper-panel="settings" hidden>
-        <span class="section-title">🗺️ แผนที่ &amp; การตั้งค่าฟาร์ม</span>
-        <section data-farm-settings>
-          <span class="map-caption">แผนที่ฟาร์ม</span>
-          <select aria-label="แผนที่ฟาร์ม" hidden></select>
-          <div class="utility-row farm-spot-actions">
-            <button type="button" data-clear-farm-spot hidden>ลบจุด</button>
-          </div>
-          <small data-farm-spot-label hidden></small>
+<span class="section-title">🗺️ แผนที่ & การตั้งค่าฟาร์ม</span>
+      <section data-farm-settings>
+        <span class="map-caption">แผนที่ฟาร์ม</span>
+        <select aria-label="แผนที่ฟาร์ม" hidden></select>
+         <div class="utility-row farm-spot-actions">
+           <button type="button" data-clear-farm-spot hidden>ลบจุด</button>
+         </div>
+         <small data-farm-spot-label hidden></small>
 
-          <label class="cb-row" title="ใช้เหรียญตามราคาที่เกมแสดง ถ้าวาร์ปไม่ได้จะเดิน">
-            <input type="checkbox" data-farm-warp> วาร์ปไปแมพฟาร์มเมื่อทำได้
-          </label>
+        <details open>
+          <summary class="details-summary">🗺️ แมพ & วาร์ป</summary>
+          <label class="cb-row" title="ใช้เหรียญตามราคาที่เกมแสดง ถ้าวาร์ปไม่ได้จะเดิน"><input type="checkbox" data-farm-warp> วาร์ปไปแมพฟาร์มเมื่อทำได้</label>
+        </details>
 
+        <details open>
+          <summary class="section-title" style="cursor:pointer;margin:8px 0 4px;">💊 ยา & การพัก</summary>
           <div class="potion-row">
-            <label>ยาแดง HP
-              <select data-hp-potion>
-                <option value="0">ไม่ใช้</option>
-                <option value="0.05">5%</option>
-                <option value="0.1">10%</option>
-                <option value="0.15">15%</option>
-                <option value="0.2">20%</option>
-                <option value="0.25">25%</option>
-                <option value="0.3">30%</option>
-                <option value="0.35">35%</option>
-                <option value="0.4">40%</option>
-                <option value="0.45">45%</option>
-                <option value="0.5" selected>50%</option>
-                <option value="0.55">55%</option>
-                <option value="0.6">60%</option>
-                <option value="0.65">65%</option>
-                <option value="0.7">70%</option>
-                <option value="0.75">75%</option>
-                <option value="0.8">80%</option>
-                <option value="0.85">85%</option>
-                <option value="0.9">90%</option>
-                <option value="0.95">95%</option>
-                <option value="1">100%</option>
-              </select>
-            </label>
-            <label>ยาฟ้า SP
-              <select data-sp-potion>
-                <option value="0">ไม่ใช้</option>
-                <option value="0.05">5%</option>
-                <option value="0.1">10%</option>
-                <option value="0.15">15%</option>
-                <option value="0.2">20%</option>
-                <option value="0.25">25%</option>
-                <option value="0.3">30%</option>
-                <option value="0.35">35%</option>
-                <option value="0.4">40%</option>
-                <option value="0.45">45%</option>
-                <option value="0.5" selected>50%</option>
-                <option value="0.55">55%</option>
-                <option value="0.6">60%</option>
-                <option value="0.65">65%</option>
-                <option value="0.7">70%</option>
-                <option value="0.75">75%</option>
-                <option value="0.8">80%</option>
-                <option value="0.85">85%</option>
-                <option value="0.9">90%</option>
-                <option value="0.95">95%</option>
-                <option value="1">100%</option>
-              </select>
-            </label>
+            <label>ยาแดง HP <select data-hp-potion><option value="0">ไม่ใช้</option><option value="0.5" selected>50%</option><option value="1">100%</option></select></label>
+            <label>ยาฟ้า SP <select data-sp-potion><option value="0">ไม่ใช้</option><option value="0.5" selected>50%</option><option value="1">100%</option></select></label>
           </div>
-
           <div class="check-grid">
             <label class="cb-row"><input type="checkbox" data-auto-rest> นั่งพักเมื่อยาหมด</label>
             <label class="cb-row"><input type="checkbox" data-auto-restart> เริ่มใหม่เมื่อหยุด</label>
           </div>
-
-          <label class="cb-row">
-            <input type="checkbox" data-sell> ขายวัสดุเมื่อกระเป๋าถึง
-            <select data-sell-at>
-              <option value="0.4">40%</option>
-              <option value="0.45">45%</option>
-              <option value="0.5">50%</option>
-              <option value="0.55">55%</option>
-              <option value="0.6">60%</option>
-              <option value="0.65" selected>65%</option>
-              <option value="0.7">70%</option>
-              <option value="0.75">75%</option>
-              <option value="0.8">80%</option>
-              <option value="0.85">85%</option>
-              <option value="0.9">90%</option>
-            </select>
-          </label>
-
-          <label class="cb-row">
-            <input type="checkbox" data-auto-repair> ซ่อมเมื่ออาวุธเหลือ
-            <select data-repair-at>
-              <option value="10">10%</option>
-              <option value="20" selected>20%</option>
-              <option value="30">30%</option>
-              <option value="50">50%</option>
-            </select>
-          </label>
-
-          <label class="cb-row">
-            <input type="checkbox" data-travel-heal> ยาแดงระหว่างทางเมื่อ HP
-            <select data-travel-heal-at>
-              <option value="0.3">30%</option>
-              <option value="0.4">40%</option>
-              <option value="0.5" selected>50%</option>
-              <option value="0.6">60%</option>
-              <option value="0.7">70%</option>
-            </select>
-          </label>
-
+          <label class="cb-row"><input type="checkbox" data-travel-heal> ยาแดงระหว่างทางเมื่อ HP <select data-travel-heal-at><option value="0.5" selected>50%</option></select></label>
           <div class="check-grid">
-            <label class="cb-row">
-              <input type="checkbox" data-low-warp> วาร์ปกลับ HP
-              <select data-low-warp-at>
-                <option value="0.1">10%</option>
-                <option value="0.15">15%</option>
-                <option value="0.2" selected>20%</option>
-                <option value="0.25">25%</option>
-                <option value="0.3">30%</option>
-                <option value="0.4">40%</option>
-              </select>
-            </label>
-            <label class="cb-row">
-              <input type="checkbox" data-restock> เติมยาอัตโนมัติ
-            </label>
+            <label class="cb-row"><input type="checkbox" data-low-warp> วาร์ปกลับ HP <select data-low-warp-at><option value="0.2" selected>20%</option></select></label>
+            <label class="cb-row restock-toggle"><input type="checkbox" data-restock> เติมยาอัตโนมัติ</label>
           </div>
+        </details>
 
-          <div class="utility-row">
-            <button type="button" data-restock-edit class="restock-edit" hidden>ตั้งค่าเติมยา</button>
-            <button type="button" data-go-shop title="วาร์ปกลับค่ายกลางป่า 20 เหรียญ แล้วเดินไปร้านลุงโกโก้">ไปร้าน</button>
+        <details open>
+          <summary class="section-title" style="cursor:pointer;margin:8px 0 4px;">💰 ขาย & ซ่อม</summary>
+          <label class="cb-row"><input type="checkbox" data-sell> ขายวัสดุเมื่อกระเป๋าถึง <select data-sell-at><option value="0.65" selected>65%</option></select></label>
+          <label class="cb-row"><input type="checkbox" data-auto-repair> ซ่อมเมื่ออาวุธเหลือ <select data-repair-at><option value="20" selected>20%</option></select></label>
+        </details>
+
+        <div class="utility-row">
+          <button type="button" data-restock-edit class="restock-edit" hidden>ตั้งค่าเติมยา</button>
+          <button type="button" data-go-shop title="วาร์ปกลับค่ายกลางป่า 20 เหรียญ แล้วเดินไปร้านลุงโกโก้">ไปร้าน</button>
+        </div>
+      </section>
+
+        <label>แร่ที่ต้องการขุด <select data-ore></select></label>
+        <div class="ore-info">
+          <span class="ore-icon" data-ore-icon aria-hidden="true"></span>
+          <div><span data-ore-details></span>
+            <a href="https://play.nightcamp.app/wiki/life.html#mine" target="_blank" rel="noopener">คู่มือขุดแร่</a>
           </div>
-        </section>
-
-        <section data-mine-settings hidden>
-          <label>แร่ที่ต้องการขุด <select data-ore></select></label>
-          <div class="ore-info">
-            <span class="ore-icon" data-ore-icon aria-hidden="true"></span>
-            <div>
-              <span data-ore-details></span>
-              <a href="https://play.nightcamp.app/wiki/life.html#mine" target="_blank" rel="noopener">คู่มือขุดแร่</a>
-            </div>
-          </div>
-          <label>จุดขุด <select data-mine-map></select></label>
-          <label class="cb-row"><input type="checkbox" data-warp> ใช้วาร์ปด้วยเหรียญเกม</label>
-          <label class="cb-row"><input type="checkbox" data-hop> เปลี่ยนแชนแนลเมื่อหาแร่ไม่เจอ</label>
-          <label>เมื่อกระเป๋าถึง 70%
-            <select data-mine-materials>
-              <option value="keep">เก็บวัสดุไว้</option>
-              <option value="sell">ขายวัสดุทั้งหมด</option>
-            </select>
-          </label>
-          <button type="button" data-record hidden>จำรูปสายแร่</button>
-          <small data-known-spots>ยังไม่มีจุดแร่ที่จำไว้</small>
-        </section>
-
-        <section data-quest-settings hidden>
-          <p class="tab-hint">ใช้ Quest AUTO ของเกม เมื่อเควสให้แจกแต้มจะรีเซ็ต แล้วลง STR ก่อน AGI</p>
-        </section>
+        </div>
+        <label>จุดขุด <select data-mine-map></select></label>
+        <label class="cb-row"><input type="checkbox" data-warp> ใช้วาร์ปด้วยเหรียญเกม</label>
+        <label class="cb-row"><input type="checkbox" data-hop> เปลี่ยนแชนแนลเมื่อหาแร่ไม่เจอ</label>
+        <label>เมื่อกระเป๋าถึง 70%
+          <select data-mine-materials>
+            <option value="keep">เก็บวัสดุไว้</option>
+            <option value="sell">ขายวัสดุทั้งหมด</option>
+          </select>
+        </label>
+        <button type="button" data-record hidden>จำรูปสายแร่</button>
+        <small data-known-spots>ยังไม่มีจุดแร่ที่จำไว้</small>
+      </section>
+      <section data-quest-settings hidden>
+        <p>ใช้ Quest AUTO ของเกม เมื่อเควสให้แจกแต้มจะรีเซ็ต แล้วลง STR ก่อน AGI</p>
+      </section>
       </div>
 
       <div class="tab-panel" data-helper-panel="test" hidden>
@@ -1113,21 +367,16 @@
           <button type="button" data-test-quest title="ทดสอบ Auto Quest เนื้อเรื่อง">📜 ทดสอบ Auto Quest</button>
           <button type="button" data-test-discord title="ส่ง DM ทดสอบด้วยค่าที่บันทึกไว้">💬 ทดสอบ Discord</button>
         </div>
-
         <label class="discord-mute"><input type="checkbox" data-no-discord> ไม่ส่งข้อความ Discord</label>
-
         <small>สถานะล่าสุด</small>
         <p role="status" data-test-status>พร้อม</p>
-
         <small>บันทึกทดสอบ (ล่าสุด 5 รายการ)</small>
         <ul class="test-log" data-test-log></ul>
-
         <div class="copy-row">
           <button type="button" data-test-copy title="คัดลอกสถานะและบันทึกทดสอบทั้งหมด">คัดลอกบันทึก</button>
           <button type="button" data-test-debug title="คัดลอกข้อมูลดีบัก (zone/weight/auto/level + log)">คัดลอก Debug Info</button>
         </div>
       </div>
-
       <div class="tab-panel" data-helper-panel="history" hidden>
         <span class="section-title">📜 ประวัติฟาร์ม</span>
         <p class="tab-hint">ประวัติฟาร์ม สถานะล่าสุด และเสียงแจ้งเตือนเมื่อบอทหยุดเอง</p>
@@ -1135,7 +384,7 @@
           <button type="button" data-history-open>📂 เปิดประวัติ</button>
         </div>
       </div>
-    </div>
-  </details>
+      </div>
+    </details>
 </body>
 </html>
