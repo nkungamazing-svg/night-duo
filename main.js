@@ -4108,7 +4108,29 @@ function openTelemetryPopout(tabId) {
       sandbox: true
     }
   });
-  telemetryPopoutWindow.setMenu?.(null);
+  const telMenu = Menu.buildFromTemplate([
+    {
+      label: 'ไฟล์',
+      submenu: [
+        {
+          label: 'ปิดหน้าต่าง (ปิดจริง)',
+          accelerator: 'CmdOrCtrl+W',
+          click: () => {
+            if (telemetryPopoutWindow && !telemetryPopoutWindow.isDestroyed()) {
+              telemetryPopoutWindow._reallyClose = true;
+              telemetryPopoutWindow.close();
+            }
+          }
+        },
+        { type: 'separator' },
+        {
+          label: 'ซ่อน (alerts ยังทำงาน)',
+          click: () => { telemetryPopoutWindow?.hide(); }
+        }
+      ]
+    }
+  ]);
+  telemetryPopoutWindow.setMenu(telMenu);
   telemetryPopoutWindow.webContents.setWindowOpenHandler(({ url }) => {
     openExternalSafe(url);
     return { action: 'deny' };
@@ -5293,6 +5315,19 @@ function registerIpc() {
       appendLog('metrics.log', `lab:data forward failed: ${(err && err.message) || err}`);
     }
   });
+  ipcMain.on('telemetry:panel:closeWindow', (event) => {
+    // ปิดจริง (สำหรับปุ่มปิดใน panel)
+    const allowed = [
+      toolViews.telemetry?.view?.webContents,
+      telemetryPopoutWindow?.webContents
+    ].filter((contents) => contents && !contents.isDestroyed());
+    if (!allowed.some((contents) => contents.id === event.sender.id)) return;
+    if (telemetryPopoutWindow && !telemetryPopoutWindow.isDestroyed()) {
+      telemetryPopoutWindow._reallyClose = true;
+      telemetryPopoutWindow.close();
+    }
+  });
+
   ipcMain.on('telemetry:panel:cmd', (event, msg) => {
     const allowed = [
       toolViews.telemetry?.view?.webContents,

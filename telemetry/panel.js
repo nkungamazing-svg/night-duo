@@ -786,12 +786,22 @@ $('btnReset').addEventListener('click', () => {
   state.expandedSkills.clear();
   send({ cmd: 'reset' });
 });
-$('btnSaveRun').addEventListener('click', () => {
-  const s = state.summary;
-  const defaultName = s?.hero ? `${s.hero.name} (${s.hero.weaponName})` : 'Snapshot';
-  const label = window.prompt('ตั้งชื่อ Snapshot (สำหรับเทียบ A/B):', defaultName);
-  if (label !== null) send({ cmd: 'saveRun', label: label.trim() || defaultName });
-});
+$('btnSaveRun').addEventListener('click', () => {
+  const s = state.summary;
+  const defaultName = s?.hero ? `${s.hero.name} (${s.hero.weaponName})` : 'Snapshot';
+  const label = window.prompt('ตั้งชื่อ Snapshot (สำหรับเทียบ A/B):', defaultName);
+  if (label !== null) send({ cmd: 'saveRun', label: label.trim() || defaultName });
+});
+// ปุ่มปิดจริง (เฉพาะ popout mode)
+if (isPopout) {
+  const closeBtn = $('btnCloseWindow');
+  if (closeBtn) {
+    closeBtn.style.display = '';
+    closeBtn.addEventListener('click', () => {
+      try { window.telemetryBridge?.closeWindow?.(); } catch { /* ignore */ }
+    });
+  }
+}
 $('btnPopout').addEventListener('click', () => send({ cmd: 'openPopout' }));
 
 $('btnExport').addEventListener('click', (e) => {

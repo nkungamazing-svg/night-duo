@@ -12,6 +12,7 @@ ipcRenderer.on('telemetry:panel:msg', (_event, msg) => {
 
 contextBridge.exposeInMainWorld('telemetryBridge', {
   send: (msg) => ipcRenderer.send('telemetry:panel:cmd', msg),
+  closeWindow: () => ipcRenderer.send('telemetry:panel:closeWindow'),
   onMessage: (callback) => {
     if (typeof callback !== 'function') return () => {};
     listeners.add(callback);
