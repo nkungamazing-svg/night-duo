@@ -62,18 +62,17 @@
 
       <nav class="nav-tabs" id="navTabs" role="tablist" aria-label="หมวดเทเลเมทรี">
         <button class="nav-tab active" data-tab="overview" role="tab" aria-selected="true" aria-controls="tab-overview">ภาพรวม</button>
-        <button class="nav-tab" data-tab="skills" role="tab" aria-selected="false" aria-controls="tab-skills">สกิล &amp; รูน</button>
-        <button class="nav-tab" data-tab="elements" role="tab" aria-selected="false" aria-controls="tab-elements">ธาตุ &amp; มอน</button>
+        <button class="nav-tab" data-tab="combat" role="tab" aria-selected="false" aria-controls="tab-combat">การต่อสู้</button>
         <button class="nav-tab" data-tab="boss" role="tab" aria-selected="false" aria-controls="tab-boss">บอส</button>
-        <button class="nav-tab" data-tab="econ" role="tab" aria-selected="false" aria-controls="tab-econ">อยู่รอด &amp; เงิน</button>
         <button class="nav-tab" data-tab="party" role="tab" aria-selected="false" aria-controls="tab-party">ปาร์ตี้</button>
+        <button class="nav-tab" data-tab="econ" role="tab" aria-selected="false" aria-controls="tab-econ">เศรษฐกิจ</button>
         <button class="nav-tab" data-tab="compare" role="tab" aria-selected="false" aria-controls="tab-compare">เทียบรอบ</button>
-        <button class="nav-tab" data-tab="farm" role="tab" aria-selected="false" aria-controls="tab-farm">ฟาร์ม</button>
+        <button class="nav-tab" id="navTabAlerts" data-tab="alerts" role="tab" aria-selected="false" aria-controls="tab-alerts">เตือน <span id="alertTabBadge" class="nav-tab-badge" hidden>0</span></button>
+        <button class="nav-tab" data-tab="lab" role="tab" aria-selected="false" aria-controls="tab-lab">แล็บ</button>
       </nav>
     </header>
 
     <main class="content">
-      <div id="captureNotice" class="notice-bar hidden"></div>
       <div id="panelError" class="notice-bar notice-error hidden" role="alert"></div>
 
       <div id="emptyState" class="empty-card">
@@ -95,8 +94,6 @@
             <button class="seg" data-mode="active" aria-pressed="false">DPS เฉพาะตอนสู้</button>
           </div>
         </div>
-
-        <div id="alertsBar" class="alerts-bar hidden"></div>
 
         <div id="overviewKpis" class="kpi-grid"></div>
 
@@ -138,14 +135,19 @@
         <div class="card">
           <div class="card-hd">
             <span>สกิลที่ทำดาเมจสูงสุด</span>
-            <span class="muted">กดดูละเอียดที่แท็บ สกิล &amp; รูน</span>
+            <span class="muted">กดดูละเอียดที่แท็บ การต่อสู้</span>
           </div>
           <div id="overviewTopSkills" class="mini-bars"></div>
         </div>
       </section>
 
-      <!-- TAB 2: SKILLS & RUNES -->
-      <section id="tab-skills" class="tab-pane" role="tabpanel">
+      <!-- TAB 2: COMBAT (SKILLS + ELEMENTS) -->
+      <section id="tab-combat" class="tab-pane" role="tabpanel">
+        <div class="combat-nav" role="tablist" aria-label="มุมมองการต่อสู้">
+          <button class="combat-tab active" data-combat="skills" role="tab" aria-selected="true" aria-controls="combat-skills">สกิล &amp; รูน</button>
+          <button class="combat-tab" data-combat="elements" role="tab" aria-selected="false" aria-controls="combat-elements">ธาตุ &amp; มอน</button>
+        </div>
+        <div id="combat-skills" class="combat-view">
         <div class="skills-toolbar">
           <input id="skillSearch" type="search" class="input" placeholder="ค้นหาชื่อสกิล/รูน (ไทยหรืออังกฤษ) หรือคำอธิบาย..." aria-label="ค้นหาชื่อสกิลหรือรูน">
           <div class="sort-row">
@@ -171,10 +173,9 @@
           </div>
           <div id="runesSummaryContainer"></div>
         </div>
-      </section>
+        </div>
 
-      <!-- TAB 3: ELEMENTS & MOBS -->
-      <section id="tab-elements" class="tab-pane" role="tabpanel">
+        <div id="combat-elements" class="combat-view hidden">
         <div class="card">
           <div class="card-hd">
             <span>ดาเมจแยกตามธาตุ</span>
@@ -214,6 +215,7 @@
             <span class="muted">เรียงตามดาเมจที่มอนตีเรา</span>
           </div>
           <div id="monstersContainer"></div>
+        </div>
         </div>
       </section>
 
@@ -409,6 +411,45 @@
             <div class="muted" id="farmTenEmpty" style="padding:12px;text-align:center">ยังไม่มีรอบ 10 นาที — ไปฟาร์ม ระบบจะนับทุก 10 นาที</div>
           </div>
         </div>
+      </section>
+
+      <!-- TAB 8: ALERTS -->
+      <section id="tab-alerts" class="tab-pane" role="tabpanel">
+        <div class="card">
+          <div class="card-hd">
+            <span>ศูนย์แจ้งเตือน</span>
+            <span class="muted">รวมทุกการเตือนของแท็บที่เลือก</span>
+          </div>
+          <div class="muted" style="font-size:11px;margin-bottom:8px">น้ำหนัก · ความทนทาน · ตาย · ปาร์ตี้หลุด · ออฟไลน์ · AFK · เลเวลมอน · ยาเหลือน้อย</div>
+          <div id="captureNotice" class="notice-bar hidden"></div>
+          <div id="alertsBar" class="alerts-bar hidden"></div>
+          <div id="alertsEmpty" class="alerts-empty">
+            <div class="alerts-empty-icon"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg></div>
+            <div><b>ยังไม่มีการเตือน</b><div class="muted">เมื่อน้ำหนัก ความทนทาน หรือสถานะสำคัญเริ่มมีปัญหา รายการจะมาแสดงที่นี่ · ดูเงื่อนไขด้านล่าง</div></div>
+          </div>
+          <div id="alertsSettings" class="card" style="margin-top:8px">
+            <div class="card-hd"><span>ตั้งค่าการเตือน</span><span class="muted">เปิด/ปิด · เกณฑ์ · บันทึกในเครื่องนี้</span></div>
+            <div id="alertsSettingsBody" class="alerts-settings-body"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 9: LAB -->
+      <section id="tab-lab" class="tab-pane" role="tabpanel">
+        <div class="lab-hero">
+          <div class="lab-hero-copy">
+            <div class="lab-eyebrow">JAMESMER LAB · EXTERNAL BUILD LAB</div>
+            <h2 class="lab-title">แล็บทดลองบิลด์</h2>
+            <p class="lab-lead">สรุปบิลด์จากเทเลเมทรีของเรา แล้วส่งต่อเข้าห้องแล็บภายนอกเพื่อทดลองปรับสกิล/รูนแบบละเอียด</p>
+            <div class="lab-hero-actions">
+              <button id="labOpen" class="btn accent-btn" type="button">เปิด Lab เต็ม</button>
+              <button id="labExport" class="btn" type="button">ส่งบิลด์จอนี้เข้า Lab</button>
+            </div>
+            <div class="lab-source">เปิดใช้ฟรีที่เว็บ JAMESMER Lab (ฟีเจอร์ “ส่งเข้าซิม” ต้องสมัครสมาชิก) · เราให้ลิงก์/ส่งบิลด์เท่านั้น ไม่คัดลอกข้อมูลหรือรูปจากเว็บมาเก็บ</div>
+          </div>
+          <div class="lab-hero-mark" aria-hidden="true">LAB</div>
+        </div>
+        <div id="labContainer"></div>
       </section>
     </main>
   </div>

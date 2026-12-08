@@ -67,6 +67,15 @@ export const BOSSES = [
 const EL_BY_ID = new Map(BOSSES.map(([id, , , el]) => [id, el]));
 const BOSS_IDS = new Set(BOSSES.map(([id]) => id));
 
+// บอสเนื้อเรื่องที่มีหลายร่าง: รายการแข่งล่าบอสส่ง key ร่างแรกมา แต่รูป/ข้อมูลของจริงอยู่ที่ร่างสุดท้าย
+const FORM_ALIAS = {
+  sb_lumen: 'sb_lumen3',
+  sb_lumen1: 'sb_lumen3',
+  sb_lumen2: 'sb_lumen3',
+  sb_aurel1: 'sb_aurel2',
+  baphomet: 'baphomet_root',
+};
+
 const normName = (value) =>
   String(value || '')
     .toLowerCase()
@@ -76,10 +85,14 @@ const normName = (value) =>
     .trim();
 
 const BY_NAME = new Map();
+const BY_SHORT_NAME = new Map();
 for (const [id, th, en] of BOSSES) {
   for (const name of [th, en]) {
     const key = normName(name);
     if (key) BY_NAME.set(key, id);
+    // ชื่อแบบย่อ (ก่อนเครื่องหมาย ·) เช่น “ตาลูเมน” จาก “ตาลูเมน · ไฟดวงสุดท้าย”
+    const shortKey = normName(String(name).split(/[·•(]/)[0]);
+    if (shortKey && !BY_SHORT_NAME.has(shortKey)) BY_SHORT_NAME.set(shortKey, id);
   }
 }
 
@@ -116,9 +129,20 @@ export function bossArtOf(...candidates) {
     const text = String(raw).trim();
     const byName = BY_NAME.get(normName(text));
     if (byName) return infoOf(byName);
+    const byShort = BY_SHORT_NAME.get(normName(text));
+    if (byShort) return infoOf(byShort);
     if (EL_BY_ID.has(text)) return infoOf(text);
     const slug = text.toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '');
+    const alias = FORM_ALIAS[slug];
+    if (alias) return infoOf(alias);
     if (MONSTER_IMAGE_IDS.has(slug)) return infoOf(EL_BY_ID.has(slug) ? slug : null) || { id: slug, el: 'neutral' };
+    // ร่างที่ต่อท้ายด้วยเลขแต่ยังไม่มีรูปตรงตัว (เช่น sb_lumen1) -> ใช้รูปของร่างที่ลงท้ายด้วยเลขและมีไฟล์จริง
+    const base = /^(.+?)\d+$/.exec(slug);
+    if (base && base[1].length >= 5) {
+      for (const id of EL_BY_ID.keys()) {
+        if (id.startsWith(base[1]) && MONSTER_IMAGE_IDS.has(id)) return infoOf(id);
+      }
+    }
     const parts = text.toLowerCase().split(/[^a-z0-9_]+/).filter(Boolean);
     for (let i = 0; i < parts.length; i += 1) {
       for (let n = 1; n <= 3 && i + n <= parts.length; n += 1) {

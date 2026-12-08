@@ -71,10 +71,101 @@
     Promise.resolve(BR.fetch()).then((data) => {
       if (!data || !data.ok) return;
       const NC = nc();
+      const nowLocal = Date.now();
+      // เกมใช้เวลาจากเซิร์ฟเวอร์ (NC.serverNow) — ถ้านาฬิกาเครื่องคลาดเคลื่อน
+      // เวลาบอสในแผงจะเร็ว/ช้ากว่าในเกมหลายนาที จึงแปลงเวลาให้ตรงกับนาฬิกาเครื่อง
+      let skew = 0;
+      try {
+        const serverNow = typeof NC.serverNow === 'function'
+          ? Number(NC.serverNow())
+          : Number(NC.Online?.snap?.serverTime || 0);
+        if (Number.isFinite(serverNow) && serverNow > 0) skew = serverNow - nowLocal;
+      } catch (_) { skew = 0; }
+      const S = NC.STORY_BOSSES || {};
+      const areaNameOf = (id) => {
+        const raw = String(id || '').trim();
+        if (!raw) return '';
+        const rows = Array.isArray(NC.WORLD_REGIONS) ? NC.WORLD_REGIONS : [];
+        const hit = rows.find((r) => r && (r.id === raw || r.name === raw));
+        if (hit) return hit.name || '';
+        const area = NC.AREAS && NC.AREAS[raw];
+        return (area && area.name) || '';
+      };
+      const mapKeyOf = (value) => {
+        const raw = String(value || '').trim();
+        if (!raw) return '';
+        const maps = NC.MAPS || {};
+        if (maps[raw]) return raw;
+        const first = raw.split(/[\s,;|]+/)[0];
+        if (first && maps[first]) return first;
+        for (const k of Object.keys(maps)) {
+          if (maps[k] && String(maps[k].name || '') === raw) return k;
+        }
+        return '';
+      };
+      const finalFormOf = (type) => {
+        let cur = type;
+        for (let i = 0; i < 8; i += 1) {
+          const d = S[cur];
+          if (!d || !d.next || !S[d.next]) break;
+          cur = d.next;
+        }
+        return cur;
+      };
+      // ร่างสุดท้ายบางร่างไม่มี map: ใช้แผนที่ล่าสุดที่ร่างก่อนหน้าบอกไว้
+      const chainRootOf = (type) => {
+        let cur = type;
+        for (let i = 0; cur && i < 8; i += 1) {
+          const prev = Object.keys(S).find((k) => S[k] && S[k].next === cur);
+          if (!prev) break;
+          cur = prev;
+        }
+        return cur;
+      };
+      const spawnMapOf = (type) => {
+        let cur = type, map = '';
+        for (let i = 0; cur && i < 8; i += 1) {
+          const d = S[cur];
+          if (!d) break;
+          const m = d.map || (d.room && d.room.map) || '';
+          if (m) map = m;
+          if (!d.next || !S[d.next]) break;
+          cur = d.next;
+        }
+        return map;
+      };
       for (const b of data.bosses || []) {
         if (!b) continue;
-        const id = b.mapId || b.map || b.area || '';
-        b.mapName = (NC.areaLabel && NC.areaLabel(id)) || NC.MAPS?.[id]?.name || id;
+        if (skew) {
+          if (b.next > 0) b.next -= skew;
+          if (b.end > 0) b.end -= skew;
+        }
+        // บอสเนื้อเรื่องมีหลายร่าง: รายการแข่งใช้ key ร่างแรก แต่บอสที่เกิดจริงเป็นร่างสุดท้าย
+        // เก็บ key/ชื่อ/แผนที่ของร่างสุดท้ายไว้ให้แผงจับรูปและแผนที่ให้ถูก
+        const startType = b.boss || b.key;
+        if (startType) {
+          const finalKey = finalFormOf(startType);
+          if (finalKey && finalKey !== startType) {
+            b.finalKey = finalKey;
+            const fd = S[finalKey];
+            if (fd && fd.name) b.finalName = fd.name;
+          }
+          const spawnMap = spawnMapOf(chainRootOf(startType));
+          if (spawnMap) { b.spawnMap = spawnMap; b.map = spawnMap; }
+        }
+        // แผนที่เกิดจริงต้องเป็น id ของแผนที่เท่านั้น · area เป็นเพียงย่าน ห้ามเอามาใช้เป็นแผนที่
+        const realMap = mapKeyOf(b.spawnMap || b.mapId || b.map);
+        if (realMap) {
+          b.spawnMap = realMap;
+          b.mapId = realMap;
+          b.map = realMap;
+          b.mapName = (NC.areaLabel && NC.areaLabel(realMap)) || NC.MAPS?.[realMap]?.name || realMap;
+        } else if (b.area) {
+          b.mapName = '';
+          b.areaName = areaNameOf(b.area) || (NC.areaLabel && NC.areaLabel(String(b.area))) || '';
+        } else if (!b.mapName) {
+          b.mapName = '';
+        }
       }
       pushMsg({ kind: 'bossRace', t: Date.now(), data });
     }).catch(() => {});
@@ -165,6 +256,7 @@
       lvText: mp.lvText || '',
       minLv,
       maxLv,
+      camp: !!mp.camp,
     };
   }
 
@@ -338,6 +430,7 @@
         t: nowMs,
         sourceId: rawEv.sourceId || null,
         targetId: rawEv.targetId || null,
+        skillId: rawEv.skillId || null,
         amount: rawEv.amount != null ? Number(rawEv.amount) : 0,
       };
     } else if (type === 'reaction') {

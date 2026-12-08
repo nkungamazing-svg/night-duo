@@ -12,9 +12,9 @@ const TOOL_KEYS = ['wiki', 'planner', 'manual', 'help', 'telemetry', 'pricebook'
 function toolLabel(name) {
   if (name === 'telemetry') return 'เทเลเมทรี';
   if (name === 'pricebook') return 'สมุดราคา';
-  if (name === 'lab') return 'Lab 1';
-  if (name === 'lab2') return 'Lab 2';
-  if (name === 'lab3') return 'Lab 3';
+  if (name === 'lab') return 'แล็บ 1';
+  if (name === 'lab2') return 'แล็บ 2';
+  if (name === 'lab3') return 'แล็บ 3';
   return name === 'wiki' ? 'วิกิ' : name === 'planner' ? 'จำลองบิ้ว' : name === 'help' ? 'คู่มือการใช้งาน' : 'คู่มือ';
 }
 
@@ -344,7 +344,7 @@ function renderTopbar() {
   renderWorkspaceTabs();
 }
 
-const TOOL_LABELS = { wiki: 'วิกิเกม', planner: 'จำลองบิ้ว', manual: 'คู่มือ by JAMESMER', help: 'คู่มือการใช้งาน', telemetry: 'เทเลเมทรี', pricebook: 'สมุดราคาตลาด', lab: 'Lab 1', lab2: 'Lab 2', lab3: 'Lab 3' };
+const TOOL_LABELS = { wiki: 'วิกิเกม', planner: 'จำลองบิ้ว', manual: 'คู่มือ by JAMESMER', help: 'คู่มือการใช้งาน', telemetry: 'เทเลเมทรี', pricebook: 'สมุดราคาตลาด', lab: 'แล็บ 1', lab2: 'แล็บ 2', lab3: 'แล็บ 3' };
 
 function renderWorkspaceTabs() {
   const root = els.workspaceTabs;

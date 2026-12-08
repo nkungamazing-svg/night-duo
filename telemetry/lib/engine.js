@@ -417,6 +417,7 @@ export class TelemetryEngine {
 
     this.hero = null;
     this.mapId = '';
+    this.mapEnteredAt = t;
     this._lastMapId = '';
     this.channelId = '';
     this.playerCount = 1;
@@ -473,6 +474,8 @@ export class TelemetryEngine {
     this.luckyDodges = 0;
     this.deaths = 0;
     this.healTotal = 0;
+    this.lastDeath = null;
+    this._recentTaken = [];
     this._prevDead = { self: false, players: new Map() };
     this._prevDead = { self: false, players: new Map() };
 
@@ -565,9 +568,12 @@ export class TelemetryEngine {
             key: b.key || '',
             name: b.name || b.boss || b.key || 'บอส',
             lv: Number(b.lv) || 0,
-            mapId: b.mapId || b.map || '',
-            mapName: b.mapName || b.areaName || '',
+            mapId: b.spawnMap || b.mapId || b.map || '',
+            mapName: b.mapName || '',
             area: b.area || '',
+            areaName: b.areaName || '',
+            finalKey: b.finalKey || '',
+            finalName: b.finalName || '',
             next: Number(b.next) || 0,
             end: Number(b.end) || 0,
             live: !!b.live,
@@ -902,6 +908,7 @@ export class TelemetryEngine {
     this._heroId = s.id || this._heroId;
     const prevMap = this.mapId;
     this.mapId = snap.mapId || this.mapId;
+    if (this.mapId && this.mapId !== prevMap) this.mapEnteredAt = now;
     this.channelId = snap.channelId || this.channelId;
     // เปลี่ยนแมพ -> เริ่มนับข้อมูลปาร์ตี้ใหม่
     if (prevMap && this.mapId && prevMap !== this.mapId) {
@@ -915,6 +922,8 @@ export class TelemetryEngine {
       this._firstHitByTarget = new Map();
       this._aliveMobIds = new Set();
       this._prevDead = { self: false, players: new Map() };
+      this._recentTaken = [];
+      this.lastDeath = null;
     }
     this.isNight = !!snap.isNight;
     if (snap.activeElement) this.activeElement = snap.activeElement;
@@ -1012,6 +1021,7 @@ export class TelemetryEngine {
     const prevSelfDead = !!this._prevDead.self;
     if (selfDead && !prevSelfDead && this._heroId) {
       this.deaths = (this.deaths || 0) + 1;
+      if (!this.lastDeath || now - this.lastDeath.at > 3000) this._captureDeath(now);
       const act = this._ensureActor(this._heroId, now);
       act.deaths = (act.deaths || 0) + 1;
       this._addLog(now, 'taken', 'ตัวละครตาย', '', 0, false, null, null, null);
@@ -1349,6 +1359,20 @@ export class TelemetryEngine {
             this._ringHeal[idx] += amt;
           }
           this._recordActorHeal(ev.targetId, amt, t);
+          const ab = this._activeBoss;
+          if (ab && !ab.ended) {
+            if (!ab.actorHeal) ab.actorHeal = {};
+            ab.actorHeal[ev.targetId] = (ab.actorHeal[ev.targetId] || 0) + amt;
+            if (ev.sourceId) {
+              if (!ab.actorHealDone) ab.actorHealDone = {};
+              ab.actorHealDone[ev.sourceId] = (ab.actorHealDone[ev.sourceId] || 0) + amt;
+              if (ev.skillId) {
+                if (!ab.actorHealSkills) ab.actorHealSkills = {};
+                if (!ab.actorHealSkills[ev.sourceId]) ab.actorHealSkills[ev.sourceId] = {};
+                ab.actorHealSkills[ev.sourceId][ev.skillId] = (ab.actorHealSkills[ev.sourceId][ev.skillId] || 0) + amt;
+              }
+            }
+          }
           if (ev.sourceId && ev.sourceId !== meId && ev.targetId === meId) {
             const srcName = this._playerMirrors.get(ev.sourceId)?.name || 'เพื่อน';
             this._addLog(t, 'heal', `${srcName} ฮีล +${amt}`, '', amt, false, ev.skillId || null, null, null);
@@ -1378,6 +1402,17 @@ export class TelemetryEngine {
         const rec = this._ensureSkill(ev.skillId, t);
         rec.casts++;
         rec.lastCastAt = t;
+      }
+      // Track buff/heal skill casts in boss encounters for support visibility
+      const ab = this._activeBoss;
+      if (ab && !ab.ended && actor && ev.skillId) {
+        const skillMeta = this.meta.skills?.[ev.skillId];
+        const isBuffOrHeal = skillMeta && (skillMeta.type === 'buff' || skillMeta.type === 'heal' || skillMeta.type === 'support');
+        if (isBuffOrHeal) {
+          if (!ab.actorBuffSkills) ab.actorBuffSkills = {};
+          if (!ab.actorBuffSkills[actor]) ab.actorBuffSkills[actor] = {};
+          ab.actorBuffSkills[actor][ev.skillId] = (ab.actorBuffSkills[actor][ev.skillId] || 0) + 1;
+        }
       }
     } else if (ev.type === 'revive') {
       const target = ev.targetId || ev.actorId || '';
@@ -1961,8 +1996,16 @@ export class TelemetryEngine {
     if (ev.miss || ev.evade) {
       this.dodges++;
       if (ev.lucky) this.luckyDodges++;
+      const srcName = srcMob?.type ? (this.meta.monsters?.[srcMob.type]?.name || srcMob.type) : 'ไม่ทราบแหล่ง';
+      const srcSkill = ev.skillId ? (this.meta.skills?.[ev.skillId]?.name || ev.skillId) : 'โจมตีปกติ';
+      this._recentTaken.push({ t, dmg: 0, name: srcName, skill: srcSkill, mobType: srcMob?.type || '', crit: false, mobLv: srcMob?.lv || 0, miss: !!ev.miss, evade: !!ev.evade });
+      if (this._recentTaken.length > 60) this._recentTaken.shift();
       return;
     }
+          const srcName = srcMob?.type ? (this.meta.monsters?.[srcMob.type]?.name || srcMob.type) : 'ไม่ทราบแหล่ง';
+      const srcSkill = ev.skillId ? (this.meta.skills?.[ev.skillId]?.name || ev.skillId) : 'โจมตีปกติ';
+      this._recentTaken.push({ t, dmg, name: srcName, skill: srcSkill, mobType: srcMob?.type || '', crit: !!ev.crit, mobLv: srcMob?.lv || 0, miss: !!ev.miss, evade: !!ev.evade });
+    if (this._recentTaken.length > 60) this._recentTaken.shift();
     if (dmg > 0) {
       this.totalDmgTaken += dmg;
       this.hitsTaken++;
@@ -1979,9 +2022,50 @@ export class TelemetryEngine {
     }
     if (ev.dead) {
       this.deaths++;
+      this._captureDeath(t);
       if (srcMob?.type) this._ensureMonster(srcMob.type, srcMob.lv).deaths++;
       this._addLog(t, 'taken', `ตัวละครตาย`, srcMob?.type ? `${this.meta.monsters[srcMob.type]?.name || srcMob.type} (-${dmg})` : `-${dmg}`, dmg, false, null, null, srcMob?.type || null);
     }
+  }
+
+  _captureDeath(t) {
+    const rows = this._recentTaken.filter((e) => e && t - e.t <= 15000);
+    const by = new Map();
+    let total = 0;
+    let crits = 0;
+    let misses = 0;
+    let dodges = 0;
+    for (const e of rows) {
+      if (e.miss) { misses++; continue; }
+      if (e.evade) { dodges++; continue; }
+      if (!(e.dmg > 0)) continue;
+      total += e.dmg;
+      const k = `${e.name}|${e.skill}`;
+      const cur = by.get(k) || { name: e.name, skill: e.skill, dmg: 0, hits: 0, mobType: e.mobType || '', mobLv: e.mobLv || 0, crits: 0, element: (this.meta.monsters?.[e.mobType]?.element || '') };
+      cur.dmg += e.dmg;
+      cur.hits += 1;
+      if (e.crit) { cur.crits += 1; crits++; }
+      by.set(k, cur);
+    }
+    const sources = [...by.values()]
+      .sort((a, b) => b.dmg - a.dmg)
+      .slice(0, 6)
+      .map((x) => ({ ...x, pct: total > 0 ? (x.dmg / total) * 100 : 0 }));
+    const top = sources[0] || null;
+    this.lastDeath = {
+      at: t,
+      total,
+      sources,
+      topName: top?.name || '',
+      topSkill: top?.skill || '',
+      topDmg: top?.dmg || 0,
+      windowSec: 15,
+      crits,
+      misses,
+      dodges,
+      deathCount: this.deaths || 1,
+      mapName: (this.meta.maps?.[this.mapId]?.name) || this.mapId || '',
+    };
   }
 
   _handleNonDmgRuneEvent(ev, t) {
@@ -2133,6 +2217,9 @@ export class TelemetryEngine {
           actors: {},
           actorSkills: {},
           actorTaken: {},
+          actorHealDone: {},
+          actorHealSkills: {},
+          actorBuffSkills: {},
         };
         // เกมมีบอสที่กำลังสู้ได้ทีละตัว: บอสตัวใหม่แทนการ์ดเดิมทันที
         this.bossEncounters = [b];
@@ -2369,6 +2456,10 @@ export class TelemetryEngine {
       activeCombatMs: this.activeCombatMs,
       isNight: this.isNight,
       activeElement: this.activeElement || 'neutral',
+      lastCombatAt: this.lastCombatAt || 0,
+      lastActivityAt: this.lastActivityAt || 0,
+      mapEnteredAt: this.mapEnteredAt || this.startedAt,
+      lastDeath: this.lastDeath || null,
       rtt: {
         cur: this.rtt.cur,
         avg: this.rtt.count > 0 ? Math.round(this.rtt.sum / this.rtt.count) : null,
@@ -2384,6 +2475,7 @@ export class TelemetryEngine {
         mobs: this.mobCount,
         mobAvgLv: this.mobAvgLv,
         lvGap,
+        camp: !!mpMeta?.camp,
         partyThread: this.partyThread,
       },
       kpis: {

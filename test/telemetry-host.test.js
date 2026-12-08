@@ -133,6 +133,21 @@ test('popout command reaches the host callback', async () => {
   host.detachPanel(sender);
 });
 
+test('lab commands reach the host callbacks with the active tab id', async () => {
+  const calls = [];
+  const sender = { id: 987656, isDestroyed: () => false, send: () => {} };
+  host.init({
+    getSlots: () => [],
+    openLab: (tabId) => calls.push(['openLab', tabId]),
+    exportBuild: (tabId) => calls.push(['exportBuild', tabId])
+  });
+
+  await host.handleCommand(sender, { cmd: 'openLab', tabId: 1 });
+  await host.handleCommand(sender, { cmd: 'exportBuild', tabId: 2 });
+  assert.deepEqual(calls, [['openLab', 1], ['exportBuild', 2]]);
+  host.detachPanel(sender);
+});
+
 test('visible panels receive a heartbeat without new metrics', async () => {
   const msgs = [];
   const sender = { id: 987655, isDestroyed: () => false, send: (_channel, msg) => msgs.push(msg) };

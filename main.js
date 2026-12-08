@@ -2646,28 +2646,22 @@ function maybeShowWelcome() {
   let lastVersion = '';
   try { lastVersion = JSON.parse(fs.readFileSync(file, 'utf8')).lastVersion || ''; } catch { /* ครั้งแรก */ }
   if (lastVersion === version) return;
-  const firstRun = !lastVersion;
-  const options = firstRun
-    ? {
-        type: 'info',
-        title: 'ยินดีต้อนรับ',
-        message: 'เริ่มใช้ NightCamp Dual ใน 3 ขั้น',
-        detail: '1) เปิดจอแรกแล้วกด + เพื่อเพิ่มจอ 2–3 (แยก Session/ไอดี)\n2) กด Night Mode เมื่อไม่ต้องดูจอ เกมยังทำงานและได้สถิติต่อจอ\n3) เปิด Rich Presence ในคู่มือ เพื่อให้ Discord แสดง Hero/Map/จำนวนจอ',
-        buttons: ['เปิดคู่มือ', 'เริ่มเลย'],
-        defaultId: 1,
-        cancelId: 1,
-        noLink: true
-      }
-    : {
-        type: 'info',
-        title: 'อัปเดตแล้ว',
-        message: `มีอะไรใหม่ใน v${version}`,
-        detail: '• เทเลเมทรี: ตารางฟาร์มและตาราง 10 นาทีพอดีครึ่งจอ ไม่ต้องเลื่อนแนวนอน\n• เทเลเมทรี: แก้ Gold รอบ 10 นาทีเป็น 0 — นับมูลค่าของที่ดรอปแม้ยังไม่ขาย\n• เทเลเมทรี: เพิ่มปุ่มล้างประวัติ 10 นาที และปรับ UI หน้าฟาร์มให้อ่านง่ายขึ้น',
-        buttons: ['เปิดคู่มือ', 'รับทราบ'],
-        defaultId: 1,
-        cancelId: 1,
-        noLink: true
-      };
+  // ไม่เด้ง welcome ตอนเปิดครั้งแรกแล้ว: หน้าจอว่างมีปุ่มเริ่ม/เครื่องมือครบ
+  // เก็บเวอร์ชันไว้เพื่อไม่ให้ dialog อัปเดตเด้งซ้ำ
+  if (!lastVersion) {
+    try { writeJsonAtomic(file, { lastVersion: version }); } catch { /* ignore */ }
+    return;
+  }
+  const options = {
+    type: 'info',
+    title: 'อัปเดตแล้ว',
+    message: `มีอะไรใหม่ใน v${version}`,
+    detail: '• เทเลเมทรี: รวมแท็บเป็นภาพรวม/การต่อสู้/เศรษฐกิจ พร้อมแท็บเตือนและแล็บ\n• เทเลเมทรี: แถบเตือนย้ายไปแท็บ เตือน และมีตัวเลขแจ้งบนแท็บ\n• แล็บ: สรุปบิลด์จากเทเลเมทรีและส่งบิลด์เข้าห้องแล็บภายนอกได้',
+    buttons: ['เปิดคู่มือ', 'รับทราบ'],
+    defaultId: 1,
+    cancelId: 1,
+    noLink: true
+  };
   dialog.showMessageBox(mainWindow, options).then((result) => {
     if (result.response === 0) {
       try { openTool('help'); } catch { /* เปิดคู่มือไม่ได้ */ }
@@ -3321,6 +3315,17 @@ function createToolView(tool, targetUrl) {
   view.webContents.on('will-navigate', (event, url) => {
     if (!isHttpUrl(url)) event.preventDefault();
   });
+  // Inject minimal theme CSS into lab pages to match app dark/gold theme
+  if (tool === 'lab' || tool === 'lab2' || tool === 'lab3') {
+    view.webContents.on('did-finish-load', () => {
+      const labThemeCss = `
+        body { background: #0d0b08 !important; color: #f5eee0 !important; font-family: "Segoe UI", "Leelawadee UI", "Noto Sans Thai", system-ui, sans-serif !important; }
+        a { color: #e8c27c !important; }
+        ::selection { background: rgba(232, 194, 124, 0.3) !important; }
+      `;
+      view.webContents.insertCSS(labThemeCss).catch(() => {});
+    });
+  }
   entry.loadPromise = (tool === 'help'
     ? view.webContents.loadFile(path.join(__dirname, 'help.html'))
     : tool === 'pricebook'
@@ -3378,7 +3383,7 @@ async function scrollWikiToItem(webContents, url, itemName, sequence) {
 
 function showToolsMenu() {
   if (!mainWindow || mainWindow.isDestroyed()) return;
-  const labels = { wiki: 'วิกิเกม', planner: 'จำลองบิ้ว', manual: 'คู่มือ by JAMESMER', help: 'คู่มือการใช้งาน', telemetry: 'เทเลเมทรี', pricebook: 'สมุดราคาตลาด' };
+  const labels = { wiki: 'วิกิเกม', planner: 'จำลองบิ้ว', manual: 'คู่มือ by JAMESMER', help: 'คู่มือการใช้งาน', telemetry: 'เทเลเมทรี', pricebook: 'สมุดราคาตลาด', lab: 'แล็บ 1', lab2: 'แล็บ 2', lab3: 'แล็บ 3' };
   Menu.buildFromTemplate(TOOL_NAMES.map((name) => ({
     label: labels[name] || name,
     click: () => sendToMain('tool:tab-select', name)
@@ -5184,7 +5189,17 @@ function registerIpc() {
   telemetryHost.init({
     getSlots: () => slots,
     log: (file, message) => appendLog(file, message),
-    openPopout: (tabId) => openTelemetryPopout(tabId)
+    openPopout: (tabId) => openTelemetryPopout(tabId),
+    openLab: () => openTool('lab'),
+    exportBuild: (tabId) => {
+      const index = tabId === null || tabId === undefined ? NaN : Number(tabId);
+      const slot = Number.isFinite(index) ? slots[index] : null;
+      if (!slot) {
+        sendToMain('toast:inline', 'ยังไม่พบจอเกมสำหรับส่งบิลด์ · เปิดแท็บเกมก่อน');
+        return;
+      }
+      void exportSlotBuild(slot, 'lab');
+    }
   });
   // Rich Presence: อัปเดตสถานะทุก 10s (throttle 15s ภายใน) เพื่อให้แมพ/hero เปลี่ยนแล้วตามทัน
   setInterval(() => { try { if (loadNotifyConfig().richPresence === false) { discordRichPresence.stop(); return; } updateDiscordPresence(); } catch { /* ignore */ } }, 10000);
@@ -5224,26 +5239,89 @@ function registerIpc() {
       telemetryPopoutWindow?.webContents
     ].filter((contents) => contents && !contents.isDestroyed());
     if (!allowed.some((contents) => contents.id === event.sender.id)) return;
+    if (msg && msg.cmd === 'alert') {
+      // เตือนจากแผงเทเลเมทรี: กระพริบหน้าต่าง + แจ้งเตือนระบบ + Discord (ถ้าเปิดไว้ในแผง)
+      const alertTitle = String(msg.title || 'NightCamp · แจ้งเตือน').slice(0, 120);
+      const alertBody = String(msg.body || '').slice(0, 500);
+      if (!alertBody) return;
+      if (msg.flash) {
+        try { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.flashFrame(true); } catch { /* ignore */ }
+        notifyUser(alertTitle, alertBody);
+      }
+      if (msg.discord) sendDiscordDM(`**${alertTitle}**\n${alertBody}`).catch(() => {});
+      return;
+    }
+    if (msg && msg.cmd === 'bossAreaMaps') {
+      const requestId = String(msg.requestId || '');
+      const area = String(msg.area || '').trim();
+      const areaName = String(msg.areaName || '').trim();
+      const mapName = String(msg.mapName || '').trim();
+      const index = Number(msg.tabId);
+      const target = Number.isInteger(index) ? slots[index] : null;
+      const reply = (maps) => {
+        try {
+          event.sender.send('telemetry:panel:msg', {
+            type: 'bossMaps',
+            requestId,
+            maps: Array.isArray(maps) ? maps : []
+          });
+        } catch { /* panel closed */ }
+      };
+      if ((!area && !areaName && !mapName) || !target || !target.wc || target.wc.isDestroyed()) {
+        reply([]);
+        return;
+      }
+      const script = `(() => { try {
+        const N = window.NC || {};
+        const MAPS = N.MAPS || {};
+        const AREAS = N.AREAS || {};
+        const text = (v) => String(v == null ? '' : v).trim();
+        const norm = (v) => text(v).toLowerCase().replace(/^ย่าน\s*/, '');
+        const area = ${JSON.stringify(area)};
+        const areaName = ${JSON.stringify(areaName)};
+        const mapName = ${JSON.stringify(mapName)};
+        const keys = [area, areaName].map(norm).filter(Boolean);
+        if (!keys.length && !mapName) return [];
+        const ids = new Set();
+        const add = (id) => { if (typeof id === 'string' && MAPS[id]) ids.add(id); };
+        const areaObj = AREAS[area] || Object.keys(AREAS).map((k) => AREAS[k])
+          .find((a) => a && (keys.includes(norm(a.id)) || keys.includes(norm(a.name))));
+        if (areaObj && Array.isArray(areaObj.maps)) areaObj.maps.forEach(add);
+        const regOf = typeof N.MapWin?.regOf === 'function' ? N.MapWin.regOf.bind(N.MapWin) : null;
+        const regions = Array.isArray(N.WORLD_REGIONS) ? N.WORLD_REGIONS : [];
+        for (const [id, m] of Object.entries(MAPS)) {
+          if (!m) continue;
+          const fields = [m.area, m.region, m.areaId, m.regionId, m.parentArea, m.parentRegion];
+          if (fields.some((f) => f && keys.includes(norm(f)))) add(id);
+          const region = regOf ? text(regOf(id)) : '';
+          if (region && keys.includes(norm(region))) add(id);
+          const regionName = regions.find((r) => r && norm(r.id) === norm(region))?.name;
+          if (regionName && keys.includes(norm(regionName))) add(id);
+        }
+        if (mapName) {
+          for (const [id, m] of Object.entries(MAPS)) {
+            if (m && norm(m.name) === norm(mapName)) add(id);
+          }
+        }
+        return [...ids].map((id) => ({
+          id,
+          name: text((N.areaLabel && N.areaLabel(id)) || MAPS[id].name || id),
+          lv: text(MAPS[id].lvText || '')
+        }));
+      } catch (e) { return []; } })()`;
+      Promise.resolve(target.wc.executeJavaScript(script, true)).then(reply).catch(() => reply([]));
+      return;
+    }
     if (msg && msg.cmd === 'openBossMap') {
       const mapId = String(msg.mapId || '').trim();
       const mon = String(msg.mon || '').trim();
       const area = String(msg.area || '').trim();
+      const areaName = String(msg.areaName || '').trim();
       const mapName = String(msg.mapName || '').trim();
       const bossName = String(msg.name || '').trim();
-      if (!mapId && !mon && !area && !mapName) return;
-      const idx = Number.isInteger(msg.tabId) ? msg.tabId : lastSlotFocus;
-      const slot = (Number.isInteger(idx) && slots[idx] && slots[idx].wc && !slots[idx].wc.isDestroyed())
-        ? slots[idx]
-        : (slots.find((s) => s && s.wc && !s.wc.isDestroyed()) || null);
-      const wc = slot && slot.wc && !slot.wc.isDestroyed() ? slot.wc : null;
-      const fallback = () => {
-        const params = [];
-        if (mapId) params.push(`map=${encodeURIComponent(mapId)}`);
-        if (mon) params.push(`mon=${encodeURIComponent(mon)}`);
-        const url = `https://wikimer.pages.dev/#farm${params.length ? '?' + params.join('&') : ''}`;
-        openExternalSafe(url);
-      };
-      if (!wc) {
+      if (!mapId && !mon && !area && !areaName && !mapName) return;
+      const targets = slots.filter((s) => s && s.wc && !s.wc.isDestroyed());
+      if (!targets.length) {
         dialog.showMessageBox(mainWindow, {
           type: 'info',
           buttons: ['ตกลง'],
@@ -5253,105 +5331,196 @@ function registerIpc() {
         });
         return;
       }
-      const script = `(() => { try {
-        const N = window.NC || window.N || window.nc || {};
+      const script = `(async () => { try {
+        const N = window.NC || {};
         if (!N.MapWin || typeof N.MapWin.open !== 'function') return false;
-        // collect candidate spawn maps from game data for this boss
+        const maps = N.MAPS || {};
+        const initialMap = ${JSON.stringify(mapId || '')};
+        const initialArea = ${JSON.stringify(area || '')};
+        const initialAreaName = ${JSON.stringify(areaName || '')};
+        const initialName = ${JSON.stringify(mapName || '')};
+        const isMap = (k) => typeof k === 'string' && !!maps[k];
+        const text = (v) => String(v == null ? '' : v).trim();
+        const words = (v) => text(v).split(/[\s,;|]+/).filter(Boolean);
+        const norm = (v) => text(v).toLowerCase().replace(/^ย่าน\s*/, '');
+        // id ของแผนที่ก่อน แล้วค่อยเทียบชื่อเต็ม (ชื่อแผนที่ไทยมีช่องว่าง)
+        const mapByKey = (v) => {
+          const raw = text(v);
+          if (isMap(raw)) return raw;
+          const first = words(raw)[0];
+          return first && isMap(first) ? first : '';
+        };
+        const mapByName = (v) => {
+          const q = norm(v);
+          if (!q) return '';
+          for (const k of Object.keys(maps)) {
+            if (maps[k] && norm(maps[k].name) === q) return k;
+          }
+          return '';
+        };
+        const asMap = (v) => mapByKey(v) || mapByName(v);
+        const regionRows = () => {
+          const kit = N.MapWin && N.MapWin.kit;
+          if (kit && Array.isArray(kit.regions) && kit.regions.length) return kit.regions;
+          return Array.isArray(N.WORLD_REGIONS) ? N.WORLD_REGIONS : [];
+        };
+        const regionFrom = (v) => {
+          const q = norm(v);
+          if (!q) return '';
+          for (const r of regionRows()) {
+            if (!r) continue;
+            if (norm(r.id) === q || norm(r.name) === q) return String(r.id || '');
+          }
+          return '';
+        };
+        const regOf = (typeof N.MapWin.regOf === 'function') ? N.MapWin.regOf.bind(N.MapWin) : null;
+        const regionOfMap = (k) => {
+          if (!k || !regOf) return '';
+          try { return regOf(k) || ''; } catch (e) { return ''; }
+        };
+        const regionOfArea = (v) => {
+          const direct = regionFrom(v);
+          if (direct) return direct;
+          const raw = text(v);
+          const fromMap = regionOfMap(asMap(raw) || words(raw).map(asMap).find(Boolean));
+          if (fromMap) return fromMap;
+          // ย่านที่ไม่มีแท็บของตัวเอง: หาแผนที่ลูกของย่านนั้นแล้วใช้ภาคของมัน
+          const areas = N.AREAS || {};
+          const q = norm(raw);
+          const area = areas[raw] || Object.keys(areas).map((k) => areas[k]).find((a) => a && norm(a.name) === q);
+          if (area && Array.isArray(area.maps)) {
+            for (const k of area.maps) { const r = regionOfMap(k); if (r) return r; }
+          }
+          return '';
+        };
         const monKey = ${JSON.stringify(mon)};
         const bossName = ${JSON.stringify(bossName)};
-        const bossCandidates = [];
+        const S = N.STORY_BOSSES || {};
+        // บอสเนื้อเรื่องมีหลายร่าง: รายการแข่งใช้ร่างแรก แต่บอสที่เกิดจริงคือร่างสุดท้าย
+        const chainLast = (type) => { let cur = type; for (let i = 0; i < 8; i += 1) { const d = S[cur]; if (!d || !d.next || !S[d.next]) break; cur = d.next; } return cur; };
+        let raceList = [];
         try {
-          const addBoss = (B) => {
-            if (!B) return;
-            if (B.mapId) bossCandidates.push(String(B.mapId));
-            if (B.map) bossCandidates.push(String(B.map));
-            if (Array.isArray(B.maps)) for (const m of B.maps) if (m) bossCandidates.push(String(m));
-            if (B.area) bossCandidates.push(String(B.area));
-            if (B.region) bossCandidates.push(String(B.region));
-          };
-          if (N.BOSSES) { addBoss(N.BOSSES[monKey]); if (bossName) addBoss(N.BOSSES[bossName]); }
-          if (N.MONSTERS) { addBoss(N.MONSTERS[monKey]); }
-          // BossRace entries for this boss key
-          const br = (typeof N.BossRace === 'function') ? null : N.BossRace;
-          const list = br && (typeof br.list === 'function' ? br.list() : (Array.isArray(br.bosses) ? br.bosses : (Array.isArray(br) ? br : null)));
-          if (Array.isArray(list)) {
-            for (const b of list) {
-              if (!b) continue;
-              if (monKey && (b.key === monKey || b.boss === monKey || b.name === bossName)) {
-                if (b.mapId) bossCandidates.push(String(b.mapId));
-                if (b.map) bossCandidates.push(String(b.map));
-                if (b.area) bossCandidates.push(String(b.area));
-              }
-            }
+          if (N.BossRace && typeof N.BossRace.fetch === 'function') {
+            const answer = await Promise.race([
+              N.BossRace.fetch(''),
+              new Promise((resolve) => setTimeout(() => resolve(null), 3000)),
+            ]);
+            if (answer && answer.ok && Array.isArray(answer.bosses)) raceList = answer.bosses;
           }
         } catch (e) {}
-        let map = ${JSON.stringify(mapId || area || mapName || '')};
-        if (typeof map === 'string' && /[\s,;|]+/.test(map)) map = map.split(/[\s,;|]+/)[0];
-        if (!map && bossCandidates.length) map = String(bossCandidates[0] || '').split(/[\s,;|]+/)[0];
-        const maps = N.MAPS || {};
-        const isMap = (k) => !!k && !!maps[k];
-        const regOf = (typeof N.MapWin.regOf === 'function') ? N.MapWin.regOf.bind(N.MapWin) : null;
-        const parentsOf = (k) => {
-          const out = []; const seen = new Set(); let cur = k;
-          while (typeof cur === 'string' && cur && maps[cur] && !seen.has(cur)) { seen.add(cur); out.push(cur); cur = maps[cur].parent; }
-          return out;
+        const labelOf = (b) => String((b && (b.name || b.boss || b.key)) || '');
+        const entry = raceList.find((b) => {
+          if (!b) return false;
+          const key = String(b.boss || b.key || '');
+          if (monKey && (key === monKey || String(b.key || '') === monKey)) return true;
+          const label = labelOf(b);
+          return !!(bossName && label && (label === bossName || label.indexOf(bossName) >= 0 || bossName.indexOf(label) >= 0));
+        }) || (raceList.length === 1 ? raceList[0] : null);
+        const startType = (entry && (entry.boss || entry.key)) || monKey;
+        const finalType = startType ? chainLast(startType) : '';
+        // ร่างสุดท้ายของบอสเนื้อเรื่องบางตัวไม่มี map (เกิดที่เดิมของร่างก่อน)
+        const storyMap = (() => {
+          let cur = startType;
+          // ถ้ากดจากร่างท้าย ให้ถอยไปหาร่างแรกของสายก่อน
+          for (let i = 0; cur && i < 8; i += 1) {
+            const prev = Object.keys(S).find((k) => S[k] && S[k].next === cur);
+            if (!prev) break;
+            cur = prev;
+          }
+          let map = '';
+          for (let i = 0; cur && i < 8; i += 1) {
+            const d = S[cur];
+            if (!d) break;
+            const m = d.map || (d.room && d.room.map) || '';
+            if (m) map = m;
+            if (!d.next || !S[d.next]) break;
+            cur = d.next;
+          }
+          return map;
+        })();
+        const mapCandidates = [];
+        const areaCandidates = [];
+        const pushMap = (v) => {
+          if (v == null) return;
+          if (Array.isArray(v)) { for (const x of v) pushMap(x); return; }
+          if (typeof v === 'object') { for (const k of Object.keys(v)) pushMap(k); return; }
+          const s = text(v);
+          if (s) mapCandidates.push(s);
+          const first = words(s)[0];
+          if (first && first !== s) mapCandidates.push(first);
         };
-        // resolve area/region/multi-map -> a concrete map (pick one)
-        if (map && !isMap(map)) {
-          let found = null;
-          // prefer explicit boss candidate that is a real map
-          for (const c of bossCandidates) { if (c && isMap(c)) { found = c; break; } }
-          // region equality
-          if (!found && regOf) {
-            let targetRegion = null;
-            try { targetRegion = regOf(map); } catch (e) {}
-            if (targetRegion) {
-              for (const k of Object.keys(maps)) {
-                if (!maps[k]) continue;
-                try { if (regOf(k) === targetRegion) { found = k; break; } } catch (e) {}
-              }
-            }
+        const pushArea = (v) => {
+          if (v == null) return;
+          if (Array.isArray(v)) { for (const x of v) pushArea(x); return; }
+          const s = text(v);
+          if (s) areaCandidates.push(s);
+        };
+        if (storyMap) pushMap(storyMap);
+        pushMap(initialMap);
+        if (!initialArea) pushMap(initialName);
+        pushArea(initialArea);
+        pushArea(initialAreaName);
+        if (entry) { pushMap(entry.spawnMap); pushMap(entry.mapId); pushMap(entry.map); pushArea(entry.area); pushArea(entry.areaName); }
+        const addBoss = (B) => {
+          if (!B || typeof B !== 'object') return;
+          pushMap(B.spawnMap); pushMap(B.mapId); pushMap(B.map);
+          pushArea(B.area); pushArea(B.region);
+          pushMap(B.maps);
+          if (B.room) { pushMap(B.room.map); pushMap(B.room.mapId); }
+        };
+        try {
+          const B = N.BOSSES || {};
+          addBoss(B[startType]); addBoss(B[finalType]); addBoss(B[monKey]);
+          if (N.MONSTERS) addBoss(N.MONSTERS[monKey]);
+        } catch (e) {}
+        const resolved = [];
+        for (const raw of mapCandidates) {
+          const k = asMap(raw);
+          if (k && !resolved.includes(k)) resolved.push(k);
+        }
+        // แผนที่เกิดต้องชัดเจน: ถ้าข้อมูลบอกหลายแผนที่หรือมีแต่ย่าน ห้ามเดาแผนที่แรก
+        const map = resolved.length === 1 ? resolved[0] : '';
+        let region = '';
+        if (!map) {
+          const found = [];
+          for (const raw of areaCandidates) {
+            const r = regionOfArea(raw);
+            if (r && !found.includes(r)) found.push(r);
           }
-          // parent chain contains the area/map
-          if (!found) {
-            for (const k of Object.keys(maps)) {
-              if (!maps[k]) continue;
-              if (parentsOf(k).includes(map)) { found = k; break; }
-            }
+          if (found.length === 1) region = found[0];
+          else if (!found.length && resolved.length > 1) {
+            const shared = [...new Set(resolved.map(regionOfMap).filter(Boolean))];
+            if (shared.length === 1) region = shared[0];
           }
-          // kit regions
-          if (!found && N.MapWin && N.MapWin.kit && Array.isArray(N.MapWin.kit.regions)) {
-            const region = N.MapWin.kit.regions.find((r) => r && (r.id === map || r.name === map));
-            if (region) {
-              for (const k of Object.keys(maps)) {
-                if (!maps[k]) continue;
-                try { if (regOf && regOf(k) === region.id) { found = k; break; } } catch (e) {}
-              }
-              if (!found) {
-                for (const k of Object.keys(maps)) {
-                  if (!maps[k]) continue;
-                  if (parentsOf(k).includes(region.id)) { found = k; break; }
-                }
-              }
-            }
-          }
-          // name/id substring
-          if (!found) {
-            const needle = String(map).toLowerCase();
-            for (const k of Object.keys(maps)) {
-              if (!maps[k]) continue;
-              const name = String((maps[k].name || k)).toLowerCase();
-              if (needle && (name.includes(needle) || String(k).toLowerCase().includes(needle))) { found = k; break; }
-            }
-          }
-          if (found) map = found;
         }
         N.MapWin.open();
-        if (map && isMap(map) && typeof N.MapWin.select === 'function') N.MapWin.select(map);
-        if (map && isMap(map) && N.MapRoute && typeof N.MapRoute.set === 'function') N.MapRoute.set(map);
+        if (map) {
+          if (typeof N.MapWin.select === 'function') N.MapWin.select(map);
+          if (N.MapRoute && typeof N.MapRoute.set === 'function') N.MapRoute.set(map);
+        } else if (region) {
+          // เปิดแท็บระดับย่าน ไม่เลือกแผนที่ลูกให้ผิดที่
+          const kit = N.MapWin.kit;
+          if (kit && typeof kit.toRegion === 'function') kit.toRegion(region);
+          else {
+            for (const tab of document.querySelectorAll('#mw-tabs [data-r]')) {
+              if (tab.dataset.r === region) { tab.click(); break; }
+            }
+          }
+          if (N.MapRoute && typeof N.MapRoute.set === 'function') N.MapRoute.set(null);
+        }
         return true;
       } catch (e) { return false; } })()`;
-      wc.executeJavaScript(script, true).then((ok) => { if (!ok) fallback(); }).catch(fallback);
+      Promise.all(targets.map((slot) => Promise.resolve(slot.wc.executeJavaScript(script, true)).catch(() => false)))
+        .then((results) => {
+          if (results.some(Boolean)) return;
+          dialog.showMessageBox(mainWindow, {
+            type: 'info',
+            buttons: ['ตกลง'],
+            title: 'NightCamp Dual',
+            message: 'เปิดแผนที่ในเกมไม่สำเร็จ',
+            detail: 'จอเกมที่เปิดอยู่ยังไม่พร้อมใช้งานแผนที่ — ลองเข้าเกมให้โหลดเสร็จแล้วกดอีกครั้ง'
+          });
+        });
       return;
     }
     void telemetryHost.handleCommand(event.sender, msg);

@@ -23,6 +23,8 @@ let engineLoading = null;
 let runtime = { getSlots: () => [] };
 let logEvent = () => {};
 let openPopout = null;
+let openLab = null;
+let exportBuild = null;
 
 const entries = new Map(); // slot index -> { engine, enabled, autoStopped, connected, lastSeen }
 const autoWanted = new Set(); // จอที่ควรเปิดเก็บอัตโนมัติ (Rich Presence)
@@ -54,6 +56,8 @@ function init(options = {}) {
   if (typeof options.getSlots === 'function') runtime = { getSlots: options.getSlots };
   if (typeof options.log === 'function') logEvent = options.log;
   if (typeof options.openPopout === 'function') openPopout = options.openPopout;
+  if (typeof options.openLab === 'function') openLab = options.openLab;
+  if (typeof options.exportBuild === 'function') exportBuild = options.exportBuild;
   ensureFarmTicker();
 }
 
@@ -375,6 +379,7 @@ function setCapture(index, enabled) {
 function ingest(index, batch) {
   if (!Array.isArray(batch) || !batch.length) return;
   loadEngine().then(() => {
+    if (!entries.has(index)) ensureEntry(index);
     const entry = entries.get(index);
     if (!entry || !entry.enabled) return;
     entry.connected = true;
@@ -496,6 +501,18 @@ async function handleCommand(sender, msg) {
     return;
   }
 
+  if (msg.cmd === 'openLab') {
+    const tabId = msg.tabId ?? panel.selectedTabId;
+    if (openLab) openLab(tabId === null || tabId === undefined ? null : Number(tabId));
+    return;
+  }
+
+  if (msg.cmd === 'exportBuild') {
+    const tabId = msg.tabId ?? panel.selectedTabId;
+    if (exportBuild) exportBuild(tabId === null || tabId === undefined ? null : Number(tabId));
+    return;
+  }
+
   if (msg.cmd === 'refreshTabs') {
     broadcastTabs();
     sendSummary(panel, true);
@@ -517,7 +534,10 @@ async function handleCommand(sender, msg) {
   if (msg.cmd === 'selectTab') {
     panel.selectedTabId = msg.tabId === null || msg.tabId === undefined ? null : Number(msg.tabId);
     const _selId = panel.selectedTabId;
-    if (_selId !== null && !entries.has(_selId)) ensureEntry(_selId);
+    if (_selId !== null && !entries.has(_selId)) {
+      await loadEngine().catch(() => {});
+      if (!entries.has(_selId)) ensureEntry(_selId);
+    }
     const _selEntry = _selId !== null ? entries.get(_selId) : null;
     post(panel, { type: 'farm', slotId: _selId, farm: _selEntry ? _selEntry.farm : null });
     sendSummary(panel, true);
@@ -533,7 +553,7 @@ async function handleCommand(sender, msg) {
   if (msg.cmd === 'farmClear') {
     const id = Number(msg.tabId ?? panel.selectedTabId);
     if (Number.isFinite(id)) {
-      if (!entries.has(id)) ensureEntry(id);
+      if (!entries.has(id)) { await loadEngine().catch(() => {}); if (!entries.has(id)) ensureEntry(id); }
       const e = entries.get(id);
       if (e && e.farm) {
         e.farm.laps = [];
@@ -555,7 +575,7 @@ async function handleCommand(sender, msg) {
   if (msg.cmd === 'farmClearTen') {
     const id = Number(msg.tabId ?? panel.selectedTabId);
     if (Number.isFinite(id)) {
-      if (!entries.has(id)) ensureEntry(id);
+      if (!entries.has(id)) { await loadEngine().catch(() => {}); if (!entries.has(id)) ensureEntry(id); }
       const e = entries.get(id);
       if (e && e.farm) {
         e.farm.tenMin = { lapNumber: 0, current: null, laps: [] };
@@ -570,7 +590,7 @@ async function handleCommand(sender, msg) {
   if (msg.cmd === 'farmImport') {
     const id = Number(msg.tabId ?? panel.selectedTabId);
     if (Number.isFinite(id) && Array.isArray(msg.laps)) {
-      if (!entries.has(id)) ensureEntry(id);
+      if (!entries.has(id)) { await loadEngine().catch(() => {}); if (!entries.has(id)) ensureEntry(id); }
       const e = entries.get(id);
       if (e && e.farm && (!e.farm.laps || e.farm.laps.length === 0)) {
         e.farm.laps = msg.laps.slice(-10);

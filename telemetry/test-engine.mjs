@@ -369,6 +369,24 @@ test('boss race schedule is kept in the summary for the boss tab', () => {
   assert.equal(s.bossRace.bosses[0].next, clock.get() + 3600000);
 });
 
+test('boss race keeps area-only bosses as an area, not a guessed map', () => {
+  const clock = makeClock();
+  const eng = new TelemetryEngine({ tabId: 10, now: clock });
+  seedBaseMeta(eng, clock);
+  eng.ingestBatch([{
+    kind: 'bossRace',
+    t: clock.get(),
+    data: {
+      ok: true, bosses: [{ key: 'harlock', name: 'ฮาร์เวน', lv: 20, area: 'farm', areaName: 'ไร่ฟักทอง', live: false, next: 0, end: 0 }],
+    },
+  }]);
+  const boss = eng.getSummary(clock.get()).bossRace.bosses[0];
+  assert.equal(boss.mapId, '');
+  assert.equal(boss.mapName, '');
+  assert.equal(boss.area, 'farm');
+  assert.equal(boss.areaName, 'ไร่ฟักทอง');
+});
+
 test('zero in-game DOM injection in main-hook.js', () => {
   const src = fs.readFileSync(path.join(HERE, 'main-hook.js'), 'utf8');
   assert.equal(/\b(createElement|appendChild|insertBefore|innerHTML|outerHTML|insertAdjacentHTML|shadowRoot)\b/.test(src), false, 'main-hook.js must never inject DOM');
