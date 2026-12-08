@@ -13,11 +13,13 @@ const { xpPctFor } = require('../lib/presence');
 const { writeJsonAtomic } = require('../lib/atomic');
 
 const HOOK_FILE = path.join(__dirname, 'main-hook.js');
+const LAB_HOOK_FILE = path.join(__dirname, 'lab-hook.js');
 const FARM_STATE_PATH = path.join(app.getPath('userData'), 'farm-state.json');
 const MAX_SAVED_RUNS = 20;
 const MAX_SAVED_RUN_BYTES = 5 * 1024 * 1024;
 
 let hookSource = null;
+let labHookSource = null;
 let EngineClass = null;
 let engineLoading = null;
 let runtime = { getSlots: () => [] };
@@ -50,6 +52,11 @@ function loadEngine() {
 function hookSourceText() {
   if (hookSource === null) hookSource = fs.readFileSync(HOOK_FILE, 'utf8');
   return hookSource;
+}
+
+function labHookSourceText() {
+  if (labHookSource === null) labHookSource = fs.readFileSync(LAB_HOOK_FILE, 'utf8');
+  return labHookSource;
 }
 
 function init(options = {}) {
@@ -1053,6 +1060,7 @@ function setNightMode(active) {
 module.exports = {
   init,
   hookSourceText,
+  labHookSourceText,
   slotForSender,
   ingest,
   resetSlot,

@@ -294,7 +294,8 @@ const state = {
   alertSentAt: new Map(),
   alertPrev: { tabId: null, mapId: '', party: new Map(), deaths: 0 },
   partyLeft: null,
-  deathAlert: null,
+    deathAlert: null,
+  labData: null,
 };
 
 // รวมแท็บฟาร์มเข้ากับเศรษฐกิจ: ย้ายการ์ดเดิมทั้งก้อนโดยไม่แตะ id ภายใน
@@ -676,8 +677,10 @@ function connect() {
       renderCaptureControls();
     } else if (msg.type === 'exportResult') {
       triggerDownload(msg.filename, msg.data, msg.format === 'csv' ? 'text/csv;charset=utf-8' : 'application/json;charset=utf-8');
-    } else if (msg.type === 'bossMaps') {
-      handleBossMaps(msg);
+        } else if (msg.type === 'bossMaps') {
+      handleBossMaps(msg);
+    } else if (msg.type === 'lab:data') {
+      handleLabData(msg.data || {});
     }
   });
   port.onDisconnect.addListener(() => {
@@ -840,7 +843,14 @@ $('labContainer').addEventListener('click', (e) => {
   if (action === 'save') $('btnSaveRun')?.click();
   else if (action === 'compare') $('navTabs').querySelector('[data-tab="compare"]')?.click();
   else if (action === 'start') toggleCapture();
-  else if (action === 'export') $('labExport')?.click();
+    else if (action === 'export') $('labExport')?.click();
+  else if (action === 'openLabUrl') {
+    const url = btn.dataset.url;
+    if (url) {
+      try { window.open(url, '_blank'); } catch {}
+      send({ cmd: 'openLab', tabId: state.selectedTabId });
+    }
+  }
 });
 
 $('dpsModeSeg').addEventListener('click', (e) => {
@@ -2907,6 +2917,91 @@ function labSuggestions(s) {
   return out.slice(0, 4);
 }
 
+function decodeLabHash(hash) {
+  if (!hash) return null;
+  const code = hash.startsWith('m=') ? hash.slice(2) : hash;
+  if (!code) return null;
+  try {
+    // base64url -> base64
+    let b64 = code.replace(/-/g, '+').replace(/_/g, '/');
+    while (b64.length % 4) b64 += '=';
+    const json = decodeURIComponent(escape(atob(b64)));
+    return JSON.parse(json);
+  } catch (e) {
+    return null;
+  }
+}
+
+function handleLabData(data) {
+  if (!data || !data.hash) return;
+  const pack = decodeLabHash(data.hash);
+  if (!pack) {
+    // Store raw data even if decode fails
+    state.labData = { raw: data, decoded: null, receivedAt: Date.now() };
+  } else {
+    state.labData = { raw: data, decoded: pack, receivedAt: Date.now() };
+  }
+  // If lab tab is active, re-render
+  if (state.activeTab === 'lab') renderLab();
+  // Show toast
+  try {
+    const name = pack && pack.me ? pack.me.name : '';
+    const farm = pack && pack.farm;
+    const msg = farm
+      ? `ได้รับข้อมูลวัดผลฟาร์ม${name ? ' · ' + name : ''} แล้ว — ดูที่แท็บแล็บ`
+      : `ได้รับบิลด์${name ? ' · ' + name : ''} จากการวัดผลแล้ว — ดูที่แท็บแล็บ`;
+    send({ cmd: 'toast:inline', message: msg });
+  } catch (e) {}
+}
+
+function renderLabDataCard() {
+  const ld = state.labData;
+  if (!ld) return '';
+  const pack = ld.decoded;
+  if (!pack) {
+    return `<div class="card lab-data-card">
+      <div class="card-hd"><span>ข้อมูลวัดผลล่าสุด</span><span class="badge warn">RAW</span></div>
+      <div class="muted">ได้รับข้อมูลแล้ว แต่ถอดรหัสไม่สำเร็จ</div>
+    </div>`;
+  }
+  const me = pack.me || {};
+  const farm = pack.farm;
+  const build = pack.buildFull || {};
+  const skills = build.skills || {};
+  const skillCount = Object.keys(skills).length;
+  const received = new Date(ld.receivedAt).toLocaleTimeString('th-TH');
+  let farmHtml = '';
+  if (farm) {
+    const dm = farm.dm || {};
+    const dmg = dm.dmg || {};
+    const secs = dm.secs || farm.secs || 0;
+    const mode = farm.mode === 'dummy' ? 'ทดสอบหุ่น' : 'วัดผลฟาร์ม';
+    farmHtml = `
+      <div class="lab-data-farm">
+        <div class="lab-build-line"><span class="lab-k">โหมด</span><b>${esc(mode)}</b></div>
+        <div class="lab-build-line"><span class="lab-k">เวลา</span><b>${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')} นาที</b></div>
+        <div class="lab-build-line"><span class="lab-k">ดาเมจรวม</span><b>${fmtNum(dmg.total || 0)}</b></div>
+        <div class="lab-build-line"><span class="lab-k">DPS</span><b>${fmtNum(dmg.dpsElapsed || 0)}</b></div>
+        <div class="lab-build-line"><span class="lab-k">Hit</span><b>${fmtNum(dmg.hits || 0)}</b></div>
+        <div class="lab-build-line"><span class="lab-k">Crit %</span><b>${(dmg.critRate || 0).toFixed(1)}%</b></div>
+        <div class="lab-build-line"><span class="lab-k">Miss</span><b>${fmtNum(dmg.misses || 0)}</b></div>
+      </div>
+    `;
+  }
+  return `<div class="card lab-data-card">
+    <div class="card-hd"><span>ข้อมูลวัดผลล่าสุด</span><span class="badge good">${esc(received)}</span></div>
+    <div class="lab-data-build">
+      <div class="lab-build-line"><span class="lab-k">ตัวละคร</span><b>${esc(me.name || '—')} Lv${esc(me.lv || '—')}</b></div>
+      <div class="lab-build-line"><span class="lab-k">อาชีพ</span><b>${esc(me.job || '—')}</b></div>
+      <div class="lab-build-line"><span class="lab-k">สกิล</span><b>${skillCount} สกิล</b></div>
+    </div>
+    ${farmHtml}
+    <div class="lab-actions" style="margin-top:8px">
+      <button class="btn" type="button" data-lab-action="openLabUrl" data-url="${esc(data.url || '')}">เปิดใน Lab เต็ม</button>
+    </div>
+  </div>`;
+}
+
 function renderLab() {
   const box = $('labContainer');
   if (!box) return;
@@ -2936,7 +3031,9 @@ function renderLab() {
   const tips = labSuggestions(s);
   const toneClass = { bad: 'is-bad', warn: 'is-warn', good: 'is-good', info: 'is-info' };
 
-  box.innerHTML = `
+    const labDataCard = renderLabDataCard();
+  box.innerHTML = `
+    ${labDataCard}
     <div class="lab-grid">
       <div class="card">
         <div class="card-hd"><span>บิลด์ที่กำลังวัด</span><span class="badge good">LIVE</span></div>

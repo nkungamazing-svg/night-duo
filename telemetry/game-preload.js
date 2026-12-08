@@ -14,6 +14,22 @@ window.addEventListener('message', (event) => {
   ipcRenderer.send('telemetry:batch', data.batch);
 });
 
+// Lab measurement: capture __ncLab messages from the bookmarklet wrapper
+window.addEventListener('message', (event) => {
+  if (event.source !== window || event.origin !== location.origin) return;
+  const data = event.data;
+  if (!data || data.__ncLab !== 1) return;
+  try {
+    ipcRenderer.send('lab:data', {
+      url: data.url || '',
+      hash: data.hash || '',
+      type: data.type || 'unknown'
+    });
+  } catch {
+    /* ignore */
+  }
+});
+
 // Ctrl+D = เปิด Wiki Lookup จากในเกม (ดักที่ DOM โดยตรง กันเกมรับ D ไปเดิน)
 window.addEventListener('keydown', (event) => {
   if (event.isComposing) return;

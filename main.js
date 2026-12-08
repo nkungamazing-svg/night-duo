@@ -481,6 +481,14 @@ function createSlot(index, options = {}) {
     if (wc.isDestroyed() || telemetryHookInjected) return;
     telemetryHookInjected = true;
     wc.executeJavaScript(telemetryHost.hookSourceText(), true).then(() => {
+      // ฉีด lab measurement hook (bookmarklet ที่ดัดแปลงให้ทำงานในแอป)
+      try {
+        wc.executeJavaScript(telemetryHost.labHookSourceText(), true).catch((err) => {
+          appendLog('metrics.log', `lab hook inject failed slot${index + 1}: ${(err && err.message) || err}`);
+        });
+      } catch (err) {
+        appendLog('metrics.log', `lab hook inject error slot${index + 1}: ${(err && err.message) || err}`);
+      }
       // Discord Rich Presence ต้องใช้ข้อมูลเทเลเมทรี — เปิดเก็บให้อัตโนมัติเมื่อผู้ใช้ไม่ได้ปิด RP
       if (loadNotifyConfig().richPresence === false) {
         appendLog('metrics.log', `telemetry autoStart skipped slot${index + 1}: rich presence off`);
@@ -5232,6 +5240,27 @@ function registerIpc() {
   ipcMain.on('telemetry:batch', (event, batch) => {
     const slot = telemetryHost.slotForSender(event.sender);
     if (slot) telemetryHost.ingest(slot.index, batch);
+  });
+  ipcMain.on('lab:data', (event, data) => {
+    // รับข้อมูลจาก lab measurement bookmarklet (ผ่าน game-preload)
+    // ส่งต่อไปยังแผงเทเลเมทรี
+    try {
+      const labSlots = [toolViews.lab, toolViews.lab2, toolViews.lab3].filter(Boolean);
+      for (const lab of labSlots) {
+        if (lab.view && !lab.view.webContents.isDestroyed()) {
+          lab.view.webContents.send('lab:data', data);
+        }
+      }
+      // ส่งไปยังแผงเทเลเมทรีด้วย
+      const telViews = [toolViews.telemetry?.view, telemetryPopoutWindow].filter(Boolean);
+      for (const v of telViews) {
+        if (v.webContents && !v.webContents.isDestroyed()) {
+          v.webContents.send('telemetry:panel:msg', { type: 'lab:data', data });
+        }
+      }
+    } catch (err) {
+      appendLog('metrics.log', `lab:data forward failed: ${(err && err.message) || err}`);
+    }
   });
   ipcMain.on('telemetry:panel:cmd', (event, msg) => {
     const allowed = [
