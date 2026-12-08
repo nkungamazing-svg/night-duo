@@ -509,7 +509,7 @@ function scheduleRender() {
 }
 
 if (isPopout) {
-  $('btnPopout').classList.add('hidden');
+  $('btnPopout')?.classList.add('hidden');
 }
 
 function send(msg) {
@@ -634,7 +634,7 @@ function updateSavedRuns(runs, justSavedId = '') {
   const optsB = `<option value="LIVE" ${state.runBId === 'LIVE' ? 'selected' : ''}>🔴 LIVE (รอบปัจจุบัน)</option>` +
     runs.map((r) => `<option value="${esc(r.id)}" ${r.id === state.runBId ? 'selected' : ''}>${esc(r.label)} (${fmtTime(r.createdAt)})</option>`).join('');
   $('selectRunB').innerHTML = optsB;
-  $('btnDeleteRunA').classList.toggle('hidden', !state.runAId);
+  $('btnDeleteRunA')?.classList.toggle('hidden', !state.runAId);
 
   if (state.activeTab === 'compare') renderSafely();
 }
@@ -685,23 +685,23 @@ $('btnPopout').addEventListener('click', () => send({ cmd: 'openPopout' }));
 
 $('btnExport').addEventListener('click', (e) => {
   e.stopPropagation();
-  $('exportMenu').classList.toggle('hidden');
+  $('exportMenu')?.classList.toggle('hidden');
 });
-document.addEventListener('click', () => $('exportMenu').classList.add('hidden'));
+document.addEventListener('click', () => $('exportMenu')?.classList.add('hidden'));
 $('exportMenu').addEventListener('click', (e) => {
   const btn = e.target.closest('[data-export]');
   if (!btn) return;
   send({ cmd: 'exportData', format: btn.dataset.export });
-  $('exportMenu').classList.add('hidden');
+  $('exportMenu')?.classList.add('hidden');
 });
 
 $('navTabs').addEventListener('click', (e) => {
   const btn = e.target.closest('.nav-tab');
   if (!btn) return;
   state.activeTab = btn.dataset.tab;
-  for (const b of $('navTabs').querySelectorAll('.nav-tab')) b.classList.toggle('active', b === btn);
+  for (const b of ($('navTabs')?.querySelectorAll('.nav-tab') || [])) b.classList.toggle('active', b === btn);
   for (const p of document.querySelectorAll('.tab-pane')) p.classList.toggle('active', p.id === 'tab-' + state.activeTab);
-  for (const tab of $('navTabs').querySelectorAll('.nav-tab')) tab.setAttribute('aria-selected', String(tab === btn));
+  for (const tab of ($('navTabs')?.querySelectorAll('.nav-tab') || [])) tab.setAttribute('aria-selected', String(tab === btn));
   updateCombatView();
   send({ cmd: 'setActiveTab', activeTab: state.activeTab });
   renderSafely();
@@ -855,8 +855,10 @@ function renderCaptureControls() {
     : (!enabled && autoStopped)
       ? 'ปิดเก็บข้อมูลอัตโนมัติหลังปิดหน้าต่างครบ 5 นาที (Socket เกมยังเชื่อมต่อปกติ — กด ▶ เปิด เพื่อเก็บต่อได้เลย)'
       : '';
-  noticeEl.classList.toggle('hidden', !noticeMsg);
-  noticeEl.textContent = noticeMsg;
+  if (noticeEl) {
+    noticeEl.classList.toggle('hidden', !noticeMsg);
+    noticeEl.textContent = noticeMsg;
+  }
 }
 
 const SUMMARY_CONTAINER_IDS = [
@@ -950,8 +952,8 @@ function render() {
   const isEconTab = state.activeTab === 'econ';
   const standaloneTab = state.activeTab === 'lab';
   const showEmpty = !hasData && !isEconTab && !standaloneTab;
-  $('emptyState').classList.toggle('hidden', !showEmpty);
-  $('navTabs').classList.remove('hidden');
+  $('emptyState')?.classList.toggle('hidden', !showEmpty);
+  $('navTabs')?.classList.remove('hidden');
   for (const pane of document.querySelectorAll('.tab-pane')) {
     pane.classList.toggle('hidden', !hasData && !(isEconTab && pane.id === 'tab-econ') && !(standaloneTab && pane.id === 'tab-' + state.activeTab));
   }
@@ -1590,7 +1592,7 @@ function renderElements() {
     : '<div class="muted">ยังไม่มีข้อมูลเกราะมอน</div>';
 
   const bs = $('bossSection');
-  bs.classList.toggle('hidden', s.bossEncounters.length === 0);
+  bs?.classList.toggle('hidden', s.bossEncounters.length === 0);
   $('bossContainer').innerHTML = s.bossEncounters
     .map(
       (b) => {
