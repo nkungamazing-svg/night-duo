@@ -195,7 +195,7 @@ function mountNightCampHelper() {
       summary::-webkit-details-marker { display: none }
       summary:active { cursor: grabbing }
       summary img { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none }
-      .settings { width: 280px; max-width: calc(100vw - 34px); max-height: calc(100vh - 70px);
+      .settings { width: 340px; max-width: calc(100vw - 34px); max-height: calc(100vh - 70px);
         overflow-y: auto; margin-top: 5px; border: 1px solid #61749a; border-radius: 9px;
         padding: 7px 9px; background: #172841; box-shadow: 0 5px 16px #0007; font-size: 12.5px; box-sizing: border-box; }
       .settings [hidden], dialog [hidden] { display: none }
@@ -262,12 +262,12 @@ function mountNightCampHelper() {
       .farm-loot li { display: grid; grid-template-columns: 30px minmax(0, 1fr); align-items: center; gap: 8px }
       .farm-loot img { width: 30px; height: 30px; object-fit: contain }
       /* --- compact dark layout + tabs --- */
-      .settings { width: 280px; max-width: calc(100vw - 30px); padding: 10px 11px 11px;
+      .settings { width: 340px; max-width: calc(100vw - 30px); padding: 10px 11px 11px;
         border-color: #2d3f5a; border-radius: 12px;
         background: linear-gradient(180deg, #151f30, #0d1520);
         overscroll-behavior: contain; scroll-padding-top: 46px; box-sizing: border-box; }
       .settings header { display: flex; align-items: center; justify-content: space-between;
-        gap: 6px; margin: 0 0 4px; font-size: 13px; }
+        gap: 6px; margin: 0 0 6px; padding: 6px 8px; border-radius: 8px; background: linear-gradient(90deg, rgba(255,215,0,0.08), transparent); font-size: 13px; border-bottom: 1px solid rgba(255,215,0,0.15); }
       .settings label { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px;
         margin-top: 6px; font-size: 12.5px; line-height: 1.4; color: #d6e3f5; }
       .settings label > select, .settings label > input { margin-top: 3px; }
@@ -303,10 +303,14 @@ function mountNightCampHelper() {
         border-color: #5a7aa6; box-shadow: inset 0 1px 0 rgba(255,215,0,0.15), 0 1px 3px rgba(0,0,0,0.3); }
       .tab-panel[hidden] { display: none; }
       .tab-hint { margin: 2px 0 9px; color: #93a6c2; font-size: 11.5px; line-height: 1.5; }
+      .section-title { display: block; margin: 10px 0 4px; padding: 4px 8px; border-radius: 6px; background: linear-gradient(90deg, rgba(255,215,0,0.12), transparent); color: #ffd700; font-size: 11.5px; font-weight: 700; letter-spacing: 0.3px; border-left: 3px solid #ffd700; }
       .test-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
-      .test-actions button { width: 100%; min-width: 0; min-height: 36px; font-size: 12px;
-        padding: 6px; white-space: normal; line-height: 1.25; overflow-wrap: break-word; word-break: break-word; }
-      .test-log { list-style: none; margin: 4px 0 6px; padding: 0; max-height: 52px; overflow-y: auto;
+      .test-actions button { width: 100%; min-width: 0; min-height: 38px; font-size: 12px;
+        padding: 6px 8px; white-space: normal; line-height: 1.25; overflow-wrap: break-word; word-break: break-word;
+        text-align: left; display: flex; align-items: center; gap: 6px; border-radius: 8px;
+        transition: background .12s ease, border-color .12s ease, transform .08s ease; }
+      .test-actions button:hover { background: #263a56; border-color: #5a7aa6; transform: translateY(-1px); }
+      .test-log { list-style: none; margin: 4px 0 6px; padding: 0; max-height: 100px; overflow-y: auto;
         border: 1px solid #2d3f5a; border-radius: 6px; background: #0a1420; padding: 4px 6px; font-size: 11px; }
       .test-log li { padding: 2px 0; border-bottom: 1px dashed #1f2f4a; color: #a9c6e5; }
       .test-log li:last-child { border-bottom: 0; }
@@ -472,13 +476,13 @@ function mountNightCampHelper() {
       <div class="tab-panel" data-helper-panel="test" hidden>
         <p class="tab-hint">ทดสอบการทำงานจริง 1 ครั้ง · ใช้เหรียญ/เวลาในเกมตามปกติ</p>
         <div class="test-actions">
-          <button type="button" data-test-repair title="ทดสอบซ่อมอาวุธทันที 1 ครั้ง">ทดสอบซ่อมอาวุธ</button>
-          <button type="button" data-test-sell title="ทดสอบขายวัสดุทันที 1 ครั้ง">ทดสอบขายของ</button>
-          <button type="button" data-test-warp title="ทดสอบวาร์ปไปค่ายกลางป่า 1 ครั้ง">ทดสอบ Warp</button>
-          <button type="button" data-test-restock title="ทดสอบเติมยาที่ค่าย 1 ครั้ง">ทดสอบ Restock</button>
-          <button type="button" data-test-mine title="ทดสอบขุดแร่ 1 รอบ">ทดสอบขุดแร่</button>
-          <button type="button" data-test-quest title="ทดสอบ Auto Quest เนื้อเรื่อง">ทดสอบ Auto Quest</button>
-          <button type="button" data-test-discord title="ส่ง DM ทดสอบด้วยค่าที่บันทึกไว้">ทดสอบ Discord</button>
+          <button type="button" data-test-repair title="ทดสอบซ่อมอาวุธทันที 1 ครั้ง">🔧 ทดสอบซ่อมอาวุธ</button>
+          <button type="button" data-test-sell title="ทดสอบขายวัสดุทันที 1 ครั้ง">💰 ทดสอบขายของ</button>
+          <button type="button" data-test-warp title="ทดสอบวาร์ปไปค่ายกลางป่า 1 ครั้ง">🌀 ทดสอบ Warp</button>
+          <button type="button" data-test-restock title="ทดสอบเติมยาที่ค่าย 1 ครั้ง">💊 ทดสอบ Restock</button>
+          <button type="button" data-test-mine title="ทดสอบขุดแร่ 1 รอบ">⛏️ ทดสอบขุดแร่</button>
+          <button type="button" data-test-quest title="ทดสอบ Auto Quest เนื้อเรื่อง">📜 ทดสอบ Auto Quest</button>
+          <button type="button" data-test-discord title="ส่ง DM ทดสอบด้วยค่าที่บันทึกไว้">💬 ทดสอบ Discord</button>
         </div>
         <label class="discord-mute"><input type="checkbox" data-no-discord> ไม่ส่งข้อความ Discord</label>
         <small>สถานะล่าสุด</small>
