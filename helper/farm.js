@@ -419,18 +419,13 @@ function mountNightCampHelper() {
       <div class="tab-panel" data-helper-panel="main">
       <span class="section-title">⚙️ โหมดการทำงาน</span>
       <div class="mode-row">
-        <div class="mode-buttons">
-          <button type="button" data-mode-btn="farm" class="mode-btn">🌾 ฟาร์ม</button>
-          <button type="button" data-mode-btn="mine" class="mode-btn">⛏️ ขุด</button>
-          <button type="button" data-mode-btn="quest" class="mode-btn">📜 เควส</button>
-        </div>
+        <label>โหมด <select data-mode>
+          <option value="farm">🌾 ฟาร์ม</option>
+          <option value="mine">⛏️ ขุด</option>
+          <option value="quest">📜 เควส</option>
+        </select></label>
         <button type="button" data-map-picker aria-expanded="false" aria-controls="nightcamp-map-picker" class="map-picker-btn">🗺️ แมพ</button>
         <button type="button" data-toggle-farm-spot class="save-spot-btn">📌 ปักหมุด</button>
-        <select data-mode hidden>
-          <option value="farm">ฟาร์มมอนสเตอร์</option>
-          <option value="mine">ขุดแร่</option>
-          <option value="quest">ออโต้เควสเนื้อเรื่อง</option>
-        </select>
       </div>
       <div id="nightcamp-map-picker" class="map-picker-menu" data-map-menu hidden>
         <input type="search" data-map-search aria-label="ค้นหาแผนที่ฟาร์ม" aria-controls="nightcamp-map-results"
@@ -1043,21 +1038,6 @@ function mountNightCampHelper() {
     say('พร้อม');
     if (modeSelect.value === 'farm' && !catalogLoaded && hudAuto()) void loadMaps();
   });
-  // Sync mode buttons with select
-  const modeButtons = root.querySelectorAll('[data-mode-btn]');
-  modeButtons.forEach(btn => {
-    btn.addEventListener('click', () => {
-      modeSelect.value = btn.dataset.modeBtn;
-      modeSelect.dispatchEvent(new Event('change'));
-    });
-  });
-  function syncModeButtons() {
-    modeButtons.forEach(btn => {
-      btn.classList.toggle('is-active', btn.dataset.modeBtn === modeSelect.value);
-    });
-  }
-  modeSelect.addEventListener('change', syncModeButtons);
-  syncModeButtons();
   updateMode();
   root.querySelector('[data-history-open]').addEventListener('click', () => {
     showFarmHistory(historyActivityView.hidden);
