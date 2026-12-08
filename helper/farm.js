@@ -396,6 +396,7 @@ function mountNightCampHelper() {
         <button type="button" data-helper-tab="history" role="tab" aria-selected="false">ประวัติ</button>
       </div>
       <div class="tab-panel" data-helper-panel="main">
+      <span class="section-title">⚙️ โหมดการทำงาน</span>
       <label>โหมด
         <select data-mode>
           <option value="farm">ฟาร์มมอนสเตอร์</option>
@@ -403,6 +404,7 @@ function mountNightCampHelper() {
           <option value="quest">ออโต้เควสเนื้อเรื่อง</option>
         </select>
       </label>
+      <span class="section-title">🗺️ แผนที่ & การตั้งค่าฟาร์ม</span>
       <section data-farm-settings>
         <span class="map-caption">แผนที่ฟาร์ม</span>
         <button type="button" data-map-picker aria-expanded="false" aria-controls="nightcamp-map-picker"></button>
