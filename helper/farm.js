@@ -316,6 +316,14 @@ function mountNightCampHelper() {
       .settings input[type="checkbox"] { width: 18px; height: 18px; margin: 0 4px 0 0; accent-color: #4fb58a; cursor: pointer; vertical-align: -3px; }
       .settings label:has(input[type="checkbox"]) { padding: 4px 6px; border-radius: 6px; background: rgba(30,45,68,0.5); border: 1px solid #2d3f5a; margin-top: 4px; }
       .settings label:has(input[type="checkbox"]):hover { background: rgba(38,58,86,0.7); border-color: #4a658c; }
+      .check-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 4px 0; }
+      .check-grid label { margin-top: 0; }
+      .map-picker-btn, .save-spot-btn { width: auto !important; min-height: 30px; padding: 4px 8px; font-size: 11.5px; font-weight: 600; border-radius: 6px; cursor: pointer; white-space: nowrap; flex: none; }
+      .map-picker-btn { background: #22344f; color: #eaf1ff; border: 1px solid #3a4e6f; }
+      .map-picker-btn:hover { background: #2c4463; }
+      .save-spot-btn { background: #2d6b52; color: #eafff6; border: 1px solid #3f9a77; }
+      .save-spot-btn:hover { background: #37835f; }
+      .mode-row { flex-wrap: wrap; }
       .test-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
       .test-actions button { width: 100%; min-width: 0; min-height: 38px; font-size: 12px;
         padding: 6px 8px; white-space: normal; line-height: 1.25; overflow-wrap: break-word; word-break: break-word;
@@ -415,6 +423,8 @@ function mountNightCampHelper() {
           <button type="button" data-mode-btn="mine" class="mode-btn">⛏️ ขุด</button>
           <button type="button" data-mode-btn="quest" class="mode-btn">📜 เควส</button>
         </div>
+        <button type="button" data-map-picker aria-expanded="false" aria-controls="nightcamp-map-picker" class="map-picker-btn">🗺️ แมพ</button>
+        <button type="button" data-save-farm-spot class="save-spot-btn">📌 บันทึกจุด</button>
         <select data-mode hidden>
           <option value="farm">ฟาร์มมอนสเตอร์</option>
           <option value="mine">ขุดแร่</option>
@@ -447,7 +457,6 @@ function mountNightCampHelper() {
         </div>
         <select aria-label="แผนที่ฟาร์ม" hidden></select>
          <div class="utility-row farm-spot-actions">
-           <button type="button" data-save-farm-spot>บันทึกจุดฟาร์มตรงนี้</button>
            <button type="button" data-clear-farm-spot hidden>ลบจุด</button>
          </div>
          <small data-farm-spot-label hidden></small>
@@ -456,13 +465,17 @@ function mountNightCampHelper() {
           <label>ยาแดง HP <select data-hp-potion>${ratioOptions(1)}</select></label>
           <label>ยาฟ้า SP <select data-sp-potion>${ratioOptions(1)}</select></label>
         </div>
-        <label><input type="checkbox" data-auto-rest> นั่งพักเมื่อยา HP/SP หมด</label>
+        <div class="check-grid">
+          <label><input type="checkbox" data-auto-rest> นั่งพักเมื่อยาหมด</label>
+          <label><input type="checkbox" data-auto-restart> เริ่มใหม่เมื่อหยุด</label>
+        </div>
         <label><input type="checkbox" data-sell> ขายวัสดุเมื่อกระเป๋าถึง <select data-sell-at>${sellAtOptions}</select></label>
         <label><input type="checkbox" data-auto-repair> ซ่อมเมื่ออาวุธเหลือ <select data-repair-at>${repairAtOptions}</select></label>
         <label><input type="checkbox" data-travel-heal> ยาแดงระหว่างทางเมื่อ HP <select data-travel-heal-at>${travelHealAtOptions}</select></label>
-        <label><input type="checkbox" data-low-warp> วาร์ปกลับค่ายเมื่อ HP <select data-low-warp-at>${lowWarpAtOptions}</select></label>
-        <label><input type="checkbox" data-auto-restart> เริ่มใหม่เมื่อบอทหยุดเอง</label>
-        <label class="restock-toggle"><input type="checkbox" data-restock> วาร์ปกลับค่ายเติมยาอัตโนมัติ</label>
+        <div class="check-grid">
+          <label><input type="checkbox" data-low-warp> วาร์ปกลับ HP <select data-low-warp-at>${lowWarpAtOptions}</select></label>
+          <label class="restock-toggle"><input type="checkbox" data-restock> เติมยาอัตโนมัติ</label>
+        </div>
         <div class="utility-row">
           <button type="button" data-restock-edit class="restock-edit" hidden>ตั้งค่าเติมยา</button>
           <button type="button" data-go-shop title="วาร์ปกลับค่ายกลางป่า 20 เหรียญ แล้วเดินไปร้านลุงโกโก้">ไปร้าน</button>
