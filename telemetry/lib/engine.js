@@ -1175,6 +1175,9 @@ export class TelemetryEngine {
       })),
       partyMemberIds: [...partyMemberIds],
       inParty: !!(s.party && partyMemberIds.size > 1),
+      runes: Array.isArray(s.runePouch)
+        ? s.runePouch.filter(Boolean).map((r) => ({ id: r.id, kind: r.kind, tier: r.tier || 1, name: runeName(r.kind, this.meta) }))
+        : [],
     };
 
     // Keep actor names / party flags updated

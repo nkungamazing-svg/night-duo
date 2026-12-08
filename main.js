@@ -3045,6 +3045,30 @@ function sendWorkspaceState() {
 
 // ปิดหน้าต่างเครื่องมือ (วิกิ/บิ้ว) ที่ไม่ใช้งาน — เป็น WebContents ของแอป ไม่ใช่ของเกม
 function closeToolView(tool) {
+  // telemetry: คง webContents ไว้เบื้องหลังเพื่อให้ alerts ทำงานแม้ panel ถูกปิด
+  if (tool === 'telemetry') {
+    const entry = toolViews.telemetry;
+    visibleTools.telemetry = false;
+    toolRects.telemetry = null;
+    toolHeaderRects.telemetry = null;
+    if (entry && mainWindow && !mainWindow.isDestroyed()) {
+      try { if (entry.attached && entry.view) mainWindow.contentView.removeChildView(entry.view); } catch { /* ignore */ }
+      try { if (entry.headerAttached && entry.headerView) mainWindow.contentView.removeChildView(entry.headerView); } catch { /* ignore */ }
+    }
+    if (entry) {
+      entry.attached = false;
+      entry.headerAttached = false;
+      // คง entry ไว้ (ไม่ destroy webContents) เพื่อให้ alerts ทำงานต่อ
+      // ปิด throttling เพื่อให้ setTimeout ทำงานปกติ
+      try { entry.view?.webContents?.setBackgroundThrottling?.(false); } catch { /* ignore */ }
+      toolViews.telemetry = entry;
+    }
+    viewOrderSignature = '';
+    sendToolsState();
+    sendWorkspaceState();
+    reorderContentViews();
+    return;
+  }
   if (!TOOL_NAMES.includes(tool)) return;
   clearTimeout(toolIdleTimers[tool]);
   toolIdleTimers[tool] = null;
@@ -4094,6 +4118,13 @@ function openTelemetryPopout(tabId) {
   });
   telemetryPopoutWindow.once('ready-to-show', () => telemetryPopoutWindow?.show());
   telemetryPopoutWindow.webContents.once('did-fail-load', () => telemetryPopoutWindow?.show());
+  telemetryPopoutWindow.on('close', (e) => {
+    // ซ่อนแทนการปิด เพื่อให้ alerts ยังทำงานแม้ panel ถูกปิด
+    if (!telemetryPopoutWindow?._reallyClose) {
+      e.preventDefault();
+      telemetryPopoutWindow?.hide();
+    }
+  });
   telemetryPopoutWindow.on('closed', () => { telemetryPopoutWindow = null; });
   telemetryPopoutWindow.loadURL(`nc-telemetry://app/panel.html?${query.toString()}`).catch(() => {
     /* หน้าโหลดไม่ขึ้น: หน้าต่างจะแสดง error ของ Chromium */
@@ -6091,6 +6122,10 @@ if (!hasSingleInstanceLock) {
 
   app.on('before-quit', () => {
     app.isQuitting = true;
+    // อนุญาตให้ popout window ปิดจริง
+    if (telemetryPopoutWindow && !telemetryPopoutWindow.isDestroyed()) {
+      telemetryPopoutWindow._reallyClose = true;
+    }
     quitRequestedAt = Date.now();
     closeToTray = false;
     // หน้าเกมอาจมี beforeunload บล็อกการปิด: ถ้า 10 วินาทีแล้วยังไม่ออก ให้บังคับออก
