@@ -262,12 +262,13 @@ function mountNightCampHelper() {
       .farm-loot li { display: grid; grid-template-columns: 30px minmax(0, 1fr); align-items: center; gap: 8px }
       .farm-loot img { width: 30px; height: 30px; object-fit: contain }
       /* --- compact dark layout + tabs --- */
-      .settings { width: 340px; max-width: calc(100vw - 30px); padding: 10px 11px 11px;
-        border-color: #2d3f5a; border-radius: 12px;
+      .settings { width: 340px; max-width: calc(100vw - 30px); padding: 12px 13px 13px;
+        border-color: #2d3f5a; border-radius: 14px;
         background: linear-gradient(180deg, #151f30, #0d1520);
-        overscroll-behavior: contain; scroll-padding-top: 46px; box-sizing: border-box; }
+        overscroll-behavior: contain; scroll-padding-top: 46px; box-sizing: border-box;
+        box-shadow: 0 8px 24px rgba(0,0,0,0.35), 0 0 0 1px rgba(255,215,0,0.04); }
       .settings header { display: flex; align-items: center; justify-content: space-between;
-        gap: 6px; margin: 0 0 6px; padding: 6px 8px; border-radius: 8px; background: linear-gradient(90deg, rgba(255,215,0,0.08), transparent); font-size: 13px; border-bottom: 1px solid rgba(255,215,0,0.15); }
+        gap: 6px; margin: 0 0 8px; padding: 8px 10px; border-radius: 10px; background: linear-gradient(135deg, rgba(255,215,0,0.12), rgba(255,215,0,0.02)); font-size: 13.5px; border-bottom: 1px solid rgba(255,215,0,0.2); box-shadow: 0 2px 6px rgba(0,0,0,0.15); }
       .settings label { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px;
         margin-top: 6px; font-size: 12.5px; line-height: 1.4; color: #d6e3f5; }
       .settings label > select, .settings label > input { margin-top: 3px; }
@@ -295,15 +296,15 @@ function mountNightCampHelper() {
         position: sticky; top: -10px; z-index: 3;
         border: 1px solid #2d3f5a; border-radius: 10px; background: #0a1420;
         box-shadow: 0 4px 12px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.03); }
-      .settings .tabs button { flex: 1 1 0; width: auto; min-height: 34px; margin: 0; padding: 0 6px;
-        border: 1px solid transparent; border-radius: 7px; background: #16253b; color: #c4d4ea;
-        font-size: 12px; font-weight: 600; }
+      .settings .tabs button { flex: 1 1 0; width: auto; min-height: 36px; margin: 0; padding: 0 4px;
+        border: 1px solid transparent; border-radius: 8px; background: #16253b; color: #c4d4ea;
+        font-size: 11.5px; font-weight: 600; transition: background .15s ease, color .15s ease, border-color .15s ease; }
       .settings .tabs button:hover { background: #22344f; color: #f2f7ff; }
       .settings .tabs button.is-active { background: linear-gradient(180deg, #2a3d5a, #1e2f48); color: #ffd700;
         border-color: #5a7aa6; box-shadow: inset 0 1px 0 rgba(255,215,0,0.15), 0 1px 3px rgba(0,0,0,0.3); }
       .tab-panel[hidden] { display: none; }
       .tab-hint { margin: 2px 0 9px; color: #93a6c2; font-size: 11.5px; line-height: 1.5; }
-      .section-title { display: block; margin: 10px 0 4px; padding: 4px 8px; border-radius: 6px; background: linear-gradient(90deg, rgba(255,215,0,0.12), transparent); color: #ffd700; font-size: 11.5px; font-weight: 700; letter-spacing: 0.3px; border-left: 3px solid #ffd700; }
+      .section-title { display: block; margin: 12px 0 6px; padding: 5px 10px; border-radius: 8px; background: linear-gradient(90deg, rgba(255,215,0,0.15), rgba(255,215,0,0.02)); color: #ffd700; font-size: 12px; font-weight: 700; letter-spacing: 0.4px; border-left: 3px solid #ffd700; box-shadow: 0 1px 4px rgba(0,0,0,0.2); }
       .mode-row { display: flex; align-items: center; gap: 6px; margin: 4px 0 6px; flex-wrap: wrap; }
       .mode-buttons { display: flex; gap: 4px; flex: 0 0 auto; }
       .mode-btn { width: auto !important; min-height: 30px; padding: 4px 8px; font-size: 11.5px; font-weight: 600; border-radius: 6px; background: #1e2d44; color: #c4d4ea; border: 1px solid #2d3f5a; cursor: pointer; white-space: nowrap; flex: none; }
@@ -324,12 +325,12 @@ function mountNightCampHelper() {
       .save-spot-btn { background: #2d6b52; color: #eafff6; border: 1px solid #3f9a77; }
       .save-spot-btn:hover { background: #37835f; }
       .mode-row { flex-wrap: wrap; }
-      .test-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
-      .test-actions button { width: 100%; min-width: 0; min-height: 38px; font-size: 12px;
+      .test-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+      .test-actions button { width: 100%; min-width: 0; min-height: 40px; font-size: 11.5px;
         padding: 6px 8px; white-space: normal; line-height: 1.25; overflow-wrap: break-word; word-break: break-word;
         text-align: left; display: flex; align-items: center; gap: 6px; border-radius: 8px;
-        transition: background .12s ease, border-color .12s ease, transform .08s ease; }
-      .test-actions button:hover { background: #263a56; border-color: #5a7aa6; transform: translateY(-1px); }
+        transition: background .15s ease, border-color .15s ease, transform .1s ease, box-shadow .15s ease; }
+      .test-actions button:hover { background: #263a56; border-color: #5a7aa6; transform: translateY(-1px); box-shadow: 0 2px 6px rgba(0,0,0,0.2); }
       .test-log { list-style: none; margin: 4px 0 6px; padding: 0; max-height: 100px; overflow-y: auto;
         border: 1px solid #2d3f5a; border-radius: 6px; background: #0a1420; padding: 4px 6px; font-size: 11px; }
       .test-log li { padding: 2px 0; border-bottom: 1px dashed #1f2f4a; color: #a9c6e5; }
@@ -343,9 +344,9 @@ function mountNightCampHelper() {
       .settings .utility-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
       .settings .utility-row > button { width: 100%; min-height: 34px; overflow-wrap: break-word; white-space: normal; word-break: break-word; }
       .settings .utility-row > button:only-child { grid-column: 1 / -1; }
-      .settings p[role="status"] { margin-top: 7px; padding: 6px 8px; border-radius: 8px;
+      .settings p[role="status"] { margin-top: 8px; padding: 7px 10px; border-radius: 8px;
         border: 1px solid #2d3f5a; background: #0a1420; color: #a9c6e5;
-        font-size: 11.5px; min-height: 31px; line-height: 1.4; }
+        font-size: 11.5px; min-height: 32px; line-height: 1.45; box-shadow: inset 0 1px 3px rgba(0,0,0,0.2); }
       .settings small { color: #93a6c2; font-size: 11px; }
       .settings .restock-toggle { display: flex; align-items: center; gap: 6px; }
       .settings input[type="checkbox"] { flex: none; width: 17px; height: 17px;
@@ -411,10 +412,10 @@ function mountNightCampHelper() {
       <div class="settings">
       <header><span>MR.Camp</span> <small data-helper-phrase>${pickHelperPhrase()}</small> <button type="button" class="min-btn" data-minimize title="ย่อแผง" aria-label="ย่อแผง">−</button></header>
       <div class="tabs" role="tablist" aria-label="เมนู MR.Camp">
-        <button type="button" class="is-active" data-helper-tab="main" role="tab" aria-selected="true">หลัก</button>
-        <button type="button" data-helper-tab="settings" role="tab" aria-selected="false">ตั้งค่า</button>
-        <button type="button" data-helper-tab="test" role="tab" aria-selected="false">ทดสอบ</button>
-        <button type="button" data-helper-tab="history" role="tab" aria-selected="false">ประวัติ</button>
+        <button type="button" class="is-active" data-helper-tab="main" role="tab" aria-selected="true">🏠 หลัก</button>
+        <button type="button" data-helper-tab="settings" role="tab" aria-selected="false">⚙️ ตั้งค่า</button>
+        <button type="button" data-helper-tab="test" role="tab" aria-selected="false">🧪 ทดสอบ</button>
+        <button type="button" data-helper-tab="history" role="tab" aria-selected="false">📜 ประวัติ</button>
       </div>
       <div class="tab-panel" data-helper-panel="main">
       <span class="section-title">⚙️ โหมดการทำงาน</span>
@@ -508,6 +509,7 @@ function mountNightCampHelper() {
       </div>
 
       <div class="tab-panel" data-helper-panel="test" hidden>
+        <span class="section-title">🧪 ทดสอบการทำงาน</span>
         <p class="tab-hint">ทดสอบการทำงานจริง 1 ครั้ง · ใช้เหรียญ/เวลาในเกมตามปกติ</p>
         <div class="test-actions">
           <button type="button" data-test-repair title="ทดสอบซ่อมอาวุธทันที 1 ครั้ง">🔧 ทดสอบซ่อมอาวุธ</button>
@@ -529,8 +531,11 @@ function mountNightCampHelper() {
         </div>
       </div>
       <div class="tab-panel" data-helper-panel="history" hidden>
+        <span class="section-title">📜 ประวัติฟาร์ม</span>
         <p class="tab-hint">ประวัติฟาร์ม สถานะล่าสุด และเสียงแจ้งเตือนเมื่อบอทหยุดเอง</p>
-        <button type="button" data-history-open>เปิดประวัติ</button>
+        <div class="utility-row">
+          <button type="button" data-history-open>📂 เปิดประวัติ</button>
+        </div>
       </div>
       </div>
     </details>
