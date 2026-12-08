@@ -987,7 +987,7 @@ function render() {
 
   $('dpsModeBadge').textContent = s.dpsMode === 'active' ? '(ตอนสู้)' : '(ทั้งรอบ)';
   $('stripDps').textContent = `${fmtNum(k.dps5)} / ${fmtNum(k.dpsTotal)}`;
-  $('stripCrit').textContent = `${k.critRate.toFixed(1)}%`;
+  $('stripCrit').textContent = `${(k.critRate ?? 0).toFixed(1)}%`;
   $('stripBaseXp').textContent = `${fmtNum(k.xpPerMin)}`;
   $('stripJobXp').textContent = `${fmtNum(k.jobXpPerMin)}`;
   $('stripDtps').textContent = `${fmtNum(k.dtpsTotal)}`;
@@ -1040,18 +1040,18 @@ function renderOverview() {
 
   $('overviewKpis').innerHTML = [
     { t: 'DPS เฉลี่ยทั้งรอบ', m: `${fmtNum(k.dpsTotal)}`, s: `5 วิ: ${fmtNum(k.dps5)} · สูงสุด: ${fmtNum(k.peakDps5)}`, cls: 'cyan' },
-    { t: 'อัตราคริติคอล', m: `${k.critRate.toFixed(1)}%`, s: `สัดส่วนคริ: ${k.critShare.toFixed(0)}% · ${k.totalHits} ครั้ง`, cls: 'gold' },
+    { t: 'อัตราคริติคอล', m: `${(k.critRate ?? 0).toFixed(1)}%`, s: `สัดส่วนคริ: ${(k.critShare ?? 0).toFixed(0)}% · ${k.totalHits} ครั้ง`, cls: 'gold' },
     { t: 'EXP ฐาน / อาชีพ ต่อนาที', mHtml: `<span class="gold">${esc(fmtNum(k.xpPerMin))}</span> <span class="muted">/</span> <span class="green">${esc(fmtNum(k.jobXpPerMin))}</span>`, s: `ฐาน ${k.baseMaxed ? 'MAX' : fmtEtaSec(k.xpEtaSec)} · อาชีพ ${k.jobMaxed ? 'MAX' : fmtEtaSec(k.jobXpEtaSec)}`, cls: '' },
-    { t: 'ฆ่ามอน & ดาเมจรวม', m: `${k.killsPerMin.toFixed(1)}/นาที`, s: `${k.kills} ตัว · ${fmtNum(k.totalDmgDealt)} ดาเมจ`, cls: '' },
-    { t: 'ดาเมจที่ได้รับ', m: `${fmtNum(k.dtpsTotal)}/วิ`, s: `ฮีล: ${fmtNum(k.hps60)}/วิ · หลบ ${k.dodgeRate.toFixed(0)}%`, cls: 'red' },
+    { t: 'ฆ่ามอน & ดาเมจรวม', m: `${(k.killsPerMin ?? 0).toFixed(1)}/นาที`, s: `${k.kills} ตัว · ${fmtNum(k.totalDmgDealt)} ดาเมจ`, cls: '' },
+    { t: 'ดาเมจที่ได้รับ', m: `${fmtNum(k.dtpsTotal)}/วิ`, s: `ฮีล: ${fmtNum(k.hps60)}/วิ · หลบ ${(k.dodgeRate ?? 0).toFixed(0)}%`, cls: 'red' },
     { t: 'กำไรสุทธิ / ชม.', m: `${ec.netProfitPerHr >= 0 ? '+' : ''}${fmtNum(ec.netProfitPerHr)} เหรียญ`, s: `ค่ายา ${fmtNum(ec.potCostPerHr)}/ชม. · ดาเมจ/ยา ${fmtNum(ec.dpsPerPot)}`, cls: ec.netProfitPerHr >= 0 ? 'green' : 'red' },
   ]
     .map((x) => `<div class="kpi-box"><div class="kpi-title">${esc(x.t)}</div><div class="kpi-main ${x.cls}">${x.mHtml || esc(x.m)}</div><div class="kpi-sub">${esc(x.s)}</div></div>`)
     .join('');
 
   $('expSessionBadge').innerHTML = `รอบนี้ <span class="gold">+${esc(fmtNum(k.totalXp))} EXP ฐาน</span> · <span class="green">+${esc(fmtNum(k.totalJobXp))} EXP อาชีพ</span>`;
-  const baseValTxt = k.baseMaxed ? 'MAX' : `${fmtNum(h.xp)}/${fmtNum(h.xpNext)} (${k.xpPct.toFixed(1)}%)`;
-  const jobValTxt = k.jobMaxed ? 'MAX' : `${fmtNum(h.jobXp)}/${fmtNum(h.jobXpNext)} (${k.jobXpPct.toFixed(1)}%)`;
+  const baseValTxt = k.baseMaxed ? 'MAX' : `${fmtNum(h.xp)}/${fmtNum(h.xpNext)} (${(k.xpPct ?? 0).toFixed(1)}%)`;
+  const jobValTxt = k.jobMaxed ? 'MAX' : `${fmtNum(h.jobXp)}/${fmtNum(h.jobXpNext)} (${(k.jobXpPct ?? 0).toFixed(1)}%)`;
   const baseGainTxt = k.baseLvGained > 0 ? ` <span class="badge good">+${k.baseLvGained}</span>` : '';
   const jobGainTxt = k.jobLvGained > 0 ? ` <span class="badge good">+${k.jobLvGained}</span>` : '';
   $('expProgressBox').innerHTML = `
@@ -1060,7 +1060,7 @@ function renderOverview() {
         <span><b>เลเวลฐาน ${h.lv}${h.lvMax ? '/' + h.lvMax : ''}</b>${baseGainTxt}</span>
         <span class="mono gold">${esc(baseValTxt)}</span>
       </div>
-      <div class="bar-track"><div class="bar-fill base" style="width:${k.xpPct.toFixed(1)}%"></div></div>
+      <div class="bar-track"><div class="bar-fill base" style="width:${(k.xpPct ?? 0).toFixed(1)}%"></div></div>
       <div class="exp-meta">
         <span class="mono">${fmtNum(k.xpPerMin)}/m · ${fmtNum(k.xpPerHr)}/h</span>
         <span>ETA ${k.baseMaxed ? 'MAX' : fmtEtaSec(k.xpEtaSec)}</span>
@@ -1071,7 +1071,7 @@ function renderOverview() {
         <span><b>เลเวลอาชีพ ${h.jobLv}${h.jobMax ? '/' + h.jobMax : ''}</b>${jobGainTxt}</span>
         <span class="mono green">${esc(jobValTxt)}</span>
       </div>
-      <div class="bar-track"><div class="bar-fill job" style="width:${k.jobXpPct.toFixed(1)}%"></div></div>
+      <div class="bar-track"><div class="bar-fill job" style="width:${(k.jobXpPct ?? 0).toFixed(1)}%"></div></div>
       <div class="exp-meta">
         <span class="mono">${fmtNum(k.jobXpPerMin)}/m · ${fmtNum(k.jobXpPerHr)}/h</span>
         <span>ETA ${k.jobMaxed ? 'MAX' : fmtEtaSec(k.jobXpEtaSec)}</span>
