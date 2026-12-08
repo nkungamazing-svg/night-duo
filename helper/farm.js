@@ -448,6 +448,8 @@ function mountNightCampHelper() {
            <button type="button" data-restore-farm-maps hidden>คืนแมพที่ลบ</button>
          </div>
       </div>
+      <span class="section-title">🚀 เริ่มการทำงาน</span>
+      <button type="button" data-start>เริ่ม</button>
       <span class="section-title">📍 สถานะ</span>
       <p role="status" data-status-text>พร้อม</p>
       </div>
@@ -504,8 +506,6 @@ function mountNightCampHelper() {
       <section data-quest-settings hidden>
         <p>ใช้ Quest AUTO ของเกม เมื่อเควสให้แจกแต้มจะรีเซ็ต แล้วลง STR ก่อน AGI</p>
       </section>
-      <button type="button" data-start>เริ่ม</button>
-      <p role="status" data-status-text>พร้อม</p>
       </div>
 
       <div class="tab-panel" data-helper-panel="test" hidden>
