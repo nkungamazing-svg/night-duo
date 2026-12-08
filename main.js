@@ -482,13 +482,29 @@ function createSlot(index, options = {}) {
     telemetryHookInjected = true;
     wc.executeJavaScript(telemetryHost.hookSourceText(), true).then(() => {
       // ฉีด lab measurement hook (bookmarklet ที่ดัดแปลงให้ทำงานในแอป)
-      try {
-        wc.executeJavaScript(telemetryHost.labHookSourceText(), true).catch((err) => {
-          appendLog('metrics.log', `lab hook inject failed slot${index + 1}: ${(err && err.message) || err}`);
-        });
-      } catch (err) {
-        appendLog('metrics.log', `lab hook inject error slot${index + 1}: ${(err && err.message) || err}`);
-      }
+      // รอให้เกมโหลด NC object ก่อน (retry 3 ครั้ง)
+      const injectLab = (attempt) => {
+        if (wc.isDestroyed()) return;
+        wc.executeJavaScript('window.NC && window.NC.Online && window.NC.Online.snap && window.NC.Online.snap.self ? true : false', true)
+          .then((ready) => {
+            if (ready) {
+              wc.executeJavaScript(telemetryHost.labHookSourceText(), true).catch((err) => {
+                appendLog('metrics.log', `lab hook inject failed slot${index + 1}: ${(err && err.message) || err}`);
+              });
+            } else if (attempt < 3) {
+              setTimeout(() => injectLab(attempt + 1), 2000);
+            } else {
+              // inject anyway — bookmarklet will show alert if not ready
+              wc.executeJavaScript(telemetryHost.labHookSourceText(), true).catch((err) => {
+                appendLog('metrics.log', `lab hook inject failed slot${index + 1}: ${(err && err.message) || err}`);
+              });
+            }
+          })
+          .catch(() => {
+            if (attempt < 3) setTimeout(() => injectLab(attempt + 1), 2000);
+          });
+      };
+      setTimeout(() => injectLab(0), 1000);
       // Discord Rich Presence ต้องใช้ข้อมูลเทเลเมทรี — เปิดเก็บให้อัตโนมัติเมื่อผู้ใช้ไม่ได้ปิด RP
       if (loadNotifyConfig().richPresence === false) {
         appendLog('metrics.log', `telemetry autoStart skipped slot${index + 1}: rich presence off`);
