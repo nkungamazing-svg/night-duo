@@ -195,7 +195,7 @@ function mountNightCampHelper() {
       summary::-webkit-details-marker { display: none }
       summary:active { cursor: grabbing }
       summary img { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none }
-      .settings { width: 340px; max-width: calc(100vw - 34px); max-height: calc(100vh - 70px);
+      .settings { width: 340px; max-width: calc(100vw - 34px); max-height: min(430px, calc(100vh - 140px));
         overflow-y: auto; margin-top: 5px; border: 1px solid #61749a; border-radius: 9px;
         padding: 7px 9px; background: #172841; box-shadow: 0 5px 16px #0007; font-size: 12.5px; box-sizing: border-box; }
       .settings [hidden], dialog [hidden] { display: none }
@@ -304,7 +304,7 @@ function mountNightCampHelper() {
         border-color: #5a7aa6; box-shadow: inset 0 1px 0 rgba(255,215,0,0.15), 0 1px 3px rgba(0,0,0,0.3); }
       .tab-panel[hidden] { display: none; }
       .tab-hint { margin: 2px 0 9px; color: #93a6c2; font-size: 11.5px; line-height: 1.5; }
-      .section-title { display: block; margin: 12px 0 6px; padding: 5px 10px; border-radius: 8px; background: linear-gradient(90deg, rgba(255,215,0,0.15), rgba(255,215,0,0.02)); color: #ffd700; font-size: 12px; font-weight: 700; letter-spacing: 0.4px; border-left: 3px solid #ffd700; box-shadow: 0 1px 4px rgba(0,0,0,0.2); }
+      .section-title { display: block; margin: 10px 0 4px; padding: 4px 8px; border-radius: 8px; background: linear-gradient(90deg, rgba(255,215,0,0.15), rgba(255,215,0,0.02)); color: #ffd700; font-size: 12px; font-weight: 700; letter-spacing: 0.4px; border-left: 3px solid #ffd700; box-shadow: 0 1px 4px rgba(0,0,0,0.2); }
       .mode-row { display: flex; align-items: center; gap: 6px; margin: 4px 0 6px; flex-wrap: wrap; }
       .mode-buttons { display: flex; gap: 4px; flex: 0 0 auto; }
       .mode-btn { width: auto !important; min-height: 30px; padding: 4px 8px; font-size: 11.5px; font-weight: 600; border-radius: 6px; background: #1e2d44; color: #c4d4ea; border: 1px solid #2d3f5a; cursor: pointer; white-space: nowrap; flex: none; }
@@ -315,7 +315,8 @@ function mountNightCampHelper() {
       .potion-row select { min-height: 30px; font-size: 11.5px; }
       /* more visible checkboxes */
       .settings input[type="checkbox"] { width: 18px; height: 18px; margin: 0 4px 0 0; accent-color: #4fb58a; cursor: pointer; vertical-align: -3px; }
-      .settings label.cb-row { padding: 4px 6px; border-radius: 6px; background: rgba(30,45,68,0.5); border: 1px solid #2d3f5a; margin-top: 4px; display: flex; align-items: center; gap: 4px; }
+      .settings label.cb-row { padding: 3px 5px; border-radius: 6px; background: rgba(30,45,68,0.5); border: 1px solid #2d3f5a; margin-top: 4px; display: flex; align-items: center; gap: 4px; flex-wrap: nowrap; }
+      .settings label.cb-row > select { width: auto !important; min-width: 72px; margin-left: auto; }
       .settings label.cb-row:hover { background: rgba(38,58,86,0.7); border-color: #4a658c; }
       .check-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 4px 0; }
       .check-grid label { margin-top: 0; }
@@ -326,7 +327,7 @@ function mountNightCampHelper() {
       .save-spot-btn:hover { background: #37835f; }
       .mode-row { flex-wrap: wrap; }
       .test-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-      .test-actions button { width: 100%; min-width: 0; min-height: 40px; font-size: 11.5px;
+      .test-actions button { width: 100%; min-width: 0; min-height: 38px; font-size: 11.5px;
         padding: 6px 8px; white-space: normal; line-height: 1.25; overflow-wrap: break-word; word-break: break-word;
         text-align: left; display: flex; align-items: center; gap: 6px; border-radius: 8px;
         transition: background .15s ease, border-color .15s ease, transform .1s ease, box-shadow .15s ease; }
@@ -374,7 +375,7 @@ function mountNightCampHelper() {
         transform: translateY(-6px); margin-top: 0;
         transition: max-height .24s ease, opacity .18s ease, transform .18s ease, margin .18s ease;
         pointer-events: none; }
-      details[open] .settings { max-height: min(calc(100vh - 70px), var(--nc-panel-max, calc(100vh - 70px)));
+      details[open] .settings { max-height: min(430px, calc(100vh - 140px));
         opacity: 1; transform: translateY(0); margin-top: 5px; pointer-events: auto; }
       /* minimize mode */
       details.is-minimized .settings { display: none !important; }
