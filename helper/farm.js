@@ -304,6 +304,18 @@ function mountNightCampHelper() {
       .tab-panel[hidden] { display: none; }
       .tab-hint { margin: 2px 0 9px; color: #93a6c2; font-size: 11.5px; line-height: 1.5; }
       .section-title { display: block; margin: 10px 0 4px; padding: 4px 8px; border-radius: 6px; background: linear-gradient(90deg, rgba(255,215,0,0.12), transparent); color: #ffd700; font-size: 11.5px; font-weight: 700; letter-spacing: 0.3px; border-left: 3px solid #ffd700; }
+      .mode-row { display: flex; align-items: center; gap: 6px; margin: 4px 0 6px; flex-wrap: wrap; }
+      .mode-buttons { display: flex; gap: 4px; flex: 0 0 auto; }
+      .mode-btn { width: auto !important; min-height: 30px; padding: 4px 8px; font-size: 11.5px; font-weight: 600; border-radius: 6px; background: #1e2d44; color: #c4d4ea; border: 1px solid #2d3f5a; cursor: pointer; white-space: nowrap; flex: none; }
+      .mode-btn:hover { background: #263a56; border-color: #4a658c; }
+      .mode-btn.is-active { background: linear-gradient(180deg, #2d6b52, #235a44); border-color: #3f9a77; color: #eafff6; font-weight: 700; }
+      .potion-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 4px 0; }
+      .potion-row label { margin-top: 0; font-size: 11.5px; }
+      .potion-row select { min-height: 30px; font-size: 11.5px; }
+      /* more visible checkboxes */
+      .settings input[type="checkbox"] { width: 18px; height: 18px; margin: 0 4px 0 0; accent-color: #4fb58a; cursor: pointer; vertical-align: -3px; }
+      .settings label:has(input[type="checkbox"]) { padding: 4px 6px; border-radius: 6px; background: rgba(30,45,68,0.5); border: 1px solid #2d3f5a; margin-top: 4px; }
+      .settings label:has(input[type="checkbox"]):hover { background: rgba(38,58,86,0.7); border-color: #4a658c; }
       .test-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
       .test-actions button { width: 100%; min-width: 0; min-height: 38px; font-size: 12px;
         padding: 6px 8px; white-space: normal; line-height: 1.25; overflow-wrap: break-word; word-break: break-word;
@@ -397,13 +409,18 @@ function mountNightCampHelper() {
       </div>
       <div class="tab-panel" data-helper-panel="main">
       <span class="section-title">⚙️ โหมดการทำงาน</span>
-      <label>โหมด
-        <select data-mode>
+      <div class="mode-row">
+        <div class="mode-buttons">
+          <button type="button" data-mode-btn="farm" class="mode-btn">🌾 ฟาร์ม</button>
+          <button type="button" data-mode-btn="mine" class="mode-btn">⛏️ ขุด</button>
+          <button type="button" data-mode-btn="quest" class="mode-btn">📜 เควส</button>
+        </div>
+        <select data-mode hidden>
           <option value="farm">ฟาร์มมอนสเตอร์</option>
           <option value="mine">ขุดแร่</option>
           <option value="quest">ออโต้เควสเนื้อเรื่อง</option>
         </select>
-      </label>
+      </div>
       <span class="section-title">🗺️ แผนที่ & การตั้งค่าฟาร์ม</span>
       <section data-farm-settings>
         <span class="map-caption">แผนที่ฟาร์ม</span>
@@ -435,8 +452,10 @@ function mountNightCampHelper() {
          </div>
          <small data-farm-spot-label hidden></small>
         <label title="ใช้เหรียญตามราคาที่เกมแสดง ถ้าวาร์ปไม่ได้จะเดิน"><input type="checkbox" data-farm-warp> วาร์ปไปแมพฟาร์มเมื่อทำได้</label>
-        <label>ยาแดงเมื่อ HP ต่ำกว่า <select data-hp-potion>${ratioOptions(1)}</select></label>
-        <label>ยาฟ้าเมื่อ SP ต่ำกว่า <select data-sp-potion>${ratioOptions(1)}</select></label>
+        <div class="potion-row">
+          <label>ยาแดง HP <select data-hp-potion>${ratioOptions(1)}</select></label>
+          <label>ยาฟ้า SP <select data-sp-potion>${ratioOptions(1)}</select></label>
+        </div>
         <label><input type="checkbox" data-auto-rest> นั่งพักเมื่อยา HP/SP หมด</label>
         <label><input type="checkbox" data-sell> ขายวัสดุเมื่อกระเป๋าถึง <select data-sell-at>${sellAtOptions}</select></label>
         <label><input type="checkbox" data-auto-repair> ซ่อมเมื่ออาวุธเหลือ <select data-repair-at>${repairAtOptions}</select></label>
@@ -1005,6 +1024,21 @@ function mountNightCampHelper() {
     say('พร้อม');
     if (modeSelect.value === 'farm' && !catalogLoaded && hudAuto()) void loadMaps();
   });
+  // Sync mode buttons with select
+  const modeButtons = root.querySelectorAll('[data-mode-btn]');
+  modeButtons.forEach(btn => {
+    btn.addEventListener('click', () => {
+      modeSelect.value = btn.dataset.modeBtn;
+      modeSelect.dispatchEvent(new Event('change'));
+    });
+  });
+  function syncModeButtons() {
+    modeButtons.forEach(btn => {
+      btn.classList.toggle('is-active', btn.dataset.modeBtn === modeSelect.value);
+    });
+  }
+  modeSelect.addEventListener('change', syncModeButtons);
+  syncModeButtons();
   updateMode();
   root.querySelector('[data-history-open]').addEventListener('click', () => {
     showFarmHistory(historyActivityView.hidden);
