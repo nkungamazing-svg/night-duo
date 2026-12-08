@@ -412,6 +412,7 @@ function mountNightCampHelper() {
       <header><span>MR.Camp</span> <small data-helper-phrase>${pickHelperPhrase()}</small> <button type="button" class="min-btn" data-minimize title="ย่อแผง" aria-label="ย่อแผง">−</button></header>
       <div class="tabs" role="tablist" aria-label="เมนู MR.Camp">
         <button type="button" class="is-active" data-helper-tab="main" role="tab" aria-selected="true">หลัก</button>
+        <button type="button" data-helper-tab="settings" role="tab" aria-selected="false">ตั้งค่า</button>
         <button type="button" data-helper-tab="test" role="tab" aria-selected="false">ทดสอบ</button>
         <button type="button" data-helper-tab="history" role="tab" aria-selected="false">ประวัติ</button>
       </div>
@@ -424,36 +425,40 @@ function mountNightCampHelper() {
           <button type="button" data-mode-btn="quest" class="mode-btn">📜 เควส</button>
         </div>
         <button type="button" data-map-picker aria-expanded="false" aria-controls="nightcamp-map-picker" class="map-picker-btn">🗺️ แมพ</button>
-        <button type="button" data-save-farm-spot class="save-spot-btn">📌 บันทึกจุด</button>
+        <button type="button" data-toggle-farm-spot class="save-spot-btn">📌 ปักหมุด</button>
         <select data-mode hidden>
           <option value="farm">ฟาร์มมอนสเตอร์</option>
           <option value="mine">ขุดแร่</option>
           <option value="quest">ออโต้เควสเนื้อเรื่อง</option>
         </select>
       </div>
+      <div id="nightcamp-map-picker" class="map-picker-menu" data-map-menu hidden>
+        <input type="search" data-map-search aria-label="ค้นหาแผนที่ฟาร์ม" aria-controls="nightcamp-map-results"
+          placeholder="พิมพ์ชื่อแมพ…" autocomplete="off" spellcheck="false">
+        <div class="map-results" id="nightcamp-map-results" data-map-results role="group"
+          aria-label="ผลการค้นหาแผนที่" hidden></div>
+         <div class="map-picker-actions">
+           <select data-map-sort aria-label="เรียงผลค้นหาแมพ">
+             <option value="match">ตามคำค้น</option>
+             <option value="level-asc">เลเวลน้อยก่อน</option>
+             <option value="level-desc">เลเวลมากก่อน</option>
+             <option value="exp-desc">EXP มากก่อน</option>
+             <option value="exp-asc">EXP น้อยก่อน</option>
+           </select>
+           <button type="button" data-load-maps>โหลดแมพจากเกม</button>
+         </div>
+         <div class="utility-row farm-spot-actions">
+           <button type="button" data-hide-farm-map>ลบแมพที่เลือก</button>
+           <button type="button" data-restore-farm-maps hidden>คืนแมพที่ลบ</button>
+         </div>
+      </div>
+      <span class="section-title">📍 สถานะ</span>
+      <p role="status" data-status-text>พร้อม</p>
+      </div>
+      <div class="tab-panel" data-helper-panel="settings" hidden>
       <span class="section-title">🗺️ แผนที่ & การตั้งค่าฟาร์ม</span>
       <section data-farm-settings>
         <span class="map-caption">แผนที่ฟาร์ม</span>
-        <div id="nightcamp-map-picker" class="map-picker-menu" data-map-menu hidden>
-          <input type="search" data-map-search aria-label="ค้นหาแผนที่ฟาร์ม" aria-controls="nightcamp-map-results"
-            placeholder="พิมพ์ชื่อแมพ…" autocomplete="off" spellcheck="false">
-          <div class="map-results" id="nightcamp-map-results" data-map-results role="group"
-            aria-label="ผลการค้นหาแผนที่" hidden></div>
-           <div class="map-picker-actions">
-             <select data-map-sort aria-label="เรียงผลค้นหาแมพ">
-               <option value="match">ตามคำค้น</option>
-               <option value="level-asc">เลเวลน้อยก่อน</option>
-               <option value="level-desc">เลเวลมากก่อน</option>
-               <option value="exp-desc">EXP มากก่อน</option>
-               <option value="exp-asc">EXP น้อยก่อน</option>
-             </select>
-             <button type="button" data-load-maps>โหลดแมพจากเกม</button>
-           </div>
-           <div class="utility-row farm-spot-actions">
-             <button type="button" data-hide-farm-map>ลบแมพที่เลือก</button>
-             <button type="button" data-restore-farm-maps hidden>คืนแมพที่ลบ</button>
-           </div>
-        </div>
         <select aria-label="แผนที่ฟาร์ม" hidden></select>
          <div class="utility-row farm-spot-actions">
            <button type="button" data-clear-farm-spot hidden>ลบจุด</button>
@@ -504,8 +509,9 @@ function mountNightCampHelper() {
         <p>ใช้ Quest AUTO ของเกม เมื่อเควสให้แจกแต้มจะรีเซ็ต แล้วลง STR ก่อน AGI</p>
       </section>
       <button type="button" data-start>เริ่ม</button>
-      <p role="status">พร้อม</p>
+      <p role="status" data-status-text>พร้อม</p>
       </div>
+
       <div class="tab-panel" data-helper-panel="test" hidden>
         <p class="tab-hint">ทดสอบการทำงานจริง 1 ครั้ง · ใช้เหรียญ/เวลาในเกมตามปกติ</p>
         <div class="test-actions">
@@ -671,7 +677,7 @@ function mountNightCampHelper() {
   const mapSearch = root.querySelector('[data-map-search]');
   const mapSort = root.querySelector('[data-map-sort]');
   const mapResults = root.querySelector('[data-map-results]');
-  const saveFarmSpotButton = root.querySelector('[data-save-farm-spot]');
+  const toggleFarmSpotButton = root.querySelector('[data-toggle-farm-spot]');
   const clearFarmSpotButton = root.querySelector('[data-clear-farm-spot]');
   const farmSpotLabel = root.querySelector('[data-farm-spot-label]');
   const hideFarmMapButton = root.querySelector('[data-hide-farm-map]');
@@ -820,8 +826,17 @@ function mountNightCampHelper() {
     }
   });
   mapSearch.addEventListener('input', renderMapSearch);
-  saveFarmSpotButton.addEventListener('click', () => {
+  toggleFarmSpotButton.addEventListener('click', () => {
     if (run) return;
+    const spot = savedFarmSpot(mapSelect.value);
+    if (spot) {
+      farmSpots.delete(spot.map);
+      updateFarmSpotLabel();
+      saveSettings();
+      toggleFarmSpotButton.textContent = '📌 ปักหมุด';
+      say('ลบจุดฟาร์มที่บันทึกแล้ว');
+      return;
+    }
     const zone = currentZone();
     const position = farmSpotGame('capture');
     if (!position || returnToCamp()) {
@@ -844,16 +859,8 @@ function mountNightCampHelper() {
     setMapMenu(false);
     fillMapPicker(name);
     saveSettings();
+    toggleFarmSpotButton.textContent = '🗑️ ลบหมุด';
     say('บันทึกแมพและจุดฟาร์ม · ' + mapLabel(name));
-  });
-  clearFarmSpotButton.addEventListener('click', () => {
-    if (run) return;
-    const spot = savedFarmSpot(mapSelect.value);
-    if (!spot) return;
-    farmSpots.delete(spot.map);
-    updateFarmSpotLabel();
-    saveSettings();
-    say('ลบจุดฟาร์มที่บันทึกแล้ว');
   });
   hideFarmMapButton.addEventListener('click', () => {
     if (run) return;
@@ -1468,7 +1475,8 @@ function mountNightCampHelper() {
 
   function updateFarmSpotLabel() {
     const spot = savedFarmSpot(mapSelect.value);
-    clearFarmSpotButton.hidden = farmSpotLabel.hidden = !spot;
+    if (toggleFarmSpotButton) toggleFarmSpotButton.textContent = spot ? '🗑️ ลบหมุด' : '📌 ปักหมุด';
+    if (farmSpotLabel) farmSpotLabel.hidden = !spot;
     farmSpotLabel.textContent = spot ? 'จุดที่บันทึก · ' + mapLabel(spot.zone || spot.name) : '';
   }
 
@@ -4197,7 +4205,7 @@ function mountNightCampHelper() {
       repairAtSelect.disabled = travelHealAtSelect.disabled = hpPotionSelect.disabled =
       spPotionSelect.disabled = autoRestToggle.disabled = lowWarpToggle.disabled = lowWarpAtSelect.disabled = true;
     restockToggle.disabled = restockEdit.disabled = autoRestartToggle.disabled = true;
-    saveFarmSpotButton.disabled = clearFarmSpotButton.disabled = true;
+    if (toggleFarmSpotButton) toggleFarmSpotButton.disabled = true;
     setMapMenu(false);
     const { signal } = controller;
     let outcome;
@@ -4254,7 +4262,7 @@ function mountNightCampHelper() {
         spPotionSelect.disabled = autoRestToggle.disabled = lowWarpToggle.disabled = false;
       lowWarpAtSelect.disabled = !lowWarpEnabled;
       restockToggle.disabled = restockEdit.disabled = autoRestartToggle.disabled = false;
-      saveFarmSpotButton.disabled = clearFarmSpotButton.disabled = false;
+      if (toggleFarmSpotButton) toggleFarmSpotButton.disabled = false;
       if (farmDestination) {
         const stoppedByHelper = !signal.aborted || Boolean(licenseStop);
         const stopMessage = stoppedByHelper ? 'บอทหยุดเอง · ' + outcome
