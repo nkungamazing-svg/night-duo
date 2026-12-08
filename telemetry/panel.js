@@ -386,9 +386,10 @@ function alertPie(sources) {
   return `<div class="alert-death-pie" style="background:conic-gradient(${stops})" role="img" aria-label="สัดส่วนแหล่งดาเมจที่ทำให้ตาย"></div>
     <div class="alert-death-legend">${rows.map((x, i) => `<span><i style="background:${colors[i % colors.length]}"></i>${monImg(x.mobType)}${esc(x.name)}${x.mobLv ? ` <small class="muted">Lv${x.mobLv}</small>` : ''}${x.element ? ` <small class="muted">${esc(x.element)}</small>` : ''}${x.skill && x.skill !== 'โจมตีปกติ' ? ` · ${esc(x.skill)}` : ''}${x.crits ? ` <small class="muted">${x.crits} crit</small>` : ''} <b>${x.pct.toFixed(0)}%</b><em>${fmtNum(x.dmg)}</em></span>`).join('')}</div>`;
 }
-function renderAlerts(s) {
-  const ab = $('alertsBar');
-  if (!ab) return;
+function renderAlerts(s) {
+  const ab = $('alertsBar');
+  // แจ้งเตือนถูกย้ายไปที่โปรแกรม (notifyUser) — ไม่แสดง UI ในแผงแล้ว
+  // แต่ยังประเมิน alerts และส่งไป main process ผ่าน alertBridge
   const h = s.hero || {};
   const k = s.kpis || {};
   const now = Date.now();
@@ -459,19 +460,21 @@ function renderAlerts(s) {
     if (notifyKeys.has(a.key) && !state.alertActive.has(a.key)) alertBridge(a.key, a.title || 'แจ้งเตือน NightCamp', `${who}\n${a.discord || a.text || ''}`);
   }
   state.alertActive = activeKeys;
-  updateAlertBadge(alerts.length);
-
-  if (!alerts.length) {
-    ab.classList.add('hidden');
-    ab.innerHTML = '';
-    $('alertsEmpty')?.classList.remove('hidden');
-    return;
-  }
-  ab.classList.remove('hidden');
-  $('alertsEmpty')?.classList.add('hidden');
-  ab.classList.toggle('is-flashing', !!state.alertSettings.flash && alerts.some((a) => notifyKeys.has(a.key)));
-  const toggle = (key, label, on) => `<button type="button" class="alert-toggle${on ? ' is-on' : ''}" data-alert-toggle="${key}" aria-pressed="${on}">${esc(label)}: ${on ? 'เปิด' : 'ปิด'}</button>`;
-  ab.innerHTML = `<div class="alerts-head"><span class="alerts-title">⚠ แจ้งเตือน</span><div class="alert-controls">${toggle('flash', 'กระพริบ', state.alertSettings.flash)}${toggle('discord', 'Discord', state.alertSettings.discord)}</div></div>
+    updateAlertBadge(alerts.length);
+
+  // UI rendering — only if alertsBar element exists (moved to program notifications)
+  if (ab) {
+    if (!alerts.length) {
+      ab.classList.add('hidden');
+      ab.innerHTML = '';
+      $('alertsEmpty')?.classList.remove('hidden');
+      return;
+    }
+    ab.classList.remove('hidden');
+    $('alertsEmpty')?.classList.add('hidden');
+    ab.classList.toggle('is-flashing', !!state.alertSettings.flash && alerts.some((a) => notifyKeys.has(a.key)));
+    const toggle = (key, label, on) => `<button type="button" class="alert-toggle${on ? ' is-on' : ''}" data-alert-toggle="${key}" aria-pressed="${on}">${esc(label)}: ${on ? 'เปิด' : 'ปิด'}</button>`;
+    ab.innerHTML = `<div class="alerts-head"><span class="alerts-title">⚠ แจ้งเตือน</span><div class="alert-controls">${toggle('flash', 'กระพริบ', state.alertSettings.flash)}${toggle('discord', 'Discord', state.alertSettings.discord)}</div></div>
     <div class="alerts-list">${alerts.map((a) => {
       if (a.key === 'death') {
                 const d = state.deathAlert || {};
@@ -494,9 +497,10 @@ function renderAlerts(s) {
         </div>`;
       }
       return `<span class="badge ${a.cls}">${esc(a.icon || '')} ${esc(a.text)}</span>`;
-    }).join('')}</div>`;
-}
-
+        }).join('')}</div>`;
+  }
+}
+
 const ALERT_INFO = [
   { icon: '⚖', key: 'weight', name: 'น้ำหนักเกิน', cond: (t) => `≥ ${t.weightPct}%` },
   { icon: '🔧', key: 'dur', name: 'ความทนทานต่ำ', cond: (t) => `≤ ${t.durPct}%` },
