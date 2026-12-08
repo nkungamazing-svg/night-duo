@@ -314,8 +314,8 @@ function mountNightCampHelper() {
       .potion-row select { min-height: 30px; font-size: 11.5px; }
       /* more visible checkboxes */
       .settings input[type="checkbox"] { width: 18px; height: 18px; margin: 0 4px 0 0; accent-color: #4fb58a; cursor: pointer; vertical-align: -3px; }
-      .settings label:has(input[type="checkbox"]) { padding: 4px 6px; border-radius: 6px; background: rgba(30,45,68,0.5); border: 1px solid #2d3f5a; margin-top: 4px; }
-      .settings label:has(input[type="checkbox"]):hover { background: rgba(38,58,86,0.7); border-color: #4a658c; }
+      .settings label.cb-row { padding: 4px 6px; border-radius: 6px; background: rgba(30,45,68,0.5); border: 1px solid #2d3f5a; margin-top: 4px; display: flex; align-items: center; gap: 4px; }
+      .settings label.cb-row:hover { background: rgba(38,58,86,0.7); border-color: #4a658c; }
       .check-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 4px 0; }
       .check-grid label { margin-top: 0; }
       .map-picker-btn, .save-spot-btn { width: auto !important; min-height: 30px; padding: 4px 8px; font-size: 11.5px; font-weight: 600; border-radius: 6px; cursor: pointer; white-space: nowrap; flex: none; }
@@ -434,7 +434,6 @@ function mountNightCampHelper() {
       <span class="section-title">🗺️ แผนที่ & การตั้งค่าฟาร์ม</span>
       <section data-farm-settings>
         <span class="map-caption">แผนที่ฟาร์ม</span>
-        <button type="button" data-map-picker aria-expanded="false" aria-controls="nightcamp-map-picker"></button>
         <div id="nightcamp-map-picker" class="map-picker-menu" data-map-menu hidden>
           <input type="search" data-map-search aria-label="ค้นหาแผนที่ฟาร์ม" aria-controls="nightcamp-map-results"
             placeholder="พิมพ์ชื่อแมพ…" autocomplete="off" spellcheck="false">
@@ -460,21 +459,21 @@ function mountNightCampHelper() {
            <button type="button" data-clear-farm-spot hidden>ลบจุด</button>
          </div>
          <small data-farm-spot-label hidden></small>
-        <label title="ใช้เหรียญตามราคาที่เกมแสดง ถ้าวาร์ปไม่ได้จะเดิน"><input type="checkbox" data-farm-warp> วาร์ปไปแมพฟาร์มเมื่อทำได้</label>
+        <label class="cb-row" title="ใช้เหรียญตามราคาที่เกมแสดง ถ้าวาร์ปไม่ได้จะเดิน"><input type="checkbox" data-farm-warp> วาร์ปไปแมพฟาร์มเมื่อทำได้</label>
         <div class="potion-row">
           <label>ยาแดง HP <select data-hp-potion>${ratioOptions(1)}</select></label>
           <label>ยาฟ้า SP <select data-sp-potion>${ratioOptions(1)}</select></label>
         </div>
         <div class="check-grid">
-          <label><input type="checkbox" data-auto-rest> นั่งพักเมื่อยาหมด</label>
+          <label class="cb-row"><input type="checkbox" data-auto-rest> นั่งพักเมื่อยาหมด</label>
           <label><input type="checkbox" data-auto-restart> เริ่มใหม่เมื่อหยุด</label>
         </div>
-        <label><input type="checkbox" data-sell> ขายวัสดุเมื่อกระเป๋าถึง <select data-sell-at>${sellAtOptions}</select></label>
-        <label><input type="checkbox" data-auto-repair> ซ่อมเมื่ออาวุธเหลือ <select data-repair-at>${repairAtOptions}</select></label>
-        <label><input type="checkbox" data-travel-heal> ยาแดงระหว่างทางเมื่อ HP <select data-travel-heal-at>${travelHealAtOptions}</select></label>
+        <label class="cb-row"><input type="checkbox" data-sell> ขายวัสดุเมื่อกระเป๋าถึง <select data-sell-at>${sellAtOptions}</select></label>
+        <label class="cb-row"><input type="checkbox" data-auto-repair> ซ่อมเมื่ออาวุธเหลือ <select data-repair-at>${repairAtOptions}</select></label>
+        <label class="cb-row"><input type="checkbox" data-travel-heal> ยาแดงระหว่างทางเมื่อ HP <select data-travel-heal-at>${travelHealAtOptions}</select></label>
         <div class="check-grid">
-          <label><input type="checkbox" data-low-warp> วาร์ปกลับ HP <select data-low-warp-at>${lowWarpAtOptions}</select></label>
-          <label class="restock-toggle"><input type="checkbox" data-restock> เติมยาอัตโนมัติ</label>
+          <label class="cb-row"><input type="checkbox" data-low-warp> วาร์ปกลับ HP <select data-low-warp-at>${lowWarpAtOptions}</select></label>
+          <label class="cb-row restock-toggle"><input type="checkbox" data-restock> เติมยาอัตโนมัติ</label>
         </div>
         <div class="utility-row">
           <button type="button" data-restock-edit class="restock-edit" hidden>ตั้งค่าเติมยา</button>
@@ -490,8 +489,8 @@ function mountNightCampHelper() {
           </div>
         </div>
         <label>จุดขุด <select data-mine-map></select></label>
-        <label><input type="checkbox" data-warp> ใช้วาร์ปด้วยเหรียญเกม</label>
-        <label><input type="checkbox" data-hop> เปลี่ยนแชนแนลเมื่อหาแร่ไม่เจอ</label>
+        <label class="cb-row"><input type="checkbox" data-warp> ใช้วาร์ปด้วยเหรียญเกม</label>
+        <label class="cb-row"><input type="checkbox" data-hop> เปลี่ยนแชนแนลเมื่อหาแร่ไม่เจอ</label>
         <label>เมื่อกระเป๋าถึง 70%
           <select data-mine-materials>
             <option value="keep">เก็บวัสดุไว้</option>
