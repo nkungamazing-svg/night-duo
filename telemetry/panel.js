@@ -66,8 +66,23 @@ function jobName(h) {
 function skillMeta(id) {
   return SKILLS[id] || null;
 }
-const SPECIAL_SKILL_NAMES = { __basic__: 'ตีปกติ', __rune_shared__: 'รูนรวม', bl_wildfire: 'รูนไฟลาม', bl_arc: 'รูนสายฟ้าลูกโซ่', burn: 'เผา (Burn)', poison: 'พิษ (Poison)', rp_bleed: 'เลือดไหล (Reaper)', as_bleed: 'เลือดไหล (Assassin)', bl_venom: 'รูนพิษสะสม (Venom)', bl_art_fire: 'Card Fire', wp_bolt: 'ฟ้าผ่า (อาวุธ)', reaction_overload: 'โอเวอร์โหลด (ปฏิกิริยา)', poisonfire: 'พิษลุกไหม้ (ปฏิกิริยา)' };
-const SPECIAL_SKILL_ICONS = { __basic__: 'assets/basic-attack.webp', burn: 'assets/status-burn.webp', poison: 'assets/status-poison.webp', rp_bleed: 'assets/status-bleed.webp', as_bleed: 'assets/status-bleed.webp', bl_venom: 'assets/status-poison.webp' };
+const SPECIAL_SKILL_NAMES = { __basic__: 'ตีปกติ', __rune_shared__: 'รูนรวม', bl_wildfire: 'รูนไฟลาม', bl_arc: 'รูนสายฟ้าลูกโซ่', burn: 'เผา (Burn)', poison: 'พิษ (Poison)', rp_bleed: 'เลือดไหล (Reaper)', as_bleed: 'เลือดไหล (Assassin)', bl_venom: 'รูนพิษสะสม (Venom)', bl_art_fire: 'Card Fire', wp_bolt: 'ฟ้าผ่า (อาวุธ)', wp_leech: 'ดูดเลือด (อาวุธ)', wp_wind: 'ใบมีดลม (อาวุธ)', wp_spore: 'สปอร์พิษ (อาวุธ)', wp_bats: 'ฝูงค้างคาว (อาวุธ)', wp_holy: 'แสงศักดิ์สิทธิ์ (อาวุธ)', wp_ice: 'หนามน้ำแข็ง (อาวุธ)', wp_pillar: 'เสาเพลิง (อาวุธ)', wp_fireball: 'ลูกไฟ (อาวุธ)', wp_meteor: 'อุกกาบาต (อาวุธ)', wp_breath: 'ลมหายใจมังกร (อาวุธ)', wp_crescent: 'คลื่นเสี้ยวจันทร์ (อาวุธ)', wp_helper: 'ผู้ช่วย (อาวุธ)', reaction_overload: 'โอเวอร์โหลด (ปฏิกิริยา)', poisonfire: 'พิษลุกไหม้ (ปฏิกิริยา)' };
+const SPECIAL_SKILL_ICONS = { __basic__: 'assets/basic-attack.webp', burn: 'assets/status-burn.webp', poison: 'assets/status-poison.webp', rp_bleed: 'assets/status-bleed.webp', as_bleed: 'assets/status-bleed.webp', bl_venom: 'assets/status-poison.webp', wp_leech: 'assets/status-bleed.webp' };
+// สกิลที่ออกจากอาวุธ (wp_*) — ใช้ไอคอนสกิลในเกมถ้ามี ไม่งั้นใช้ไอคอนธาตุ
+const WP_SKILL_ICONS = {
+  wp_wind: { icon: 'sk_gale' },
+  wp_bolt: { icon: 'sk_thunder' },
+  wp_spore: { icon: 'sk_venomdust' },
+  wp_bats: { el: 'shadow' },
+  wp_holy: { icon: 'sk_holylight' },
+  wp_ice: { icon: 'sk_frostdiver' },
+  wp_pillar: { icon: 'sk_mg_firewall' },
+  wp_fireball: { icon: 'sk_fireball' },
+  wp_meteor: { icon: 'sk_meteor' },
+  wp_breath: { icon: 'sk_dk_breath' },
+  wp_crescent: { el: 'neutral' },
+  wp_helper: { el: 'holy' },
+};
 const ELEMENT_ICON_IDS = new Set(['neutral', 'fire', 'water', 'wind', 'earth', 'holy', 'shadow', 'poison', 'ghost']);
 function elementIcon(el, size = 22) {
   const key = ELEMENT_ICON_IDS.has(el) ? el : 'neutral';
@@ -166,18 +181,25 @@ function skillIcon(sk, size = 38) {
   if (special) {
     return `<img class="game-icon game-icon--img" src="${special}" width="${size}" height="${size}" alt="" aria-hidden="true" draggable="false">`;
   }
+  const wp = id ? WP_SKILL_ICONS[id] : null;
+  if (wp) return wp.icon ? atlasIcon(SKILL_ATLAS, wp.icon, size) : elementIcon(wp.el, size);
   if (id === 'reaction' || id === 'rx' || reactionKey(id)) return reactionIcon(id, size);
   const dm = id ? DOT_META[id] : null;
   if (dm) return statusIcon(id, size) || elementIcon(dm.element, size);
   const m = skillMeta(id);
   if (m?.icon) return atlasIcon(SKILL_ATLAS, m.icon, size);
+  // สกิลลูกของรูน (bl_<kind>) — ใช้ไอคอนรูนของ kind นั้นจาก MAT_ATLAS
+  if (id && id.startsWith('bl_')) {
+    const runeKey = `bl_rune_${id.slice(3)}_1`;
+    if (MAT_ATLAS.index[runeKey] != null) return atlasIcon(MAT_ATLAS, runeKey, size);
+  }
   // skill id พิเศษที่ไม่อยู่ใน atlas — ใช้ combo element icon (เหมือนหน้าตรวจการต่อสู้)
   if (id === 'bl_wildfire') return comboElementIcon(['fire','poison'], size);
   if (id === 'bl_arc') return comboElementIcon(['fire','wind'], size);
   if (id === 'reaction_overload') return comboElementIcon(['fire','holy'], size);
   if (id === 'poisonfire') return comboElementIcon(['fire','poison'], size);
-  // bl_art_fire / wp_bolt — ไอคอนธาตุไฟ (card fire / weapon bolt)
-  if (id === 'bl_art_fire' || id === 'wp_bolt') return elementIcon('fire', size);
+  // bl_art_fire — ไอคอนธาตุไฟ (card fire)
+  if (id === 'bl_art_fire') return elementIcon('fire', size);
   // id ที่ไม่อยู่ใน ELEMENT_META — ใช้ไอคอนธาตุ default neutral
   const skEl = id && ELEMENT_META[id] ? id : null;
   return elementIcon(sk?.element || skEl, size);
@@ -1177,7 +1199,7 @@ function renderOverview() {
     { t: 'DPS เฉลี่ยทั้งรอบ', m: `${fmtNum(k.dpsTotal)}`, s: `5 วิ: ${fmtNum(k.dps5)} · สูงสุด: ${fmtNum(k.peakDps5)}`, cls: 'cyan' },
     { t: 'อัตราคริติคอล', m: `${(k.critRate ?? 0).toFixed(1)}%`, s: `สัดส่วนคริ: ${(k.critShare ?? 0).toFixed(0)}% · ${k.totalHits} ครั้ง`, cls: 'gold' },
     { t: 'EXP ฐาน / อาชีพ ต่อนาที', mHtml: `<span class="gold">${esc(fmtNum(k.xpPerMin))}</span> <span class="muted">/</span> <span class="green">${esc(fmtNum(k.jobXpPerMin))}</span>`, s: `ฐาน ${k.baseMaxed ? 'MAX' : fmtEtaSec(k.xpEtaSec)} · อาชีพ ${k.jobMaxed ? 'MAX' : fmtEtaSec(k.jobXpEtaSec)}`, cls: '' },
-    { t: 'ฆ่ามอน & ดาเมจรวม', m: `${(k.killsPerMin ?? 0).toFixed(1)}/นาที`, s: `${k.kills} ตัว · ${fmtNum(k.totalDmgDealt)} ดาเมจ`, cls: '' },
+    { t: 'ฆ่ามอน & ดาเมจรวม (5 นาทีล่าสุด)', m: `${(k.killsPerMin ?? 0).toFixed(1)}/นาที`, s: `${k.kills} ตัว · ${fmtNum(k.totalDmgDealt)} ดาเมจ`, cls: '' },
     { t: 'ดาเมจที่ได้รับ', m: `${fmtNum(k.dtpsTotal)}/วิ`, s: `ฮีล: ${fmtNum(k.hps60)}/วิ · หลบ ${(k.dodgeRate ?? 0).toFixed(0)}%`, cls: 'red' },
     { t: 'กำไรสุทธิ / ชม.', m: `${ec.netProfitPerHr >= 0 ? '+' : ''}${fmtNum(ec.netProfitPerHr)} เหรียญ`, s: `ค่ายา ${fmtNum(ec.potCostPerHr)}/ชม. · ดาเมจ/ยา ${fmtNum(ec.dpsPerPot)}`, cls: ec.netProfitPerHr >= 0 ? 'green' : 'red' },
   ]
@@ -2555,7 +2577,7 @@ function renderBoss() {
                   <span><em>${fmtNum(r.dps)}</em> DPS</span>
                   <span class="boss-dmg-taken">โดน <b class="red">${fmtNum(r.taken)}</b></span>
                                     <span class="boss-dmg-heal">ฮีลรับ <b class="green">${fmtNum(r.heal)}</b></span>
-                  ${r.healDone > 0 ? `<span class="boss-dmg-healdone">ฮีลให้ <b class="green">${fmtNum(r.healDone)}</b></span>` : ''}
+                  <span class="boss-dmg-healdone">ฮีลให้ <b class="green">${fmtNum(r.healDone || 0)}</b></span>
                   <span>${share.toFixed(1)}%</span>
                 </div>
               </div>`;
@@ -2596,7 +2618,14 @@ function renderBoss() {
         </div>
 
         <div class="boss-dmg-hd">ดาเมจ / โดนโจมตี / ฮีล รายคน <span class="muted">${actorRows.length} คน · ดาเมจ ${fmtNum(totalActorDmg)} · โดน ${fmtNum(totalTaken)} · ฮีล ${fmtNum(totalHeal)}</span></div>
-        <div class="boss-dmg-list">${actorsHtml}</div>
+        <div class="boss-dmg-list">
+          <div class="boss-dmg-row boss-dmg-row--head">
+            <span></span>
+            <div class="boss-dmg-main"></div>
+            <div class="boss-dmg-nums boss-dmg-nums--head"><span>ดาเมจ</span><span>DPS</span><span>โดน</span><span>ฮีลรับ</span><span>ฮีลให้</span><span>%</span></div>
+          </div>
+          ${actorsHtml}
+        </div>
       </div>`;
     })
     .join('');
@@ -2641,8 +2670,8 @@ function renderParty() {
     <div class="mini-box mini-compact"><div class="k">สมาชิก</div><div class="v">${partyMembers.length}</div></div>
     <div class="mini-box mini-compact"><div class="k">ดาเมจรวม</div><div class="v" style="color:var(--cyan,#5fd4ff)">${fmtNum(totDmg)}</div></div>
     <div class="mini-box mini-compact"><div class="k">โดนรวม</div><div class="v" style="color:var(--red,#ff6b6b)">${fmtNum(totTaken)}</div></div>
-    <div class="mini-box mini-compact"><div class="k">ฆ่ามอน/ชม.</div><div class="v" style="color:var(--gold,#ffd166)">${fmtNum(Math.round(killsPerHrParty))}</div></div>
-    <div class="mini-box mini-compact"><div class="k">ฮีล/วิ</div><div class="v" style="color:var(--green,#34d399)">${fmtNum(healPerSecParty)}</div></div>
+    <div class="mini-box mini-compact" title="ผลรวมมอนที่ปาร์ตี้ฆ่า ÷ เวลาที่เก็บมาทั้งหมด"><div class="k">ฆ่ามอน/ชม.</div><div class="v" style="color:var(--gold,#ffd166)">${fmtNum(Math.round(killsPerHrParty))}</div><div class="k-sub">เฉลี่ยทั้งรอบ</div></div>
+    <div class="mini-box mini-compact" title="ผลรวมฮีลที่ปาร์ตี้ทำ ÷ เวลาที่เก็บมาทั้งหมด"><div class="k">ฮีล/วิ</div><div class="v" style="color:var(--green,#34d399)">${fmtNum(healPerSecParty)}</div><div class="k-sub">เฉลี่ยทั้งรอบ</div></div>
   `;
   $('partyContainer').innerHTML = partyMembers.length
     ? `<table class="tbl">

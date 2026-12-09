@@ -207,6 +207,7 @@ html, body {
 }
 .strip-lbl { font-size: 8.5px; color: var(--muted); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .strip-lbl small { font-size: 8.5px; }
+.strip-sub { font-size: 8px; color: var(--muted); white-space: nowrap; opacity: .85; }
 .strip-val {
   font-family: var(--mono);
   font-variant-numeric: tabular-nums;
@@ -927,6 +928,13 @@ html, body { height: 100%; }
   font-size: 8.5px;
   margin-bottom: 0;
 }
+#tab-party .mini-box.mini-compact .k-sub {
+  font-size: 7.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 #tab-party .mini-box.mini-compact .v {
   font-size: 11px;
   margin-top: 0;
@@ -1242,7 +1250,11 @@ html, body { height: 100%; }
 .boss-skill-chip .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .boss-skill-chip b { font-family: var(--mono); font-weight: 700; color: #b9c6d9; }
 .boss-skill-chip .game-icon { flex: none; border-radius: 3px; }
-.boss-dmg-nums { display: flex; align-items: center; gap: 8px; white-space: nowrap; font-size: 9.5px; color: var(--muted); }
+.boss-dmg-nums { display: grid; grid-template-columns: 76px 84px 74px 78px 78px 46px; gap: 6px; align-items: center; justify-items: end; text-align: right; white-space: nowrap; font-size: 9.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.boss-dmg-nums > * { min-width: 0; }
+.boss-dmg-row--head { background: none; border-color: transparent; padding-top: 0; padding-bottom: 2px; }
+.boss-dmg-row--head::before { display: none; }
+.boss-dmg-nums--head { font-size: 9px; font-weight: 700; color: #93a4bd; }
 .boss-dmg-nums b { font-family: var(--mono); font-size: 13px; color: var(--cyan); }
 .boss-dmg-nums em { font-style: normal; color: var(--text); }
 
@@ -1255,7 +1267,9 @@ html, body { height: 100%; }
   .boss-stat:nth-last-child(-n+4) { border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
   .boss-stat:nth-last-child(-n+2) { border-bottom: 0; }
   .boss-dmg-row { grid-template-columns: 18px minmax(0, 1fr); }
-  .boss-dmg-nums { grid-column: 2 / -1; justify-content: flex-end; }
+  .boss-dmg-nums { grid-column: 2 / -1; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; font-size: 9px; }
+  .boss-dmg-nums b { font-size: 11px; }
+  .boss-dmg-row--head { display: none; }
 }
 
 /* ===== Boss race list ===== */

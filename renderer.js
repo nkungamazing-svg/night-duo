@@ -1096,13 +1096,17 @@ function renderWorkspace(workspace) {
   state.workspace = active;
   if (workspace && Array.isArray(workspace.opened)) {
     state.openTools = workspace.opened;
-    // sync renderer-owned tool state from main's open views (wiki/planner/manual)
-    // so the tools tab reflects reality even after async workspace:state
-    state.tools.wiki = workspace.opened.includes('wiki');
-    state.tools.planner = workspace.opened.includes('planner');
-    state.tools.manual = workspace.opened.includes('manual');
-    state.tools.help = workspace.opened.includes('help');
-    state.tools.telemetry = workspace.opened.includes('telemetry');
+    // sync renderer-owned tool state from main so the tools tab reflects reality
+    // "visible" = กำลังแสดงอยู่จริง (ถ้า main ส่งมา) ไม่ใช่แค่มี WebContents ค้างอยู่
+    if (Array.isArray(workspace.visible)) {
+      for (const name of TOOL_KEYS) state.tools[name] = workspace.visible.includes(name);
+    } else {
+      state.tools.wiki = workspace.opened.includes('wiki');
+      state.tools.planner = workspace.opened.includes('planner');
+      state.tools.manual = workspace.opened.includes('manual');
+      state.tools.help = workspace.opened.includes('help');
+      state.tools.telemetry = workspace.opened.includes('telemetry');
+    }
     if (!state.selectedTool && (state.tools.wiki || state.tools.help || state.tools.telemetry)) {
       state.selectedTool = state.tools.wiki ? 'wiki' : (state.tools.help ? 'help' : 'telemetry');
     }
@@ -1270,6 +1274,14 @@ function setToolOpen(name, open, focus = true) {
     state.frontWindow = -1;
   }
   bridge.setToolVisible(name, Boolean(open));
+  // ซ่อนเครื่องมือสุดท้าย = ต้องกลับไปโชว์จอเกม ไม่ให้เหลือจอว่าง
+  if (!open && !Object.values(state.tools).some(Boolean)) {
+    state.workspace = 'games';
+    state.selectedTool = null;
+    if (els.slotsRoot) els.slotsRoot.hidden = false;
+    if (els.toolHost) els.toolHost.hidden = true;
+    bridge.activateWorkspace('games');
+  }
   renderToolWindows();
   updateToolsButton();
   saveUi();

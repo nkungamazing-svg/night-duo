@@ -2998,10 +2998,12 @@ function applyToolBounds() {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   let attachedViewChanged = false;
   for (const [name, entry] of Object.entries(toolViews)) {
-    if (!entry || !entry.view || entry.view.webContents.isDestroyed()) continue;
+    if (!entry) continue;
+    // ห้ามข้าม early เมื่อ webContents ของเนื้อหาถูกปิดไปแล้ว ไม่งั้นแถบหัวจะค้างบนจอ
+    const contentAlive = Boolean(entry.view && !entry.view.webContents.isDestroyed());
     const rect = toolRects[name];
-    const visible = Boolean(visibleTools[name] && rect && rect.width > 40 && rect.height > 40);
-    entry.view.webContents.setBackgroundThrottling(!visible);
+    const visible = Boolean(visibleTools[name] && contentAlive && rect && rect.width > 40 && rect.height > 40);
+    try { if (contentAlive) entry.view.webContents.setBackgroundThrottling(!visible); } catch { /* ignore */ }
     if (visible) {
       scheduleToolIdleClose(name, false);
       entry.view.setBounds({ x: rect.x, y: rect.y, width: rect.width, height: rect.height });
@@ -3014,12 +3016,11 @@ function applyToolBounds() {
         showView(entry.view);
         attachedViewChanged = true;
       }
-    } else if (entry.attached) {
+    } else if (entry.attached || isViewInWindow(entry.view)) {
       if (isViewInWindow(entry.view)) {
         hideView(entry.view);
-      } else {
-        entry.attached = false;
       }
+      entry.attached = isViewInWindow(entry.view);
       attachedViewChanged = true;
       // ซ่อนไว้นาน ๆ = คืนแรม: ปิด WebContents ของวิกิ/บิ้วทิ้ง (ไม่กระทบเกม)
       scheduleToolIdleClose(name, true);
@@ -3037,12 +3038,11 @@ function applyToolBounds() {
         showView(entry.headerView);
         attachedViewChanged = true;
       }
-    } else if (entry.headerAttached) {
+    } else if (entry.headerAttached || isViewInWindow(entry.headerView)) {
       if (isViewInWindow(entry.headerView)) {
         hideView(entry.headerView);
-      } else {
-        entry.headerAttached = false;
       }
+      entry.headerAttached = isViewInWindow(entry.headerView);
       attachedViewChanged = true;
     }
   }
@@ -3059,7 +3059,9 @@ function sendToolsState() {
 function sendWorkspaceState() {
   sendToMain('workspace:state', {
     active: activeWorkspace,
-    opened: Object.keys(toolViews).filter((key) => Boolean(toolViews[key]))
+    opened: Object.keys(toolViews).filter((key) => Boolean(toolViews[key])),
+    // "เปิดอยู่" กับ "แสดงอยู่" คนละอย่าง: view ที่ซ่อนไว้ยังนับว่า opened
+    visible: Object.keys(visibleTools).filter((key) => Boolean(visibleTools[key]))
   });
 }
 
@@ -3067,7 +3069,8 @@ function sendWorkspaceState() {
 // ซ่อน/ปิดเครื่องมือที่ workspace กำลังเปิดอยู่ = ต้องกลับไปโชว์จอเกม
 // ไม่งั้นไม่มี View ไหนถูกแสดงเลย เหลือจอว่างดำ
 function restoreGameWorkspace(tool) {
-  if (activeWorkspace === tool) activateWorkspace('games');
+  const anyToolVisible = Object.keys(visibleTools).some((key) => visibleTools[key]);
+  if (activeWorkspace === tool || !anyToolVisible) activateWorkspace('games');
 }
 
 function closeToolView(tool) {
@@ -3324,10 +3327,7 @@ function activateWorkspace(workspace) {
   }
   applyToolBounds();
   reorderContentViews(lastSlotFocus, frontToolView);
-  sendToMain('workspace:state', {
-    active: activeWorkspace,
-    opened: Object.keys(toolViews).filter((key) => Boolean(toolViews[key]))
-  });
+  sendWorkspaceState();
 }
 
 function createToolView(tool, targetUrl) {

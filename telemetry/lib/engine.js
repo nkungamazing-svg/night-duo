@@ -234,6 +234,7 @@ const WP_SKILL_NAMES = {
   wp_breath: 'ลมหายใจมังกร (อาวุธ)',
   wp_crescent: 'คลื่นเสี้ยวจันทร์ (อาวุธ)',
   wp_helper: 'ผู้ช่วย (อาวุธ)',
+  wp_leech: 'ดูดเลือด (อาวุธ)',
 };
 
 function emptySources() {
