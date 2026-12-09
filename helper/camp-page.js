@@ -18,6 +18,15 @@
     return Number.isFinite(n) ? Math.trunc(n) : 0;
   };
   const toast = () => String(document.querySelector('#toast')?.textContent || '').trim().slice(0, 240);
+  // Durability can be a percent (15), a ratio (0.15) or an object ({ pct: 15 }).
+  const durPct = (value) => {
+    if (value && typeof value === 'object') {
+      value = value.pct ?? value.percent ?? value.cur ?? value.now ?? value.ratio ?? value.value;
+    }
+    const n = Number(value);
+    if (!Number.isFinite(n)) return null;
+    return n > 0 && n < 1 ? Math.round(n * 100) : n;
+  };
 
   function repairRows() {
     try {
@@ -39,7 +48,17 @@
     if (!game || !player) return null;
     const api = nc();
     const dur = player.dur && typeof player.dur === 'object' ? player.dur : {};
-    const values = Object.values(dur).map(Number).filter(Number.isFinite);
+    // เผื่อเกมเก็บความทนไว้เฉพาะในรายการหน้า Repair (DurUI.rows) ไม่ได้อยู่ใน player.dur
+    const rowValues = (() => {
+      try {
+        const list = nc()?.DurUI?.rows?.();
+        return Array.isArray(list) ? list.map((row) => durPct(row?.pct)) : [];
+      } catch {
+        return [];
+      }
+    })();
+    const values = [...Object.values(dur).map(durPct), ...rowValues]
+      .filter((value) => value !== null);
     const shop = api?.Shop || {};
     const durUI = api?.DurUI || {};
     const potions = (shop.POTIONS || []).map((q) => ({

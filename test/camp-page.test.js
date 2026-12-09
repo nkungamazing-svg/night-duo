@@ -8,7 +8,7 @@ const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'helper', 'camp-page.js'), 'utf8');
 
-function loadCampPage({ auto = true, game = true } = {}) {
+function loadCampPage({ auto = true, game = true, dur = null, rows = null } = {}) {
   let handler;
   let result = null;
   const document = {
@@ -37,7 +37,8 @@ function loadCampPage({ auto = true, game = true } = {}) {
     }
   } : null;
   const nc = {};
-  if (game) nc.game = { mapId: 'camp', player: {} };
+  if (game) nc.game = { mapId: 'camp', player: dur ? { dur } : {} };
+  if (rows) nc.DurUI = { rows: () => rows };
   if (autoApi) nc.Auto = autoApi;
   const window = { NC: nc };
   vm.runInNewContext(source, { window, document, CustomEvent, JSON, Number, Math, String, Object, Array });
@@ -69,6 +70,21 @@ test('camp-page auto-lines rejects invalid values without touching AUTO settings
   assert.equal(page.auto.set.spPot, 0.2);
   assert.equal(page.auto.set.rest, false);
   assert.equal(page.auto.saves, 0);
+});
+
+test('camp-page state reads the lowest durability from player.dur', () => {
+  const page = loadCampPage({ dur: { weapon: 15, armor: 80 } });
+  const result = page.send({ action: 'state' });
+  assert.equal(result.ok, true);
+  assert.equal(result.state.repair.minDur, 15);
+});
+
+test('camp-page state reads durability stored as a ratio and in repair rows', () => {
+  const ratioPage = loadCampPage({ dur: { weapon: 0.15 } });
+  assert.equal(ratioPage.send({ action: 'state' }).state.repair.minDur, 15);
+
+  const rowsPage = loadCampPage({ dur: { weapon: 90 }, rows: [{ pct: 18 }, { pct: 64 }] });
+  assert.equal(rowsPage.send({ action: 'state' }).state.repair.minDur, 18);
 });
 
 test('camp-page auto-lines reports unsupported game versions', () => {

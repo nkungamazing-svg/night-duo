@@ -3064,6 +3064,12 @@ function sendWorkspaceState() {
 }
 
 // ปิดหน้าต่างเครื่องมือ (วิกิ/บิ้ว) ที่ไม่ใช้งาน — เป็น WebContents ของแอป ไม่ใช่ของเกม
+// ซ่อน/ปิดเครื่องมือที่ workspace กำลังเปิดอยู่ = ต้องกลับไปโชว์จอเกม
+// ไม่งั้นไม่มี View ไหนถูกแสดงเลย เหลือจอว่างดำ
+function restoreGameWorkspace(tool) {
+  if (activeWorkspace === tool) activateWorkspace('games');
+}
+
 function closeToolView(tool) {
   // telemetry: คง webContents ไว้เบื้องหลังเพื่อให้ alerts ทำงานแม้ panel ถูกปิด
   if (tool === 'telemetry') {
@@ -3084,6 +3090,7 @@ function closeToolView(tool) {
       toolViews.telemetry = entry;
     }
     viewOrderSignature = '';
+    restoreGameWorkspace(tool);
     sendToolsState();
     sendWorkspaceState();
     reorderContentViews();
@@ -3122,6 +3129,7 @@ function closeToolView(tool) {
   }
   toolViews[tool] = null;
   viewOrderSignature = '';
+  restoreGameWorkspace(tool);
   sendToolsState();
   sendWorkspaceState();
   reorderContentViews();
@@ -3151,6 +3159,7 @@ function setToolVisible(tool, visible) {
   }
   visibleTools[tool] = Boolean(visible);
   applyToolBounds();
+  if (!visible) restoreGameWorkspace(tool);
   if (visible) {
     reorderContentViews(lastSlotFocus, frontToolView);
     sendToMain('tool:focus-state', tool);
@@ -5337,14 +5346,17 @@ function registerIpc() {
   });
   ipcMain.on('telemetry:panel:closeWindow', (event) => {
     // ปิดจริง (สำหรับปุ่มปิดใน panel)
-    const allowed = [
-      toolViews.telemetry?.view?.webContents,
-      telemetryPopoutWindow?.webContents
-    ].filter((contents) => contents && !contents.isDestroyed());
-    if (!allowed.some((contents) => contents.id === event.sender.id)) return;
-    if (telemetryPopoutWindow && !telemetryPopoutWindow.isDestroyed()) {
+    const telemetryView = toolViews.telemetry?.view?.webContents;
+    const telemetryViewAllowed = telemetryView && !telemetryView.isDestroyed() && event.sender.id === telemetryView.id;
+    const popoutAllowed = telemetryPopoutWindow && !telemetryPopoutWindow.isDestroyed() && event.sender.id === telemetryPopoutWindow.webContents.id;
+    if (!telemetryViewAllowed && !popoutAllowed) return;
+    if (popoutAllowed) {
       telemetryPopoutWindow._reallyClose = true;
       telemetryPopoutWindow.close();
+      return;
+    }
+    if (telemetryViewAllowed) {
+      closeToolView('telemetry');
     }
   });
 

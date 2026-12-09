@@ -66,8 +66,8 @@ function jobName(h) {
 function skillMeta(id) {
   return SKILLS[id] || null;
 }
-const SPECIAL_SKILL_NAMES = { __basic__: 'ตีปกติ', __rune_shared__: 'รูนรวม' };
-const SPECIAL_SKILL_ICONS = { __basic__: 'assets/basic-attack.webp' };
+const SPECIAL_SKILL_NAMES = { __basic__: 'ตีปกติ', __rune_shared__: 'รูนรวม', bl_wildfire: 'รูนไฟลาม', bl_arc: 'รูนสายฟ้าลูกโซ่', burn: 'เผา (Burn)', poison: 'พิษ (Poison)', rp_bleed: 'เลือดไหล (Reaper)', as_bleed: 'เลือดไหล (Assassin)', bl_venom: 'รูนพิษสะสม (Venom)', bl_art_fire: 'Card Fire', wp_bolt: 'ฟ้าผ่า (อาวุธ)', reaction_overload: 'โอเวอร์โหลด (ปฏิกิริยา)', poisonfire: 'พิษลุกไหม้ (ปฏิกิริยา)' };
+const SPECIAL_SKILL_ICONS = { __basic__: 'assets/basic-attack.webp', burn: 'assets/status-burn.webp', poison: 'assets/status-poison.webp', rp_bleed: 'assets/status-bleed.webp', as_bleed: 'assets/status-bleed.webp', bl_venom: 'assets/status-poison.webp' };
 const ELEMENT_ICON_IDS = new Set(['neutral', 'fire', 'water', 'wind', 'earth', 'holy', 'shadow', 'poison', 'ghost']);
 function elementIcon(el, size = 22) {
   const key = ELEMENT_ICON_IDS.has(el) ? el : 'neutral';
@@ -171,8 +171,16 @@ function skillIcon(sk, size = 38) {
   if (dm) return statusIcon(id, size) || elementIcon(dm.element, size);
   const m = skillMeta(id);
   if (m?.icon) return atlasIcon(SKILL_ATLAS, m.icon, size);
-  // แถวสังเคราะห์ (รูนรวม/ปฏิกิริยา/DoT/การ์ด/อาวุธ) ใช้ไอคอนธาตุจากวิกิแทน ?
-  return elementIcon(sk?.element || (id && ELEMENT_META[id] ? id : null), size);
+  // skill id พิเศษที่ไม่อยู่ใน atlas — ใช้ combo element icon (เหมือนหน้าตรวจการต่อสู้)
+  if (id === 'bl_wildfire') return comboElementIcon(['fire','poison'], size);
+  if (id === 'bl_arc') return comboElementIcon(['fire','wind'], size);
+  if (id === 'reaction_overload') return comboElementIcon(['fire','holy'], size);
+  if (id === 'poisonfire') return comboElementIcon(['fire','poison'], size);
+  // bl_art_fire / wp_bolt — ไอคอนธาตุไฟ (card fire / weapon bolt)
+  if (id === 'bl_art_fire' || id === 'wp_bolt') return elementIcon('fire', size);
+  // id ที่ไม่อยู่ใน ELEMENT_META — ใช้ไอคอนธาตุ default neutral
+  const skEl = id && ELEMENT_META[id] ? id : null;
+  return elementIcon(sk?.element || skEl, size);
 }
 function runeIcon(r, tier = 1, size = 22) {
   const kind = typeof r === 'string' ? r : r?.kind;
@@ -1028,7 +1036,7 @@ function clearDynamicView() {
   $('#alertsBar')?.classList.add('hidden');
   $('alertsEmpty')?.classList.remove('hidden');
   updateAlertBadge(0);
-  for (const id of ['stripDps', 'stripCrit', 'stripBaseXp', 'stripJobXp', 'stripDtps', 'stripNet']) {
+  for (const id of ['stripDps', 'stripKillsHr', 'stripBaseXp', 'stripJobXp', 'stripHps', 'stripNet']) {
     const el = $(id);
     if (el) el.textContent = '—';
   }
@@ -1113,10 +1121,10 @@ function render() {
 
   $('dpsModeBadge').textContent = s.dpsMode === 'active' ? '(ตอนสู้)' : '(ทั้งรอบ)';
   $('stripDps').textContent = `${fmtNum(k.dps5)} / ${fmtNum(k.dpsTotal)}`;
-  $('stripCrit').textContent = `${(k.critRate ?? 0).toFixed(1)}%`;
+  $('stripKillsHr').textContent = `${fmtNum(Math.round((k.killsPerMin ?? 0) * 60))}`;
   $('stripBaseXp').textContent = `${fmtNum(k.xpPerMin)}`;
   $('stripJobXp').textContent = `${fmtNum(k.jobXpPerMin)}`;
-  $('stripDtps').textContent = `${fmtNum(k.dtpsTotal)}`;
+  $('stripHps').textContent = `${fmtNum(k.hps60)}`;
   const net = s.econ.netProfitPerHr;
   $('stripNet').textContent = `${net >= 0 ? '+' : ''}${fmtNum(net)}`;
   $('stripNet').className = 'strip-val ' + (net >= 0 ? 'green' : 'red');
@@ -1876,7 +1884,7 @@ function renderEcon() {
   const errSummary = ex.errors.slice(0, 4).map((e) => `${e.msg}: ${e.count}`).join(' · ');
   $('execContainer').innerHTML = `
     <span>RTT เฉลี่ย/สูงสุด: <b>${s.rtt.avg ?? '—'}/${s.rtt.max ?? '—'} ms</b></span>
-    <span>ร่ายไม่สำเร็จ: <b>${ex.castPush}</b> · ยกเลิก: <b>${ex.castCancel}</b></span>
+    <span>ร่ายไม่สำเร็จ: <b title="บัฟที่ร่ายออกแล้วล้ม">${ex.castPush}</b> · ยกเลิก: <b title="บัฟที่ยกเลิกการร่าย">${ex.castCancel}</b></span>
     ${errSummary ? `<span>ถูกปฏิเสธ: <b>${esc(errSummary)}</b></span>` : ''}
   `;
 }
@@ -2523,11 +2531,11 @@ function renderBoss() {
                 .join('');
               const healSkillEntries = Object.entries(r.healSkills || {}).sort((a, b) => b[1] - a[1]);
               const healSkillTxt = healSkillEntries.length
-                ? healSkillEntries.map(([sid, v]) => `<span class="boss-skill-chip boss-skill-chip--heal" title="${esc(skillName({ id: sid }))} · ${fmtNum(v)}">${skillIcon({ id: sid }, 14)}<b>${fmtNum(v)}</b></span>`).join('')
+                ? healSkillEntries.map(([sid, v]) => `<span class="boss-skill-chip boss-skill-chip--heal" title="${esc(skillName({ id: sid }))} · ${fmtNum(v)}">${skillIcon({ id: sid }, 14)}<b class="skill-tip-num">${fmtNum(v)}</b></span>`).join('')
                 : '';
               const buffSkillEntries = Object.entries(r.buffSkills || {});
               const buffSkillTxt = buffSkillEntries.length
-                ? buffSkillEntries.map(([sid, count]) => `<span class="boss-skill-chip boss-skill-chip--buff" title="${esc(skillName({ id: sid }))} ×${count}">${skillIcon({ id: sid }, 14)}<b>×${count}</b></span>`).join('')
+                ? buffSkillEntries.map(([sid, count]) => `<span class="boss-skill-chip boss-skill-chip--buff" title="${esc(skillName({ id: sid }))} ×${count}">${skillIcon({ id: sid }, 14)}<b class="skill-tip-num">×${count}</b></span>`).join('')
                 : '';
               return `<div class="boss-dmg-row" style="--share:${share.toFixed(1)}%">
                 <span class="boss-rank${i < 3 ? ' r' + (i + 1) : ''}">${i + 1}</span>
@@ -2624,24 +2632,29 @@ function renderParty() {
     const totHeal = partyMembers.reduce((s, m) => s + (m.heal || 0), 0);
   const totHealDone = partyMembers.reduce((s, m) => s + (m.healDone || 0), 0);
      const totDeaths = partyMembers.reduce((s, m) => s + (m.deaths || 0), 0);
+  // ค่าทั้งปาร์ตี้: มอนที่ฆ่าได้ต่อชั่วโมง และฮีลที่ปาร์ตี้ทำได้ต่อวินาที
+  const totKills = partyMembers.reduce((s, m) => s + (m.kills || 0), 0);
+  const elapsedSec = Math.max(1, (s.elapsedMs || 0) / 1000);
+  const killsPerHrParty = totKills / (elapsedSec / 3600);
+  const healPerSecParty = totHealDone / elapsedSec;
    $('partySummaryBox').innerHTML = `
     <div class="mini-box mini-compact"><div class="k">สมาชิก</div><div class="v">${partyMembers.length}</div></div>
     <div class="mini-box mini-compact"><div class="k">ดาเมจรวม</div><div class="v" style="color:var(--cyan,#5fd4ff)">${fmtNum(totDmg)}</div></div>
     <div class="mini-box mini-compact"><div class="k">โดนรวม</div><div class="v" style="color:var(--red,#ff6b6b)">${fmtNum(totTaken)}</div></div>
-    <div class="mini-box mini-compact"><div class="k">ฮีลรับ</div><div class="v" style="color:var(--green,#5fe0a0)">${fmtNum(totHeal)}</div></div>
-    <div class="mini-box mini-compact"><div class="k">ฮีลให้</div><div class="v" style="color:var(--green,#34d399)">${fmtNum(totHealDone)}</div></div>
+    <div class="mini-box mini-compact"><div class="k">ฆ่ามอน/ชม.</div><div class="v" style="color:var(--gold,#ffd166)">${fmtNum(Math.round(killsPerHrParty))}</div></div>
+    <div class="mini-box mini-compact"><div class="k">ฮีล/วิ</div><div class="v" style="color:var(--green,#34d399)">${fmtNum(healPerSecParty)}</div></div>
   `;
   $('partyContainer').innerHTML = partyMembers.length
     ? `<table class="tbl">
-        <thead><tr><th>ตัวละคร</th><th class="num">DMG</th><th class="num">DPS</th><th class="num">%</th><th class="num">โดน</th><th class="num">ฮีลรับ</th><th class="num">ฮีลให้</th><th class="num">ตาย/ฟื้น</th><th class="num">Crit %</th></tr></thead>
+        <thead><tr><th>ตัวละคร</th><th class="num">DMG</th><th class="num">DPS</th><th class="num">%</th><th class="num">โดน</th><th class="num">ฮีลรับ</th><th class="num">ฮีลให้</th><th class="num">Crit %</th></tr></thead>
         <tbody>
           ${partyMembers
             .slice(0, 12)
             .map(
               (a) => `<tr>
               <td>${a.isMe ? '⭐ ' : (a.inParty ? '👥 ' : '')}<b>${esc(a.name)}</b> <span class="muted">${a.lv ? 'Lv' + a.lv : ''}${a.jobLv ? ' · Job ' + a.jobLv : ''}${a.job ? ' · ' + esc(JOBS[a.job] || a.job) : ''}</span>${(() => { const entries = Object.entries(a.topSkills || {}).sort((x, y) => y[1] - x[1]).slice(0, 3); if (!entries.length) return ''; return `<div class="muted" style="font-size:10px;display:flex;flex-direction:column;gap:2px;margin-top:2px">${entries.map(([id, dmg], i) => `<div style="display:flex;align-items:center;gap:4px">${i + 1}. ${skillIcon({ id }, 12)} ${esc(skillName({ id }))} <span style="margin-left:auto">${fmtNum(dmg)}</span></div>`).join('')}</div>`; })()}
-${(() => { const entries = Object.entries(a.healSkills || {}).sort((x, y) => y[1] - x[1]); if (!entries.length) return ''; return `<div class="muted" style="font-size:10px;color:var(--green,#5fe0a0);margin-top:2px">ฮีล: ${entries.map(([id, v]) => `${skillIcon({ id }, 12)} ${fmtNum(v)}`).join(' ')}</div>`; })()}
-${(() => { const entries = Object.entries(a.buffSkills || {}); if (!entries.length) return ''; return `<div class="muted" style="font-size:10px;color:#a78bfa;margin-top:2px">บัพ: ${entries.map(([id, count]) => `${skillIcon({ id }, 12)} ×${count}`).join(' ')}</div>`; })()}
+${(() => { const entries = Object.entries(a.healSkills || {}).sort((x, y) => y[1] - x[1]); if (!entries.length) return ''; return `<div class="muted" style="font-size:10px;color:var(--green,#5fe0a0);margin-top:2px">ฮีล: ${entries.map(([id, v]) => `<span class="skill-tip" title="${esc(skillName({ id }))}">${skillIcon({ id }, 12)} <span class="skill-tip-num">${fmtNum(v)}</span></span>`).join(' ')}</div>`; })()}
+${(() => { const entries = Object.entries(a.buffSkills || {}); if (!entries.length) return ''; return `<div class="muted" style="font-size:10px;color:#a78bfa;margin-top:2px">บัพ: ${entries.map(([id, count]) => `<span class="skill-tip" title="${esc(skillName({ id }))}">${skillIcon({ id }, 12)} <span class="skill-tip-num">×${count}</span></span>`).join(' ')}</div>`; })()}
 ${a.isMe && (s.hero?.runes || []).length ? `<div class="muted" style="font-size:10px;color:#ffd166;margin-top:2px">รูน: ${(s.hero.runes || []).map((r) => `${runeIcon(r, r.tier, 14)} ${esc(runeName(r))}`).join(' ')}</div>` : ''}${(() => { const entries = Object.entries(a.topSkills || {}).sort((x, y) => y[1] - x[1]); const total = a.dmg || 1; const palette = ['#5fd4ff','#ff6b4a','#a855f7','#5fe0a0','#ffd166','#f472b6','#38bdf8','#fb923c']; const sumTop = entries.reduce((s, [, d]) => s + (d || 0), 0);
 const remainder = Math.max(0, total - sumTop);
 const segs = entries.map(([id, dmg], i) => `<div title="${esc(skillName({ id }))} ${fmtNum(dmg)}" style="width:${Math.max(0, (dmg / total) * 100).toFixed(1)}%;background:${palette[i % palette.length]};height:4px"></div>`).join('') + (remainder > 0 ? `<div title="อื่นๆ ${fmtNum(remainder)}" style="width:${Math.max(0, (remainder / total) * 100).toFixed(1)}%;background:rgba(255,255,255,.25);height:4px"></div>` : ''); return `<div style="height:4px;margin-top:3px;border-radius:2px;overflow:hidden;background:rgba(255,255,255,.08)"><div style="display:flex;width:${Math.max(0, Math.min(100, a.sharePct || 0)).toFixed(1)}%;height:100%">${segs}</div></div>`; })()}</td>
@@ -2651,7 +2664,6 @@ const segs = entries.map(([id, dmg], i) => `<div title="${esc(skillName({ id }))
               <td class="num red">${fmtNum(a.taken || 0)}</td>
                             <td class="num green">${fmtNum(a.heal || 0)}</td>
               <td class="num green">${fmtNum(a.healDone || 0)}</td>
-              <td class="num">${a.deaths || 0}/${a.revives || 0}</td>
               <td class="num gold">${(a.critRate || 0).toFixed(0)}%</td>
             </tr>`
             )

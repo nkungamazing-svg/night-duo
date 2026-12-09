@@ -1568,21 +1568,37 @@ html, body { height: 100%; }
 .boss-skill-chip--buff { background: rgba(167, 139, 250, 0.12); border-color: rgba(167, 139, 250, 0.3); }
 
 /* ===== Tabs: always visible, wrap instead of horizontal scroll ===== */
+/* ทุกแท็บเป็นปุ่มกด สีขอบและพื้นหลังช่วยให้เห็นว่ากดได้ */
 .nav-tabs {
   flex-wrap: wrap;
   overflow: visible;
-  gap: 2px;
+  gap: 4px;
   padding: 2px 0 0;
 }
 .nav-tab {
   min-height: 28px;
-  padding: 5px 9px;
-  border-radius: 6px 6px 0 0;
+  padding: 5px 10px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-bottom-color: rgba(148, 163, 184, 0.35);
+  border-radius: 7px;
+  background: rgba(148, 163, 184, 0.08);
+  color: var(--text);
   font-size: 10.5px;
   line-height: 1.2;
 }
-.nav-tab:hover { background: rgba(56, 189, 248, 0.06); }
-.nav-tab.active { background: rgba(56, 189, 248, 0.09); }
+.nav-tab:hover {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #e5f6ff;
+}
+.nav-tab:active { transform: translateY(1px); }
+.nav-tab:focus-visible { outline: 2px solid var(--cyan); outline-offset: 1px; }
+.nav-tab.active {
+  background: rgba(56, 189, 248, 0.24);
+  border-color: var(--cyan);
+  border-bottom-color: var(--cyan);
+  color: #dff4ff;
+}
 .nav-tab-badge {
   display: inline-grid;
   place-items: center;

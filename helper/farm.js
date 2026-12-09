@@ -89,6 +89,7 @@ function mountNightCampHelper() {
   const farmRecoveryDelayMs = 30000;
   const postReviveWarpSettleMs = 1500;
   const helperWarpCooldownMs = 1550; // The game ignores another warp within 1,500 ms.
+  const warpAttemptLimit = 3; // ลองวาร์ปซ้ำได้สูงสุด 3 รอบ ถ้าเกมยังไม่ย้ายแมพ (เซิร์ฟปิงเยอะ) แล้วค่อยเดิน
   const runOnce = action => action();
   const switchToShop = Symbol('switch to shop');
   const licenseLocked = Symbol('license locked');
@@ -1627,9 +1628,12 @@ function mountNightCampHelper() {
 
   function weight() {
     const element = visible('#sq [data-f="wt"]') || visible('[data-f="wt"]') || visible('#wt') || visible('.weight');
-    const match = element?.textContent
-      .replaceAll(',', '').match(/(\d+)\s*\/\s*(\d+)/);
-    return match && Number(match[2]) > 0 ? Number(match[1]) / Number(match[2]) : null;
+    const text = element?.textContent?.replaceAll(',', '') || '';
+    const match = text.match(/(\d+)\s*\/\s*(\d+)/);
+    if (match && Number(match[2]) > 0) return Number(match[1]) / Number(match[2]);
+    // บางหน้าจอเกมแสดงแค่เปอร์เซ็นต์ ไม่มีน้ำหนักเต็ม
+    const percent = text.match(/(\d+(?:\.\d+)?)\s*%/);
+    return percent ? Number(percent[1]) / 100 : null;
   }
 
   function renderFarmHistory() {
@@ -2082,7 +2086,7 @@ function mountNightCampHelper() {
   loadButton.addEventListener('click', loadMaps);
 
   async function waitForPostReviveWarp(signal, revivedAt, onPoll) {
-    const readyAt = Math.max(revivedAt + postReviveWarpSettleMs, lastHelperWarpAt + helperWarpCooldownMs);
+    const readyAt = Math.max((revivedAt ?? 0) + postReviveWarpSettleMs, lastHelperWarpAt + helperWarpCooldownMs);
     const ready = () => performance.now() >= readyAt && farmSpotGame('warp-ready') !== false;
     if (ready()) return;
     say('ฟื้นแล้ว · กำลังรอเกมพร้อมวาร์ป');
@@ -2165,14 +2169,14 @@ function mountNightCampHelper() {
         if (preferWarp && afterRevive && !offer) {
           say(warpButton() ? 'ปุ่มวาร์ปยังใช้งานไม่ได้ · เดินต่อ' : 'ไม่พบปุ่มวาร์ปไป ' + mapLabel(destination) + ' · เดินต่อ');
         }
-        for (let attempt = 0; offer; attempt++) {
-          const departure = { zone: currentZone(), area: mapArea(map) };
+        for (let attempt = 0; offer && attempt < warpAttemptLimit; attempt++) {
+          const departure = { zone: currentZone(), area: mapArea(map), map: farmSpotGame('read')?.map ?? null };
           say('กำลังวาร์ปไป ' + mapLabel(destination) + ' · ' + offer.price.replace(/\s+/g, ' '));
           const watching = afterRevive && farmSpotGame('warp-watch', { map: id }) === true;
           let outcome;
           try {
             pressWarp(signal, offer.button, 'กดวาร์ปไป ' + mapLabel(destination) + ' ไม่ได้');
-            warpPlan.sent = true; // Recovering an unconfirmed route must never resubmit a paid warp.
+            warpPlan.sent = true; // Warp that never moved the character may be tried again below.
             if (watching) farmSpotGame('warp-state'); // Restore the native send function immediately after the click.
             outcome = await confirmFarmWarp(signal, destination, departure, arrived, spot,
               assistBeforeAuto, afterRevive, watching);
@@ -2184,12 +2188,26 @@ function mountNightCampHelper() {
             await dismissFarmMap(signal);
             return;
           }
-          const retry = attempt === 0 && (outcome === 'not-queued' || outcome === 'temporary-refusal');
-          if (retry) {
-            say('เกมยังไม่รับวาร์ป · กำลังรอลองอีกครั้ง');
+          // ตรวจว่าเกมย้ายแมพจริงไหม: ถ้ายังอยู่แมพเดิม (เช่นเซิร์ฟปิงเยอะ) ให้ลองวาร์ปใหม่
+          const liveMap = farmSpotGame('read')?.map ?? null;
+          const sameMap = !liveMap || !departure.map || liveMap === departure.map;
+          if (sameMap && attempt + 1 < warpAttemptLimit) {
+            say('ยังอยู่แมพเดิมหลังวาร์ป · ลองวาร์ปใหม่ ' + (attempt + 1) + '/' + (warpAttemptLimit - 1));
             await waitForPostReviveWarp(signal, warpPlan.revivedAt, assistBeforeAuto);
-          } else if (afterRevive) {
+            map = await openWindow(signal, 'M', mapWindow, assistBeforeAuto);
+            if (arrived(departure)) {
+              await dismissFarmMap(signal);
+              return;
+            }
+            id = await selectMap(signal, map, destination, entry);
+            offer = await readWarpOffer();
+            if (!offer) say('ปุ่มวาร์ปยังใช้งานไม่ได้ · เดินต่อ');
+            continue;
+          }
+          if (afterRevive) {
             say(outcome === 'unconfirmed' ? 'เกมยังไม่ยืนยันว่าถึงแมพหลังวาร์ป · เดินต่อ' : 'เกมไม่รับวาร์ป · เดินต่อ');
+          } else if (attempt > 0) {
+            say('วาร์ปไม่สำเร็จ ' + (attempt + 1) + ' รอบ · เดินไปแทน');
           }
           map = await openWindow(signal, 'M', mapWindow, assistBeforeAuto);
           if (arrived(departure)) {
@@ -2197,7 +2215,7 @@ function mountNightCampHelper() {
             return;
           }
           id = await selectMap(signal, map, destination, entry);
-          offer = retry && await readWarpOffer();
+          offer = null;
         }
         if (afterRevive && mapWindow() !== map) {
           map = await openWindow(signal, 'M', mapWindow, assistBeforeAuto);
@@ -2465,6 +2483,91 @@ function mountNightCampHelper() {
     return 'ถึงร้านลุงโกโก้แล้ว';
   }
 
+  // คลังของ: ปุ่ม "ฝากทั้งหมด" ต้องกดยืนยันอีกกรอบภายใน 1-2 วินาที
+  // หน้าต่างคลังมีแท็บ อุปกรณ์ / วัสดุ / ยา — ฝากวัสดุต้องอยู่แท็บวัสดุ
+  const depositLabel = /^ฝาก(?:วัสดุ)?ทั้งหมด$|^Deposit all$/i;
+  const depositConfirmLabel = /^กดอีกครั้ง|^กดซ้ำ|^Press again/i;
+  const depositTabLabel = /^(?:วัสดุ|คลังวัสดุ|Materials)$/i;
+  // ค้นทั้งร้านและหน้าต่างคลัง เพราะหน้าต่างคลังเปิดพร้อมร้าน
+  const storageRoot = () => visible('#sq [data-sq="store"]') || shopWindow() || visible('#sq');
+  const storageButtons = () => {
+    const root = storageRoot();
+    if (!root) return [];
+    return [...root.querySelectorAll('button, [data-tab]')].filter(button =>
+      button.getClientRects().length && getComputedStyle(button).visibility === 'visible');
+  };
+  const depositPrimary = () => storageButtons().find(button =>
+    !button.disabled && depositLabel.test(button.innerText.trim()) &&
+    !depositConfirmLabel.test(button.innerText)) || null;
+  const depositConfirm = () => storageButtons().find(button =>
+    !button.disabled && depositConfirmLabel.test(button.innerText.trim())) || null;
+  const depositTab = () => storageButtons().find(button =>
+    depositTabLabel.test(button.innerText.trim())) || null;
+
+  async function openStorageWindow(signal, onPoll) {
+    // หน้าต่างคลังเปิดมาพร้อมร้านลุงโกโก้ ไม่ต้องกดเพิ่ม
+    if (depositPrimary()) return true;
+    // เปิดแท็บฝากของในหน้าต่างร้าน ถ้าเกมแยกแท็บไว้
+    const tab = [...document.querySelectorAll('#sq [data-tab]')].find(element =>
+      element.getClientRects().length && (element.dataset.tab === 'store' ||
+        /ฝาก|คลัง|Storage|Stash/i.test(element.innerText || '')));
+    if (tab && !tab.classList.contains('on')) press(signal, tab, 'เปิดแท็บฝากของไม่ได้');
+    if (depositPrimary()) return true;
+    // หาปุ่มเปิดคลังในเกม (ปุ่มข้อความ ไม่อิงคำสั้น ๆ ที่ชนกับ HUD)
+    const open = gameButton(/^(?:ฝากวัสดุทั้งหมด|เปิดคลัง|คลังของ|Storage|Stash|Warehouse)/i,
+      visible('#sq') || document);
+    if (open) press(signal, open, 'เปิดหน้าต่างคลังไม่ได้');
+    try {
+      await waitFor(signal, depositPrimary, 3500, 'ไม่พบปุ่มฝากวัสดุทั้งหมด', 150, false, onPoll);
+      return true;
+    } catch (error) {
+      if (!(error instanceof GameWaitTimeout) || signal.aborted) throw error;
+      return false;
+    }
+  }
+
+  async function depositMaterials(signal, runStep = runOnce, onPoll) {
+    if (!await runStep(() => openStorageWindow(signal, onPoll))) {
+      throw new Error('ไม่พบหน้าต่างคลัง · กรุณาเปิดคลังของเกมก่อน');
+    }
+    const before = weight();
+    say('กำลังฝากวัสดุทั้งหมดเข้าคลัง');
+    // เลือกแท็บวัสดุก่อน ปุ่มฝากจะได้ฝากเฉพาะวัสดุ
+    const tab = depositTab();
+    if (tab && !tab.classList.contains('on')) {
+      press(signal, tab, 'เปิดแท็บวัสดุในคลังไม่ได้');
+      await new Promise(resolve => setTimeout(resolve, 250));
+    }
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const primary = await runStep(() => waitFor(signal, depositPrimary, 4000,
+        'ไม่พบปุ่มฝากทั้งหมดในคลัง', 120, false, onPoll));
+      press(signal, primary, 'กดฝากวัสดุทั้งหมดไม่ได้');
+      // เกมรอการยืนยันแค่ 1-2 วินาที ต้องกดให้ทัน ไม่งั้นปุ่มกลับเป็นปุ่มแรก
+      let confirm;
+      try {
+        confirm = await waitFor(signal, depositConfirm, 1400, 'เกมไม่แสดงปุ่มยืนยันการฝาก', 50, false, onPoll);
+      } catch (error) {
+        if (!(error instanceof GameWaitTimeout) || signal.aborted) throw error;
+        say('ไม่ทันกดยืนยันการฝาก · ลองใหม่ ' + (attempt + 1) + '/3');
+        continue;
+      }
+      press(signal, confirm, 'กดยืนยันการฝากวัสดุไม่ได้');
+      try {
+        await verifyGameAction(signal, runStep, () => {
+          const load = weight();
+          return load !== null && (before === null || load < before);
+        }, 6000, 'น้ำหนักยังไม่ลดหลังฝากวัสดุ', 200, { onPoll });
+        say('ฝากวัสดุเข้าคลังแล้ว');
+        return;
+      } catch (error) {
+        if (!(error instanceof GameWaitTimeout) || signal.aborted) throw error;
+      }
+    }
+    const after = weight();
+    if (before !== null && after !== null && after < before) return;
+    throw new Error('ฝากวัสดุเข้าคลังไม่สำเร็จ · น้ำหนักยังไม่ลด');
+  }
+
   async function sellMaterials(signal, runStep = runOnce, { forPurchase = false, warpBeforeSale = false, onTravelPoll } = {}) {
     say('กำลังไปหาลุงโกโก้');
     dismissFarmReport(signal);
@@ -2519,8 +2622,12 @@ function mountNightCampHelper() {
       const coinsIncreased = !forPurchase || (shopCoins() ?? 0) > coinsBefore;
       return weightDecreased || (buttonDisabled && coinsIncreased);
     }, 30000, 'ยังยืนยันไม่ได้ว่าน้ำหนักลดหลังขาย');
+    // ขายไม่หมดเพราะของที่ขายไม่ได้: ฝากเข้าคลังให้เอง ตอนร้านและคลังยังเปิดอยู่
+    if (weight() >= sellAt) await depositMaterials(signal, runStep, onTravelPoll);
     if (!forPurchase) await dismissSaleWindows(signal);
-    if (weight() >= sellAt) throw new Error(`ขายแล้วแต่น้ำหนักยังถึง ${Math.round(sellAt * 100)}% กรุณาฝากของในคลัง`);
+    if (!forPurchase && weight() >= sellAt) {
+      throw new Error(`ขายแล้วแต่น้ำหนักยังถึง ${Math.round(sellAt * 100)}% กรุณาฝากของในคลัง`);
+    }
   }
 
   async function startFarming(signal, assistBeforeAuto, spot) {
@@ -2639,64 +2746,106 @@ function mountNightCampHelper() {
     }, 1800, 'ไม่พบปุ่มวาร์ปค่ายกลางป่า', 100, false, onPoll);
   }
 
+  // รอคูลดาวน์วาร์ปของเกมก่อนกดใหม่
+  async function waitForWarpCooldown() {
+    const wait = lastHelperWarpAt + helperWarpCooldownMs - performance.now();
+    if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
+  }
+
   async function warpToForestCamp(signal, { stillRequested = () => true, runStep = runOnce, onPoll } = {}) {
-    const warp = await runStep(() => findCampWarp(signal, onPoll));
+    const atCamp = () => forestCampZone.test(currentZone() || '') ||
+      farmSpotGame('read')?.map === 'camp' ||
+      mapMatches(mapArea(mapWindow()), 'Forest Camp');
+    let warp = await runStep(() => findCampWarp(signal, onPoll));
     if (!warp) {
       // Already at Forest Camp: that is a success, not a failed warp.
-      const atCamp = forestCampZone.test(currentZone() || '') || farmSpotGame('read')?.map === 'camp' ||
-        mapMatches(mapArea(mapWindow()), 'Forest Camp');
-      if (atCamp) {
+      if (atCamp()) {
         walkingToDestination = false;
         await dismissFarmMap(signal);
         return true;
       }
       return false;
     }
-    if (warp.disabled || warp.getAttribute('aria-disabled') === 'true') {
-      throw new Error('ปุ่มวาร์ป 20 เหรียญใช้งานไม่ได้');
+    // เซิร์ฟปิงเยอะทำให้กดวาร์ปแล้วไม่ย้ายแมพ: ตรวจแล้วลองใหม่สูงสุด 3 รอบ
+    for (let attempt = 0; warp && attempt < warpAttemptLimit; attempt++) {
+      if (warp.disabled || warp.getAttribute('aria-disabled') === 'true') {
+        throw new Error('ปุ่มวาร์ป 20 เหรียญใช้งานไม่ได้');
+      }
+      if (!stillRequested()) return false;
+      pressWarp(signal, warp, 'กดวาร์ปค่ายกลางป่าไม่ได้');
+      try {
+        await verifyGameAction(signal, runStep, atCamp, 8000, 'ยังยืนยันว่ากลับถึงค่ายไม่ได้', 150, { onPoll });
+        walkingToDestination = false;
+        await dismissFarmMap(signal);
+        return true;
+      } catch (error) {
+        if (signal.aborted || error instanceof CharacterDown || attempt + 1 >= warpAttemptLimit) throw error;
+      }
+      if (atCamp()) {
+        walkingToDestination = false;
+        await dismissFarmMap(signal);
+        return true;
+      }
+      say('ยังไม่วาร์ปถึงค่าย · ลองวาร์ปใหม่ ' + (attempt + 1) + '/' + (warpAttemptLimit - 1));
+      await waitForWarpCooldown();
+      await dismissFarmMap(signal);
+      warp = await runStep(() => findCampWarp(signal, onPoll));
+      if (!warp) {
+        if (atCamp()) {
+          walkingToDestination = false;
+          await dismissFarmMap(signal);
+          return true;
+        }
+        return false;
+      }
     }
-
-    if (!stillRequested()) return false;
-    pressWarp(signal, warp, 'กดวาร์ปค่ายกลางป่าไม่ได้');
-    await verifyGameAction(signal, runStep, () => forestCampZone.test(currentZone() || '') ||
-      farmSpotGame('read')?.map === 'camp' ||
-      mapMatches(mapArea(mapWindow()), 'Forest Camp'), 8000, 'ยังยืนยันว่ากลับถึงค่ายไม่ได้', 150, { onPoll });
     walkingToDestination = false;
     await dismissFarmMap(signal);
     return true;
   }
 
-  function weaponRepairWarning() {
-    // ใช้ค่าความทนจริงจากเกมก่อน (ไม่ต้องเปิดหน้า Repair)
-    const now = performance.now();
-    if (now - repairProbeAt >= 1200) {
-      repairProbeAt = now;
-      const current = campState();
-      repairProbeValue = current && current.repair && Number.isFinite(current.repair.minDur)
-        ? current.repair.minDur <= repairAt : null;
-    }
-    if (repairProbeValue !== null) return repairProbeValue;
-    const worn = [...document.querySelectorAll('[data-durone]')].some(button => {
-      if (!button.getClientRects().length || getComputedStyle(button).visibility !== 'visible') return false;
+  // ความทนต่ำสุดจากแถวในหน้า Repair (ปุ่ม "ซ่อม" ที่มีตัวเลข %)
+  function domDurabilityPercent() {
+    const percents = [...document.querySelectorAll('[data-durone]')].map(button => {
+      if (!button.getClientRects().length || getComputedStyle(button).visibility !== 'visible') return null;
       const row = button.parentElement;
       const percent = [...(row?.querySelectorAll('b') || [])]
         .map(node => Number(node.textContent.trim().replace('%', '')))
         .find(value => Number.isFinite(value));
-      return Number.isFinite(percent) && percent <= repairAt;
-    });
-    if (worn) return true;
+      return Number.isFinite(percent) ? percent : null;
+    }).filter(value => value !== null);
+    return percents.length ? Math.min(...percents) : null;
+  }
+
+  // ความทนต่ำสุดจากข้อความในหน้าต่างซ่อม (เช่น "อาวุธ ทน 15%")
+  function textDurabilityPercent() {
     const durability = /(?:Weapon durability|อาวุธ[\s\t]*ทน(?:ทาน)?|ความทนทาน(?:ของ)?อาวุธ|ทนทาน(?:ของ)?อาวุธ)\s*[:：]?\s*(\d{1,3})\s*%/i;
-    return [...document.querySelectorAll('button')].some(button => {
+    for (const button of document.querySelectorAll('button')) {
       // Thai build labels the button "ซ่อม" / "ซ่อมทั้งหมด".
       if (!ThaiPatterns.repairLabel.test(button.innerText.trim()) ||
-          !button.getClientRects().length || getComputedStyle(button).visibility !== 'visible') return false;
+          !button.getClientRects().length || getComputedStyle(button).visibility !== 'visible') continue;
       let context = button.parentElement;
       for (let depth = 0; context && depth < 4; depth++, context = context.parentElement) {
         const match = (context.innerText || '').match(durability);
-        if (match) return Number(match[1]) <= repairAt;
+        if (match) return Number(match[1]);
       }
-      return false;
-    });
+    }
+    return null;
+  }
+
+  function weaponRepairWarning() {
+    // อ่านทุก 1.2 วินาที กันการกวาด DOM ถี่เกินไประหว่างฟาร์ม
+    const now = performance.now();
+    if (now - repairProbeAt < 1200) return repairProbeValue === true;
+    repairProbeAt = now;
+    // ใช้ค่าความทนจริงจากเกมก่อน (ไม่ต้องเปิดหน้า Repair)
+    const current = campState();
+    let percent = current && current.repair && Number.isFinite(current.repair.minDur)
+      ? current.repair.minDur : null;
+    if (percent === null) percent = domDurabilityPercent();
+    if (percent === null) percent = textDurabilityPercent();
+    repairProbeValue = percent !== null && percent <= repairAt;
+    return repairProbeValue;
   }
 
   const craftControl = selector => {
