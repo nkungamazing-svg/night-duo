@@ -618,8 +618,9 @@ test('per-skill & global 6-source damage breakdown: skill, runeProc, runeMod, ca
   // 2) Card passive attack (bl_art_fire) must be classified as card, NOT runeProc
   eng.recordEvent({ type: 'combat', sourceId: 'hero-1', targetId: 'm1', skillId: 'bl_art_fire', damage: 700, crit: false });
 
-  // 3) Weapon proc attack (wp_bolt) must be classified as gear
+  // 3) Weapon proc attack (wp_bolt / wr_bolt) must be classified as gear
   eng.recordEvent({ type: 'combat', sourceId: 'hero-1', targetId: 'm1', skillId: 'wp_bolt', damage: 600, crit: false });
+  eng.recordEvent({ type: 'combat', sourceId: 'hero-1', targetId: 'm1', skillId: 'wr_bolt', damage: 300, crit: false });
 
   // 4) Pure non-rune DoT (burn)
   eng.recordEvent({ type: 'combat', sourceId: 'hero-1', targetId: 'm1', skillId: 'burn', damage: 180, dot: true });
@@ -650,6 +651,11 @@ test('per-skill & global 6-source damage breakdown: skill, runeProc, runeMod, ca
   assert.equal(wpSkill.sourceCat, 'gear');
   assert.equal(wpSkill.sources.gear, 600);
 
+  const wrSkill = s.skills.find((x) => x.id === 'wr_bolt');
+  assert.ok(wrSkill);
+  assert.equal(wrSkill.sourceCat, 'gear', 'wr_* weapon skills are gear too');
+  assert.equal(wrSkill.sources.gear, 300);
+
   const burnSkill = s.skills.find((x) => x.id === 'burn');
   assert.ok(burnSkill);
   assert.equal(burnSkill.sources.dot, 180);
@@ -660,7 +666,7 @@ test('per-skill & global 6-source damage breakdown: skill, runeProc, runeMod, ca
   assert.equal(g.runeProc, 500);
   assert.equal(g.dot, 180);
   assert.ok(g.cardExact === 700 && g.cardMod > 0);
-  assert.ok(g.gearExact === 600 && g.gearMod > 0);
+  assert.ok(g.gearExact === 900 && g.gearMod > 0);
 });
 
 test('per-DoT separation & empty-skillId DoT inference without dumping into __basic__', () => {
@@ -882,6 +888,9 @@ test('snapshot death transition increments deaths (self + party)', () => {
   // self dies
   snapFrame(eng, clock, { self: { dead: 1 } });
   assert.equal(eng.deaths, 1, 'self death should be counted');
+  // lastDeath ต้องมีเวลาจริงไว้ให้หน้าต่างแจ้งเตือนเช็ค "ตายสด ๆ"
+  assert.ok(eng.lastDeath && Number.isFinite(eng.lastDeath.atMs), 'lastDeath should carry a wall-clock time');
+  assert.ok(Math.abs(Date.now() - eng.lastDeath.atMs) < 60 * 1000, 'lastDeath.atMs should be close to now');
   // still dead -> no double count
   snapFrame(eng, clock, { self: { dead: 1 } });
   assert.equal(eng.deaths, 1, 'no double count while dead');
@@ -891,4 +900,26 @@ test('snapshot death transition increments deaths (self + party)', () => {
   // party member dies
   snapFrame(eng, clock, { players: [{ id: 'ally-2', name: 'พระเพื่อน', job: 'bishop', lv: 34, dead: 1 }] });
   assert.equal(eng.actors['ally-2'].deaths, 1, 'party death should be counted');
+});
+
+test('monster id reused after respawn counts as a new kill', () => {
+  const clock = makeClock();
+  const eng = new TelemetryEngine(clock);
+  seedBaseMeta(eng, clock);
+  snapFrame(eng, clock);
+  eng.recordEvent({ type: 'combat', sourceId: 'hero-1', targetId: 'm1', skillId: 'gale', damage: 100, dead: true });
+  assert.equal(eng.kills, 1, 'first death counts');
+  clock.advance(1000);
+  // Same id comes back alive = the game spawned a new monster in that slot.
+  snapFrame(eng, clock, { monsters: [
+    { id: 'm1', type: 'boar', lv: 36, hp: 1000, maxHp: 1000, dead: 0 },
+    { id: 'm2', type: 'golem', lv: 40, hp: 3000, maxHp: 3000, dead: 0 },
+    { id: 'b1', type: 'bat_king', lv: 45, hp: 50000, maxHp: 50000, dead: 0, boss: true },
+  ] });
+  clock.advance(1000);
+  eng.recordEvent({ type: 'combat', sourceId: 'hero-1', targetId: 'm1', skillId: 'gale', damage: 100, dead: true });
+  assert.equal(eng.kills, 2, 'reused id must count again after respawn');
+  // Duplicate death events for the same spawn stay a single kill.
+  eng.recordEvent({ type: 'combat', sourceId: 'hero-1', targetId: 'm1', skillId: 'gale', damage: 100, dead: true });
+  assert.equal(eng.kills, 2, 'duplicate event for one death is not double counted');
 });

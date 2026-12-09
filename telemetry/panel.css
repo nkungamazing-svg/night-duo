@@ -1272,6 +1272,82 @@ html, body { height: 100%; }
   .boss-dmg-row--head { display: none; }
 }
 
+/* ===== Boss fight: look like the party page ===== */
+#tab-boss .boss-summary {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 10px;
+}
+#tab-boss .mini-box.mini-compact {
+  padding: 4px 6px;
+  min-width: 0;
+  text-align: center;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(71, 85, 105, 0.4);
+  border-radius: 8px;
+}
+#tab-boss .mini-box.mini-compact .k,
+#tab-boss .mini-box.mini-compact .v {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#tab-boss .mini-box.mini-compact .k {
+  font-size: 8.5px;
+  margin-bottom: 0;
+  color: var(--muted);
+}
+#tab-boss .mini-box.mini-compact .v {
+  margin-top: 0;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* rows become flat table rows (party style) */
+#tab-boss .boss-dmg-list {
+  gap: 0;
+  border: 1px solid rgba(71, 85, 105, 0.4);
+  border-radius: 8px;
+  overflow: hidden;
+}
+#tab-boss .boss-dmg-row {
+  border: 0;
+  border-bottom: 1px solid rgba(71, 85, 105, 0.28);
+  border-radius: 0;
+  background: transparent;
+  padding: 6px 8px;
+  transition: background 180ms ease;
+}
+#tab-boss .boss-dmg-row:last-child { border-bottom: 0; }
+#tab-boss .boss-dmg-row:hover { background: rgba(34, 197, 94, 0.06); }
+#tab-boss .boss-dmg-row::before {
+  background: linear-gradient(90deg, rgba(250, 204, 21, 0.1), rgba(250, 204, 21, 0.012) 85%, transparent);
+}
+#tab-boss .boss-dmg-row--head {
+  background: rgba(30, 41, 59, 0.6);
+  border-bottom: 1px solid rgba(71, 85, 105, 0.5);
+}
+#tab-boss .boss-dmg-row--head::before { display: none; }
+#tab-boss .boss-dmg-nums--head {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: #94a3b8;
+}
+
+@media (max-width: 900px) {
+  #tab-boss .boss-card { padding: 8px; }
+  #tab-boss .boss-summary { gap: 3px; }
+  #tab-boss .boss-dmg-row { padding: 5px 6px; }
+}
+@media (max-width: 640px) {
+  #tab-boss .mini-box.mini-compact { padding: 2px 3px; }
+  #tab-boss .mini-box.mini-compact .k { font-size: 7.5px; }
+  #tab-boss .mini-box.mini-compact .v { font-size: 9.5px; }
+}
+
 /* ===== Boss race list ===== */
 .boss-view-tabs { display: flex; gap: 6px; margin-bottom: 10px; }
 .boss-view-tab {
@@ -1505,6 +1581,12 @@ html, body { height: 100%; }
 .boss-race-row.is-link:hover { transform: translateX(1px); }
 .boss-race-row.is-link:focus-visible { outline: 2px solid rgba(250, 204, 21, 0.55); outline-offset: 1px; }
 .boss-head-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex: none; }
+.boss-head-tags { display: flex; align-items: center; gap: 8px; }
+.boss-fight-clock { display: inline-flex; align-items: baseline; gap: 4px; padding: 1px 8px; border-radius: 999px; border: 1px solid rgba(250, 204, 21, 0.28); background: rgba(250, 204, 21, 0.06); }
+.boss-fight-clock .boss-race-clock { font-size: 13px; line-height: 1.2; }
+.boss-head-heal-in { color: #5fe0a0; }
+.boss-head-heal-out { color: #34d399; }
+#tab-boss .boss-dmg-jobs { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .boss-info-btn {
   padding: 3px 8px; border-radius: 6px; cursor: pointer;
   border: 1px solid rgba(250, 204, 21, 0.3); background: rgba(250, 204, 21, 0.07);

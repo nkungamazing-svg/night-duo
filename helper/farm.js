@@ -87,6 +87,9 @@ function mountNightCampHelper() {
   const farmRetryDelayMs = 10000;
   const farmRetryLimit = 3;
   const farmRecoveryDelayMs = 30000;
+  const farmRestartDelayMs = 30000;
+  const farmRestartLimit = 3;
+  const farmRestartResetMs = 10 * 60 * 1000;
   const postReviveWarpSettleMs = 1500;
   const helperWarpCooldownMs = 1550; // The game ignores another warp within 1,500 ms.
   const warpAttemptLimit = 3; // ลองวาร์ปซ้ำได้สูงสุด 3 รอบ ถ้าเกมยังไม่ย้ายแมพ (เซิร์ฟปิงเยอะ) แล้วค่อยเดิน
@@ -97,6 +100,10 @@ function mountNightCampHelper() {
   let runDone;
   let licenseStop;
   let autoHandoff;
+  let restartTimer = null;
+  let restartCount = 0;
+  let runStartedAt = 0;
+  let farmRun = null; // รอบฟาร์มล่าสุด { action, destination } ไว้เริ่มใหม่เมื่อบอทหยุดเอง
   let shopTripPending = false;
   let scanning = false;
   let catalogScan;
@@ -486,7 +493,7 @@ function mountNightCampHelper() {
           </div>
           <div class="check-grid">
             <label class="cb-row"><input type="checkbox" data-auto-rest> นั่งพักเมื่อยาหมด</label>
-            <label class="cb-row"><input type="checkbox" data-auto-restart> เริ่มใหม่เมื่อหยุด</label>
+            <label class="cb-row" title="ถ้าบอทหยุดเองจากข้อผิดพลาด จะเริ่มฟาร์มใหม่อัตโนมัติ สูงสุด 3 ครั้ง"><input type="checkbox" data-auto-restart> เริ่มใหม่เมื่อหยุด</label>
           </div>
           <label class="cb-row"><input type="checkbox" data-travel-heal> ยาแดงระหว่างทาง HP <select data-travel-heal-at>${travelHealAtOptions}</select></label>
           <div class="check-grid">
@@ -1421,6 +1428,18 @@ function mountNightCampHelper() {
     const hiddenArea = departure?.area && mapArea(document.querySelector(mapSelector));
     return Boolean(zone && zone !== departure?.zone && !mapMatches(hiddenArea, departure?.area) &&
       mapMatches(hiddenArea, destination));
+  }
+
+  // ชื่อโซนซ้ำกันได้: แมพฟาร์ม "ป่ารากดำ" มีโซน "ลานกองไฟ" ชื่อเดียวกับค่าย
+  // จึงต้องยืนยันด้วย map ID ของเกมก่อน แล้วค่อยใช้ชื่อโซนเป็นทางสำรอง
+  function atForestCampNow() {
+    const live = farmSpotGame('read');
+    if (live && typeof live.map === 'string') return live.map === 'camp';
+    const state = campState();
+    if (state && state.mapId) return state.mapId === 'camp';
+    const area = mapArea(mapWindow());
+    if (area) return mapMatches(area, 'Forest Camp');
+    return forestCampZone.test(currentZone() || '');
   }
   const autoOn = () => {
     const label = hudAuto()?.querySelector('[data-f="afon"]');
@@ -2455,7 +2474,7 @@ function mountNightCampHelper() {
     try {
       checkAlive();
       dismissFarmReport(signal);
-      if (!forestCampZone.test(currentZone() || '')) {
+      if (!atForestCampNow()) {
         say('กำลังวาร์ปกลับค่าย 20 เหรียญ');
         await warpToForestCamp(signal);
       }
@@ -2568,15 +2587,22 @@ function mountNightCampHelper() {
     throw new Error('ฝากวัสดุเข้าคลังไม่สำเร็จ · น้ำหนักยังไม่ลด');
   }
 
+  // หยุด AUTO ก่อนเข้าหน้าต่างร้าน/ซ่อม: ถ้าเกมไม่รับการกดรอบแรก ให้กดซ้ำทุกรอบ retry
+  async function stopAutoBefore(signal, runStep, error, onTravelPoll) {
+    if (!autoOn()) return;
+    startedAuto = true;
+    await runStep(() => {
+      if (autoOn()) press(signal, hudAuto(), error);
+      return waitFor(signal, () => !autoOn(), 2500, error, 100, false, onTravelPoll);
+    });
+  }
+
   async function sellMaterials(signal, runStep = runOnce, { forPurchase = false, warpBeforeSale = false, onTravelPoll } = {}) {
     say('กำลังไปหาลุงโกโก้');
     dismissFarmReport(signal);
     if (warpBeforeSale) {
-      if (autoOn()) {
-        press(signal, hudAuto(), 'หยุด AUTO เพื่อไปขายไม่ได้');
-        await runStep(() => waitFor(signal, () => !autoOn(), 2500, 'เกมยังไม่หยุด AUTO ก่อนขาย', 100, false, onTravelPoll));
-      }
-      if (!forestCampZone.test(currentZone() || '')) say('กำลังวาร์ปกลับค่าย 20 เหรียญเพื่อขาย');
+      await stopAutoBefore(signal, runStep, 'เกมยังไม่หยุด AUTO ก่อนขาย', onTravelPoll);
+      if (!atForestCampNow()) say('กำลังวาร์ปกลับค่าย 20 เหรียญเพื่อขาย');
       await warpToForestCamp(signal, { runStep, onPoll: onTravelPoll });
       say('กำลังเดินไปร้านลุงโกโก้เพื่อขาย');
     } else if (!forPurchase) {
@@ -2584,7 +2610,7 @@ function mountNightCampHelper() {
       if (heavyWalk) {
         press(signal, heavyWalk, 'เริ่มเดินไปขายไม่ได้');
         walkingToDestination = true;
-        await runStep(() => waitFor(signal, () => shopWindow() || forestCampZone.test(currentZone() || ''),
+        await runStep(() => waitFor(signal, () => shopWindow() || atForestCampNow(),
           180000, 'เดินกลับค่ายไม่สำเร็จ', 650));
       }
     }
@@ -2693,7 +2719,7 @@ function mountNightCampHelper() {
       try {
         await waitFor(signal, () => hudAuto() && currentZone() && weight() !== null,
           3500, 'เกมยังเปลี่ยนพื้นที่อยู่ เปิด AUTO ไม่ได้', 100);
-        if (forestCampZone.test(currentZone()) || weight() >= sellAt || weightPrompt()) return;
+        if (atForestCampNow() || weight() >= sellAt || weightPrompt()) return;
         if (spot && !atSavedFarmSpot(spot)) return;
         await dismissFarmMap(signal);
         if (!autoOn()) await startFarming(signal, undefined, spot);
@@ -2715,7 +2741,7 @@ function mountNightCampHelper() {
         startedAuto = true;
         press(signal, hudAuto(), 'หยุด AUTO ไม่ได้');
       }
-      if (!forestCampZone.test(currentZone() || '')) say(shortage + ' · กำลังวาร์ปกลับค่าย');
+      if (!atForestCampNow()) say(shortage + ' · กำลังวาร์ปกลับค่าย');
       const warped = await warpToForestCamp(signal);
       return shortage + (warped ? ' · วาร์ปถึงค่ายกลางป่าและหยุดแล้ว' : ' · หยุดที่ค่ายกลางป่า');
     } catch (error) {
@@ -2728,7 +2754,7 @@ function mountNightCampHelper() {
   }
 
   async function findCampWarp(signal, onPoll) {
-    if (forestCampZone.test(currentZone() || '')) return false;
+    if (atForestCampNow()) return false;
     onPoll?.();
     if (!mapWindow()) {
       const canvas = visible('canvas#view');
@@ -2753,9 +2779,7 @@ function mountNightCampHelper() {
   }
 
   async function warpToForestCamp(signal, { stillRequested = () => true, runStep = runOnce, onPoll } = {}) {
-    const atCamp = () => forestCampZone.test(currentZone() || '') ||
-      farmSpotGame('read')?.map === 'camp' ||
-      mapMatches(mapArea(mapWindow()), 'Forest Camp');
+    const atCamp = () => atForestCampNow();
     let warp = await runStep(() => findCampWarp(signal, onPoll));
     if (!warp) {
       // Already at Forest Camp: that is a success, not a failed warp.
@@ -2801,6 +2825,7 @@ function mountNightCampHelper() {
     }
     walkingToDestination = false;
     await dismissFarmMap(signal);
+    if (!atCamp()) throw new Error('ยังไม่วาร์ปถึงค่ายกลางป่า · ตรวจแผนที่ในเกม');
     return true;
   }
 
@@ -2846,6 +2871,16 @@ function mountNightCampHelper() {
     if (percent === null) percent = textDurabilityPercent();
     repairProbeValue = percent !== null && percent <= repairAt;
     return repairProbeValue;
+  }
+
+  // ความทนต่ำสุดที่อ่านได้ตอนนี้: จากเกมก่อน แล้วค่อยจากหน้า Repair
+  function repairableDurability() {
+    const state = campState();
+    const fromGame = state && state.repair && Number.isFinite(state.repair.minDur)
+      ? state.repair.minDur : null;
+    if (fromGame !== null) return fromGame;
+    const fromDom = domDurabilityPercent();
+    return fromDom !== null ? fromDom : textDurabilityPercent();
   }
 
   const craftControl = selector => {
@@ -2900,10 +2935,34 @@ function mountNightCampHelper() {
     }
     if (!action.started) return false;
     say('กำลังซ่อม ' + action.n + ' ชิ้น · ' + action.coins + ' เหรียญ');
-    await verifyGameAction(signal, runStep, () => {
+    // เกมอาจส่งผลซ่อมช้า หรือรับการกดครั้งแรกไม่ครบ
+    // ตรวจหลายทาง: ยอดค้างเป็น 0, ความทนเพิ่มขึ้น, หรือปุ่มในหน้า Repair ขึ้นว่าซ่อมครบแล้ว
+    const beforeDur = repairableDurability();
+    const repaired = () => {
       const state = campState();
-      return state && state.repair && state.repair.quote && state.repair.quote.n === 0;
-    }, 10000, 'ยังยืนยันว่าซ่อมครบไม่ได้ · ตรวจหน้า Repair', 250, { protectFromDeath: true });
+      if (!state || !state.repair) return false;
+      if (state.repair.quote && state.repair.quote.n === 0) return true;
+      const after = repairableDurability();
+      if (beforeDur !== null && after !== null && after > beforeDur) return true;
+      return nothingToRepair(repairAll()) === true;
+    };
+    let lastError = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (attempt) {
+        const again = campBridge({ action: 'repair' });
+        if (again && again.ok && again.started) say('กดซ่อมซ้ำ · ยังเหลือ ' + again.n + ' ชิ้น');
+      }
+      try {
+        await verifyGameAction(signal, runStep, repaired, 12000,
+          'ยังยืนยันว่าซ่อมครบไม่ได้ · ตรวจหน้า Repair', 250, { protectFromDeath: true });
+        lastError = null;
+        break;
+      } catch (error) {
+        if (signal.aborted || !(error instanceof GameWaitTimeout)) throw error;
+        lastError = error;
+      }
+    }
+    if (lastError) throw lastError;
     resetRepairProbe();
     say('ซ่อมอุปกรณ์แล้ว');
     return true;
@@ -2911,11 +2970,7 @@ function mountNightCampHelper() {
 
   async function repairAtCamp(signal, runStep) {
     checkAlive();
-    if (autoOn()) {
-      startedAuto = true;
-      press(signal, hudAuto(), 'หยุด AUTO เพื่อไปซ่อมไม่ได้');
-      await runStep(() => waitFor(signal, () => !autoOn(), 2500, 'เกมยังไม่หยุด AUTO ก่อนกลับค่าย', 100));
-    }
+    await stopAutoBefore(signal, runStep, 'เกมยังไม่หยุด AUTO ก่อนซ่อม');
     dismissFarmReport(signal);
     say('กำลังกลับค่ายกลางป่าเพื่อซ่อมอุปกรณ์');
     await warpToForestCamp(signal, { runStep });
@@ -2924,7 +2979,15 @@ function mountNightCampHelper() {
       if (canvas) await nightCampMining.holdKeys(canvas, ['a'], 55, signal);
       walkingToDestination = false;
     }
-    if (await repairViaCampBridge(signal, runStep)) {
+    let bridgeRepaired = false;
+    try {
+      bridgeRepaired = await repairViaCampBridge(signal, runStep);
+    } catch (error) {
+      if (signal.aborted || !(error instanceof GameWaitTimeout)) throw error;
+      // คำสั่งซ่อมตรงยืนยันผลไม่ได้: ลองทางหน้า Repair ก่อน ไม่หยุดบอททั้งรอบ
+      say(error.message + ' · ลองซ่อมผ่านหน้า Repair');
+    }
+    if (bridgeRepaired) {
       await runStep(() => dismissRepairWindow(signal));
       return;
     }
@@ -3467,10 +3530,7 @@ function mountNightCampHelper() {
     dismissFarmReport(signal);
     say('กำลังวาร์ปกลับค่าย 20 เหรียญเพื่อซื้อยา');
     await warpToForestCamp(signal, { runStep });
-    if (autoOn()) {
-      press(signal, hudAuto(), 'ปิด AUTO ในค่ายไม่ได้');
-      await runStep(() => waitFor(signal, () => !autoOn(), 2500, 'เกมยังไม่หยุด AUTO ก่อนซื้อยา', 100));
-    }
+    await stopAutoBefore(signal, runStep, 'เกมยังไม่หยุด AUTO ก่อนซื้อยา');
     const bridgeReady = campState();
     if (bridgeReady && bridgeReady.shop && bridgeReady.shop.api) {
       if (shouldSell) {
@@ -4354,12 +4414,18 @@ function mountNightCampHelper() {
   });
 
   function startHelper(action, farmDestination) {
+    if (restartTimer) {
+      clearTimeout(restartTimer);
+      restartTimer = null;
+    }
     const controller = new AbortController();
     run = controller;
     summary.classList.add('is-running');
     summary.title = 'MR.Camp · ทำงานอยู่ — คลิกเพื่อเปิด · ลากเพื่อย้าย';
     licenseStop = null;
     trackingFarm = Boolean(farmDestination);
+    runStartedAt = performance.now();
+    farmRun = farmDestination ? { action, destination: farmDestination } : null;
     document.documentElement.classList.remove('nightcamp-helper-off');
     if (trackingFarm) say('เริ่มฟาร์ม · ' + farmDestination);
     applyAutoPotionLines();
@@ -4383,9 +4449,11 @@ function mountNightCampHelper() {
     setMapMenu(false);
     const { signal } = controller;
     let outcome;
+    let failed = false;
     try {
       outcome = await action(signal);
     } catch (error) {
+      failed = !signal.aborted;
       outcome = signal.aborted ? 'หยุดแล้ว' : error?.message || 'เกิดข้อผิดพลาดระหว่างทำงาน';
     } finally {
       trackingFarm = false;
@@ -4443,8 +4511,32 @@ function mountNightCampHelper() {
           : changingToShop ? 'หยุดฟาร์มเพื่อไปร้าน' : 'กดหยุดฟาร์ม · ' + status.textContent;
         recordFarmEvent(stopMessage);
         if (stoppedByHelper && !userStopped && stopVoiceToggle.checked) void playStopVoice();
+        scheduleFarmRestart({ failed, aborted: signal.aborted, stoppedByHelper, userStopped });
       }
     }
+  }
+
+  // เริ่มใหม่เมื่อหยุด: เริ่มรอบฟาร์มอีกครั้งเมื่อบอทหยุดเองจากข้อผิดพลาด
+  // ไม่เริ่มเมื่อผู้ใช้กดหยุด, สลับโหมด หรือไลเซนส์หลุด
+  function scheduleFarmRestart({ failed, aborted, stoppedByHelper, userStopped }) {
+    if (!failed || aborted || !stoppedByHelper || userStopped) return;
+    if (!autoRestartToggle.checked || !farmRun || restartTimer) return;
+    if (performance.now() - runStartedAt >= farmRestartResetMs) restartCount = 0;
+    if (restartCount >= farmRestartLimit) {
+      restartCount = 0;
+      say('บอทหยุดเอง · เริ่มใหม่อัตโนมัติครบ ' + farmRestartLimit + ' ครั้งแล้ว · รอตรวจด้วยตัวเอง');
+      return;
+    }
+    restartCount += 1;
+    const attempt = restartCount;
+    const plan = farmRun;
+    say('บอทหยุดเอง · เริ่มใหม่ใน ' + (farmRestartDelayMs / 1000) + ' วินาที (' + attempt + '/' + farmRestartLimit + ')');
+    restartTimer = setTimeout(() => {
+      restartTimer = null;
+      if (run || modeSelect.value !== 'farm' || !nightCampLicense.allowed()) return;
+      say('เริ่มฟาร์มใหม่อัตโนมัติ · ลอง ' + attempt + '/' + farmRestartLimit);
+      startHelper(plan.action, plan.destination);
+    }, farmRestartDelayMs);
   }
 
   startButton.addEventListener('click', () => {

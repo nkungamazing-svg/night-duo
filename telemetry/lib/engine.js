@@ -274,7 +274,7 @@ function formatSources(src) {
 function sourceCatOfSkill(skillKey) {
   if (typeof skillKey === 'string') {
     if (skillKey.startsWith('bl_art_')) return 'card';
-    if (skillKey.startsWith('wp_')) return 'gear';
+    if (skillKey.startsWith('wp_') || skillKey.startsWith('wr_')) return 'gear';
     if (skillKey.startsWith('reaction_') || REACTION_META[skillKey]) return 'reaction';
     if (DOT_META[skillKey] && skillKey !== 'bl_venom') return 'dot';
   }
@@ -324,6 +324,8 @@ const MAX_FIRST_HITS = 400;
 const MAX_LAST_HITS = 400;
 const MAX_PENDING_REACTIONS = 16;
 const MAX_COUNTED_KILLS = 500;
+// กันนับการตายเหตุการณ์เดิมซ้ำ — เกมใช้ id มอนซ้ำเมื่อเกิดใหม่ จึงกันแค่ช่วงสั้น ๆ
+const KILL_DEDUPE_MS = 5000;
 const MAX_SEEN_RUNES = 500;
 const MAX_ACTORS = 80;
 const MAX_ERRORS = 50;
@@ -632,7 +634,7 @@ export class TelemetryEngine {
       const isShared = skillKey === '__rune_shared__';
       const skMeta = !isBasic && !isShared ? this.meta.skills[skillKey] : null;
       const isCardArt = typeof skillKey === 'string' && skillKey.startsWith('bl_art_');
-      const isWp = typeof skillKey === 'string' && skillKey.startsWith('wp_');
+      const isWp = typeof skillKey === 'string' && (skillKey.startsWith('wp_') || skillKey.startsWith('wr_'));
       const cardEl = isCardArt ? skillKey.slice(7) : null;
       const rxKey = /^(?:reaction|rx)_(.+)$/.exec(String(skillKey || ''))?.[1] || (REACTION_META[skillKey] ? skillKey : null);
       const rxMeta = rxKey ? REACTION_META[rxKey] : null;
@@ -942,7 +944,7 @@ export class TelemetryEngine {
     // Fallback kill attribution when game doesn't send ev.dead: monster disappeared from alive list
     for (const id of (this._aliveMobIds || new Set())) {
       if (aliveIds.has(id)) continue;
-      if (this._countedKills.has(id)) continue;
+      if (this._killCountedRecently(id, now)) continue;
       const mob = this._monsterMirrors.get(id);
       if (!mob || mob.dummy) continue;
       const fh = this._firstHitByTarget.get(id);
@@ -953,6 +955,8 @@ export class TelemetryEngine {
         act.kills = (act.kills || 0) + 1;
       }
     }
+    // เห็น id เดิมกลับมามีชีวิต = มอนเกิดใหม่ ให้ล้างค่ากันนับซ้ำของ id นั้น
+    for (const id of aliveIds) this._countedKills.delete(id);
     this._aliveMobIds = aliveIds;
     this.mobCount = aliveMobs.length;
     this.mobAvgLv = aliveMobs.length
@@ -1273,7 +1277,7 @@ export class TelemetryEngine {
       // Record kills by party/nearby actors (not just self) so per-member monster counts update
       if (ev.dead && ev.targetId && !targetIsPlayer) {
         const mob = this._monsterMirrors.get(ev.targetId);
-        if (mob && !mob.dummy && !this._countedKills.has(ev.targetId)) {
+        if (mob && !mob.dummy && !this._killCountedRecently(ev.targetId, t)) {
           this._recordKill(ev.targetId, mob.type, t, actor);
           if (actor) {
             const act = this._ensureActor(actor, t);
@@ -1642,7 +1646,7 @@ export class TelemetryEngine {
 
     const rawSkill = ev.skillId || '';
     const isCardArt = rawSkill.startsWith('bl_art_');
-    const isWeaponProc = rawSkill.startsWith('wp_');
+    const isWeaponProc = rawSkill.startsWith('wp_') || rawSkill.startsWith('wr_');
     const isChildRune = !isCardArt && rawSkill.startsWith('bl_');
     const childRuneKind = isChildRune ? (CHILD_SKILL_TO_RUNE[rawSkill] || rawSkill.slice(3)) : null;
     const isDot = !!ev.dot;
@@ -1997,7 +2001,7 @@ export class TelemetryEngine {
         this._recordBossHit(mob, this._heroId, parentSkillKey, dmg, 0, !!ev.dead, t);
       }
     }
-    if (ev.dead && ev.targetId && mob && !mob.dummy && !this._countedKills.has(ev.targetId)) {
+    if (ev.dead && ev.targetId && mob && !mob.dummy && !this._killCountedRecently(ev.targetId, t)) {
       this._recordKill(ev.targetId, mob.type, t, this._heroId);
       const heroAct = this._ensureActor(this._heroId, t);
       heroAct.kills = (heroAct.kills || 0) + 1;
@@ -2086,6 +2090,8 @@ export class TelemetryEngine {
     const top = sources[0] || null;
     this.lastDeath = {
       at: t,
+      // t เป็นนาฬิกา performance ของหน้าเกม · atMs ไว้ให้หน้าต่างอื่นเทียบกับเวลาจริง
+      atMs: Date.now(),
       total,
       sources,
       topName: top?.name || '',
@@ -2167,8 +2173,14 @@ export class TelemetryEngine {
     return rec;
   }
 
+  // กันนับซ้ำการตายครั้งเดียวกัน แต่ยอมนับใหม่เมื่อมอนเกิดใหม่ใน id เดิม
+  _killCountedRecently(targetId, t) {
+    const at = targetId ? this._countedKills.get(targetId) : null;
+    return at != null && t - at < KILL_DEDUPE_MS;
+  }
+
   _recordKill(targetId, mobType, t, actorId = null) {
-    if (targetId && this._countedKills.has(targetId)) return;
+    if (this._killCountedRecently(targetId, t)) return;
     if (targetId) {
       this._countedKills.set(targetId, t);
       capMap(this._countedKills, MAX_COUNTED_KILLS);

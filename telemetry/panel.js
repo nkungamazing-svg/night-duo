@@ -83,6 +83,33 @@ const WP_SKILL_ICONS = {
   wp_crescent: { el: 'neutral' },
   wp_helper: { el: 'holy' },
 };
+// สกิลจากอาวุธใช้ prefix ของชนิดอาวุธ (wp_, wr_, ...) — ชื่ออิงคำท้าย เช่น leech = ดูดเลือด
+const WEAPON_SKILL_SUFFIX_NAMES = {
+  bolt: 'ฟ้าผ่า (อาวุธ)',
+  leech: 'ดูดเลือด (อาวุธ)',
+  wind: 'ใบมีดลม (อาวุธ)',
+  spore: 'สปอร์พิษ (อาวุธ)',
+  bats: 'ฝูงค้างคาว (อาวุธ)',
+  holy: 'แสงศักดิ์สิทธิ์ (อาวุธ)',
+  ice: 'หนามน้ำแข็ง (อาวุธ)',
+  pillar: 'เสาเพลิง (อาวุธ)',
+  fireball: 'ลูกไฟ (อาวุธ)',
+  meteor: 'อุกกาบาต (อาวุธ)',
+  breath: 'ลมหายใจมังกร (อาวุธ)',
+  crescent: 'คลื่นเสี้ยวจันทร์ (อาวุธ)',
+  helper: 'ผู้ช่วย (อาวุธ)',
+};
+function weaponSkillSuffix(id) {
+  const m = /^[a-z]{2}_([a-z0-9_]+)$/.exec(String(id || ''));
+  return m && WEAPON_SKILL_SUFFIX_NAMES[m[1]] ? m[1] : null;
+}
+// id ที่ยังไม่มีชื่อไทย: แสดงเป็นคำอ่านง่ายแทน id ดิบ เช่น wr_spore_burst -> อาวุธ: Spore Burst
+function prettySkillId(id) {
+  const m = /^[a-z]{2}_([a-z0-9_]+)$/.exec(String(id || ''));
+  if (!m) return '';
+  const words = m[1].replace(/[_-]+/g, ' ').trim();
+  return words ? 'อาวุธ: ' + words.replace(/\b\w/g, (c) => c.toUpperCase()) : '';
+}
 const ELEMENT_ICON_IDS = new Set(['neutral', 'fire', 'water', 'wind', 'earth', 'holy', 'shadow', 'poison', 'ghost']);
 function elementIcon(el, size = 22) {
   const key = ELEMENT_ICON_IDS.has(el) ? el : 'neutral';
@@ -153,7 +180,10 @@ function skillName(sk) {
   if (id === '__basic__') return 'ตีปกติ';
   if (id === '__rune_shared__') return 'รูนรวม';
   const metaName = state?.summary?.meta?.skills?.[id]?.name;
-  return metaName || skillMeta(id)?.n || SPECIAL_SKILL_NAMES[id] || sk?.name || id || 'ไม่ทราบสกิล';
+  const weapon = id ? weaponSkillSuffix(id) : null;
+  if (weapon) return WEAPON_SKILL_SUFFIX_NAMES[weapon];
+  return metaName || skillMeta(id)?.n || SPECIAL_SKILL_NAMES[id] || sk?.name ||
+    prettySkillId(id) || 'ไม่ทราบสกิล';
 }
 function runeMeta(kind) {
   return RUNES[kind] || null;
@@ -177,11 +207,12 @@ function atlasIcon(atlas, id, size) {
 }
 function skillIcon(sk, size = 38) {
   const id = sk?.id;
-  const special = SPECIAL_SKILL_ICONS[id];
+  const weapon = id ? weaponSkillSuffix(id) : null;
+  const special = SPECIAL_SKILL_ICONS[id] || (weapon ? SPECIAL_SKILL_ICONS['wp_' + weapon] : null);
   if (special) {
     return `<img class="game-icon game-icon--img" src="${special}" width="${size}" height="${size}" alt="" aria-hidden="true" draggable="false">`;
   }
-  const wp = id ? WP_SKILL_ICONS[id] : null;
+  const wp = id ? (WP_SKILL_ICONS[id] || (weapon ? WP_SKILL_ICONS['wp_' + weapon] : null)) : null;
   if (wp) return wp.icon ? atlasIcon(SKILL_ATLAS, wp.icon, size) : elementIcon(wp.el, size);
   if (id === 'reaction' || id === 'rx' || reactionKey(id)) return reactionIcon(id, size);
   const dm = id ? DOT_META[id] : null;
@@ -308,7 +339,7 @@ const state = {
   bossDetailSig: '',
   bossMapPending: null,
   bossMapRequestSeq: 0,
-  bossFightStatsCollapsed: false,
+  bossFightStatsCollapsed: true,
   lastBossCount: 0,
   logFilter: 'all',
   runAId: '',
@@ -323,6 +354,7 @@ const state = {
   alertActive: new Set(),
   alertSentAt: new Map(),
   alertPrev: { tabId: null, mapId: '', party: new Map(), deaths: 0 },
+  deathSeen: new Map(),
   partyLeft: null,
     deathAlert: null,
   labData: null,
@@ -433,13 +465,28 @@ function renderAlerts(s) {
     alerts.push({ key: 'dur', cls: 'bad', icon: '🔧', text: `ความทนทานเหลือ ${h.minDur}% (≤${th.durPct}%)`, title: `ของคงทนเหลือ ${th.durPct}%`, discord: `ความทนทานต่ำสุด ${h.minDur}% — ควรซ่อม` });
   }
 
+  // ยอดตายต้องแยกตามแท็บ/ตัวละคร และเตือนเฉพาะการตายที่เพิ่งเกิด
   const deaths = Number(k.deaths) || 0;
-  if (deaths < Number(state.alertPrev.deaths || 0)) state.deathAlert = null;
-    if (deaths > Number(state.alertPrev.deaths || 0)) {
-    state.deathAlert = { detectedAt: now, ...(s.lastDeath || {}) };
+  const heroId = h.id || '';
+  const seen = state.deathSeen.get(state.selectedTabId);
+  if (!seen || seen.id !== heroId) {
+    // เปิดแท็บนี้ครั้งแรก หรือเปลี่ยนตัวละคร: จำยอดเดิม ไม่เตือนย้อนหลัง
+    state.deathSeen.set(state.selectedTabId, { id: heroId, deaths });
+    state.deathAlert = null;
+  } else if (deaths < seen.deaths) {
+    seen.deaths = deaths;
+    state.deathAlert = null;
+  } else if (deaths > seen.deaths) {
+    seen.deaths = deaths;
+    const fresh = Number(s.lastDeath?.atMs) > 0 && now - Number(s.lastDeath.atMs) <= 20000;
+    if (fresh) state.deathAlert = { detectedAt: now, ...s.lastDeath };
   }
   state.alertPrev.deaths = deaths;
-  if (!state.deathAlert && Number(h.dead) > 0 && s.lastDeath) state.deathAlert = { detectedAt: now, ...s.lastDeath };
+  // "ตายอยู่ตอนนี้" ต้องมีทั้งธงตายของเกมและ HP หมด (ธง dead ของเกมค้าง > 0 ได้)
+  const hpEmpty = Number(h.maxHp) > 0 && Number(h.hp) <= 0;
+  if (!state.deathAlert && Number(h.dead) > 0 && hpEmpty && s.lastDeath) {
+    state.deathAlert = { detectedAt: now, ...s.lastDeath };
+  }
   if (state.deathAlert && now - state.deathAlert.detectedAt <= 5 * 60 * 1000) {
     alerts.push({ key: 'death', cls: 'bad', rich: true, title: 'ตัวละครตาย', discord: state.deathAlert.topName ? `ตายเพราะ ${state.deathAlert.topName}${state.deathAlert.topSkill && state.deathAlert.topSkill !== 'โจมตีปกติ' ? ` (${state.deathAlert.topSkill})` : ''} · ${fmtNum(state.deathAlert.total)} ดาเมจ` : 'ตัวละครตาย (ไม่พบแหล่งดาเมจ)' });
   }
@@ -2120,7 +2167,7 @@ function ensureBossTicker() {
   tickBossCountdowns();
   if (bossTickTimer) return;
   bossTickTimer = setInterval(() => {
-    if (state.activeTab !== 'boss' || !document.querySelector('#bossPageContainer .boss-race-list')) {
+    if (state.activeTab !== 'boss' || !document.querySelector('#bossPageContainer [data-countdown]')) {
       clearInterval(bossTickTimer);
       bossTickTimer = 0;
       return;
@@ -2413,6 +2460,7 @@ function renderBoss() {
   const manual = (state.bossViewManualUntil || 0) > Date.now();
   if (!hasFights && state.bossView !== 'fight') state.bossView = 'race';
   else if (!manual && hasFights > prevCount) state.bossView = 'fight';
+  if (hasFights > prevCount) state.bossFightStatsCollapsed = true; // บอสตัวใหม่: เริ่มแบบย่อ
   state.lastBossCount = fights.length;
   const view = state.bossView === 'fight' ? 'fight' : 'race';
   const tabs = bossViewTabs(fights.length, view);
@@ -2512,7 +2560,7 @@ function renderBoss() {
           const healSkills = b.actorHealSkills?.[id] || {};
           const buffSkills = b.actorBuffSkills?.[id] || {};
           const entries = Object.entries((b.actorSkills && b.actorSkills[id]) || {}).sort((x, y) => y[1] - x[1]);
-          const top = entries.slice(0, 4);
+          const top = entries.slice(0, 2);
           const topSum = top.reduce((acc, [, v]) => acc + (Number(v) || 0), 0);
           return {
             id,
@@ -2537,10 +2585,12 @@ function renderBoss() {
       const totalActorDmg = actorRows.reduce((acc, r) => acc + r.dmg, 0) || 1;
       const totalTaken = actorRows.reduce((acc, r) => acc + r.taken, 0);
       const totalHeal = actorRows.reduce((acc, r) => acc + r.heal, 0);
+      const totalHealDone = actorRows.reduce((acc, r) => acc + (Number(r.healDone) || 0), 0);
+      const shareOf = (r) => (r.dmg / totalActorDmg) * 100;
       const actorsHtml = actorRows.length
         ? actorRows
             .map((r, i) => {
-              const share = (r.dmg / totalActorDmg) * 100;
+              const share = shareOf(r);
               const segs = r.top
                 .map(([sid, v], j) => `<i title="${esc(skillName({ id: sid }))} ${fmtNum(v)}" style="width:${Math.max(0, Math.min(100, (Number(v) / Math.max(1, r.dmg)) * 100)).toFixed(1)}%;background:${palette[j % palette.length]}"></i>`)
                 .join('') +
@@ -2574,10 +2624,10 @@ function renderBoss() {
                 </div>
                 <div class="boss-dmg-nums">
                   <b>${fmtNum(r.dmg)}</b>
-                  <span><em>${fmtNum(r.dps)}</em> DPS</span>
-                  <span class="boss-dmg-taken">โดน <b class="red">${fmtNum(r.taken)}</b></span>
-                                    <span class="boss-dmg-heal">ฮีลรับ <b class="green">${fmtNum(r.heal)}</b></span>
-                  <span class="boss-dmg-healdone">ฮีลให้ <b class="green">${fmtNum(r.healDone || 0)}</b></span>
+                  <span>${fmtNum(r.dps)}</span>
+                  <span class="boss-dmg-taken"><b>${fmtNum(r.taken)}</b></span>
+                  <span class="boss-dmg-heal"><b>${fmtNum(r.heal)}</b></span>
+                  <span class="boss-dmg-healdone"><b>${fmtNum(r.healDone || 0)}</b></span>
                   <span>${share.toFixed(1)}%</span>
                 </div>
               </div>`;
@@ -2585,6 +2635,11 @@ function renderBoss() {
             .join('')
         : '<div class="muted" style="padding:8px 2px">ยังไม่มีข้อมูลดาเมจรายคน</div>';
 
+      // เวลาที่เหลือของรอบบอสตัวนี้: ดึงจากตารางแข่งล่าบอส (บอสเกิดพร้อมกันทุกแชนแนล)
+      const raceLive = ((s?.bossRace?.bosses) || []).find((rb) =>
+        rb.live && Number(rb.end) > Date.now() &&
+        ((rb.key && b.type && rb.key === b.type) || (rb.name && b.name && rb.name === b.name)));
+      const raceEnd = raceLive ? Number(raceLive.end) : 0;
       const elIcon = elementIcon(b.element || 'neutral', 16);
       const elWarn = activeEl && b.element && activeEl === b.element
         ? `<div class="boss-el-warn">⚠️ ธาตุที่ใช้ (${esc(elName(activeEl))}) ตรงกับธาตุบอส — ดาเมจอาจเป็น 0</div>`
@@ -2601,7 +2656,10 @@ function renderBoss() {
           </div>
           <div class="boss-head-actions">
             ${BOSS_DETAIL_BY_ID.has(art.id) ? `<button type="button" class="boss-info-btn" data-boss-info="${esc(art.id)}">ข้อมูลบอส</button>` : ''}
-            <span class="badge ${badgeClass} boss-status">${status}</span>
+            <div class="boss-head-tags">
+              ${raceEnd ? `<span class="boss-fight-clock"><span class="boss-race-clock live" data-countdown="${raceEnd}">${bossCountdown(raceEnd - Date.now())}</span><span class="boss-race-clock-label">เหลือ</span></span>` : ''}
+              <span class="badge ${badgeClass} boss-status">${status}</span>
+            </div>
           </div>
         </div>
 
@@ -2617,12 +2675,19 @@ function renderBoss() {
           <div class="boss-hp-track"><div class="boss-hp-fill" style="width:${pct.toFixed(1)}%"></div><div class="boss-hp-text">${hpTxt}</div></div>
         </div>
 
+        <div class="mini-grid boss-summary">
+          <div class="mini-box mini-compact"><div class="k">ผู้ร่วมสู้</div><div class="v">${actorRows.length}</div></div>
+          <div class="mini-box mini-compact"><div class="k">ดาเมจรวม</div><div class="v" style="color:var(--cyan,#5fd4ff)">${fmtNum(totalActorDmg)}</div></div>
+          <div class="mini-box mini-compact"><div class="k">โดนรวม</div><div class="v" style="color:var(--red,#ff6b6b)">${fmtNum(totalTaken)}</div></div>
+          <div class="mini-box mini-compact" title="ฮีลที่ทุกคนทำได้ ÷ เวลาที่สู้บอส"><div class="k">ฮีล/วิ</div><div class="v" style="color:var(--green,#34d399)">${fmtNum(totalHealDone / durSec)}</div></div>
+          <div class="mini-box mini-compact"><div class="k">DPS รวม</div><div class="v" style="color:var(--gold,#ffd166)">${fmtNum(b.dps)}</div></div>
+        </div>
         <div class="boss-dmg-hd">ดาเมจ / โดนโจมตี / ฮีล รายคน <span class="muted">${actorRows.length} คน · ดาเมจ ${fmtNum(totalActorDmg)} · โดน ${fmtNum(totalTaken)} · ฮีล ${fmtNum(totalHeal)}</span></div>
         <div class="boss-dmg-list">
           <div class="boss-dmg-row boss-dmg-row--head">
             <span></span>
             <div class="boss-dmg-main"></div>
-            <div class="boss-dmg-nums boss-dmg-nums--head"><span>ดาเมจ</span><span>DPS</span><span>โดน</span><span>ฮีลรับ</span><span>ฮีลให้</span><span>%</span></div>
+            <div class="boss-dmg-nums boss-dmg-nums--head"><span>ดาเมจ</span><span>DPS</span><span>โดน</span><span class="boss-head-heal-in">ฮีลรับ ↓</span><span class="boss-head-heal-out">ฮีลให้ ↑</span><span>%</span></div>
           </div>
           ${actorsHtml}
         </div>
@@ -2632,6 +2697,7 @@ function renderBoss() {
   container.innerHTML = tabs + fightsHtml;
   bindBossViewTabs(container);
   bindBossInfoButtons(container);
+  ensureBossTicker();
   container.querySelectorAll('[data-boss-stats-toggle]').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.bossFightStatsCollapsed = !state.bossFightStatsCollapsed;
@@ -2662,15 +2728,15 @@ function renderParty() {
   const totHealDone = partyMembers.reduce((s, m) => s + (m.healDone || 0), 0);
      const totDeaths = partyMembers.reduce((s, m) => s + (m.deaths || 0), 0);
   // ค่าทั้งปาร์ตี้: มอนที่ฆ่าได้ต่อชั่วโมง และฮีลที่ปาร์ตี้ทำได้ต่อวินาที
-  const totKills = partyMembers.reduce((s, m) => s + (m.kills || 0), 0);
+  // ยอดฆ่าทั้งแมพที่เก็บได้ (ตัวเอง + ปาร์ตี้) × อัตราล่าสุด 5 นาที — ไม่หารด้วยเวลารวมทั้งรอบซึ่งทําให้เลขต่ำ
+  const killsPerHrParty = (Number(s.kpis?.killsPerMin) || 0) * 60;
   const elapsedSec = Math.max(1, (s.elapsedMs || 0) / 1000);
-  const killsPerHrParty = totKills / (elapsedSec / 3600);
   const healPerSecParty = totHealDone / elapsedSec;
    $('partySummaryBox').innerHTML = `
     <div class="mini-box mini-compact"><div class="k">สมาชิก</div><div class="v">${partyMembers.length}</div></div>
     <div class="mini-box mini-compact"><div class="k">ดาเมจรวม</div><div class="v" style="color:var(--cyan,#5fd4ff)">${fmtNum(totDmg)}</div></div>
     <div class="mini-box mini-compact"><div class="k">โดนรวม</div><div class="v" style="color:var(--red,#ff6b6b)">${fmtNum(totTaken)}</div></div>
-    <div class="mini-box mini-compact" title="ผลรวมมอนที่ปาร์ตี้ฆ่า ÷ เวลาที่เก็บมาทั้งหมด"><div class="k">ฆ่ามอน/ชม.</div><div class="v" style="color:var(--gold,#ffd166)">${fmtNum(Math.round(killsPerHrParty))}</div><div class="k-sub">เฉลี่ยทั้งรอบ</div></div>
+    <div class="mini-box mini-compact" title="มอนที่ฆ่าได้ทั้งแมพในช่วง 5 นาทีล่าสุด × 12"><div class="k">ฆ่ามอน/ชม.</div><div class="v" style="color:var(--gold,#ffd166)">${fmtNum(Math.round(killsPerHrParty))}</div><div class="k-sub">เฉลี่ย 5 นาที</div></div>
     <div class="mini-box mini-compact" title="ผลรวมฮีลที่ปาร์ตี้ทำ ÷ เวลาที่เก็บมาทั้งหมด"><div class="k">ฮีล/วิ</div><div class="v" style="color:var(--green,#34d399)">${fmtNum(healPerSecParty)}</div><div class="k-sub">เฉลี่ยทั้งรอบ</div></div>
   `;
   $('partyContainer').innerHTML = partyMembers.length
