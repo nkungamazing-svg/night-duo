@@ -8,6 +8,7 @@ import { MONSTER_IMAGE_IDS } from './lib/monster-images.js';
 import { BOSSES } from './lib/boss-art.js';
 import { bossArtOf } from './lib/boss-art.js';
 import { BOSS_DETAIL_BY_ID } from './lib/boss-details.js';
+import { relicOf, RELICS, RELIC_ORDER } from './lib/boss-relics.js';
 
 const params = new URLSearchParams(location.search);
 const isPopout = params.get('popout') === '1';
@@ -318,6 +319,29 @@ const ALERT_LABELS = {
   hppot: 'ยา HP เหลือน้อย', sppot: 'ยา SP เหลือน้อย', thread: 'ด้ายเชิดทำงาน',
 };
 
+// สถานะ UI ของแท็บบอสที่จำไว้ระหว่างเปิด/ปิดแผง (ย่อ-ขยายการ์ดเรลิก, ตัวกรองธาตุ)
+const BOSS_UI_STORE_KEY = 'nc.bossUi.v1';
+function loadBossUi() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(BOSS_UI_STORE_KEY) || '{}');
+    return {
+      view: ['race', 'fight', 'relics'].includes(raw.view) ? raw.view : 'race',
+      element: typeof raw.element === 'string' ? raw.element : 'all',
+    };
+  } catch (_) {
+    return { view: 'race', element: 'all' };
+  }
+}
+function saveBossUi() {
+  try {
+    localStorage.setItem(BOSS_UI_STORE_KEY, JSON.stringify({
+      view: ['race', 'fight', 'relics'].includes(state.bossView) ? state.bossView : 'race',
+      element: state.bossRaceElement || 'all',
+    }));
+  } catch (_) { /* ignore */ }
+}
+const BOSS_UI_INIT = loadBossUi();
+
 const state = {
   port: null,
   tabs: [],
@@ -330,9 +354,10 @@ const state = {
   skillQuery: '',
   expandedSkills: new Set(),
   expandAll: false,
-  bossView: 'race',
+  bossView: BOSS_UI_INIT.view,
   bossViewManualUntil: 0,
   bossRaceFilter: 'all',
+  bossRaceElement: BOSS_UI_INIT.element,
   bossRaceSig: '',
   bossRaceScroll: 0,
   bossDetailId: '',
@@ -547,8 +572,8 @@ function renderAlerts(s) {
   ab.classList.remove('hidden');
   $('alertsEmpty')?.classList.add('hidden');
   ab.classList.toggle('is-flashing', !!state.alertSettings.flash && alerts.some((a) => notifyKeys.has(a.key)));
-  const toggle = (key, label, on) => `<button type="button" class="alert-toggle${on ? ' is-on' : ''}" data-alert-toggle="${key}" aria-pressed="${on}">${esc(label)}: ${on ? 'เปิด' : 'ปิด'}</button>`;
-  ab.innerHTML = `<div class="alerts-head"><span class="alerts-title">⚠ แจ้งเตือน</span><div class="alert-controls">${toggle('flash', 'กระพริบ', state.alertSettings.flash)}${toggle('discord', 'Discord', state.alertSettings.discord)}</div></div>
+  // ปุ่มกระพริบ/Discord ย้ายไปอยู่ในการตั้งค่าการเตือน เพื่อกดได้แม้ยังไม่มีการเตือน
+  ab.innerHTML = `<div class="alerts-head"><span class="alerts-title">⚠ แจ้งเตือน</span></div>
     <div class="alerts-list">${alerts.map((a) => {
       if (a.key === 'death') {
                 const d = state.deathAlert || {};
@@ -642,7 +667,24 @@ function renderAlertsSettings() {
       </div>
     `;
   }).join('');
+  const masterRow = (key, icon, name, hint) => `
+      <div class="alerts-setting-row alerts-setting-row--unified">
+        <span class="alerts-setting-icon">${esc(icon)}</span>
+        <label class="alerts-setting-name">${esc(name)}</label>
+        <span class="alerts-setting-cond">${esc(hint)}</span>
+        <div class="alerts-setting-controls">
+          <label class="alert-toggle-switch" title="เปิด/ปิด">
+            <input type="checkbox" data-alert-master="${key}" ${state.alertSettings[key] ? 'checked' : ''}>
+            <span class="alert-toggle-knob"></span>
+          </label>
+        </div>
+      </div>`;
   el.innerHTML = `
+    <div class="alerts-setting-group">
+      <div class="alerts-setting-group-title">ช่องทางแจ้งเตือน</div>
+      ${masterRow('flash', '🔔', 'กระพริบหน้าจอ', 'กระพริบแถบเมื่อมีการเตือน')}
+      ${masterRow('discord', '💬', 'Discord', 'ส่งข้อความเข้า Discord')}
+    </div>
     <div class="alerts-setting-group">
       <div class="alerts-setting-group-title">เปิด/ปิด · เกณฑ์ · แต่ละประเภท</div>
       ${rows}
@@ -651,6 +693,16 @@ function renderAlertsSettings() {
 }
 
 document.addEventListener('change', (e) => {
+  const master = e.target.closest?.('[data-alert-master]');
+  if (master) {
+    const key = master.dataset.alertMaster;
+    if (key === 'flash' || key === 'discord') {
+      state.alertSettings[key] = master.checked;
+      saveAlertSettings();
+      if (state.summary) renderAlerts(state.summary);
+    }
+    return;
+  }
   const toggle = e.target.closest?.('[data-alert-enable]');
   if (toggle) {
     const key = toggle.dataset.alertEnable;
@@ -673,16 +725,6 @@ document.addEventListener('change', (e) => {
 });
 
 document.addEventListener('click', (e) => {
-  const toggle = e.target.closest?.('[data-alert-toggle]');
-  if (toggle) {
-    const key = toggle.dataset.alertToggle;
-    if (key === 'flash' || key === 'discord') {
-      state.alertSettings[key] = !state.alertSettings[key];
-      saveAlertSettings();
-      if (state.summary) renderAlerts(state.summary);
-    }
-    return;
-  }
   const dismiss = e.target.closest?.('[data-alert-dismiss]');
   if (dismiss) {
     if (dismiss.dataset.alertDismiss === 'death') state.deathAlert = null;
@@ -1190,7 +1232,7 @@ function render() {
 
   $('dpsModeBadge').textContent = s.dpsMode === 'active' ? '(ตอนสู้)' : '(ทั้งรอบ)';
   $('stripDps').textContent = `${fmtNum(k.dps5)} / ${fmtNum(k.dpsTotal)}`;
-  $('stripKillsHr').textContent = `${fmtNum(Math.round((k.killsPerMin ?? 0) * 60))}`;
+  $('stripKillsHr').textContent = `${fmtNum(Math.round((k.killsPerMinOwn ?? k.killsPerMin ?? 0) * 60))}`;
   $('stripBaseXp').textContent = `${fmtNum(k.xpPerMin)}`;
   $('stripJobXp').textContent = `${fmtNum(k.jobXpPerMin)}`;
   $('stripHps').textContent = `${fmtNum(k.hps60)}`;
@@ -1246,7 +1288,7 @@ function renderOverview() {
     { t: 'DPS เฉลี่ยทั้งรอบ', m: `${fmtNum(k.dpsTotal)}`, s: `5 วิ: ${fmtNum(k.dps5)} · สูงสุด: ${fmtNum(k.peakDps5)}`, cls: 'cyan' },
     { t: 'อัตราคริติคอล', m: `${(k.critRate ?? 0).toFixed(1)}%`, s: `สัดส่วนคริ: ${(k.critShare ?? 0).toFixed(0)}% · ${k.totalHits} ครั้ง`, cls: 'gold' },
     { t: 'EXP ฐาน / อาชีพ ต่อนาที', mHtml: `<span class="gold">${esc(fmtNum(k.xpPerMin))}</span> <span class="muted">/</span> <span class="green">${esc(fmtNum(k.jobXpPerMin))}</span>`, s: `ฐาน ${k.baseMaxed ? 'MAX' : fmtEtaSec(k.xpEtaSec)} · อาชีพ ${k.jobMaxed ? 'MAX' : fmtEtaSec(k.jobXpEtaSec)}`, cls: '' },
-    { t: 'ฆ่ามอน & ดาเมจรวม (5 นาทีล่าสุด)', m: `${(k.killsPerMin ?? 0).toFixed(1)}/นาที`, s: `${k.kills} ตัว · ${fmtNum(k.totalDmgDealt)} ดาเมจ`, cls: '' },
+    { t: 'ฆ่ามอนของเรา (5 นาทีล่าสุด)', m: `${(k.killsPerMinOwn ?? k.killsPerMin ?? 0).toFixed(1)}/นาที`, s: `ของเรา ${k.killsOwn ?? 0} ตัว · ทั้งแมพ ${k.kills} ตัว`, cls: '' },
     { t: 'ดาเมจที่ได้รับ', m: `${fmtNum(k.dtpsTotal)}/วิ`, s: `ฮีล: ${fmtNum(k.hps60)}/วิ · หลบ ${(k.dodgeRate ?? 0).toFixed(0)}%`, cls: 'red' },
     { t: 'กำไรสุทธิ / ชม.', m: `${ec.netProfitPerHr >= 0 ? '+' : ''}${fmtNum(ec.netProfitPerHr)} เหรียญ`, s: `ค่ายา ${fmtNum(ec.potCostPerHr)}/ชม. · ดาเมจ/ยา ${fmtNum(ec.dpsPerPot)}`, cls: ec.netProfitPerHr >= 0 ? 'green' : 'red' },
   ]
@@ -2003,6 +2045,37 @@ function bossArtImg(art, cls) {
     : '<span class="boss-race-fallback">?</span>';
   return `<span class="${cls}">${inner}</span>`;
 }
+// เรลิกบอส: ไอคอนรูป + การ์ดข้อดี/ข้อเสีย
+function relicArtImg(r, size = 34) {
+  if (r.img) return `<img src="${esc(r.img)}" alt="" loading="lazy" style="width:${size}px;height:${size}px" onerror="this.style.display='none'">`;
+  return elementIcon(r.el === 'undead' ? 'ghost' : r.el, size);
+}
+function relicBadge(r) {
+  if (!r) return '';
+  return `<span class="boss-item-badge" style="--bd:${r.border}" title="เรลิก: ${esc(r.n)}" aria-label="เรลิก ${esc(r.n)}">${relicArtImg(r, 14)}</span>`;
+}
+function relicCard(r) {
+  return `<div class="boss-relic" style="--bd:${r.border};--bdglow:${r.glow}">
+    <div class="boss-relic-art">${relicArtImg(r, 26)}</div>
+    <div class="boss-relic-body">
+      <div class="boss-relic-name">${esc(r.n)} <small>${esc(r.en)}</small></div>
+      <div class="boss-relic-line"><span class="boss-relic-tag is-good">ข้อดี</span><span>${esc(r.gain)}</span></div>
+      <div class="boss-relic-line"><span class="boss-relic-tag is-bad">ข้อเสีย</span><span>${esc(r.price)}</span></div>
+    </div>
+  </div>`;
+}
+function bossRelicsCard(tabs = '') {
+  return `<div class="boss-card boss-relics-card">
+    ${tabs}
+    <div class="boss-race-top">
+      <div class="boss-race-heading">
+        <div class="boss-race-rules">ของพิเศษที่บอสดรอปตามธาตุ · ใส่ได้ 2 ชิ้น · วิกิมีแค่ความสามารถ ไม่มีรูป</div>
+      </div>
+      <div class="boss-race-kpis"><span class="boss-race-kpi"><b>${RELIC_ORDER.length}</b>ชิ้น</span></div>
+    </div>
+    <div class="boss-relics-grid">${RELIC_ORDER.map((k) => relicCard(RELICS[k])).join('')}</div>
+  </div>`;
+}
 const BOSS_RARITY_TH = { common: 'ธรรมดา', uncommon: 'ไม่สามัญ', rare: 'หายาก', epic: 'เอพิค', legend: 'ตำนาน', legendary: 'ตำนาน', mythic: 'มิธิค' };
 const BOSS_SLOT_TH = {
   weapon: 'อาวุธ', top: 'เสื้อ', pants: 'กางเกง', shoes: 'รองเท้า', hat: 'หมวก',
@@ -2076,6 +2149,7 @@ function bossDetailView(d) {
     ? `<div class="boss-el-warn">⚠️ ธาตุที่ใช้ (${esc(elName(activeEl))}) ตรงกับธาตุบอส — ดาเมจอาจเป็น 0</div>`
     : '';
   const mapsShort = allMaps.length > 4 ? `${allMaps.slice(0, 4).join(' · ')} +${allMaps.length - 4} แผนที่` : allMaps.join(' · ');
+  const relic = relicOf(d.id, d.el);
   const drops = [...(d.drops || [])].sort((a, c) => (c.p || 0) - (a.p || 0));
   const dropChips = drops
     .map((it) => `<div class="boss-drop${it.r ? ' boss-drop--' + esc(it.r) : ''}">
@@ -2096,6 +2170,7 @@ function bossDetailView(d) {
     </div>`)
     .join('');
   const pills = [
+    `<span class="boss-pill boss-pill--drop" style="--bd:${relic.border}" title="เรลิกของบอสนี้ (ไม่มีรูปในวิกิ)">${relicArtImg(relic, 13)}${esc(relic.n)}</span>`,
     d.story ? '<span class="boss-pill">บอสเนื้อเรื่อง</span>' : '<span class="boss-pill">บอสแผนที่</span>',
     `<span class="boss-pill">${elementIcon(d.el, 13)}${esc(elName(d.el))}</span>`,
     d.race ? `<span class="boss-pill">${bossRaceIcon(d.raceKey)}${esc(d.race)}</span>` : '',
@@ -2104,7 +2179,7 @@ function bossDetailView(d) {
     d.st ? `<span class="boss-pill">${statusIcon(d.st, 13)}${esc(bossStatusLabel(d.st))}</span>` : '',
     d.rune && d.rune.n ? `<span class="boss-pill">${runeIcon(d.rune.n, 1, 14)}${esc(RUNES[d.rune.n]?.n || d.rune.n)} ${bossPct(d.rune.p)}</span>` : '',
   ].filter(Boolean).join('');
-  return `<div class="boss-card boss-info-card">
+  return `<div class="boss-card boss-info-card has-boss-drop" style="--bd:${relic.border};--bdglow:${relic.glow}">
     <div class="boss-info-top">
       <button type="button" class="boss-back" data-boss-back>‹ กลับ</button>
       <span class="boss-info-eyebrow">ข้อมูลบอส</span>
@@ -2121,6 +2196,10 @@ function bossDetailView(d) {
     ${bossElWarn(activeEl, d.el)}
     <div class="boss-stats boss-info-stats">
       ${stats.map(([k, v]) => `<div class="boss-stat"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('')}
+    </div>
+    <div class="boss-info-sec boss-relic-sec">
+      <div class="boss-info-sec-hd"><span>เรลิกบอส</span><span class="muted">ของพิเศษจากบอสนี้</span></div>
+      ${relicCard(relic)}
     </div>
     <div class="boss-info-sec">
       <div class="boss-info-sec-hd"><span>ของดรอป</span><span class="muted">${drops.length} รายการ</span></div>
@@ -2180,6 +2259,7 @@ function bossViewTabs(fightCount, view) {
   return `<div class="boss-view-tabs">
     <button type="button" class="boss-view-tab${view === 'race' ? ' active' : ''}" data-boss-view="race">แข่งล่าบอส</button>
     <button type="button" class="boss-view-tab${view === 'fight' ? ' active' : ''}" data-boss-view="fight">สู้บอส${n ? ` <span>${n}</span>` : ''}</button>
+    <button type="button" class="boss-view-tab${view === 'relics' ? ' active' : ''}" data-boss-view="relics">เรลิกบอส</button>
   </div>`;
 }
 function bindBossViewTabs(container) {
@@ -2188,6 +2268,7 @@ function bindBossViewTabs(container) {
       if (btn.disabled) return;
       state.bossView = btn.dataset.bossView;
       state.bossViewManualUntil = Date.now() + 5000;
+      saveBossUi();
       renderSafely();
     });
   });
@@ -2310,6 +2391,18 @@ function bindBossRaceControls(container) {
       if (list) list.scrollTop = 0;
     });
   });
+  container.querySelectorAll('[data-race-element]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const el = btn.dataset.raceElement || 'all';
+      if (state.bossRaceElement === el) return;
+      state.bossRaceElement = el;
+      state.bossRaceScroll = 0;
+      saveBossUi();
+      renderSafely();
+      const list = container.querySelector('.boss-race-list');
+      if (list) list.scrollTop = 0;
+    });
+  });
   container.querySelectorAll('[data-boss-map]').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -2355,29 +2448,35 @@ function bindBossInfoButtons(container) {
     });
   });
 }
-function bossRaceCard(race) {
+function bossRaceCard(race, tabs = '') {
   if (!race) {
-    return `<div class="boss-card"><div class="boss-race-title">แข่งล่าบอส</div><div class="muted">ยังไม่มีข้อมูลตารางบอส — เปิดเก็บข้อมูลในแท็บเกมแล้วรอระบบดึงข้อมูลอัตโนมัติ</div></div>`;
+    return `<div class="boss-card">${tabs}<div class="muted">ยังไม่มีข้อมูลตารางบอส — เปิดเก็บข้อมูลในแท็บเกมแล้วรอระบบดึงข้อมูลอัตโนมัติ</div></div>`;
   }
   if (race.on === false) {
-    return `<div class="boss-card"><div class="boss-race-title">แข่งล่าบอส</div><div class="muted">ระบบแข่งล่าบอสปิดอยู่ — บอสเกิดตามเวลาเดิมของแต่ละแชนแนล</div></div>`;
+    return `<div class="boss-card">${tabs}<div class="muted">ระบบแข่งล่าบอสปิดอยู่ — บอสเกิดตามเวลาเดิมของแต่ละแชนแนล</div></div>`;
   }
   const now = Date.now();
-  const gap = race.gapMinutes || [60, 120];
-  const roundMin = Number(race.roundMinutes) || 30;
   const items = (Array.isArray(race.bosses) ? race.bosses : []).map((b) => {
     const end = Number(b.end) || 0;
     const next = Number(b.next) || 0;
-    return { b, end, next, live: !!b.live && end > now, art: bossEncounterArt(b) };
+    const art = bossEncounterArt(b);
+    const el = ELEMENT_ICON_IDS.has(art.el) ? art.el : 'neutral';
+    return { b, end, next, live: !!b.live && end > now, art, el };
   });
-  const liveCount = items.filter((it) => it.live).length;
   const soonLimit = now + 10 * 60000;
   const isSoon = (it) => !it.live && it.next > now && it.next <= soonLimit;
-  const soonCount = items.filter(isSoon).length;
   const filter = BOSS_RACE_FILTERS.some(([id]) => id === state.bossRaceFilter) ? state.bossRaceFilter : 'all';
+  const EL_ORDER = ['fire', 'water', 'wind', 'earth', 'holy', 'shadow', 'poison', 'ghost', 'neutral'];
+  const elements = [...new Set(items.map((it) => it.el))].sort((a, c) => EL_ORDER.indexOf(a) - EL_ORDER.indexOf(c));
+  const elSel = elements.includes(state.bossRaceElement) ? state.bossRaceElement : 'all';
+  const elCount = (el) => items.filter((it) => it.el === el).length;
+  // ตัวกรองธาตุและตัวกรองเวลาใช้ร่วมกัน (เช่น ธาตุมืด + กำลังแข่ง)
+  const base = elSel === 'all' ? items : items.filter((it) => it.el === elSel);
+  const baseLive = base.filter((it) => it.live).length;
+  const baseSoon = base.filter(isSoon).length;
   const rank = (it) => (it.live ? 0 : it.next > now ? 1 : 2);
   const dueOf = (it) => (it.live ? it.end : it.next || Number.MAX_SAFE_INTEGER);
-  const shown = items
+  const shown = base
     .filter((it) => (filter === 'live' ? it.live : filter === 'soon' ? isSoon(it) : true))
     .sort((a, c) => rank(a) - rank(c) || dueOf(a) - dueOf(c));
   const nextItem = shown.find((it) => !it.live && it.next > now);
@@ -2389,8 +2488,9 @@ function bossRaceCard(race) {
       const where = b.mapName || b.mapId || (b.area ? `ย่าน ${b.areaName || b.area}` : '');
       const isNext = it === nextItem;
       const canOpen = BOSS_DETAIL_BY_ID.has(art.id);
-      return `<div class="boss-race-row${live ? ' live' : ''}${isNext ? ' next' : ''}${canOpen ? ' is-link' : ''}"${canOpen ? ` data-boss-open="${esc(art.id)}" role="button" tabindex="0" title="ดูข้อมูลบอส"` : ''}>
-        ${bossArtImg(art, 'boss-race-art')}
+      const relic = relicOf(art.id, art.el);
+      return `<div class="boss-race-row has-boss-drop${live ? ' live' : ''}${isNext ? ' next' : ''}${canOpen ? ' is-link' : ''}" style="--bd:${relic.border};--bdglow:${relic.glow}"${canOpen ? ` data-boss-open="${esc(art.id)}" role="button" tabindex="0" title="ดูข้อมูลบอส"` : ''}>
+        <span class="boss-race-artwrap">${bossArtImg(art, 'boss-race-art')}${relicBadge(relic)}</span>
         <div class="boss-race-main">
           <div class="boss-race-name-row">
             <span class="boss-race-name">${esc(b.name)}</span>
@@ -2413,26 +2513,22 @@ function bossRaceCard(race) {
     })
     .join('');
   const chips = BOSS_RACE_FILTERS.map(([id, label]) => {
-    const count = id === 'all' ? items.length : id === 'live' ? liveCount : soonCount;
+    const count = id === 'all' ? base.length : id === 'live' ? baseLive : baseSoon;
     return `<button type="button" class="boss-race-chip${filter === id ? ' active' : ''}" data-race-filter="${id}">${label}<b>${count}</b></button>`;
   }).join('');
+  const elChips = [
+    `<button type="button" class="boss-race-chip boss-race-chip--el boss-race-chip--el-all${elSel === 'all' ? ' active' : ''}" data-race-element="all" title="ทุกธาตุ (${items.length})">ALL</button>`,
+    ...elements.map((el) => `<button type="button" class="boss-race-chip boss-race-chip--el${elSel === el ? ' active' : ''}" data-race-element="${el}" title="${esc(elName(el))} (${elCount(el)})" aria-label="ธาตุ${esc(elName(el))}">${elementIcon(el, 16)}</button>`),
+  ].join('');
+  const elLabel = elSel === 'all' ? '' : `${elName(elSel)} `;
   const emptyText = filter === 'live'
-    ? 'ยังไม่มีบอสที่กำลังแข่งอยู่'
+    ? `ยังไม่มีบอส${elLabel}ที่กำลังแข่งอยู่`
     : filter === 'soon'
-      ? 'ยังไม่มีบอสที่เกิดภายใน 10 นาที'
-      : 'ยังไม่มีบอสในรายการ';
+      ? `ยังไม่มีบอส${elLabel}ที่เกิดภายใน 10 นาที`
+      : `ยังไม่มีบอส${elLabel}ในรายการ`;
   return `<div class="boss-card boss-race-card">
-    <div class="boss-race-top">
-      <div class="boss-race-heading">
-        <div class="boss-race-title">แข่งล่าบอส</div>
-        <div class="boss-race-rules">บอสเกิดพร้อมกันทุกแชนแนล · ทุก ${gap[0]}–${gap[1]} นาที · รอบละ ${roundMin} นาที</div>
-      </div>
-      <div class="boss-race-kpis">
-        <span class="boss-race-kpi live"><b>${liveCount}</b>กำลังแข่ง</span>
-        <span class="boss-race-kpi"><b>${items.length}</b>บอส</span>
-      </div>
-    </div>
-    <div class="boss-race-filters">${chips}</div>
+    ${tabs}
+    <div class="boss-race-filters" role="group" aria-label="กรองบอส">${chips}<span class="boss-race-filter-sep" aria-hidden="true"></span>${elChips}</div>
     <div class="boss-race-list">${rows || `<div class="boss-race-empty">${emptyText}</div>`}</div>
     <div class="boss-race-foot">แตะชื่อบอสเพื่อดูข้อมูลและของดรอป · นับถอยหลังอัปเดตทุกวินาที</div>
   </div>`;
@@ -2458,17 +2554,27 @@ function renderBoss() {
   const activeEl = s?.activeElement || null;
   const prevCount = Number(state.lastBossCount) || 0;
   const manual = (state.bossViewManualUntil || 0) > Date.now();
-  if (!hasFights && state.bossView !== 'fight') state.bossView = 'race';
-  else if (!manual && hasFights > prevCount) state.bossView = 'fight';
+  // หน้าเรลิกเป็นหน้าของตัวเอง — ไม่สลับหน้าอัตโนมัติ
+  if (state.bossView !== 'relics') {
+    if (!hasFights && state.bossView !== 'fight') state.bossView = 'race';
+    else if (!manual && hasFights > prevCount) state.bossView = 'fight';
+  }
   if (hasFights > prevCount) state.bossFightStatsCollapsed = true; // บอสตัวใหม่: เริ่มแบบย่อ
   state.lastBossCount = fights.length;
-  const view = state.bossView === 'fight' ? 'fight' : 'race';
+  const view = state.bossView === 'fight' ? 'fight' : state.bossView === 'relics' ? 'relics' : 'race';
   const tabs = bossViewTabs(fights.length, view);
+  if (view === 'relics') {
+    state.bossRaceSig = '';
+    container.innerHTML = bossRelicsCard(tabs);
+    bindBossViewTabs(container);
+    return;
+  }
   if (view === 'race') {
     const race = s?.bossRace;
     const sig = [
       state.bossView,
       state.bossRaceFilter,
+      state.bossRaceElement,
       race?.fetchedAt || 0,
       race?.on,
       fights.length,
@@ -2478,7 +2584,7 @@ function renderBoss() {
     state.bossRaceSig = sig;
     const prevList = container.querySelector('.boss-race-list');
     const prevScroll = prevList ? prevList.scrollTop : (state.bossRaceScroll || 0);
-    container.innerHTML = tabs + bossRaceCard(race);
+    container.innerHTML = bossRaceCard(race, tabs);
     bindBossViewTabs(container);
     bindBossRaceControls(container);
     const nextList = container.querySelector('.boss-race-list');
@@ -2489,7 +2595,7 @@ function renderBoss() {
   state.bossRaceSig = '';
 
   if (!hasFights) {
-    container.innerHTML = tabs + `<div class="boss-fight-empty">
+    container.innerHTML = `<div class="boss-fight-empty">${tabs}
       <div class="boss-fight-empty-title">ยังไม่มีการสู้บอส</div>
       <div class="boss-fight-guide-grid">
         <div class="boss-fight-guide-card"><img src="assets/step5.webp" alt="1. เตรียมอุปกรณ์" /><span>1. เตรียมอุปกรณ์</span></div>
@@ -2523,7 +2629,7 @@ function renderBoss() {
   const palette = ['#38bdf8', '#ff6b4a', '#a855f7', '#5fe0a0', '#ffd166', '#f472b6', '#fb923c'];
 
   const fightsHtml = fights
-    .map((b) => {
+    .map((b, cardIdx) => {
       const art = bossEncounterArt(b);
       const img = bossArtImg(art, 'boss-art-img');
       const maxHp = Number(b.maxHp) || 0;
@@ -2646,6 +2752,7 @@ function renderBoss() {
         : '';
       const hpTxt = maxHp > 0 ? `${fmtNum(hp)} / ${fmtNum(maxHp)} (${pct.toFixed(1)}%)` : 'ไม่ทราบ HP';
       return `<div class="boss-card">
+        ${cardIdx === 0 ? tabs : ''}
         <div class="boss-head">
           <div class="boss-art">${img}</div>
           <div class="boss-id">
@@ -2694,7 +2801,7 @@ function renderBoss() {
       </div>`;
     })
     .join('');
-  container.innerHTML = tabs + fightsHtml;
+  container.innerHTML = fightsHtml;
   bindBossViewTabs(container);
   bindBossInfoButtons(container);
   ensureBossTicker();
@@ -2729,6 +2836,7 @@ function renderParty() {
      const totDeaths = partyMembers.reduce((s, m) => s + (m.deaths || 0), 0);
   // ค่าทั้งปาร์ตี้: มอนที่ฆ่าได้ต่อชั่วโมง และฮีลที่ปาร์ตี้ทำได้ต่อวินาที
   // ยอดฆ่าทั้งแมพที่เก็บได้ (ตัวเอง + ปาร์ตี้) × อัตราล่าสุด 5 นาที — ไม่หารด้วยเวลารวมทั้งรอบซึ่งทําให้เลขต่ำ
+  // ใช้ killsPerMin (ทั้งแมพ) ไม่ใช่ killsPerMinOwn (ของเราคนเดียว) มิฉะนั้นสองช่องจะเท่ากันเสมอ
   const killsPerHrParty = (Number(s.kpis?.killsPerMin) || 0) * 60;
   const elapsedSec = Math.max(1, (s.elapsedMs || 0) / 1000);
   const healPerSecParty = totHealDone / elapsedSec;
@@ -2736,7 +2844,7 @@ function renderParty() {
     <div class="mini-box mini-compact"><div class="k">สมาชิก</div><div class="v">${partyMembers.length}</div></div>
     <div class="mini-box mini-compact"><div class="k">ดาเมจรวม</div><div class="v" style="color:var(--cyan,#5fd4ff)">${fmtNum(totDmg)}</div></div>
     <div class="mini-box mini-compact"><div class="k">โดนรวม</div><div class="v" style="color:var(--red,#ff6b6b)">${fmtNum(totTaken)}</div></div>
-    <div class="mini-box mini-compact" title="มอนที่ฆ่าได้ทั้งแมพในช่วง 5 นาทีล่าสุด × 12"><div class="k">ฆ่ามอน/ชม.</div><div class="v" style="color:var(--gold,#ffd166)">${fmtNum(Math.round(killsPerHrParty))}</div><div class="k-sub">เฉลี่ย 5 นาที</div></div>
+    <div class="mini-box mini-compact" title="มอนที่ทุกคนในแมพฆ่าได้ในช่วง 5 นาทีล่าสุด × 12 (ไม่ใช่ของเราคนเดียว)"><div class="k">ฆ่ามอน/ชม. (ทั้งแมพ)</div><div class="v" style="color:var(--gold,#ffd166)">${fmtNum(Math.round(killsPerHrParty))}</div><div class="k-sub">เฉลี่ย 5 นาที</div></div>
     <div class="mini-box mini-compact" title="ผลรวมฮีลที่ปาร์ตี้ทำ ÷ เวลาที่เก็บมาทั้งหมด"><div class="k">ฮีล/วิ</div><div class="v" style="color:var(--green,#34d399)">${fmtNum(healPerSecParty)}</div><div class="k-sub">เฉลี่ยทั้งรอบ</div></div>
   `;
   $('partyContainer').innerHTML = partyMembers.length

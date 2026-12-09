@@ -33,6 +33,7 @@ html, body {
 }
 
 .topbar {
+  flex: none;
   position: sticky;
   top: 0;
   z-index: 30;
@@ -1349,9 +1350,12 @@ html, body { height: 100%; }
 }
 
 /* ===== Boss race list ===== */
-.boss-view-tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+/* ปุ่มสลับหน้า อยู่ในกรอบการ์ด เต็มความกว้าง */
+.boss-view-tabs { display: flex; gap: 5px; margin-bottom: 9px; }
 .boss-view-tab {
-  padding: 5px 13px; border-radius: 999px; cursor: pointer;
+  flex: 1 1 0; min-width: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 6px 6px; border-radius: 999px; cursor: pointer; text-align: center; white-space: nowrap;
   border: 1px solid var(--border); background: rgba(255, 255, 255, 0.03);
   color: var(--muted); font-size: 11px; font-weight: 700;
 }
@@ -1381,8 +1385,15 @@ html, body { height: 100%; }
 .boss-race-kpi b { font-family: var(--mono); font-size: 12px; color: var(--text); }
 .boss-race-kpi.live { border-color: rgba(250, 204, 21, 0.35); background: rgba(250, 204, 21, 0.08); color: var(--gold); }
 .boss-race-kpi.live b { color: var(--gold); }
-.boss-race-filters { display: flex; gap: 5px; margin: 10px 0 8px; }
+/* ตัวกรองเวลา + ธาตุ อยู่บรรทัดเดียว เลื่อนแนวนอนได้เมื่อจอแคบ */
+.boss-race-filters {
+  display: flex; gap: 5px; margin: 4px 0 8px; flex-wrap: nowrap;
+  overflow-x: auto; padding-bottom: 2px; scrollbar-width: none;
+}
+.boss-race-filters::-webkit-scrollbar { display: none; }
+.boss-race-filter-sep { flex: none; width: 1px; margin: 0 3px; background: rgba(148, 163, 184, 0.28); }
 .boss-race-chip {
+  flex: none; white-space: nowrap;
   display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 999px;
   cursor: pointer; border: 1px solid var(--border); background: rgba(255, 255, 255, 0.03);
   color: var(--muted); font-family: inherit; font-size: 10px; font-weight: 700;
@@ -1391,14 +1402,20 @@ html, body { height: 100%; }
 .boss-race-chip:hover { color: var(--text); border-color: rgba(250, 204, 21, 0.35); }
 .boss-race-chip.active { color: #241a00; background: linear-gradient(180deg, #facc15, #d4a017); border-color: #facc15; }
 .boss-race-chip.active b { opacity: 0.85; }
+.boss-race-chip--el {
+  flex: none; gap: 0; justify-content: center; min-width: 28px; height: 28px; padding: 0 5px;
+}
+.boss-race-chip--el-all { padding: 0 9px; }
+.boss-race-chip--el img { display: block; }
 .boss-race-list {
-  display: flex; flex-direction: column; gap: 5px; overflow-y: auto;
-  max-height: min(58vh, 560px); padding: 1px 3px 1px 1px;
+  display: flex; flex-direction: column; gap: 4px; overflow-y: auto;
+  padding: 1px 3px 1px 1px;
   scrollbar-width: thin; scrollbar-color: #3b4a66 transparent;
 }
 .boss-race-list::-webkit-scrollbar { width: 8px; }
 .boss-race-list::-webkit-scrollbar-thumb { border-radius: 4px; background: #33415a; }
 .boss-race-list::-webkit-scrollbar-track { background: transparent; }
+.boss-race-list { max-height: none; }
 .boss-race-row {
   display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 10px;
   padding: 7px 10px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.055);
@@ -1416,6 +1433,40 @@ html, body { height: 100%; }
 }
 .boss-race-row.live .boss-race-art { border-color: rgba(250, 204, 21, 0.5); box-shadow: 0 0 12px rgba(250, 204, 21, 0.18); }
 .boss-race-art img { width: 100%; height: 100%; object-fit: contain; padding: 2px; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.5)); }
+/* เรลิกบอส — สีกรอบ + ไอคอนประจำบอส */
+.boss-race-artwrap { position: relative; width: 44px; height: 44px; }
+.boss-race-artwrap .boss-race-art { width: 100%; height: 100%; }
+.boss-race-row.has-boss-drop { border-color: var(--bd); }
+.boss-race-row.has-boss-drop.live { box-shadow: inset 0 0 0 1px var(--bd), 0 0 14px var(--bdglow); }
+.boss-item-badge {
+  position: absolute; right: -5px; bottom: -5px; width: 19px; height: 19px; border-radius: 50%;
+  display: grid; place-items: center; background: #0a1018; border: 1px solid var(--bd);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+}
+.boss-item-badge img { width: 14px; height: 14px; object-fit: contain; }
+.boss-info-card.has-boss-drop { border-color: var(--bd); }
+.boss-pill--drop { border-color: var(--bd); color: #f1f5f9; }
+.boss-pill--drop img { width: 13px; height: 13px; object-fit: contain; }
+/* การ์ดเรลิกบอส (ข้อดี / ข้อเสีย) — แบบกะทัดรัดให้เลื่อนจอน้อยลง */
+.boss-relics-card { padding: 10px; }
+.boss-relics-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 5px; margin-top: 6px; }
+.boss-relic {
+  display: flex; gap: 7px; align-items: center; padding: 5px 7px; border-radius: 8px;
+  border: 1px solid var(--bd); background: linear-gradient(180deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.012));
+}
+.boss-relic-art {
+  flex: none; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px;
+  background: #0b1220; border: 1px solid var(--bd); box-shadow: inset 0 0 10px var(--bdglow);
+}
+.boss-relic-art img { object-fit: contain; }
+.boss-relic-body { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.boss-relic-name { font-size: 11px; font-weight: 800; color: #fff; }
+.boss-relic-name small { font-weight: 600; font-size: 8.5px; color: #6b7c96; }
+.boss-relic-line { display: flex; gap: 4px; align-items: baseline; font-size: 9.5px; color: #c7d3e4; line-height: 1.35; }
+.boss-relic-tag { flex: none; font-size: 8px; font-weight: 800; padding: 0 4px; border-radius: 4px; }
+.boss-relic-tag.is-good { color: #86efac; background: rgba(74, 222, 128, 0.12); border: 1px solid rgba(74, 222, 128, 0.3); }
+.boss-relic-tag.is-bad { color: #fca5a5; background: rgba(248, 113, 113, 0.12); border: 1px solid rgba(248, 113, 113, 0.3); }
+.boss-relic-sec { margin-top: 12px; }
 .boss-race-fallback { font-size: 16px; font-weight: 800; color: var(--muted); }
 .boss-race-main { min-width: 0; }
 .boss-race-name-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
@@ -1509,6 +1560,7 @@ html, body { height: 100%; }
   .boss-race-top { flex-direction: column; }
   .boss-race-row { grid-template-columns: 38px minmax(0, 1fr) auto; gap: 8px; padding: 6px 8px; }
   .boss-race-art { width: 38px; height: 38px; }
+  .boss-race-artwrap { width: 38px; height: 38px; }
   .boss-race-clock { font-size: 14px; }
 }
 
@@ -1631,12 +1683,6 @@ html, body { height: 100%; }
 }
 .alerts-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .alerts-title { font-size: 11px; font-weight: 800; letter-spacing: 0.02em; color: #fca5a5; }
-.alert-controls { display: flex; gap: 5px; }
-.alert-toggle {
-  padding: 2px 8px; border-radius: 6px; cursor: pointer; font-family: inherit; font-size: 9.5px; font-weight: 700;
-  border: 1px solid rgba(148, 163, 184, 0.3); background: rgba(15, 23, 42, 0.5); color: #94a3b8;
-}
-.alert-toggle.is-on { border-color: rgba(250, 204, 21, 0.45); background: rgba(250, 204, 21, 0.1); color: var(--gold); }
 .alerts-list { display: flex; flex-wrap: wrap; gap: 5px; align-items: flex-start; }
 .alert-card { flex: 1 1 100%; border-radius: 9px; padding: 7px 9px; border: 1px solid rgba(248, 113, 113, 0.35); background: rgba(30, 15, 20, 0.55); }
 .alert-card-hd { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; font-weight: 800; color: #fecaca; }
@@ -1896,3 +1942,17 @@ html, body { height: 100%; }
   .nav-tab { padding: 5px 7px; font-size: 10px; }
   .lab-metrics { grid-template-columns: 1fr 1fr; }
 }
+
+/* ===== Boss tab fills the rest of the window height ===== */
+#app { height: 100vh; overflow: hidden; }
+.content { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; }
+.content > .tab-pane.active { flex: 1 1 auto; min-height: 0; }
+#tab-boss.active { display: flex; flex-direction: column; min-height: 0; }
+#bossPageContainer { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; gap: 8px; }
+#bossPageContainer > .boss-card { margin-bottom: 0; }
+.boss-race-card { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.boss-race-card > .boss-view-tabs,
+.boss-race-card > .boss-race-filters,
+.boss-race-card > .boss-race-foot { flex: none; }
+.boss-race-card .boss-race-list { flex: 1 1 auto; min-height: 0; max-height: none; }
+.boss-relics-card { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #3b4a66 transparent; }

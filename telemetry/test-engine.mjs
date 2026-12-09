@@ -247,6 +247,8 @@ test('armour, monster TTK, boss split, economy S2, dry streak, party DPS, A/B co
 
   const s = eng.getSummary(clock.get());
   assert.equal(s.kpis.kills, 2); // m1 + b1
+  assert.equal(s.kpis.killsOwn, 2); // both killed by hero, not a party member
+  assert.ok(s.kpis.killsPerMinOwn > 0);
   assert.equal(s.kpis.killsSinceCard, 0); // card dropped reset streak
   assert.equal(s.kpis.killsSinceRune, 0); // rune dropped reset streak
   assert.equal(s.kpis.dodgeRate, 50);
@@ -922,4 +924,17 @@ test('monster id reused after respawn counts as a new kill', () => {
   // Duplicate death events for the same spawn stay a single kill.
   eng.recordEvent({ type: 'combat', sourceId: 'hero-1', targetId: 'm1', skillId: 'gale', damage: 100, dead: true });
   assert.equal(eng.kills, 2, 'duplicate event for one death is not double counted');
+});
+
+test('own kills/hr is separate from whole-map kills/hr used by the party box', () => {
+  const clock = makeClock();
+  const eng = new TelemetryEngine(clock);
+  seedBaseMeta(eng, clock);
+  snapFrame(eng, clock);
+  eng.recordEvent({ type: 'combat', sourceId: 'hero-1', targetId: 'm1', skillId: 'gale', damage: 100, dead: true });
+  eng.recordEvent({ type: 'combat', sourceId: 'ally-2', targetId: 'm2', skillId: 'rg_storm', damage: 100, dead: true });
+  const s = eng.getSummary(clock.get());
+  assert.equal(s.kpis.kills, 2, 'both kills count for the map');
+  assert.equal(s.kpis.killsOwn, 1, 'only our own kill counts for us');
+  assert.equal(s.kpis.killsPerMinOwn, s.kpis.killsPerMin / 2, 'own rate is half of the map rate');
 });

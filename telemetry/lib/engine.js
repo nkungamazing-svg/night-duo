@@ -452,6 +452,7 @@ export class TelemetryEngine {
     this._ringXp = new Float64Array(RING_SIZE);
     this._ringJobXp = new Float64Array(RING_SIZE);
     this._ringKills = new Uint32Array(RING_SIZE);
+    this._ringOwnKills = new Uint32Array(RING_SIZE);
 
     this.totalDmgDealt = 0;
     this.directDmgTotal = 0;
@@ -874,6 +875,7 @@ export class TelemetryEngine {
       this._ringXp[idx] = 0;
       this._ringJobXp[idx] = 0;
       this._ringKills[idx] = 0;
+      this._ringOwnKills[idx] = 0;
     }
     return idx;
   }
@@ -2190,6 +2192,7 @@ export class TelemetryEngine {
     this.killsSinceRune++;
     const idx = this._ringSlot(Math.floor(t / 1000));
     this._ringKills[idx] += 1;
+    if (actorId && actorId === this._heroId) this._ringOwnKills[idx] += 1;
 
     if (mobType) {
       const mob = targetId ? this._monsterMirrors.get(targetId) : null;
@@ -2317,6 +2320,7 @@ export class TelemetryEngine {
     const xp300 = this._ringSum(this._ringXp, nowSec, 300);
     const jobXp300 = this._ringSum(this._ringJobXp, nowSec, 300);
     const kills300 = this._ringSum(this._ringKills, nowSec, 300);
+    const ownKills300 = this._ringSum(this._ringOwnKills, nowSec, 300);
 
     const dps5 = dmg5 / 5;
     const dps60 = dmg60 / Math.min(60, elapsedMs / 1000);
@@ -2333,6 +2337,7 @@ export class TelemetryEngine {
     const xpRateMin = (xp300 / xpWinMs) * 60000;
     const jobXpRateMin = (jobXp300 / xpWinMs) * 60000;
     const killsPerMin = (kills300 / xpWinMs) * 60000;
+    const killsPerMinOwn = (ownKills300 / xpWinMs) * 60000;
 
     const baseMaxed = !!(this.hero && this.hero.lvMax > 0 && this.hero.lv >= this.hero.lvMax);
     const jobMaxed = !!(this.hero && this.hero.jobMax > 0 && this.hero.jobLv >= this.hero.jobMax);
@@ -2563,6 +2568,8 @@ export class TelemetryEngine {
         jobLvGained: this._baselineReady ? Math.max(0, (this.hero?.jobLv || 1) - this._startJobLv) : 0,
         kills: this.kills,
         killsPerMin,
+        killsPerMinOwn,
+        killsOwn: this.actors[this._heroId]?.kills || 0,
         killsSinceCard: this.killsSinceCard,
         killsSinceRune: this.killsSinceRune,
       },
