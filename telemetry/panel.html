@@ -72,6 +72,7 @@
         <button class="nav-tab" data-tab="compare" role="tab" aria-selected="false" aria-controls="tab-compare">เทียบรอบ</button>
         <button class="nav-tab" id="navTabAlerts" data-tab="alerts" role="tab" aria-selected="false" aria-controls="tab-alerts">เตือน <span id="alertTabBadge" class="nav-tab-badge" hidden>0</span></button>
         <button class="nav-tab" data-tab="lab" role="tab" aria-selected="false" aria-controls="tab-lab">แล็บ</button>
+        <button class="nav-tab" data-tab="summary7" role="tab" aria-selected="false" aria-controls="tab-summary7">สรุป 7 วัน</button>
       </nav>
     </header>
 
@@ -219,6 +220,15 @@
           </div>
           <div id="monstersContainer"></div>
         </div>
+        </div>
+      </section>
+
+      <!-- TAB SUMMARY 7D -->
+      <section id="tab-summary7" class="tab-pane" role="tabpanel">
+        <div class="card">
+          <div class="card-hd"><span>สรุปบอทต่อชั่วโมง · ย้อนหลัง 7 วัน</span><span id="summary7Badge" class="muted">—</span></div>
+          <div id="summary7Container"></div>
+          <p class="muted">EXP เป็น % ของเลเวลที่เริ่มรอบ · เหรียญสุทธิ = คำนวณจาก telemetry · มอน = ฆ่าของเราเอง · ตาย = จาก telemetry · ของหายาก = รูน/การ์ดใหม่ในรอบ · เก็บในเครื่องนี้</p>
         </div>
       </section>
 

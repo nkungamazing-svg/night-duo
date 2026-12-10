@@ -319,6 +319,54 @@ const ALERT_LABELS = {
   hppot: 'ยา HP เหลือน้อย', sppot: 'ยา SP เหลือน้อย', thread: 'ด้ายเชิดทำงาน',
 };
 
+const SUMMARY7_STORE_KEY = 'nc.summary7.v1';
+let summary7Days = [];
+try { summary7Days = JSON.parse(localStorage.getItem(SUMMARY7_STORE_KEY) || '[]'); } catch (_) { summary7Days = []; }
+if (!Array.isArray(summary7Days)) summary7Days = [];
+function summary7DayKey(date = new Date()) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+function saveSummary7() {
+  try { localStorage.setItem(SUMMARY7_STORE_KEY, JSON.stringify(summary7Days.slice(0, 30))); } catch (_) {}
+}
+function recordSummary7(s) {
+  if (!s?.hero || !s?.kpis) return;
+  const day = summary7DayKey();
+  let entry = summary7Days.find((x) => x.day === day);
+  if (!entry) { entry = { day, minutes: 0, expPercent: 0, netCoins: 0, kills: 0, deaths: 0, rare: 0, _xpSeen: null, _coinsSeen: null, _killsSeen: 0, _deathsSeen: 0 }; summary7Days.unshift(entry); }
+  const xpPct = s.kpis.xpPct ?? (s.hero.xpNext > 0 ? (s.hero.xp / s.hero.xpNext) * 100 : null);
+  if (xpPct != null && Number.isFinite(xpPct)) {
+    if (entry._xpSeen != null) entry.expPercent = (entry.expPercent || 0) + (xpPct >= entry._xpSeen ? xpPct - entry._xpSeen : xpPct + 100 - entry._xpSeen);
+    entry._xpSeen = xpPct;
+  }
+  const coins = s.econ?.netProfit ?? null;
+  if (coins != null && Number.isFinite(coins)) entry.netCoins = coins;
+  const kills = s.kpis.killsOwn ?? 0;
+  if (kills > (entry._killsSeen || 0)) { entry.kills = (entry.kills || 0) + (kills - entry._killsSeen); entry._killsSeen = kills; }
+  const deaths = s.kpis.deaths ?? s.deaths ?? 0;
+  if (deaths > (entry._deathsSeen || 0)) { entry.deaths = (entry.deaths || 0) + (deaths - entry._deathsSeen); entry._deathsSeen = deaths; }
+  entry.minutes = Math.max(entry.minutes || 0, (s.elapsedMs || 0) / 60000);
+  const rare = (s.runes?.newCount ?? s.kpis.rare ?? 0) || 0;
+  entry.rare = Math.max(entry.rare || 0, rare);
+  saveSummary7();
+}
+function renderSummary7() {
+  const box = document.getElementById('summary7Container');
+  if (!box) return;
+  const rows = [];
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(); d.setDate(d.getDate() - i);
+    const day = summary7DayKey(d);
+    const e = summary7Days.find((x) => x.day === day);
+    const label = d.toLocaleDateString('th-TH', { weekday: 'short', day: '2-digit', month: '2-digit' });
+    if (!e || (!(e.minutes > 0) && !(e.kills > 0) && !(e.rare > 0))) rows.push(`<tr class="no"><td>${esc(label)}</td><td colspan="6">—</td></tr>`);
+    else rows.push(`<tr><td>${esc(label)}</td><td>${Math.round(e.minutes || 0)} น.</td><td>${(e.expPercent || 0).toFixed(1)}%</td><td>${fmtNum(Math.round(e.netCoins || 0))}</td><td>${fmtNum(e.kills || 0)}</td><td>${fmtNum(e.deaths || 0)}</td><td>${fmtNum(e.rare || 0)}</td></tr>`);
+  }
+  box.innerHTML = `<table class="summary7-table"><thead><tr><th>วัน</th><th>ฟาร์ม</th><th>EXP</th><th>เหรียญสุทธิ</th><th>มอน</th><th>ตาย</th><th>ของหายาก</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
+  const badge = document.getElementById('summary7Badge');
+  if (badge) badge.textContent = state.summary?.hero ? 'กำลังเก็บข้อมูลจาก telemetry' : 'ยังไม่มีข้อมูล';
+}
+
 // สถานะ UI ของแท็บบอสที่จำไว้ระหว่างเปิด/ปิดแผง (ย่อ-ขยายการ์ดเรลิก, ตัวกรองธาตุ)
 const BOSS_UI_STORE_KEY = 'nc.bossUi.v1';
 function loadBossUi() {
@@ -1265,6 +1313,10 @@ function render() {
     }
     else if (state.activeTab === 'lab') {
       renderLab();
+    }
+    else if (state.activeTab === 'summary7') {
+      recordSummary7(s);
+      renderSummary7();
     }
   } catch (e) {
     console.error('render error:', e);

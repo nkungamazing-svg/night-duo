@@ -1351,6 +1351,10 @@ html, body { height: 100%; }
 
 /* ===== Boss race list ===== */
 /* ปุ่มสลับหน้า อยู่ในกรอบการ์ด เต็มความกว้าง */
+.summary7-table { width: 100%; border-collapse: collapse; font-size: 12px; table-layout: fixed; }
+.summary7-table th, .summary7-table td { padding: 6px 8px; border-bottom: 1px solid #2d3f5a; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.summary7-table th:first-child, .summary7-table td:first-child { text-align: left; width: 24%; }
+.summary7-table tr.no { color: #93a6c2; }
 .boss-view-tabs { display: flex; gap: 5px; margin-bottom: 9px; }
 .boss-view-tab {
   flex: 1 1 0; min-width: 0;

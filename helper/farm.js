@@ -20,6 +20,8 @@ function mountNightCampHelper() {
   const farmAreasKey = 'nightcamp-farm-areas-v1';
   const farmHistoryKey = 'nightcamp-farm-helper-history-v1';
   const farmHistoryLimit = 20;
+  const farmDailyKey = 'nightcamp-farm-helper-daily-v1';
+  const farmDailyLimit = 30;
   const farmLootKey = 'nightcamp-farm-helper-loot-v1';
   const farmLootLimit = 100;
   const wikiLootIcons = {
@@ -116,6 +118,7 @@ function mountNightCampHelper() {
   let trackingFarm = false;
   let farmHistory = [];
   let farmLoot = [];
+  let farmDaily = [];
   let stopVoice;
   let preferences = {};
   try {
@@ -138,6 +141,23 @@ function mountNightCampHelper() {
     if (Array.isArray(saved)) farmLoot = saved.slice(0, farmLootLimit).map(normalizeFarmLoot).filter(Boolean);
   } catch {
     // Loot history is still available in the current tab.
+  }
+  try {
+    const savedDaily = JSON.parse(localStorage.getItem(farmDailyKey));
+    if (Array.isArray(savedDaily)) {
+      farmDaily = savedDaily.filter(entry => typeof entry?.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(entry.day))
+        .map(entry => ({
+          day: entry.day,
+          minutes: Number.isFinite(entry.minutes) ? Math.max(0, entry.minutes) : 0,
+          expPercent: Number.isFinite(entry.expPercent) ? Math.max(0, entry.expPercent) : 0,
+          netCoins: Number.isFinite(entry.netCoins) ? entry.netCoins : 0,
+          kills: Number.isFinite(entry.kills) ? Math.max(0, entry.kills) : 0,
+          deaths: Number.isFinite(entry.deaths) ? Math.max(0, entry.deaths) : 0,
+          rare: Number.isFinite(entry.rare) ? Math.max(0, entry.rare) : 0
+        })).slice(0, farmDailyLimit);
+    }
+  } catch {
+    // Daily summary remains in memory for this tab.
   }
   let restockEnabled = preferences.restockEnabled === true;
   let restockMethod = preferences.restockMethod === 'buy' ? 'buy' : 'brew';
@@ -274,6 +294,10 @@ function mountNightCampHelper() {
       dialog input[type="number"] { border: 1px solid #8799b3; background: #f4f6fc; color: #14233a }
       .restock-actions { display: flex; gap: 8px }
       .farm-history { list-style: none; margin: 8px 0; padding: 0; max-height: min(45vh, 290px); overflow-y: auto }
+      .farm-summary-table { width: 100%; border-collapse: collapse; font-size: 11.5px; margin: 6px 0 }
+      .farm-summary-table th, .farm-summary-table td { padding: 4px 6px; border-bottom: 1px solid #2d3f5a; text-align: right; white-space: nowrap }
+      .farm-summary-table th:first-child, .farm-summary-table td:first-child { text-align: left }
+      .farm-summary-table tr.no { color: #93a6c2 }
       .farm-history li { padding: 6px 4px; border-bottom: 1px solid #2d3f5a; overflow-wrap: anywhere; transition: background .12s ease; }
       .farm-history li:hover { background: #1a2840; }
       .farm-history time { display: block; color: #bed0e8; font-size: 11px }
@@ -281,6 +305,63 @@ function mountNightCampHelper() {
       .history-views button[aria-pressed="false"] { background: #283f60; color: #f4f6fc }
       .farm-loot li { display: grid; grid-template-columns: 30px minmax(0, 1fr); align-items: center; gap: 8px }
       .farm-loot img { width: 30px; height: 30px; object-fit: contain }
+      /* --- UI system unified (ทุกหน้า) --- */
+      .settings { --line:#2d3f5a; --line-strong:#4a658c; --surface:#0d1929; --surface-2:#1e2d44; --surface-hover:#263a56; --ink:#eaf1ff; --muted:#a9c6e5; --faint:#93a6c2; --gold:#ffd700; --green:#4fb58a; scrollbar-width:thin; scrollbar-color:#3a4e6f #0c1727; }
+      .settings :is(p, small, label, .tab-hint) { color:var(--muted); }
+      .settings details, .settings section { margin:0; }
+      .settings .section-title { border:1px solid var(--line); background:var(--surface); color:var(--gold); box-shadow:none; text-shadow:none; }
+      .settings .cb-row { border:1px solid var(--line); background:var(--surface); }
+      .settings .cb-row:hover { border-color:var(--line-strong); background:var(--surface-hover); }
+      .settings :is(select,input[type="search"],input[type="number"]) { border:1px solid #3a4e6f; background:#0e1a2b; color:var(--ink); }
+      .settings :is(button,input,select,[tabindex]):focus-visible { outline:2px solid var(--gold); outline-offset:2px; }
+      .settings button { background:var(--surface-2); }
+      .settings .grade-chip { padding:2px 7px 2px 3px; border:1px solid var(--line); border-radius:999px; background:var(--surface); }
+      .settings .grade-chip:has(input:checked) { border-color:var(--gold); background:#26365a; color:var(--ink); }
+      .settings .tab-panel { min-width:0; }
+      .settings .cb-grid { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin:4px 0; }
+      .settings .cb-grid > .cb-row { margin-top:0; min-width:0; }
+      .settings .cb-grid .cb-row > select { margin-left:auto; }
+      .settings .cb-row span, .settings .cb-row { overflow-wrap:anywhere; }
+      .settings .cb-row input[type="checkbox"] { flex:none; }
+      .settings .cb-row.is-important { border-color:#c9a227; background:#241d08; color:#ffe9a8; }
+      .settings .cb-row.is-important:hover { border-color:#ffd700; background:#2e250e; }
+      /* Same border color = same function group (user request). Pairs that work together share a frame color. */
+      .settings .cb-row.grp-potion { border-color:#7a3b4d; background:#22141c; }
+      .settings .cb-row.grp-potion:hover { border-color:#a34a63; background:#2c1a24; }
+      .settings .cb-row.grp-shop { border-color:#6e5526; background:#201a0d; }
+      .settings .cb-row.grp-shop:hover { border-color:#96733a; background:#2a2113; }
+      .settings .cb-row.grp-sell-equip { border-color:#4c3f7d; background:#181430; }
+      .settings .cb-row.grp-sell-equip:hover { border-color:#6a58a8; background:#201b3f; }
+      .settings .cb-row.grp-mine { border-color:#28584f; background:#0f1f1d; }
+      .settings .cb-row.grp-mine:hover { border-color:#357a6b; background:#142824; }
+      .settings .test-actions button, .settings .utility-row button { text-align:center; }
+      dialog { --line:#2d3f5a; }
+      .farm-summary-table { table-layout:fixed; }
+      .farm-summary-table th, .farm-summary-table td { overflow:hidden; text-overflow:ellipsis; }
+      .farm-summary-table th:first-child, .farm-summary-table td:first-child { width:26%; }
+      /* Photos in Downloads/หน้าจอ: dialog 460px squeezed 7 columns; headers clipped.
+         Give summary dialog more width, explicit column widths, and allow header wrap. */
+      dialog:has([data-history-summary-view]) { width: min(560px, calc(100vw - 24px)); }
+      .farm-summary-table th:nth-child(1), .farm-summary-table td:nth-child(1) { width: 21%; }
+      .farm-summary-table th:nth-child(2), .farm-summary-table td:nth-child(2) { width: 11%; }
+      .farm-summary-table th:nth-child(3), .farm-summary-table td:nth-child(3) { width: 12%; }
+      .farm-summary-table th:nth-child(4), .farm-summary-table td:nth-child(4) { width: 20%; }
+      .farm-summary-table th:nth-child(5), .farm-summary-table td:nth-child(5) { width: 11%; }
+      .farm-summary-table th:nth-child(6), .farm-summary-table td:nth-child(6) { width: 11%; }
+      .farm-summary-table th:nth-child(7), .farm-summary-table td:nth-child(7) { width: 14%; }
+      .farm-summary-table thead th { white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
+      .farm-summary-table tr.no td { color: #7e92b0; }
+      .farm-summary-table tr.no td:nth-child(2) { text-align: left; }
+      /* Long checkbox labels with a trailing % select: keep select on first line, label wraps. */
+      .settings .cb-row > select { flex: none; }
+      .settings .cb-grid .cb-row { align-items: flex-start; }
+      /* Settings rows with a trailing select: label wraps, select stays on the first line. */
+      .settings .cb-row.cb-with-select { flex-wrap: nowrap; align-items: center; }
+      .settings .cb-row.cb-with-select > span { min-width: 0; overflow-wrap: anywhere; }
+      .settings .cb-row.cb-with-select > select { flex: none; margin-left: auto; min-width: 58px; width: 58px !important; }
+      .settings .cb-filler { color: var(--faint); font-size: 11px; border: 0; background: transparent; padding: 3px 5px; display: flex; align-items: center; }
+      .settings .cb-long-deposit { flex-wrap: wrap; }
+      .settings .cb-long-deposit > span { min-width: 0; }
       /* --- compact dark layout + tabs --- */
       .settings { width: 420px; max-width: calc(100vw - 30px); padding: 12px 13px 13px;
         border-color: #2d3f5a; border-radius: 14px;
@@ -326,7 +407,7 @@ function mountNightCampHelper() {
         border-color: #5a7aa6; box-shadow: inset 0 1px 0 rgba(255,215,0,0.15), 0 1px 3px rgba(0,0,0,0.3); }
       .tab-panel[hidden] { display: none; }
       .tab-hint { margin: 2px 0 4px; color: #93a6c2; font-size: 11.5px; line-height: 1.5; }
-      .section-title { display: block; margin: 6px 0 2px; padding: 4px 8px; border-radius: 8px; background: linear-gradient(90deg, rgba(255,215,0,0.15), rgba(255,215,0,0.02)); color: #ffd700; font-size: 12px; font-weight: 700; letter-spacing: 0.4px; border-left: 3px solid #ffd700; box-shadow: 0 1px 4px rgba(0,0,0,0.2); text-shadow: 0 0 8px rgba(255,215,0,0.25); }
+      .section-title { display: block; margin: 6px 0 2px; padding: 4px 8px; border-radius: 8px; background: linear-gradient(90deg, rgba(255,215,0,0.15), rgba(255,215,0,0.02)); color: #ffd700; font-size: 12px; font-weight: 700; letter-spacing: 0.4px; box-shadow: 0 1px 4px rgba(0,0,0,0.2); text-shadow: 0 0 8px rgba(255,215,0,0.25); }
       .mode-row { display: flex; align-items: center; gap: 6px; margin: 4px 0 6px; flex-wrap: wrap; }
       .mode-row select { width: auto; min-width: 88px; flex: 0 0 auto; }
       .mode-row button[data-map-picker] { flex: 1 1 auto; min-width: 0; }
@@ -342,6 +423,8 @@ function mountNightCampHelper() {
       .settings label.cb-row { padding: 3px 5px; border-radius: 6px; background: rgba(30,45,68,0.5); border: 1px solid #2d3f5a; margin-top: 4px; display: flex; align-items: center; gap: 4px; flex-wrap: nowrap; }
       .settings label.cb-row > select { width: auto !important; min-width: 72px; margin-left: auto; }
       .settings label.cb-row:hover { background: rgba(38,58,86,0.7); border-color: #4a658c; }
+      .settings label.cb-row { flex-wrap: wrap; }
+      .settings .grade-chip { margin-left: 2px; display: inline-flex; align-items: center; gap: 2px; cursor: pointer; }
       .check-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 4px 0; align-items: center; }
       .check-grid label { margin-top: 0; }
       .map-picker-btn, .save-spot-btn { width: auto !important; min-height: 30px; padding: 4px 8px; font-size: 11.5px; font-weight: 600; border-radius: 6px; cursor: pointer; white-space: nowrap; flex: none; }
@@ -493,17 +576,26 @@ function mountNightCampHelper() {
           </div>
           <div class="check-grid">
             <label class="cb-row"><input type="checkbox" data-auto-rest> นั่งพักเมื่อยาหมด</label>
-            <label class="cb-row" title="ถ้าบอทหยุดเองจากข้อผิดพลาด จะเริ่มฟาร์มใหม่อัตโนมัติ สูงสุด 3 ครั้ง"><input type="checkbox" data-auto-restart> เริ่มใหม่เมื่อหยุด</label>
+            <label class="cb-row is-important" title="ถ้าบอทหยุดเองจากข้อผิดพลาด จะเริ่มฟาร์มใหม่อัตโนมัติ สูงสุด 3 ครั้ง"><input type="checkbox" data-auto-restart> เริ่มใหม่เมื่อหยุด</label>
           </div>
-          <label class="cb-row"><input type="checkbox" data-travel-heal> ยาแดงระหว่างทาง HP <select data-travel-heal-at>${travelHealAtOptions}</select></label>
-          <div class="check-grid">
-            <label class="cb-row"><input type="checkbox" data-low-warp> วาร์ปกลับ HP <select data-low-warp-at>${lowWarpAtOptions}</select></label>
-            <label class="cb-row restock-toggle"><input type="checkbox" data-restock> เติมยา</label>
+          <div class="cb-grid">
+            <label class="cb-row cb-with-select grp-potion"><input type="checkbox" data-travel-heal> <span>ยาแดงระหว่างทาง</span> <select data-travel-heal-at>${travelHealAtOptions}</select></label>
+            <label class="cb-row cb-with-select grp-potion"><input type="checkbox" data-low-warp> <span>วาร์ปเลือดน้อย</span> <select data-low-warp-at>${lowWarpAtOptions}</select></label>
+            <label class="cb-row restock-toggle grp-potion"><input type="checkbox" data-restock> เติมยา</label>
+            <span class="cb-filler" aria-hidden="true">เติมยาเมื่อยาหมดก่อนขาย</span>
           </div>
 
         <span class="section-title">💰 ขาย & ซ่อม</span>
-          <label class="cb-row"><input type="checkbox" data-sell> ขายวัสดุเมื่อกระเป๋าถึง <select data-sell-at>${sellAtOptions}</select></label>
-          <label class="cb-row"><input type="checkbox" data-auto-repair> ซ่อมเมื่ออาวุธเหลือ <select data-repair-at>${repairAtOptions}</select></label>
+          <div class="cb-grid">
+            <label class="cb-row cb-with-select grp-shop"><input type="checkbox" data-sell> <span>ขายวัสดุเมื่อกระเป๋าถึง</span> <select data-sell-at>${sellAtOptions}</select></label>
+            <label class="cb-row cb-with-select grp-shop"><input type="checkbox" data-auto-repair> <span>ซ่อมเมื่ออาวุธเหลือ</span> <select data-repair-at>${repairAtOptions}</select></label>
+          </div>
+          <label class="cb-row cb-long-deposit grp-shop" title="หลังขายวัสดุ ถ้าน้ำหนักยังถึงเกณฑ์ขาย จะฝากอุปกรณ์ในกระเป๋า (ไม่รวมที่สวมอยู่) เข้าคลังด้วย"><input type="checkbox" data-deposit-equip> <span>ฝากอุปกรณ์ไม่ได้สวมเมื่อน้ำหนักเกิน</span></label>
+          <label class="cb-row grp-sell-equip" title="ยืนใกล้ร้านลุงโกโก้ กด I เปิดกระเป๋า เลือกหลายชิ้น ขายเฉพาะเกรดที่ติ๊ก"><input type="checkbox" data-sell-equip> ขายอุปกรณ์ <span data-sell-equip-grades></span></label>
+          <div class="cb-grid">
+            <label class="cb-row grp-sell-equip" title="เปิดปุ่มเก็บชิ้นดีสุดของแต่ละอย่างในจอขายหลายชิ้น"><input type="checkbox" data-sell-equip-keepbest checked> เก็บชิ้นดีสุดของแต่ละอย่าง</label>
+            <label class="cb-row grp-sell-equip" title="เปิดปุ่มรวมชิ้นที่ตีบวกแล้วในจอขายหลายชิ้น"><input type="checkbox" data-sell-equip-enhanced> รวมชิ้นที่ตีบวกแล้ว</label>
+          </div>
 
         <div class="utility-row">
           <button type="button" data-restock-edit class="restock-edit" hidden>ตั้งค่าเติมยา</button>
@@ -511,16 +603,20 @@ function mountNightCampHelper() {
         </div>
       </section>
       <section data-mine-settings hidden>
-        <label>แร่ที่ต้องการขุด <select data-ore></select></label>
+        <div class="cb-grid">
+          <label>แร่ที่ต้องการขุด <select data-ore></select></label>
+          <label>จุดขุด <select data-mine-map></select></label>
+        </div>
         <div class="ore-info">
           <span class="ore-icon" data-ore-icon aria-hidden="true"></span>
           <div><span data-ore-details></span>
             <a href="https://play.nightcamp.app/wiki/life.html#mine" target="_blank" rel="noopener">คู่มือขุดแร่</a>
           </div>
         </div>
-        <label>จุดขุด <select data-mine-map></select></label>
-        <label class="cb-row"><input type="checkbox" data-warp> ใช้วาร์ปด้วยเหรียญเกม</label>
-        <label class="cb-row"><input type="checkbox" data-hop> เปลี่ยนแชนแนลเมื่อหาแร่ไม่เจอ</label>
+        <div class="cb-grid">
+          <label class="cb-row"><input type="checkbox" data-warp> ใช้วาร์ปด้วยเหรียญเกม</label>
+          <label class="cb-row"><input type="checkbox" data-hop> เปลี่ยนแชนแนลเมื่อหาแร่ไม่เจอ</label>
+        </div>
         <label>เมื่อกระเป๋าถึง 70%
           <select data-mine-materials>
             <option value="keep">เก็บวัสดุไว้</option>
@@ -541,6 +637,8 @@ function mountNightCampHelper() {
         <div class="test-actions">
           <button type="button" data-test-repair title="ทดสอบซ่อมอาวุธทันที 1 ครั้ง">🔧 ซ่อมอาวุธ</button>
           <button type="button" data-test-sell title="ทดสอบขายวัสดุทันที 1 ครั้ง">💰 ขายของ</button>
+          <button type="button" data-test-deposit-equip title="ทดสอบฝากอุปกรณ์ที่ไม่ได้สวมเข้าคลังทันที 1 ครั้ง (“ฝากทั้งหมด” ฝากเฉพาะของในกระเป๋า เกมไม่แตะชิ้นที่สวมอยู่)">🏦 ฝากอุปกรณ์</button>
+          <button type="button" data-test-sell-equip title="ทดสอบขายอุปกรณ์ตามเกรดที่ติ๊กไว้ทันที 1 ครั้ง (ยืนใกล้ร้านลุงโกโก้)">💰 ขายอุปกรณ์</button>
           <button type="button" data-test-warp title="ทดสอบวาร์ปไปค่ายกลางป่า 1 ครั้ง">🌀 Warp</button>
           <button type="button" data-test-restock title="ทดสอบเติมยาที่ค่าย 1 ครั้ง">💊 Restock</button>
           <button type="button" data-test-mine title="ทดสอบขุดแร่ 1 รอบ">⛏️ ขุดแร่</button>
@@ -571,7 +669,16 @@ function mountNightCampHelper() {
       <div class="history-views" role="group" aria-label="เลือกประวัติที่ต้องการดู">
         <button type="button" data-history-activity aria-pressed="true">สถานะฟาร์ม</button>
         <button type="button" data-history-loot aria-pressed="false">รูนและการ์ด</button>
+        <button type="button" data-history-summary aria-pressed="false">สรุป 7 วัน</button>
       </div>
+      <section data-history-summary-view hidden>
+        <p data-summary-current>ยังไม่ได้เปิด AUTO</p>
+        <table class="farm-summary-table">
+          <thead><tr><th>วัน</th><th>ฟาร์ม</th><th>EXP</th><th>เหรียญสุทธิ</th><th>มอน</th><th>ตาย</th><th>ของหายาก</th></tr></thead>
+          <tbody data-summary-body></tbody>
+        </table>
+        <p class="tab-hint">EXP เป็น % ของเลเวลที่เริ่มรอบ · เหรียญสุทธิ = ได้ − ใช้ · ของหายาก = รูนและการ์ดที่เก็บได้ · เก็บในเครื่องนี้</p>
+      </section>
       <section data-history-activity-view>
         <p data-history-empty>ยังไม่มีประวัติการฟาร์ม</p>
         <ul class="farm-history" data-history-list hidden></ul>
@@ -676,8 +783,12 @@ function mountNightCampHelper() {
   const historyEmpty = root.querySelector('[data-history-empty]');
   const historyActivityButton = root.querySelector('[data-history-activity]');
   const historyLootButton = root.querySelector('[data-history-loot]');
+  const historySummaryButton = root.querySelector('[data-history-summary]');
   const historyActivityView = root.querySelector('[data-history-activity-view]');
   const historyLootView = root.querySelector('[data-history-loot-view]');
+  const historySummaryView = root.querySelector('[data-history-summary-view]');
+  const summaryBody = root.querySelector('[data-summary-body]');
+  const summaryCurrent = root.querySelector('[data-summary-current]');
   const lootList = root.querySelector('[data-loot-list]');
   const lootEmpty = root.querySelector('[data-loot-empty]');
   const stopVoiceToggle = root.querySelector('[data-stop-voice]');
@@ -714,6 +825,23 @@ function mountNightCampHelper() {
   const spPotionSelect = root.querySelector('[data-sp-potion]');
   const autoRestToggle = root.querySelector('[data-auto-rest]');
   const sellToggle = root.querySelector('[data-sell]');
+  const depositEquipToggle = root.querySelector('[data-deposit-equip]');
+  const sellEquipToggle = root.querySelector('[data-sell-equip]');
+  const sellEquipKeepBestToggle = root.querySelector('[data-sell-equip-keepbest]');
+  const sellEquipEnhancedToggle = root.querySelector('[data-sell-equip-enhanced]');
+  const sellEquipGradesBox = root.querySelector('[data-sell-equip-grades]');
+  const sellEquipGrades = [1, 2, 3, 4].map(grade => {
+    const label = document.createElement('label');
+    label.className = 'grade-chip';
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.dataset.sellEquipGrade = String(grade);
+    box.checked = grade === 1;
+    label.append(box, document.createTextNode(' เกรด ' + grade));
+    sellEquipGradesBox?.append(label);
+    return box;
+  });
+  const sellEquipGradeInputs = [...sellEquipGrades];
   const sellAtSelect = root.querySelector('[data-sell-at]');
   const autoRepairToggle = root.querySelector('[data-auto-repair]');
   const repairAtSelect = root.querySelector('[data-repair-at]');
@@ -755,6 +883,8 @@ function mountNightCampHelper() {
   }
   const testRepairButton = root.querySelector('[data-test-repair]');
   const testSellButton = root.querySelector('[data-test-sell]');
+  const testDepositEquipButton = root.querySelector('[data-test-deposit-equip]');
+  const testSellEquipButton = root.querySelector('[data-test-sell-equip]');
   const testWarpButton = root.querySelector('[data-test-warp]');
   const testRestockButton = root.querySelector('[data-test-restock]');
   const testMineButton = root.querySelector('[data-test-mine]');
@@ -762,6 +892,7 @@ function mountNightCampHelper() {
   const testDiscordButton = root.querySelector('[data-test-discord]');
   const goShopButton = root.querySelector('[data-go-shop]');
   const testLogEntries = [];
+  const equipDebugEntries = [];
   function renderTestLog() {
     if (!testLogList) return;
     const items = testLogEntries.slice(-5).reverse();
@@ -813,6 +944,16 @@ function mountNightCampHelper() {
   spPotionSelect.value = String(spPotion);
   autoRestToggle.checked = autoRest;
   sellToggle.checked = preferences.sell === true;
+  depositEquipToggle.checked = preferences.depositEquip === true;
+  sellEquipToggle.checked = preferences.sellEquip === true;
+  // ค่าเริ่มต้น: เก็บชิ้นดีสุดเปิด, รวมชิ้นตีบวกปิด (พฤติกรรมเดิมก่อนมีช่องนี้)
+  sellEquipKeepBestToggle.checked = preferences.sellEquipKeepBest !== false;
+  sellEquipEnhancedToggle.checked = preferences.sellEquipEnhanced === true;
+  for (const box of sellEquipGradeInputs) {
+    box.checked = Array.isArray(preferences.sellEquipGrades)
+      ? preferences.sellEquipGrades.includes(Number(box.dataset.sellEquipGrade))
+      : box.dataset.sellEquipGrade === '1';
+  }
   sellAtSelect.value = String(sellAt);
   autoRepairToggle.checked = preferences.autoRepair === true;
   repairAtSelect.value = String(repairAt);
@@ -839,7 +980,12 @@ function mountNightCampHelper() {
         stopVoice: stopVoiceToggle.checked, noDiscordNotify,
         farmSpots: [...farmSpots.values()],
         hiddenFarmMaps: [...hiddenFarmMaps],
-        sell: sellToggle.checked, autoRepair: autoRepairToggle.checked,
+        sell: sellToggle.checked, depositEquip: depositEquipToggle.checked,
+        sellEquip: sellEquipToggle.checked,
+        sellEquipGrades: sellEquipGradeInputs.filter(box => box.checked).map(box => Number(box.dataset.sellEquipGrade)),
+        sellEquipKeepBest: sellEquipKeepBestToggle.checked,
+        sellEquipEnhanced: sellEquipEnhancedToggle.checked,
+        autoRepair: autoRepairToggle.checked,
         travelHeal: travelHealToggle.checked, autoRestart: autoRestartToggle.checked,
         sellAt, repairAt, travelHealAt, lowWarp: lowWarpEnabled, lowWarpAt,
         hpPotion, spPotion, autoRest,
@@ -920,6 +1066,12 @@ function mountNightCampHelper() {
     saveSettings();
     say('คืนแมพที่ลบเข้ารายการแล้ว');
   });
+  // กันแป้นพิมพ์รั่วไปเกม: ชนิดปุ่มที่ต้องหยุด + ตัวดักร่วมทุกจุด (แผง, ช่องค้นหา, dialog)
+  const KEY_TYPES = ['keydown', 'keyup', 'keypress'];
+  function shieldKeyboard(els) {
+    for (const el of Array.isArray(els) ? els : [els])
+      for (const type of KEY_TYPES) el.addEventListener(type, event => event.stopPropagation());
+  }
   mapSort.addEventListener('change', () => {
     renderMapSearch();
     saveSettings();
@@ -951,9 +1103,7 @@ function mountNightCampHelper() {
       next?.focus();
     }
   });
-  for (const control of [mapSearch, mapResults, mapSort]) {
-    control.addEventListener('keyup', event => event.stopPropagation());
-  }
+  shieldKeyboard([mapSearch, mapResults, mapSort]);
   farmWarpToggle.addEventListener('change', saveSettings);
   hpPotionSelect.addEventListener('change', () => {
     hpPotion = ratioPref(hpPotionSelect.value, hpPotion, 0, 1);
@@ -971,6 +1121,9 @@ function mountNightCampHelper() {
     applyAutoPotionLines();
   });
   sellToggle.addEventListener('change', saveSettings);
+  depositEquipToggle.addEventListener('change', saveSettings);
+  sellEquipToggle.addEventListener('change', saveSettings);
+  for (const box of sellEquipGradeInputs) box.addEventListener('change', saveSettings);
   sellAtSelect.addEventListener('change', () => {
     sellAt = ratioPref(sellAtSelect.value, sellAt, 0.4, 0.9);
     saveSettings();
@@ -1030,9 +1183,7 @@ function mountNightCampHelper() {
     restockToggle.checked = restockEnabled;
     if (restockEdit) restockEdit.hidden = !restockEnabled;
   });
-  for (const type of ['keydown', 'keyup']) {
-    restockDialog.addEventListener(type, event => event.stopPropagation());
-  }
+  shieldKeyboard(restockDialog);
   root.querySelector('[data-restock-cancel]').addEventListener('click', () => restockDialog.close());
   restockForm.addEventListener('submit', event => {
     event.preventDefault();
@@ -1093,10 +1244,9 @@ function mountNightCampHelper() {
   });
   historyActivityButton.addEventListener('click', () => showFarmHistory(false));
   historyLootButton.addEventListener('click', () => showFarmHistory(true));
+  historySummaryButton?.addEventListener('click', () => showFarmHistory('summary'));
   root.querySelector('[data-history-close]').addEventListener('click', () => historyDialog.close());
-  for (const type of ['keydown', 'keyup']) {
-    historyDialog.addEventListener(type, event => event.stopPropagation());
-  }
+  shieldKeyboard(historyDialog);
   stopVoiceToggle.addEventListener('change', saveSettings);
   noDiscordToggle.addEventListener('change', () => {
     noDiscordNotify = noDiscordToggle.checked;
@@ -1108,6 +1258,13 @@ function mountNightCampHelper() {
     voiceFeedback.textContent = 'เล่นเสียงไม่ได้ · ลองรีเฟรชเกมแล้วทดสอบอีกครั้ง';
     if (voiceFeedback) voiceFeedback.hidden = false;
   });
+  // แป้นพิมพ์ที่พิมพ์ใน MR.Camp ต้องไม่รั่วไปเกม (เกมเปิดหน้าต่างตามปุ่ม เช่น M/I):
+  // ดักที่แผงทั้งแผงแบบ capture หยุด keydown/keyup/keypress เฉพาะเหตุการณ์ที่เป้าอยู่ในแผง
+  for (const type of KEY_TYPES) {
+    panel.addEventListener(type, event => {
+      if (panel.contains(event.target)) event.stopPropagation();
+    }, true);
+  }
   document.body.append(panel);
   document.documentElement.classList.remove('nightcamp-helper-off');
   positionPanel(preferences.panelLeft, preferences.panelTop);
@@ -1676,17 +1833,87 @@ function mountNightCampHelper() {
   }
 
   function showFarmHistory(showLoot) {
-    if (historyActivityView) historyActivityView.hidden = showLoot;
-    if (historyLootView) historyLootView.hidden = !showLoot;
-    historyActivityButton.setAttribute('aria-pressed', String(!showLoot));
-    historyLootButton.setAttribute('aria-pressed', String(showLoot));
-    if (showLoot) {
+    const showSummary = showLoot === 'summary';
+    const loot = showLoot === true;
+    if (historyActivityView) historyActivityView.hidden = loot || showSummary;
+    if (historyLootView) historyLootView.hidden = !loot;
+    if (historySummaryView) historySummaryView.hidden = !showSummary;
+    historyActivityButton.setAttribute('aria-pressed', String(!loot && !showSummary));
+    historyLootButton.setAttribute('aria-pressed', String(loot));
+    historySummaryButton?.setAttribute('aria-pressed', String(showSummary));
+    if (showSummary) {
+      renderFarmSummary();
+    } else if (loot) {
       renderFarmLoot();
       lootList.scrollTop = 0;
     } else {
       renderFarmHistory();
       historyList.scrollTop = 0;
     }
+  }
+
+  // สรุปย้อนหลัง 7 วัน: อ่านจาก farmDaily + farmLoot (รูน/การ์ด) ที่เก็บในเครื่องนี้
+  function farmDayKey(date = new Date()) {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+  function farmDailyEntry(day) {
+    let entry = farmDaily.find(item => item.day === day);
+    if (!entry) {
+      entry = { day, minutes: 0, expPercent: 0, netCoins: 0, kills: 0, deaths: 0, rare: 0 };
+      farmDaily.unshift(entry);
+      farmDaily = farmDaily.slice(0, farmDailyLimit);
+    }
+    return entry;
+  }
+  function saveFarmDaily() {
+    try { localStorage.setItem(farmDailyKey, JSON.stringify(farmDaily)); } catch {}
+  }
+  function renderFarmSummary() {
+    if (!summaryBody) return;
+    const rareByDay = {};
+    for (const item of farmLoot) {
+      const day = farmDayKey(new Date(item.at));
+      rareByDay[day] = (rareByDay[day] || 0) + (item.quantity || 1);
+    }
+    const rows = [];
+    for (let offset = 0; offset < 7; offset++) {
+      const date = new Date();
+      date.setDate(date.getDate() - offset);
+      const day = farmDayKey(date);
+      const entry = farmDaily.find(item => item.day === day);
+      const rare = (entry?.rare || 0) + (rareByDay[day] || 0);
+      const has = Boolean(entry && (entry.minutes > 0 || entry.kills > 0 || rare > 0));
+      const label = date.toLocaleDateString('th-TH', { weekday: 'short', day: '2-digit', month: '2-digit' });
+      const row = document.createElement('tr');
+      if (!has) {
+        row.className = 'no';
+        const cell = document.createElement('td');
+        cell.textContent = label;
+        const empty = document.createElement('td');
+        empty.colSpan = 6;
+        empty.textContent = 'ไม่มีข้อมูล';
+        row.append(cell, empty);
+      } else {
+        const values = [label,
+          `${Math.round(entry.minutes)} น.`,
+          `${(entry.expPercent || 0).toFixed(1)}%`,
+          Math.round(entry.netCoins || 0).toLocaleString('en-US'),
+          Math.round(entry.kills || 0).toLocaleString('en-US'),
+          Math.round(entry.deaths || 0).toLocaleString('en-US'),
+          rare.toLocaleString('en-US')];
+        for (const value of values) {
+          const cell = document.createElement('td');
+          cell.textContent = value;
+          row.append(cell);
+        }
+      }
+      rows.push(row);
+    }
+    summaryBody.replaceChildren(...rows);
+    if (summaryCurrent) summaryCurrent.textContent = autoOn() ? 'กำลังเปิด AUTO · กำลังนับข้อมูลจากหน้าจอเกม' : `ยังไม่ได้เปิด AUTO · อ่าน EXP ล่าสุด ${farmDailyExpPercent() ?? '—'}%`;
   }
 
   function farmLootIcon(icon) {
@@ -1766,6 +1993,58 @@ function mountNightCampHelper() {
     if (historyDialog.open && !historyActivityView.hidden) renderFarmHistory();
   }
 
+  // นับสรุปรายวันแบบ telemetry: อ่าน HUD จริงเป็นช่วง แล้วสะสม delta ของ EXP/เหรียญ/มอน
+  // EXP อ่านจากข้อความ EXP% ใน #sq (รูปแบบเดียวกับ lib/night-power และ presence)
+  let farmDailyLastTickAt = null;
+  let farmDailyExpStart = null;
+  let farmDailyCoinsStart = null;
+  let farmDailyWeightStart = null;
+  const farmDailyHudText = () => visible('#sq')?.innerText || '';
+  const farmDailyCoins = () => {
+    const hud = readNumber(farmDailyHudText().match(/เหรียญ[^\d]{0,12}([\d,]+)/)?.[1]);
+    if (hud !== null && hud !== undefined) return hud;
+    const el = readNumber(visible('#sq [data-f="coins"]')?.textContent.trim());
+    return el !== null && el !== undefined ? el : shopCoins();
+  };
+  const farmDailyExpPercent = () => {
+    const match = farmDailyHudText().match(/\bEXP\s*([\d.,]+)\s*%/i);
+    if (match) return Number(match[1].replace(',', '.'));
+    const who = visible('#sq [data-f="who"]')?.textContent || '';
+    const fromWho = who.match(/EXP\s*(\d+(?:\.\d+)?)\s*%/i);
+    return fromWho ? Number(fromWho[1]) : null;
+  };
+  function tickFarmDaily(message) {
+    if (!autoOn()) { farmDailyLastTickAt = null; return; }
+    const entry = farmDailyEntry(farmDayKey());
+    const now = Date.now();
+    if (farmDailyLastTickAt !== null) {
+      const minutes = Math.min((now - farmDailyLastTickAt) / 60000, 5);
+      if (minutes > 0) entry.minutes += minutes;
+    }
+    farmDailyLastTickAt = now;
+    const coins = farmDailyCoins();
+    if (coins !== null) {
+      if (farmDailyCoinsStart === null) farmDailyCoinsStart = coins;
+      entry.netCoins = (entry.netCoins || 0) + (coins - farmDailyCoinsStart);
+      farmDailyCoinsStart = coins;
+    }
+    const exp = farmDailyExpPercent();
+    if (exp !== null) {
+      if (farmDailyExpStart === null) farmDailyExpStart = exp;
+      // เลเวลอัพทำให้ % ร่วง ให้ถือว่านับส่วนที่ขาดไปแล้วเต็มรอบแทนการทิ้ง
+      entry.expPercent = (entry.expPercent || 0) + (exp >= farmDailyExpStart ? exp - farmDailyExpStart : exp + 100 - farmDailyExpStart);
+      farmDailyExpStart = exp;
+    }
+    // ไม่เดาจำนวนมอนจากน้ำหนักกระเป๋า: น้ำหนักเพิ่มไม่ได้แปลว่าฆ่ามอนเท่าจำนวนนั้น
+    // นับเฉพาะข้อความสถานะที่บอกจำนวนฆ่าชัดเจนด้านล่าง
+    if (/ตาย|เสียชีวิต|ล้ม/.test(message || '')) entry.deaths += 1;
+    const killMatch = (message || '').match(/ฆ่า\s*([\d,]+)\s*(?:ตัว|มอน)/);
+    if (killMatch) entry.kills = Math.max(entry.kills, Number(killMatch[1].replaceAll(',', '')) || 0);
+    saveFarmDaily();
+    if (historyDialog.open && historySummaryView && !historySummaryView.hidden) renderFarmSummary();
+  }
+  setInterval(() => { try { tickFarmDaily(''); } catch {} }, 5000);
+
   async function playStopVoice() {
     try {
       if (!stopVoice) stopVoice = new Audio((typeof chrome !== 'undefined' && chrome.runtime && typeof chrome.runtime.getURL === 'function') ? chrome.runtime.getURL('farm-stopped-th.wav') : 'farm-stopped-th.wav');
@@ -1786,6 +2065,8 @@ function mountNightCampHelper() {
     if (testLogEntries.length > 50) testLogEntries.shift();
     renderTestLog();
     title.textContent = run ? 'MR.Camp · ทำงานอยู่' : 'MR.Camp';
+    if (autoOn()) trackingFarm = true;
+    tickFarmDaily(message);
     if (trackingFarm) recordFarmEvent(message);
   }
 
@@ -2104,6 +2385,104 @@ function mountNightCampHelper() {
   });
   loadButton.addEventListener('click', loadMaps);
 
+  // คำขอวาร์ปไปแมพบอสจากหน้าบอสใน telemetry (main.js ส่งแมพที่หาเจอแล้วมาให้)
+  let bossTravelController = null;
+  function bossDestinationEntry(payload) {
+    // ยอมรับเฉพาะแมพที่ telemetry ส่งมาแล้ว main ยืนยันกับเกม: โครง path ต้องตรง mapId ทุกชั้น
+    const pathIds = Array.isArray(payload.path) ? payload.path.filter(id => typeof id === 'string' && id) : [];
+    if (!payload.mapId || pathIds.at(-1) !== payload.mapId) return null;
+    const byPath = (entry) => {
+      const ids = entry?.path || [];
+      return ids.length === pathIds.length && ids.every((id, i) => id === pathIds[i]);
+    };
+    let entry = [...maps.values()].find(byPath) ||
+      [...maps.values()].find(e => e.path?.at(-1) === payload.mapId);
+    if (!entry) {
+      if (!payload.name || !payload.region || !pathIds.length) return null;
+      entry = { name: payload.name, region: payload.region, path: [...pathIds] };
+    }
+    if (entry.path?.at(-1) !== payload.mapId) return null;
+    if (Array.isArray(entry.path) && entry.path.length && !byPath(entry)) {
+      entry = { ...entry, path: [...pathIds] };
+    }
+    return entry;
+  }
+  function requestBossTravel(payload) {
+    // ต้องมาจาก telemetry ผ่าน main เท่านั้น: ไม่มีรหัสนี้ = ไม่เดินทางอัตโนมัติ
+    if (!payload || payload.source !== 'telemetry') return;
+    if (!Number.isInteger(payload.tabId)) return;
+    if (typeof payload.mapId !== 'string' || !payload.mapId) return;
+    if (!nightCampLicense.allowed()) return say('ยังใช้งานไม่ได้ · ตรวจไลเซนส์ก่อน');
+    // งานปัจจุบันกำลังวิ่ง: หยุดให้เองเหมือนผู้ใช้กดปุ่ม "หยุด" แล้วรอให้จบจริงก่อนไปหาบอส
+    // (เดิมปฏิเสธทันที ผู้ใช้ต้องกดหยุดแล้วกดแมพบอสซ้ำเอง)
+    if (scanning) return say('กำลังอ่านแผนที่ · รอสักครู่แล้วกดแมพบอสอีกครั้ง');
+    if (recording) return say('กำลังจำรูปสายแร่ · กดยกเลิกก่อน');
+    const entry = bossDestinationEntry(payload);
+    const destination = entry?.name;
+    if (!destination) return say('แมพบอสจาก telemetry ไม่ตรงกับเกม · ไม่เดินทาง');
+    if (bossTravelController) bossTravelController.abort();
+    const controller = new AbortController();
+    bossTravelController = controller;
+    // เลิกวาร์ปเมื่อผู้ใช้กดเริ่ม MR.Camp งานปกติใหม่: กันชนกับ run หลัก
+    // (run ที่สั่งหยุดเพื่อไปหาบอสในบล็อกด้านล่างไม่นับ)
+    const stopRequestedRun = run;
+    const giveWay = setInterval(() => { if (run && run !== stopRequestedRun) controller.abort(); }, 500);
+    void (async () => {
+      try {
+        if (run) {
+          say('หยุดงานปัจจุบันแล้วไปหาบอส · ' + mapLabel(entry.name));
+          run.userStop = true;
+          run.abort();
+          // รอให้ runHelper จบและปล่อย UI จริงก่อนแตะหน้าจอเกม ไม่งั้นสองงานชนกัน
+          let waited = 0;
+          while (run && !controller.signal.aborted) {
+            await new Promise(resolve => setTimeout(resolve, 200));
+            waited += 200;
+            if (waited >= 30000) throw new Error('งานปัจจุบันยังไม่หยุด · ไม่ไปหาบอส');
+          }
+          if (controller.signal.aborted) return;
+        }
+        const runStep = farmStepRunner(controller.signal);
+        await runStep(async () => {
+          await stopAutoBefore(controller.signal, runStep, 'เกมยังไม่หยุด AUTO ก่อนไปหาบอส');
+        });
+        const label = payload.bossName ? 'บอส ' + payload.bossName : 'แมพบอส';
+        say('กำลังไปหา' + label + ' · ' + mapLabel(destination) + ' · จาก telemetry');
+        maps.set(destination, entry);
+        mapSelect.value = destination;
+        const warpPlan = farmWarpToggle.checked ? { revivedAt: null, sent: false } : null;
+        await runStep(() => travel(controller.signal, destination, null, warpPlan, null));
+        if (controller.signal.aborted) return;
+        const liveAfter = farmSpotGame('read');
+        const bossMapId = entry.path?.at(-1);
+        if (bossMapId && liveAfter?.map && liveAfter.map !== bossMapId) {
+          return say('ยังไม่ถึงแมพบอส · อยู่ ' + (liveAfter.map || 'ไม่ทราบแมพ'));
+        }
+        // ถึงแมพบอสแล้ว: เปิด AUTO ทันทีด้วยทางเดิมของสายฟาร์ม (Whole Map + มอนทั้งหมด)
+        // เช็ก map id จริงก่อน: อ่านได้แต่ไม่ตรง = ยังไม่เปิดเด็ดขาด
+        if (bossMapId && liveAfter?.map === bossMapId) {
+          say('map id ตรงแมพบอส · ถึง ' + mapLabel(destination) + ' แล้ว · กำลังเปิด AUTO');
+        } else {
+          say('ถึงแมพของ' + label + 'แล้ว · กำลังเปิด AUTO');
+        }
+        if (!autoOn()) {
+          await runStep(() => startFarming(controller.signal, null, null));
+        }
+        say('กำลังฟาร์มที่ ' + mapLabel(destination) + ' · แมพบอส · ไม่กลับไปฟาร์มเดิม');
+      } catch (error) {
+        if (!controller.signal.aborted) say('ไปหาบอสไม่สำเร็จ · ' + (error?.message || error));
+      } finally {
+        clearInterval(giveWay);
+        if (bossTravelController === controller) bossTravelController = null;
+      }
+    })();
+  }
+  document.addEventListener('nightcamp-helper:boss-travel', event => {
+    let payload = null;
+    try { payload = JSON.parse(event.detail); } catch { payload = null; }
+    if (payload && event.target === document) requestBossTravel(payload);
+  });
+
   async function waitForPostReviveWarp(signal, revivedAt, onPoll) {
     const readyAt = Math.max((revivedAt ?? 0) + postReviveWarpSettleMs, lastHelperWarpAt + helperWarpCooldownMs);
     const ready = () => performance.now() >= readyAt && farmSpotGame('warp-ready') !== false;
@@ -2133,6 +2512,158 @@ function mountNightCampHelper() {
     return arrived(departure) ? 'arrived' : 'unconfirmed';
   }
 
+  // จุดวาร์ปใกล้ปลายทางที่สุดตามเส้นทางแมพ: ancestor ร่วมที่ยาวที่สุดของ path ปลายทาง
+  // (แมพที่ยังไม่เคยไปจะไม่มีปุ่มวาร์ป แต่แมพพ่อ/ปู่บนเส้นทางมักวาร์ปได้)
+  function nearestWarpAncestors(entry) {
+    const path = Array.isArray(entry?.path) ? entry.path.filter(id => typeof id === 'string' && id) : [];
+    if (path.length < 2) return [];
+    const targetId = path.at(-1);
+    const byId = new Map();
+    for (const candidate of maps.values()) {
+      const cpath = Array.isArray(candidate.path) ? candidate.path.filter(id => typeof id === 'string' && id) : [];
+      if (cpath.length) byId.set(cpath.at(-1), candidate);
+    }
+    const out = [];
+    for (let shared = path.length - 1; shared >= 1; shared--) {
+      const ancestorId = path[shared - 1];
+      if (ancestorId === targetId) continue;
+      const candidate = byId.get(ancestorId) || { name: ancestorId, region: entry.region, path: path.slice(0, shared) };
+      const cpath = candidate.path || [];
+      if (cpath.length && cpath.length !== shared) continue;
+      if (!cpath.every((mapId, index) => mapId === path[index])) continue;
+      out.push({ entry: candidate, id: ancestorId, shared, remaining: path.length - shared });
+    }
+    return out.sort((a, b) => b.shared - a.shared);
+  }
+
+  function nearestWarpAncestor(entry) {
+    return nearestWarpAncestors(entry)[0] || null;
+  }
+
+  // ตัวหมายบนหมุดแมพ: เกมบอกตรง ๆ ว่าแมพนั้น "เคยมาแล้ว · วาร์ปได้"
+  // อยู่บน <i class="mw-seen" data-nat-title="เคยมาแล้ว · วาร์ปได้"> ในปุ่มหมุดของแมพนั้น
+  function warpablePinIds(map) {
+    const ids = new Set();
+    const scope = map && map.querySelectorAll ? map : document;
+    for (const mark of scope.querySelectorAll('i.mw-seen[data-nat-title]')) {
+      const title = mark.getAttribute('data-nat-title') || '';
+      if (!title.includes('เคยมาแล้ว') || !title.includes('วาร์ปได้')) continue;
+      const pin = mark.closest('button[data-map]');
+      const id = pin?.dataset.map;
+      if (typeof id === 'string' && id) ids.add(id);
+    }
+    return ids;
+  }
+
+  function nearbyWarpablePins(map, targetId, seenById) {
+    const panel = mapWindow() || map;
+    if (!panel || !targetId || !seenById || !seenById.size) return [];
+    const pins = mapPins(panel);
+    const targetPin = pins.find(pin => pin.dataset.map === targetId);
+    if (!targetPin) return [];
+    const targetRect = targetPin.getBoundingClientRect();
+    const byId = new Map();
+    for (const candidate of maps.values()) {
+      const candidateId = candidate.path?.at(-1);
+      if (typeof candidateId === 'string' && candidateId) byId.set(candidateId, candidate);
+    }
+    const targetEntry = byId.get(targetId);
+    return pins
+      .filter(pin => pin.dataset.map && pin.dataset.map !== targetId && seenById.has(pin.dataset.map))
+      .map(pin => {
+        const rect = pin.getBoundingClientRect();
+        return {
+          id: pin.dataset.map,
+          entry: byId.get(pin.dataset.map) || { name: mapName(pin) || pin.dataset.map, region: targetEntry?.region, path: [pin.dataset.map] },
+          distance: Math.hypot(rect.left + rect.width / 2 - targetRect.left - targetRect.width / 2, rect.top + rect.height / 2 - targetRect.top - targetRect.height / 2)
+        };
+      })
+      .filter(item => item.entry?.name)
+      .sort((a, b) => a.distance - b.distance);
+  }
+
+  // ป้าย "ทางไป N วาร์ป:" ใน HUD เกม (#sq [data-a="w-map"] .xl) บอก chain จริงจากเกม
+  // ตัวอย่าง: ทางไป 4 วาร์ป: A > B > C > D (ลูกศร <i class="qi" data-q="chev_r"> คั่น)
+  // ใช้ป้ายนี้หาจุดวาร์ปใกล้ปลายทาง แทนการเดาจากระยะหมุดบนหน้าจอ
+  function routeHintText() {
+    // ป้าย "ทางไป N วาร์ป:" อยู่ได้ทั้งบน HUD (#sq) และในหน้าต่างแผนที่
+    // หา .xl ตัวที่ข้อความมี "ทางไป" จริง ไม่สนว่าแผนที่เปิดอยู่หรือไม่
+    const candidates = document.querySelectorAll('#sq [data-a="w-map"] .xl, [data-a="w-map"] .xl, .xl');
+    let el = [...candidates].find(node => /ทางไป|Route/i.test(node.textContent || ''));
+    if (!el) {
+      const box = document.querySelector('#sq [data-a="w-map"]');
+      if (box && /ทางไป|Route/i.test(box.textContent || '')) el = box;
+    }
+    if (!el) return '';
+    // ชื่อแมพอยู่ใน <b> คั่นด้วย <i class="qi" data-q="chev_r"> (ไม่มีข้อความ)
+    // textContent จึงติดกันหมด ต้องแทรกตัวคั่นก่อนอ่าน
+    const clone = el.cloneNode(true);
+    for (const icon of clone.querySelectorAll('i.qi')) {
+      icon.replaceWith(document.createTextNode(' > '));
+    }
+    return clone.textContent.replace(/\s+/g, ' ').trim();
+  }
+
+  function routeHintChain() {
+    const text = routeHintText();
+    const match = text.match(/ทางไป\s*\d+\s*วาร์ป\s*:\s*(.+)|Route[^:]*:\s*(.+)/i);
+    const body = (match?.[1] || match?.[2] || '').trim();
+    if (!body) return [];
+    const parts = body.split(/[>›»]/).map(name => name.trim()).filter(Boolean);
+    if (parts.length > 1) return parts;
+    // ไม่มีตัวคั่น (ชื่อแมพติดกัน): แยกด้วยชื่อแมพที่รู้จักใน catalog
+    const known = new Set();
+    for (const entry of maps.values()) {
+      known.add(entry.name);
+      if (thaiMapNames[entry.name]) known.add(thaiMapNames[entry.name]);
+    }
+    for (const thai of Object.values(thaiMapNames)) known.add(thai);
+    const names = [...known].filter(name => name.length > 1).sort((a, b) => b.length - a.length);
+    const out = [];
+    let rest = body;
+    while (rest) {
+      const hit = names.find(name => rest.startsWith(name));
+      if (hit) {
+        out.push(hit);
+        rest = rest.slice(hit.length).trim();
+      } else {
+        const space = rest.indexOf(' ');
+        if (space < 0) break;
+        rest = rest.slice(space + 1).trim();
+      }
+    }
+    return out.length > 1 ? out : parts;
+  }
+
+  // หา entry ใน catalog จากชื่อที่ป้าย "ทางไป" บอก (รองรับชื่อไทย/อังกฤษ)
+  function routeHintEntries() {
+    const chain = routeHintChain();
+    const out = [];
+    for (const name of chain) {
+      const entry = maps.get(name) || maps.get(canonicalMapName(name)) ||
+        [...maps.values()].find(candidate => mapMatches(candidate.name, name) || mapMatches(name, candidate.name));
+      if (entry && !out.some(item => item.entry === entry)) out.push({ name, entry, id: entry.path?.at(-1) });
+    }
+    return out;
+  }
+
+  async function nearestWarpButton(signal, map, nearId, assistBeforeAuto) {
+    await waitForWarpCooldown();
+    const ready = () => {
+      const panel = mapWindow() || map;
+      const button = panel && visible(`button[data-warp="${CSS.escape(nearId)}"]`, panel);
+      const price = button?.innerText.trim() || '';
+      return button && !button.disabled && button.getAttribute('aria-disabled') !== 'true' &&
+        /(?:\d|ฟรี|free)/i.test(price) && { button, price };
+    };
+    try {
+      return await waitFor(signal, ready, 6000, 'จุดใกล้สุดยังไม่มีปุ่มวาร์ปที่กดได้', 150, false, assistBeforeAuto);
+    } catch (error) {
+      if (error instanceof GameWaitTimeout) return null;
+      throw error;
+    }
+  }
+
   async function travel(signal, destination, assistBeforeAuto, warpPlan, spot) {
     // Saved points use the game world's map ID. The map header can still show the previous world.
     const preferWarp = warpPlan && !warpPlan.sent;
@@ -2147,6 +2678,11 @@ function mountNightCampHelper() {
       if (targetMap && actualMap) return actualMap === targetMap;
       if (actualMap === 'camp' && !forestCampZone.test(destination)) return false;
       return atDestination(destination, departure);
+    };
+    // เช็กถึงจุดวาร์ปใกล้สุด: เชื่อ live map id ก่อน ชื่อโซนเป็นทางสำรอง (ใช้ร่วม 3 จุดใน travel)
+    const arrivedNearWarp = (nearId, name, departure) => () => {
+      const live = farmSpotGame('read')?.map;
+      return live ? live === nearId : atDestination(name, departure);
     };
     if (preferWarp && afterRevive && !arrived()) await waitForPostReviveWarp(signal, warpPlan.revivedAt, assistBeforeAuto);
     if (spot) {
@@ -2245,19 +2781,204 @@ function mountNightCampHelper() {
           await dismissFarmMap(signal);
           return;
         }
+        // วาร์ปตรงปลายทางไม่ได้ (ยังไม่เคยไป): หาจุดวาร์ปใกล้สุดบนเส้นทางก่อนเดิน
+        if (preferWarp && !spot) {
+          if (!catalogLoaded && !scanning) {
+            say('ยังไม่มีรายการแมพ · กำลังอ่านจากเกมเพื่อหาจุดวาร์ปใกล้สุด');
+            await loadMaps(signal);
+          }
+          const liveEntry = maps.get(destination) || entry;
+          const seenById = warpablePinIds(mapWindow() || map);
+          const ancestors = nearestWarpAncestors(liveEntry)
+            .sort((a, b) => (seenById.has(b.id) ? 1 : 0) - (seenById.has(a.id) ? 1 : 0));
+          const nearby = nearbyWarpablePins(mapWindow() || map, id, seenById);
+          // ป้าย "ทางไป" บอก chain จริง แต่ป้ายจะขึ้นหลังกดปุ่มนำทางเท่านั้น
+          // (button[data-route="<ปลายทาง>"] ชื่อ "นำทางไปที่นี่") ต้องกดนำทางก่อนอ่านป้าย
+          let routeChain = routeHintChain();
+          if (!routeChain.length) {
+            const panel = mapWindow() || map;
+            const routeBtn = panel && (visible('button[data-route="' + CSS.escape(id) + '"]', panel) ||
+              gameButton(ThaiPatterns.navigateHere, panel));
+            if (routeBtn && !routeBtn.disabled) {
+              press(signal, routeBtn, 'กดปุ่มนำทางไปที่นี่ไม่ได้');
+              say('กดนำทางก่อนดูเส้นทาง · ไป ' + mapLabel(destination));
+              try {
+                await waitFor(signal, () => routeHintChain().length ? true : null, 4000, '', 250, false, assistBeforeAuto);
+              } catch (routeError) {
+                if (signal.aborted || !(routeError instanceof GameWaitTimeout)) throw routeError;
+              }
+              routeChain = routeHintChain();
+              if (!routeChain.length) {
+                say('กดนำทางแล้วแต่ป้ายทางไปยังไม่ขึ้น · ลองวิธีอื่นต่อ');
+              }
+            }
+          }
+          const routeEntries = routeHintEntries();
+          // ลองทุกจุดในสาย "ทางไป" จากใกล้ปลายทางสุดไปไกลสุด:
+          // จุดใกล้สุดวาร์ปไม่ได้ (ยังไม่เคยไป) ให้ลองจุดถัดไป ไม่ใช่เดินจากจุดปัจจุบันทันที
+          const routeCandidates = routeEntries.slice().reverse()
+            .filter((item, index, arr) => item.id && item.id !== id &&
+              !mapMatches(item.entry.name, destination) &&
+              arr.findIndex(other => other.id === item.id) === index);
+          const routeNear = routeCandidates[0] || null;
+          if (routeNear) {
+            say('ป้ายทางไปบอกจุดใกล้สุด ' + mapLabel(routeNear.entry.name) + ' · chain: ' + routeChain.map(name => mapLabel(name)).join(' > '));
+          }
+          if (!ancestors.length && !nearby.length && !routeNear) {
+            say('ไม่รู้จักเส้นทางพ่อของแมพนี้ · ไม่ลองจุดวาร์ปใกล้สุด และไม่มีหมุดข้างๆ ที่วาร์ปได้');
+            map = await openWindow(signal, 'M', mapWindow, assistBeforeAuto);
+            id = await selectMap(signal, map, destination, liveEntry);
+            targetMap = id;
+          } else if (routeNear && !ancestors.length) {
+            let warpedRoute = false;
+            for (let ci = 0; ci < routeCandidates.length; ci++) {
+              const routeCand = routeCandidates[ci];
+              if (signal.aborted) throw new Error('หยุดแล้ว');
+              if (ci === 0) {
+                say('วาร์ปตรงไป ' + mapLabel(destination) + ' ไม่ได้ · ใช้จุดใกล้สุดตามป้ายทางไป ' + mapLabel(routeCand.entry.name));
+              } else {
+                say('จุดใกล้สุดตามป้ายทางไปวาร์ปไม่ได้ · ลองจุดถัดไปตามป้ายทางไป ' + mapLabel(routeCand.entry.name));
+              }
+              let nearId;
+              let nearOffer = null;
+              try {
+                map = await openWindow(signal, 'M', mapWindow, assistBeforeAuto);
+                nearId = await selectMap(signal, map, routeCand.entry.name, routeCand.entry);
+                nearOffer = await nearestWarpButton(signal, map, nearId, assistBeforeAuto);
+              } catch (nearError) {
+                if (signal.aborted || !(nearError instanceof GameWaitTimeout)) throw nearError;
+                nearOffer = null;
+              }
+              if (!nearOffer) {
+                say('จุดตามป้ายทางไป ' + mapLabel(routeCand.entry.name) + ' วาร์ปไม่ได้ · ลองจุดถัดไปตามป้ายทางไป');
+                continue;
+              }
+              say('กำลังวาร์ปไปจุดใกล้สุด ' + mapLabel(routeCand.entry.name) + ' · ' + nearOffer.price.replace(/\s+/g, ' ') + ' · ตามป้ายทางไป');
+              await waitForWarpCooldown();
+              const dep = { zone: currentZone(), area: mapArea(map), map: farmSpotGame('read')?.map ?? null };
+              pressWarp(signal, nearOffer.button, 'กดวาร์ปไปจุดตามป้ายทางไปไม่ได้');
+              warpPlan.sent = true;
+              try {
+                await waitFor(signal, arrivedNearWarp(nearId, routeCand.entry.name, dep), 12000, 'วาร์ปไปจุดตามป้ายทางไปไม่สำเร็จ', 250, false, assistBeforeAuto);
+                say('ถึงจุดใกล้สุดตามป้ายทางไปแล้ว · เดินต่อไป ' + mapLabel(destination));
+                warpedRoute = true;
+                break;
+              } catch (nearError) {
+                if (signal.aborted || !(nearError instanceof GameWaitTimeout)) throw nearError;
+                say('วาร์ปไปจุดใกล้สุดตามป้ายทางไปไม่สำเร็จ · ลองจุดถัดไปตามป้ายทางไป');
+              }
+            }
+            if (!warpedRoute) say('จุดใกล้สุดตามป้ายทางไปทุกจุดวาร์ปไม่ได้ · เดินจากจุดปัจจุบัน');
+            map = await openWindow(signal, 'M', mapWindow, assistBeforeAuto);
+            id = await selectMap(signal, map, destination, entry);
+            targetMap = id;
+          } else if (!ancestors.length) {
+            say('วาร์ปตรงไป ' + mapLabel(destination) + ' ไม่ได้ · หาจุดวาร์ปใกล้สุดข้างๆ ' + mapLabel(nearby[0].entry.name));
+            let warpedNearby = false;
+            for (const nearPin of nearby.slice(0, 3)) {
+              if (signal.aborted) throw new Error('หยุดแล้ว');
+              let nearId;
+              let nearOffer = null;
+              try {
+                map = await openWindow(signal, 'M', mapWindow, assistBeforeAuto);
+                nearId = await selectMap(signal, map, nearPin.entry.name, nearPin.entry);
+                nearOffer = await nearestWarpButton(signal, map, nearId, assistBeforeAuto);
+              } catch (nearError) {
+                if (signal.aborted || !(nearError instanceof GameWaitTimeout)) throw nearError;
+                nearOffer = null;
+              }
+              if (!nearOffer) {
+                say('หมุดข้างๆ ' + mapLabel(nearPin.entry.name) + ' วาร์ปไม่ได้ · ลองหมุดถัดไป');
+                continue;
+              }
+              say('กำลังวาร์ปไปหมุดข้างๆ ' + mapLabel(nearPin.entry.name) + ' · ' + nearOffer.price.replace(/\s+/g, ' ') + ' · ตัวหมายวาร์ปได้');
+              await waitForWarpCooldown();
+              const dep = { zone: currentZone(), area: mapArea(map), map: farmSpotGame('read')?.map ?? null };
+              pressWarp(signal, nearOffer.button, 'กดวาร์ปไปหมุดข้างๆ ไม่ได้');
+              warpPlan.sent = true;
+              try {
+                await waitFor(signal, arrivedNearWarp(nearId, nearPin.entry.name, dep), 12000, 'วาร์ปไปหมุดข้างๆ ไม่สำเร็จ', 250, false, assistBeforeAuto);
+                say('ถึงหมุดข้างๆ แล้ว · เดินต่อไป ' + mapLabel(destination));
+                warpedNearby = true;
+              } catch (nearError) {
+                if (signal.aborted || !(nearError instanceof GameWaitTimeout)) throw nearError;
+                say('วาร์ปไปหมุดข้างๆ ไม่สำเร็จ · เดินจากจุดปัจจุบัน');
+              }
+              break;
+            }
+            if (!warpedNearby) say('จุดใกล้สุดวาร์ปไม่ได้ · เดินจากจุดปัจจุบัน');
+            map = await openWindow(signal, 'M', mapWindow, assistBeforeAuto);
+            id = await selectMap(signal, map, destination, entry);
+            targetMap = id;
+          } else {
+          for (const near of ancestors) {
+            if (signal.aborted) throw new Error('หยุดแล้ว');
+            if (near.id === id) continue;
+            if (near === ancestors[0]) {
+              say('วาร์ปตรงไป ' + mapLabel(destination) + ' ไม่ได้ · หาจุดวาร์ปใกล้สุด');
+            }
+            let nearId;
+            let nearOffer = null;
+            try {
+              map = await openWindow(signal, 'M', mapWindow, assistBeforeAuto);
+              nearId = await selectMap(signal, map, near.entry.name, near.entry);
+              nearOffer = await nearestWarpButton(signal, map, nearId, assistBeforeAuto);
+            } catch (nearError) {
+              if (signal.aborted || !(nearError instanceof GameWaitTimeout)) throw nearError;
+              nearOffer = null;
+            }
+            if (!nearOffer) {
+              if (near !== ancestors.at(-1)) {
+                say('อีกจุดที่ใกล้กว่าวาร์ปไม่ได้ · ลองจุดถัดไป ' + mapLabel(near.entry.name));
+              } else {
+                say('จุดใกล้สุดวาร์ปไม่ได้ · เดินจากจุดปัจจุบัน');
+              }
+              continue;
+            }
+            say('กำลังวาร์ปไปจุดใกล้สุด ' + mapLabel(near.entry.name) + ' · ' + nearOffer.price.replace(/\s+/g, ' ') +
+              (seenById.has(near.id) ? ' · ตัวหมายวาร์ปได้' : ''));
+            await waitForWarpCooldown();
+            const dep = { zone: currentZone(), area: mapArea(map), map: farmSpotGame('read')?.map ?? null };
+            pressWarp(signal, nearOffer.button, 'กดวาร์ปไปจุดใกล้สุดไม่ได้');
+            warpPlan.sent = true;
+            try {
+              await waitFor(signal, arrivedNearWarp(nearId, near.entry.name, dep), 12000, 'วาร์ปไปจุดใกล้สุดไม่สำเร็จ', 250, false, assistBeforeAuto);
+              say('ถึงจุดวาร์ปใกล้สุดแล้ว · เดินต่อไป ' + mapLabel(destination));
+            } catch (nearError) {
+              if (signal.aborted || !(nearError instanceof GameWaitTimeout)) throw nearError;
+              say('วาร์ปไปจุดใกล้สุดไม่สำเร็จ · เดินจากจุดปัจจุบัน');
+            }
+            break;
+          }
+          // ไม่ว่าจะวาร์ปจุดใกล้สุดได้หรือเดินจากจุดปัจจุบัน ต้องกลับไปเลือกปลายทางก่อนสั่งเดิน
+          map = await openWindow(signal, 'M', mapWindow, assistBeforeAuto);
+          id = await selectMap(signal, map, destination, entry);
+          targetMap = id;
+          }
+        }
         say('กำลังเดินไป ' + mapLabel(destination));
         const departure = { zone: currentZone(), area: mapArea(map) };
         await beginMapWalk(signal, map, id);
         walkingToDestination = true;
         await dismissFarmMap(signal);
-        await waitForFarmArrival(signal, destination, departure, assistBeforeAuto, spot);
+        await waitForFarmArrival(signal, destination, departure, assistBeforeAuto, spot, id);
         walkingToDestination = false;
       }
     }
     await dismissFarmMap(signal);
   }
 
-  async function waitForFarmArrival(signal, destination, departure, assistBeforeAuto, spot) {
+  async function waitForFarmArrival(signal, destination, departure, assistBeforeAuto, spot, targetMapId) {
+    const liveMapId = () => farmSpotGame('read')?.map;
+    // เชื่อ map id จริงจากเกมก่อนชื่อโซนภาษาไทย: id ตรง = ถึงแล้ว ไม่ต้องเดาชื่ออีก
+    const expectedMap = spot?.map || targetMapId || maps.get(destination)?.path?.at(-1);
+    const arrivedByMapId = () => {
+      const live = liveMapId();
+      if (typeof live !== 'string' || !live) return null; // อ่านไม่ได้ -> เข้า fallback ชื่อ
+      if (expectedMap) return live === expectedMap;
+      return null;
+    };
+    if (arrivedByMapId() === true) return;
     const nextAreaCheck = new Map();
     const closeTravelMap = watchFarmMap(signal);
     const deadline = performance.now() + 180000;
@@ -2271,6 +2992,9 @@ function mountNightCampHelper() {
     }
     while (performance.now() < deadline) {
       const result = await waitFor(signal, () => {
+        const byId = arrivedByMapId();
+        if (byId === true) return true;
+        if (byId === false) { closeTravelMap(); return false; }
         if (atDestination(destination, departure)) return true;
         const zone = currentZone();
         if (zone && zone !== departure.zone && performance.now() >= (nextAreaCheck.get(zone) ?? 0) &&
@@ -2280,6 +3004,9 @@ function mountNightCampHelper() {
       }, Math.max(1, deadline - performance.now()), timeout, 300, false, assistBeforeAuto);
       if (result === true) return;
 
+      // live map id ตรงกับปลายทางแล้ว แม้ชื่อโซนยังไม่ตรง
+      if (arrivedByMapId() === true) return;
+
       // The world-map header can lag the HUD when a new subzone first appears.
       nextAreaCheck.set(result, performance.now() + 5000);
       let arrived = false;
@@ -2287,10 +3014,12 @@ function mountNightCampHelper() {
         await openWindow(signal, 'M', mapWindow, assistBeforeAuto);
         const refreshUntil = performance.now() + 1500;
         const outcome = await waitFor(signal, () => {
+          if (arrivedByMapId() === true) return 'arrived';
           if (currentZone() !== result || !mapWindow()) return 'changed';
           if (atDestination(destination, departure)) return 'arrived';
           return performance.now() >= refreshUntil && 'pending';
         }, 1750, timeout, 100, false, assistBeforeAuto);
+        if (arrivedByMapId() === true) arrived = true;
         if (outcome === 'changed' && currentZone() === result && !mapWindow()) {
           nextAreaCheck.set(result, Infinity);
         }
@@ -2303,6 +3032,7 @@ function mountNightCampHelper() {
       } finally {
         if (!signal.aborted) await dismissFarmMap(signal);
       }
+      if (arrivedByMapId() === true) return;
       if (arrived && currentZone() === result) return;
     }
     throw new GameWaitTimeout(timeout);
@@ -2369,11 +3099,30 @@ function mountNightCampHelper() {
   }
 
   async function beginMapWalk(signal, map, id) {
-    // "Navigate here" marks the route. The monster list starts walking.
+    // เกมต้องกดปุ่มนำทางก่อน เส้นทางจึงจะขึ้น:
+    // <button class="ghost bt pr" data-route="<mapId>">นำทางไปที่นี่</button>
+    // กดปุ่มนี้ก่อน แล้วค่อยรอปุ่มเดิน (data-go / Go there) ตามเดิม
+    const routeButton = () => {
+      const byRoute = visible('button[data-route="' + CSS.escape(id) + '"]', map);
+      if (byRoute && !byRoute.disabled) return byRoute;
+      return gameButton(ThaiPatterns.navigateHere, map);
+    };
+    let routed = false;
+    try {
+      const route = await waitFor(signal, routeButton, 3500, '', 150, false);
+      press(signal, route, 'กดปุ่มนำทางไปที่นี่ไม่ได้');
+      routed = true;
+      say('กดนำทางแล้ว · รอปุ่มเดินไป ' + (route.dataset.route || id));
+    } catch (error) {
+      if (signal.aborted || !(error instanceof GameWaitTimeout)) throw error;
+      // ไม่มีปุ่มนำทางในเกมเวอร์ชันนี้ -> ใช้ทางเดิมด้านล่าง
+    }
+    void routed;
     const viewDrops = await waitFor(signal, () =>
       visible('button[data-go="drops"]', map),
     3000, 'แผนที่นี้ไม่มีรายการมอนสเตอร์สำหรับสั่งเดิน');
     press(signal, viewDrops, 'เปิดรายการมอนสเตอร์ไม่ได้');
+    const walkButtonWaitMs = 12000;
     const walk = await waitFor(signal, () => {
       const selected = visible('button[data-mdmap].on', map);
       if (selected?.dataset.mdmap !== id) return null;
@@ -2381,10 +3130,12 @@ function mountNightCampHelper() {
       // data-go button, which can be a tab/close button instead of walking.
       const goThere = gameButton(ThaiPatterns.goThere, map);
       if (goThere) return goThere;
+      const nav = gameButton(ThaiPatterns.navigateHere, map);
+      if (nav) return nav;
       return [...map.querySelectorAll('button[data-go]')].find(button =>
         button.dataset.go !== 'drops' && button.dataset.go !== 'monsters' &&
         !button.dataset.sqb && button.getClientRects().length) || null;
-    }, 3500, 'ไม่พบปุ่มเดินอัตโนมัติไปแผนที่ที่เลือก');
+    }, walkButtonWaitMs, 'ไม่พบปุ่มเดินอัตโนมัติไปแผนที่ที่เลือก');
     press(signal, walk, 'เริ่มเดินทางไม่ได้');
     // Give the game a frame to register navigation before the map closes;
     // closing in the same tick can cancel the walk and leave the bot stuck.
@@ -2504,9 +3255,10 @@ function mountNightCampHelper() {
 
   // คลังของ: ปุ่ม "ฝากทั้งหมด" ต้องกดยืนยันอีกกรอบภายใน 1-2 วินาที
   // หน้าต่างคลังมีแท็บ อุปกรณ์ / วัสดุ / ยา — ฝากวัสดุต้องอยู่แท็บวัสดุ
-  const depositLabel = /^ฝาก(?:วัสดุ)?ทั้งหมด$|^Deposit all$/i;
+  const depositLabel = /^ฝาก(?:วัสดุ|อุปกรณ์)?ทั้งหมด$|^Deposit all$/i;
   const depositConfirmLabel = /^กดอีกครั้ง|^กดซ้ำ|^Press again/i;
   const depositTabLabel = /^(?:วัสดุ|คลังวัสดุ|Materials)$/i;
+  const depositEquipTabLabel = /^(?:อุปกรณ์|คลังอุปกรณ์|Equipment)$/i;
   // ค้นทั้งร้านและหน้าต่างคลัง เพราะหน้าต่างคลังเปิดพร้อมร้าน
   const storageRoot = () => visible('#sq [data-sq="store"]') || shopWindow() || visible('#sq');
   const storageButtons = () => {
@@ -2522,6 +3274,8 @@ function mountNightCampHelper() {
     !button.disabled && depositConfirmLabel.test(button.innerText.trim())) || null;
   const depositTab = () => storageButtons().find(button =>
     depositTabLabel.test(button.innerText.trim())) || null;
+  const depositEquipTab = () => storageButtons().find(button =>
+    depositEquipTabLabel.test(button.innerText.trim())) || null;
 
   async function openStorageWindow(signal, onPoll) {
     // หน้าต่างคลังเปิดมาพร้อมร้านลุงโกโก้ ไม่ต้องกดเพิ่ม
@@ -2545,22 +3299,42 @@ function mountNightCampHelper() {
     }
   }
 
-  async function depositMaterials(signal, runStep = runOnce, onPoll) {
+  // เกมทยอยย้ายของเข้าคลังทีละชิ้น น้ำหนักจะลดเป็นขั้น ๆ หลังกดยืนยัน
+  // อ่านน้ำหนักซ้ำจนนิ่ง (เท่าเดิมติดต่อกัน 1.5 วินาทีและต่ำกว่าเดิม) ก่อนถือว่าฝากครบ
+  // ถ้าเช็กแค่น้ำหนักลดครั้งแรกแล้วปิดหน้าต่าง ของที่เหลืออาจยังค้างในกระเป๋า
+  function depositSettleRead(before) {
+    let lastLoad = before;
+    let stableSince;
+    return () => {
+      const load = weight();
+      if (load === null) return false;
+      if (load !== lastLoad) {
+        lastLoad = load;
+        stableSince = undefined;
+        return false;
+      }
+      if (before !== null && load >= before) return false;
+      if (stableSince == null) stableSince = performance.now();
+      return performance.now() - stableSince >= 1500 ? load : false;
+    };
+  }
+
+  async function depositOnTab(signal, runStep, onPoll, { findTab, kind, errorPrefix }) {
     if (!await runStep(() => openStorageWindow(signal, onPoll))) {
       throw new Error('ไม่พบหน้าต่างคลัง · กรุณาเปิดคลังของเกมก่อน');
     }
     const before = weight();
-    say('กำลังฝากวัสดุทั้งหมดเข้าคลัง');
-    // เลือกแท็บวัสดุก่อน ปุ่มฝากจะได้ฝากเฉพาะวัสดุ
-    const tab = depositTab();
+    say('กำลังฝาก' + kind + 'ทั้งหมดเข้าคลัง');
+    // หาแท็บหลังหน้าต่างเปิดแล้วเท่านั้น กันหาแท็บจากหน้าต่างที่ยังปิดอยู่ไม่ได้
+    const tab = findTab();
     if (tab && !tab.classList.contains('on')) {
-      press(signal, tab, 'เปิดแท็บวัสดุในคลังไม่ได้');
+      press(signal, tab, errorPrefix + 'ไม่ได้');
       await new Promise(resolve => setTimeout(resolve, 250));
     }
     for (let attempt = 0; attempt < 3; attempt++) {
       const primary = await runStep(() => waitFor(signal, depositPrimary, 4000,
         'ไม่พบปุ่มฝากทั้งหมดในคลัง', 120, false, onPoll));
-      press(signal, primary, 'กดฝากวัสดุทั้งหมดไม่ได้');
+      press(signal, primary, 'กดฝาก' + kind + 'ทั้งหมดไม่ได้');
       // เกมรอการยืนยันแค่ 1-2 วินาที ต้องกดให้ทัน ไม่งั้นปุ่มกลับเป็นปุ่มแรก
       let confirm;
       try {
@@ -2570,13 +3344,11 @@ function mountNightCampHelper() {
         say('ไม่ทันกดยืนยันการฝาก · ลองใหม่ ' + (attempt + 1) + '/3');
         continue;
       }
-      press(signal, confirm, 'กดยืนยันการฝากวัสดุไม่ได้');
+      press(signal, confirm, 'กดยืนยันการฝาก' + kind + 'ไม่ได้');
       try {
-        await verifyGameAction(signal, runStep, () => {
-          const load = weight();
-          return load !== null && (before === null || load < before);
-        }, 6000, 'น้ำหนักยังไม่ลดหลังฝากวัสดุ', 200, { onPoll });
-        say('ฝากวัสดุเข้าคลังแล้ว');
+        await verifyGameAction(signal, runStep, depositSettleRead(before),
+          90000, 'น้ำหนักหลังฝากยังไม่นิ่ง', 250, { onPoll, protectFromDeath: false });
+        say('ฝาก' + kind + 'เข้าคลังครบ ยืนยันน้ำหนักนิ่งแล้ว');
         return;
       } catch (error) {
         if (!(error instanceof GameWaitTimeout) || signal.aborted) throw error;
@@ -2584,7 +3356,418 @@ function mountNightCampHelper() {
     }
     const after = weight();
     if (before !== null && after !== null && after < before) return;
-    throw new Error('ฝากวัสดุเข้าคลังไม่สำเร็จ · น้ำหนักยังไม่ลด');
+    throw new Error('ฝาก' + kind + 'เข้าคลังไม่สำเร็จ · น้ำหนักยังไม่ลด');
+  }
+
+  async function depositMaterials(signal, runStep = runOnce, onPoll) {
+    return depositOnTab(signal, runStep, onPoll, {
+      findTab: depositTab, kind: 'วัสดุ', errorPrefix: 'เปิดแท็บวัสดุในคลัง'
+    });
+  }
+
+  // ฝากเฉพาะอุปกรณ์ในกระเป๋าที่ยังไม่ได้สวมใส่: ปุ่ม "ฝากทั้งหมด" ของเกมจัดการเอง
+  // เกมแยกชิ้นที่สวมอยู่ออกจากของในกระเป๋า จึงไม่แตะชิ้นที่สวมใส่
+  async function depositEquipment(signal, runStep = runOnce, onPoll) {
+    return depositOnTab(signal, runStep, onPoll, {
+      findTab: depositEquipTab, kind: 'อุปกรณ์', errorPrefix: 'เปิดแท็บอุปกรณ์ในคลัง'
+    });
+  }
+
+  // ขายอุปกรณ์: ยืนใกล้ร้านลุงโกโก้ กด I เปิดกระเป๋า -> เลือกหลายชิ้น -> เลือกเกรด -> กดขาย -> กดอีกครั้งยืนยัน
+  // เปิดใช้เฉพาะเกรดที่ติ๊กไว้ (ค่าเริ่มต้นเกรด 1) และเปิดปุ่มเก็บชิ้นดีสุดเสมอ ไม่แตะปุ่มรวมชิ้นตีบวก
+  const equipSellPanel = () => {
+    const root = visible('#sq [data-sq="shopbag"]') || document;
+    return root.querySelector('button') && root !== document ? root : null;
+  };
+  // dump จริง 12:59: กระเป๋า shopbag เปิดอยู่ มีปุ่มแค่ 5 ปุ่ม ไม่มีปุ่มข้อความเลือกหลายชิ้นเลย
+  // ปุ่มนี้อาจไม่ใช่ <button> (div/[role=button]/[data-*] กดได้) หรือข้อความไม่อยู่ใน innerText
+  // จึงค้น element กดได้ทุกแบบ และเทียบข้อความจาก innerText/textContent/title/aria-label
+  const equipBagOpen = () => Boolean(visible('#sq [data-sq="shopbag"]'));
+  // ปุ่มกระเป๋าตัวจริงใน dump: [data-a="I"] ข้อความกระเป๋า ใช้ปุ่มนี้เปิดกระเป๋าแทนปุ่ม I บน canvas
+  const equipBagButton = () => visible('#sq [data-a="I"]');
+  // เห็นหน้าต่างแบบที่ผู้ใช้เห็นบนจอ: มีขนาดจริง ไม่ใช่แค่ element ว่าง/ซ่อนอยู่
+  const equipWindowVisibleOnScreen = key => {
+    const el = visible(`#sq [data-sq="${key}"]`);
+    if (!el) return false;
+    const rect = el.getBoundingClientRect();
+    const style = getComputedStyle(el);
+    return rect.width >= 50 && rect.height >= 50 && style.display !== 'none' &&
+      style.visibility === 'visible' && Number(style.opacity || 1) !== 0;
+  };
+  // เห็นกระเป๋าจริงบนจอ: bag (กระเป๋าเรา) หรือ shopbag (กระเป๋าในร้าน) มีขนาดจริงและมีข้อความกระเป๋า/อุปกรณ์
+  const equipBagVisibleOnScreen = () => {
+    const bag = visible('#sq [data-sq="bag"]') || visible('#sq [data-sq="shopbag"]');
+    if (!bag || !equipWindowVisibleOnScreen(bag.dataset.sq)) return false;
+    const text = (bag.innerText || bag.textContent || '');
+    return /กระเป๋า/.test(text) && /อุปกรณ์/.test(text);
+  };
+  // เห็นหน้าสวมใส่ equip จริงบนจอ (ชื่อหน้าต่างจริงจาก dump 13:31)
+  const equipWearVisibleOnScreen = () => equipWindowVisibleOnScreen('equip');
+  // กด I แล้วต้องเห็นหน้าสวมใส่ equip คู่กับกระเป๋า bag/shopbag ก่อน จึงหาปุ่มเลือกหลายชิ้น
+  const equipBagPairVisible = () => equipBagVisibleOnScreen() && equipWearVisibleOnScreen();
+  const equipShopReady = () => Boolean(shopWindow() && walkToCocoButton(shopWindow()) == null);
+  const equipElText = el => (el?.innerText || el?.textContent || '').replace(/\s+/g, ' ').trim();
+  const equipElLabel = el => equipElText(el) || el?.getAttribute?.('title') || el?.getAttribute?.('aria-label') || '';
+  // รูปจริง 5 รูป: ปุ่มเลือกหลายชิ้นอยู่แถวล่างกระเป๋า จอขายชื่อขายหลายชิ้น อุปกรณ์
+  // เกรดและเก็บชิ้นดีสุดเป็นช่องติ๊ก <input> ไม่ใช่ปุ่ม ปุ่มเหลืองคือขาย N ชิ้น/กดอีกครั้ง: N เหรียญ
+  // dump จริง 13:31: กระเป๋าจริงชื่อ bag, หน้าสวมใส่ชื่อ equip, shopbag เป็นกระเป๋าเฉพาะร้านเท่านั้น
+  // รูปจริง: ปุ่มเลือกหลายชิ้นอยู่ล่างหน้าต่าง bag/equip จึงค้นใน bag + equip + shopbag + shop
+  // HTML จริง: หน้าต่างขายชื่อ bulk, ปุ่มเลือกหลายชิ้นอยู่ใน bag, ปุ่มขาย/เกรด/เก็บดีสุดอยู่ใน bulk
+  const equipSellRoots = () => {
+    const roots = [visible('#sq [data-sq="bulk"]'), visible('#sq [data-sq="bag"]'), visible('#sq [data-sq="equip"]'),
+      visible('#sq [data-sq="shopbag"]'), visible('#sq [data-sq="shop"]')].filter(Boolean);
+    return roots.length ? roots : [visible('#sq') || document];
+  };
+  const equipSellButtons = () => {
+    const seen = new Set();
+    return equipSellRoots().flatMap(root => [...root.querySelectorAll('button, [role="button"], a, [data-a], [data-sqb], [data-tab]')]
+      .filter(el => {
+        if (seen.has(el) || !el.getClientRects().length || getComputedStyle(el).visibility !== 'visible') return false;
+        seen.add(el);
+        return true;
+      }));
+  };
+  const equipButtonByText = (pattern, { includeDisabled = false } = {}) =>
+    equipSellButtons().find(b => (includeDisabled || !b.disabled) &&
+      b.getAttribute('aria-disabled') !== 'true' && pattern.test(equipElLabel(b))) || null;
+  // HTML จริง: <button class="ghost bt" data-f="bulk">เลือกหลายชิ้น</button>
+  const equipMultiSelectButton = () =>
+    equipSellRoots().map(root => root.querySelector('[data-f="bulk"]'))
+      .find(el => el && el.getClientRects().length && getComputedStyle(el).visibility === 'visible') ||
+    equipButtonByText(/^(?:เลือกหลายชิ้น|หลายชิ้น|Multi-?select|Select multiple)$/i);
+  // HTML จริง: <button class="ghost tag" data-a="gb:bulk:keep">เก็บชิ้นดีสุดของแต่ละอย่าง</button>
+  // ไม่แตะปุ่มรวมชิ้นตีบวกตามที่ผู้ใช้สั่ง
+  const equipBestButton = () =>
+    equipSellRoots().map(root => root.querySelector('[data-a="gb:bulk:keep"]'))
+      .find(el => el && el.getClientRects().length && getComputedStyle(el).visibility === 'visible') ||
+    equipButtonByText(/เก็บชิ้นดีสุด|ดีสุดของแต่ละ|Best.*each|Keep best/i);
+  // HTML จริงทั้ง 3 สถานะใช้ปุ่มเดียวกัน data-a="gb:bulk:sell"
+  // ขาย N ชิ้น / กดอีกครั้ง: N เหรียญ / ไม่มีชิ้นที่ตรงเงื่อนไข (disabled + aria-label)
+  const equipSellActionButton = () =>
+    equipSellRoots().map(root => root.querySelector('[data-a="gb:bulk:sell"]'))
+      .find(el => el && el.getClientRects().length && getComputedStyle(el).visibility === 'visible') || null;
+  const equipNoMatchButton = () => {
+    const action = equipSellActionButton();
+    if (action && (action.disabled || /ไม่มีชิ้นที่ตรงเงื่อนไข/.test(equipElLabel(action)))) return action;
+    return equipButtonByText(/ไม่มีชิ้นที่ตรงเงื่อนไข|No items match/i, { includeDisabled: true });
+  };
+  const equipSellButton = () => {
+    const action = equipSellActionButton();
+    if (action && !action.disabled && /^ขาย\s*\d/.test(equipElLabel(action)))
+      return action;
+    return equipButtonByText(/^ขาย\s*\d[\d,]*\s*ชิ้น$/i) ||
+      equipButtonByText(/^ขาย\s*[\d,]+(?:\s*เหรียญ)?$/i);
+  };
+  const equipSellConfirm = () => {
+    const action = equipSellActionButton();
+    if (action && !action.disabled && /^กดอีกครั้ง\s*:/i.test(equipElLabel(action)))
+      return action;
+    return equipButtonByText(/^กดอีกครั้ง\s*:/i);
+  };
+  // จอขายหลายชิ้นชื่อ bulk จริง หาโดยชื่อนี้ก่อน แล้วค่อยหัวข้อขายหลายชิ้น
+  const equipSellPanelEl = () =>
+    visible('#sq [data-sq="bulk"]') || (() => {
+      const sq = visible('#sq') || document;
+      return [...sq.querySelectorAll('[data-sq], div, section')].find(el =>
+        el.getClientRects().length && getComputedStyle(el).visibility === 'visible' &&
+        /ขายหลายชิ้น/.test(equipElText(el).slice(0, 120))) || null;
+    })();
+  const equipCheckboxes = () => {
+    const panel = equipSellPanelEl();
+    const roots = panel ? [panel, ...equipSellRoots()] : equipSellRoots();
+    const seen = new Set();
+    const boxes = [];
+    for (const root of roots) {
+      for (const input of root.querySelectorAll('input[type="checkbox"], [role="checkbox"]')) {
+        if (seen.has(input)) continue;
+        seen.add(input);
+        boxes.push(input);
+      }
+    }
+    return boxes;
+  };
+  const equipCheckboxLabel = input => {
+    const label = input.closest('label');
+    return equipElLabel(label || input);
+  };
+  const equipCheckboxFor = pattern => equipCheckboxes().find(input => pattern.test(equipCheckboxLabel(input))) || null;
+  // HTML จริง: <button class="ghost tag" data-a="gb:bulk:g1">เกรด 1</button>
+  // ปุ่มเกรดเป็น button ไม่ใช้ <input> จึงค้นด้วย data-a นี้ก่อน แล้วค่อยค้นข้อความ/checkbox
+  const equipGradeTagButton = grade =>
+    equipSellRoots().map(root => root.querySelector(`[data-a="gb:bulk:g${grade}"]`))
+      .find(el => el && el.getClientRects().length && getComputedStyle(el).visibility === 'visible') || null;
+  const equipGradeCheckbox = grade =>
+    equipCheckboxFor(new RegExp('เกรด\\s*' + grade + '\\b'));
+  const equipBestCheckbox = () => equipCheckboxFor(/เก็บชิ้นดีสุด/);
+  // HTML จริง: <button class="ghost tag" data-a="gb:bulk:ref">รวมชิ้นที่ตีบวกแล้ว</button>
+  const equipEnhancedButton = () =>
+    equipSellRoots().map(root => root.querySelector('[data-a="gb:bulk:ref"]'))
+      .find(el => el && el.getClientRects().length && getComputedStyle(el).visibility === 'visible') ||
+    equipButtonByText(/รวมชิ้นที่ตีบวกแล้ว/);
+  const equipGradeButton = grade => equipGradeTagButton(grade) || equipGradeCheckbox(grade) ||
+    equipButtonByText(new RegExp('เกรด\\s*' + grade + '\\b'));
+  // ปุ่มเกรดจริง: ตอนเลือกมี <img src=".../ui_check.png"> และพื้นหลัง rgb(29,61,140)
+  // ตอนยังไม่เลือกไม่มีทั้งสองอย่าง จะเช็กไอคอนติ๊กก่อน แล้วค่อยพื้นหลัง/Class/aria
+  const equipGradeOn = button => {
+    if (!button) return false;
+    if (button.querySelector('img[src*="ui_check"]')) return true;
+    if (button.checked === true || button.getAttribute('aria-checked') === 'true' ||
+        button.classList.contains('on') || button.getAttribute('aria-pressed') === 'true' ||
+        button.dataset?.on === '1') return true;
+    const bg = getComputedStyle(button).backgroundColor || '';
+    return /rgb\(29,\s*61,\s*140\)/.test(bg);
+  };
+
+  // แผงตัวกรองการขาย (.ap-pane) คือระบบขายของเกม ถ้าไม่ตั้งแผงนี้จะขายไม่ได้
+  // ตั้งทุกกลุ่มเท่ากัน: เกรด 1=ธรรมดา 2=ถึงหายาก 3=ถึงมหากาพย์ 4=ถึงตำนาน
+  // เลือกค่าที่สูงที่สุดตามเกรดที่ติ๊ก เช่น ติ๊กเฉพาะเกรด 1 -> ธรรมดา
+  const equipFilterLevelByGrade = { 1: 'common', 2: 'rare', 3: 'epic', 4: 'legend' };
+  const equipFilterPane = () => {
+    const sq = visible('#sq') || document;
+    return [...sq.querySelectorAll('.ap-pane')]
+      .find(el => el.getClientRects().length && getComputedStyle(el).visibility === 'visible') ||
+      visible('#sq .ap-pane');
+  };
+  // ตัวเลือกในแผงเป็น <span data-ap=... data-ap-v=...> สถานะเปิดคือ class on
+  const equipFilterOption = (kind, value) => {
+    const pane = equipFilterPane();
+    if (!pane) return null;
+    return [...pane.querySelectorAll(`[data-ap="${kind}"]`)]
+      .find(el => (el.dataset.apV || '') === value) || null;
+  };
+  const equipFilterIsOn = el => Boolean(el && el.classList.contains('on'));
+
+  async function equipApplySellFilter(signal, grades) {
+    const pane = equipFilterPane();
+    if (!pane) {
+      say('ไม่พบแผงตัวกรองการขาย · ข้ามการตั้งระดับขาย');
+      equipDebugDump('sell-filter-not-found');
+      return false;
+    }
+    // แท็บอุปกรณ์ในแผงนี้ต้องเปิดอยู่ก่อน
+    const gearTab = equipFilterOption('ftab', 'gear');
+    if (gearTab && !equipFilterIsOn(gearTab)) {
+      press(signal, gearTab, 'เปิดแท็บอุปกรณ์ในตัวกรองการขายไม่ได้');
+      await new Promise(resolve => setTimeout(resolve, 250));
+    }
+    const level = equipFilterLevelByGrade[Math.max(...grades)] || '';
+    const option = equipFilterOption('gearall', level);
+    if (!option) {
+      equipDebugDump('sell-filter-option-not-found');
+      say('ไม่พบระดับขายในตัวกรองการขาย · ข้ามขั้นนี้');
+      return false;
+    }
+    if (!equipFilterIsOn(option)) press(signal, option, 'ตั้งระดับขายในตัวกรองการขายไม่ได้');
+    await new Promise(resolve => setTimeout(resolve, 300));
+    const after = equipFilterOption('gearall', level);
+    if (after && !equipFilterIsOn(after)) {
+      say('อ่านระดับขายจากตัวกรองการขายไม่ได้ · ใช้ค่าที่กดล่าสุด: ' + level);
+    }
+    return equipFilterIsOn(after);
+  }
+
+  // Debug dump ตอนหาปุ่มเลือกหลายชิ้นไม่เจอ: ส่งรายชื่อปุ่ม ข้อความ และหน้าต่างที่เห็นจริง
+  // selector ปัจจุบันเดามาจากคำอธิบาย อาจไม่ตรง DOM จริง ให้ข้อมูลจริงก่อนแก้ selector ต่อ
+  function equipDebugDump(stage) {
+    try {
+      const sq = visible('#sq') || document.querySelector('#sq');
+      const windows = sq ? [...sq.querySelectorAll('[data-sq]')]
+        .filter(el => el.getClientRects().length && getComputedStyle(el).visibility === 'visible')
+        .map(el => el.dataset.sq) : [];
+      const scopeRoots = [...new Set([
+        visible('#sq [data-sq="bag"]'), visible('#sq [data-sq="equip"]'),
+        visible('#sq [data-sq="shopbag"]'), visible('#sq [data-sq="shop"]'),
+        ...windows.map(key => visible(`#sq [data-sq="${key}"]`)), sq
+      ].filter(Boolean))];
+      const normalize = el => (el?.innerText || el?.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+      const buttons = scopeRoots.flatMap(root => [...root.querySelectorAll('button, [role="button"], a, [data-a], [data-sqb], [data-tab]')]
+        .filter(b => b.getClientRects().length && getComputedStyle(b).visibility === 'visible'));
+      const seen = new Set();
+      const lines = [];
+      for (const button of buttons) {
+        const text = normalize(button);
+        const winKey = button.closest('[data-sq]')?.dataset.sq || '(no-window)';
+        const line = `[${winKey}] "${text}" disabled=${button.disabled} aria-disabled=${button.getAttribute('aria-disabled') || '-'} class=${(button.className || '').toString().slice(0, 60)} data-a=${button.dataset?.a || '-'} data-sqb=${button.dataset?.sqb || '-'} data-tab=${button.dataset?.tab || '-'}`;
+        if (seen.has(line)) continue;
+        seen.add(line);
+        lines.push(line);
+        if (lines.length >= 110) break;
+      }
+      // bag/shopbag โดยเฉพาะ: ปุ่มซ่อนอยู่, element ที่กดได้แต่ไม่ใช่ button, และข้อความทั้งหมดในกระเป๋า
+      // dump 13:31: ปุ่มล่าง bag ถูกตัดที่ 60 บรรทัด และค้นเฉพาะ shopbag จึงไม่เห็นปุ่มเลือกหลายชิ้น
+      const bag = visible('#sq [data-sq="bag"]') || visible('#sq [data-sq="shopbag"]');
+      if (bag) {
+        const bagKey = bag.dataset.sq || 'shopbag';
+        const bagText = normalize(bag).slice(0, 300);
+        lines.push(`[shopbag-text] "${bagText}"`);
+        lines.push(`[bag-text] "${bagText}"`);
+        const clickable = [...bag.querySelectorAll('[role="button"], a, [data-a], [data-sqb], [data-tab], [onclick]')];
+        for (const el of clickable.slice(0, 30)) {
+          lines.push(`[${bagKey}-clickable] <${el.tagName.toLowerCase()}> "${normalize(el).slice(0, 80)}" class=${(el.className || '').toString().slice(0, 60)}`);
+        }
+        const hidden = [...bag.querySelectorAll('button')].filter(b => !b.getClientRects().length ||
+          getComputedStyle(b).visibility !== 'visible' || getComputedStyle(b).display === 'none');
+        for (const el of hidden.slice(0, 20)) {
+          lines.push(`[${bagKey}-hidden-button] "${normalize(el).slice(0, 80)}" class=${(el.className || '').toString().slice(0, 60)}`);
+        }
+      }
+      const header = 'DEBUG equip ' + stage + ' windows=[' + [...new Set(windows)].join(',') + '] visibleButtons=' + buttons.length;
+      const entries = [header, ...lines.map(line => 'DEBUG button ' + line)];
+      equipDebugEntries.push(...entries.map(message => ({ at: Date.now(), message })));
+      if (equipDebugEntries.length > 120) equipDebugEntries.splice(0, equipDebugEntries.length - 120);
+      // อย่าสแปมแผง: ข้อความบรรทัดเดียวพอ รายละเอียดอยู่ใน Debug Info ตอนผู้ใช้คัดลอก
+      say(header);
+      console.log('__NIGHTCAMP_EQUIP_DEBUG__' + JSON.stringify({
+        at: Date.now(), stage, windows: [...new Set(windows)],
+        buttons: lines, totalVisible: buttons.length
+      }));
+    } catch (error) {
+      try { console.log('__NIGHTCAMP_EQUIP_DEBUG_ERROR__' + String(error && error.message || error)); } catch {}
+    }
+  }
+
+  async function sellEquipment(signal, runStep = runOnce, onPoll) {
+    const grades = sellEquipGradeInputs.filter(box => box.checked).map(box => Number(box.dataset.sellEquipGrade));
+    if (!grades.length) { say('ไม่เลือกเกรดอุปกรณ์สำหรับขาย · ข้ามการขายอุปกรณ์'); return; }
+    // 1) ลำดับจริง: เดินถึงลุงโกโก้จนหน้าร้านเปิดก่อน แล้วกด I อีกครั้งเพื่อเปิดกระเป๋าเรา
+    // ปุ่มเลือกหลายชิ้นอยู่ในกระเป๋า กด I ก่อนหน้าร้านเปิดหรือหาปุ่มจากหน้าร้านจะไม่เจอ
+    // โค้ดเก่าข้ามการกด I เมื่อเห็นปุ่มขายค้างในหน้าร้าน จึงค้างอยู่หน้ากระเป๋า/ร้าน
+    const canvas = visible('canvas#view');
+    if (!canvas) throw new Error('ไม่พบหน้าจอเกมสำหรับเปิดกระเป๋า (ปุ่ม I)');
+    const panelOpen = () => equipBestButton() && (equipSellButton() || equipNoMatchButton());
+    // ชั้นเดียวที่ retry ได้: ทุกรอบลองใหม่ต้องเริ่มจากหน้าร้าน -> กด I เปิดกระเป๋า -> กดเลือกหลายชิ้น
+    // เดิมกด I ครั้งเดียวตอนเริ่ม การลองซ้ำของ helper จึงวนรอปุ่มเดิมโดยไม่เปิดกระเป๋าใหม่
+    await runStep(async () => {
+      // ขั้น 1: เดินถึงร้าน ต้องรอหน้าต่างขายของขึ้นครบก่อน (ปุ่มเดินไปหาลุงหายแล้ว)
+      try {
+        await waitFor(signal, equipShopReady, 15000,
+          'หน้าต่างขายของยังไม่ขึ้น · รอให้หน้าต่างขายขึ้นก่อนกด I', 300, false, onPoll);
+      } catch (error) {
+        equipDebugDump('shop-not-open');
+        throw error;
+      }
+      say('หน้าต่างขายขึ้นแล้ว · กำลังกดปุ่มกระเป๋าเปิดกระเป๋า');
+      // ขั้น 2: กดปุ่มกระเป๋า [data-a="I"] ต้องเห็นหน้าสวมใส่ equip คู่กระเป๋าจริงบนจอก่อน ห้ามข้ามไปหาปุ่ม
+      if (panelOpen()) return;
+      if (!equipBagPairVisible()) {
+        const bagButton = await runStep(() => waitFor(signal, equipBagButton, 8000,
+          'ไม่พบปุ่มกระเป๋า data-a=I', 250, false, onPoll));
+        press(signal, bagButton, 'กดปุ่มกระเป๋าเปิดกระเป๋าไม่ได้');
+        try {
+          await waitFor(signal, equipBagPairVisible, 12000,
+            'กดปุ่มกระเป๋าแล้วไม่เห็นสวมใส่ equip คู่กระเป๋าบนจอ · ลองเปิดกระเป๋าใหม่', 250, false, onPoll);
+        } catch (error) {
+          equipDebugDump('bag-pair-not-open');
+          throw error;
+        }
+      }
+      say('เห็นหน้าสวมใส่คู่กระเป๋าบนจอแล้ว · กำลังหาปุ่มเลือกหลายชิ้น');
+      let lastBagPressAt;
+      try {
+        await waitFor(signal, () => {
+          if (panelOpen()) return true;
+          const button = equipMultiSelectButton();
+          if (!button) {
+            // กดปุ่มกระเป๋าใหม่เฉพาะตอนไม่เห็นคู่ equip+bag บนจอ และกดเป็นจังหวะ ไม่กดรัว
+            // ถ้าเห็นคู่แล้วแต่ยังไม่มีปุ่ม ให้รอต่อ (dump จะบอกหลังหมดเวลา) ไม่กดปิดกระเป๋า
+            if (!equipBagPairVisible() && equipBagButton() &&
+                (lastBagPressAt == null || performance.now() - lastBagPressAt >= 1200)) {
+              lastBagPressAt = performance.now();
+              press(signal, equipBagButton(), 'กดปุ่มกระเป๋าเปิดกระเป๋าไม่ได้');
+            }
+            return false;
+          }
+          say('กดเลือกหลายชิ้นแล้ว');
+          press(signal, button, 'กดเลือกหลายชิ้นไม่ได้');
+          return true;
+        }, 20000, 'ไม่พบปุ่มเลือกหลายชิ้นในกระเป๋า (ต้องยืนใกล้ร้านลุงโกโก้)', 300, false, onPoll);
+      } catch (error) {
+        // dump ในขั้นนี้เลย ไม่ใช่หลัง retry จบ: ผู้ใช้กดคัดลอก Debug Info ระหว่างลองใหม่ได้
+        equipDebugDump('multi-select-not-found');
+        throw error;
+      }
+      // หลังกดเลือกหลายชิ้น ไม่บังคับว่าปุ่มขายต้องโผล่ทันที เกมบางแบบซ่อนปุ่มชั่วคราว
+      // ขั้นถัดไปจะรอปุ่มเก็บชิ้นดีสุดและผลขายเอง ถ้าไม่เห็นจะรายงานขั้นนั้นแทนการวนซ้ำตรงนี้
+    });
+    say('กำลังขายอุปกรณ์เกรด ' + grades.join(','));
+    // 3) ตั้งเก็บชิ้นดีสุดและรวมชิ้นตีบวกตามช่องในหน้าตั้งค่า (ค่าเริ่มต้น: เก็บดีสุดเปิด ตีบวกปิด)
+    // dump จริง 13:04: กดเลือกหลายชิ้นผ่านแล้ว แต่ปุ่มนี้หาไม่เจอและไม่มี dump ของขั้นนี้
+    // ถ้าเกมไม่มีปุ่มจริง ให้เตือนแล้วไปต่อ ไม่หยุดขายทั้งรอบ
+    const wantKeepBest = sellEquipKeepBestToggle.checked;
+    let best = equipBestCheckbox() || equipBestButton();
+    if (!best) {
+      try {
+        best = await runStep(() => waitFor(signal, () => equipBestCheckbox() || equipBestButton(), 15000,
+          'ไม่พบช่องเก็บชิ้นดีสุดของแต่ละอย่าง', 300, false, onPoll));
+      } catch (error) {
+        equipDebugDump('keep-best-not-found');
+        say('ไม่พบปุ่มเก็บชิ้นดีสุด · ข้ามขั้นนี้');
+      }
+    }
+    if (best) {
+      const bestOn = best.tagName === 'INPUT' ? best.checked : equipGradeOn(best);
+      if (bestOn !== wantKeepBest) press(signal, best, wantKeepBest ? 'เปิดเก็บชิ้นดีสุดไม่ได้' : 'ปิดเก็บชิ้นดีสุดไม่ได้');
+    }
+    await new Promise(resolve => setTimeout(resolve, 250));
+    const wantEnhanced = sellEquipEnhancedToggle.checked;
+    const enhanced = equipEnhancedButton();
+    if (enhanced) {
+      const enhancedOn = equipGradeOn(enhanced);
+      if (enhancedOn !== wantEnhanced) press(signal, enhanced, wantEnhanced ? 'เปิดรวมชิ้นตีบวกไม่ได้' : 'ปิดรวมชิ้นตีบวกไม่ได้');
+      await new Promise(resolve => setTimeout(resolve, 250));
+    }
+    // 4) ติ๊กเฉพาะเกรดที่เลือก ปิดเกรดที่ไม่ได้เลือกถ้าเกมเปิดค้างไว้ (ช่องติ๊ก <input> ตามรูป)
+    for (const grade of [1, 2, 3, 4]) {
+      const want = grades.includes(grade);
+      let button = equipGradeButton(grade);
+      if (!button) continue;
+      const on = equipGradeOn(button);
+      if (want === on) continue;
+      press(signal, button, 'เปลี่ยนเกรด ' + grade + ' ไม่ได้');
+      await new Promise(resolve => setTimeout(resolve, 300));
+      button = equipGradeButton(grade);
+      // สถานะเปิด/ปิดของปุ่มเกรดอ่านจาก class/attr ได้ไม่ครบทุกแบบของเกม
+      // ถ้าอ่านแล้วยังตรงข้ามกับที่ต้องการ ให้ลองกดอีกครั้งสั้น ๆ แทนการหยุดทันที
+      if (button && equipGradeOn(button) !== want) {
+        press(signal, button, 'เปลี่ยนเกรด ' + grade + ' ไม่ได้');
+        await new Promise(resolve => setTimeout(resolve, 300));
+        button = equipGradeButton(grade);
+        if (button && equipGradeOn(button) !== want) {
+          say('อ่านสถานะเกรด ' + grade + ' ไม่ได้ · ใช้ค่าที่กดล่าสุด');
+        }
+      }
+    }
+    // 4.5) ตั้งตัวกรองการขายในเกม (.ap-pane) ตามเกรดที่เลือก ถ้าไม่ตั้งเกมจะไม่ขาย
+    await equipApplySellFilter(signal, grades);
+    // 5) ไม่มีของตรงเงื่อนไข -> ไม่กดขาย ปิดจอขายหลายชิ้น/กระเป๋า
+    let none;
+    try {
+      none = await runStep(() => waitFor(signal,
+        () => equipNoMatchButton() || equipSellButton(), 15000, 'จอขายอุปกรณ์ไม่แสดงผล', 300, false, onPoll));
+    } catch (error) {
+      equipDebugDump('sell-result-not-found');
+      throw error;
+    }
+    if (!none || equipNoMatchButton() === none) {
+      say('ไม่มีอุปกรณ์เกรด ' + grades.join(',') + ' ที่ตรงเงื่อนไข');
+      const close = equipButtonByText(/^(?:ปิด|ยกเลิก|Close|Cancel)$/i) ||
+        visible('#sq [data-sq="shopbag"] [data-sqb="close"]');
+      if (close && close.getClientRects().length) press(signal, close, 'ปิดจอขายอุปกรณ์ไม่ได้');
+      return;
+    }
+    if (equipNoMatchButton()) { say('ไม่มีอุปกรณ์เกรด ' + grades.join(',') + ' ที่ตรงเงื่อนไข'); return; }
+    const before = weight();
+    const countMatch = (none.innerText || none.textContent || '').match(/ขาย\s*([\d,]+)\s*ชิ้น/);
+    const count = countMatch ? readNumber(countMatch[1]) : null;
+    say('กำลังขายอุปกรณ์ ' + (count ?? '?') + ' ชิ้น เกรด ' + grades.join(','));
+    press(signal, none, 'กดขายอุปกรณ์ไม่ได้');
+    const confirm = await runStep(() => waitFor(signal, equipSellConfirm, 3000, 'เกมไม่แสดงปุ่มกดอีกครั้งเพื่อยืนยันขายอุปกรณ์', 80, false, onPoll));
+    press(signal, confirm, 'กดยืนยันขายอุปกรณ์ไม่ได้');
+    await verifyGameAction(signal, runStep, () => {
+      const load = weight();
+      return before !== null && load !== null && load < before;
+    }, 15000, 'น้ำหนักยังไม่ลดหลังขายอุปกรณ์', 300, { onPoll });
+    say('ขายอุปกรณ์แล้ว · เกรด ' + grades.join(','));
   }
 
   // หยุด AUTO ก่อนเข้าหน้าต่างร้าน/ซ่อม: ถ้าเกมไม่รับการกดรอบแรก ให้กดซ้ำทุกรอบ retry
@@ -2650,6 +3833,12 @@ function mountNightCampHelper() {
     }, 30000, 'ยังยืนยันไม่ได้ว่าน้ำหนักลดหลังขาย');
     // ขายไม่หมดเพราะของที่ขายไม่ได้: ฝากเข้าคลังให้เอง ตอนร้านและคลังยังเปิดอยู่
     if (weight() >= sellAt) await depositMaterials(signal, runStep, onTravelPoll);
+    if (sellEquipToggle.checked && weight() >= sellAt) {
+      await sellEquipment(signal, runStep, onTravelPoll);
+    }
+    if (depositEquipToggle.checked && weight() >= sellAt) {
+      await depositEquipment(signal, runStep, onTravelPoll);
+    }
     if (!forPurchase) await dismissSaleWindows(signal);
     if (!forPurchase && weight() >= sellAt) {
       throw new Error(`ขายแล้วแต่น้ำหนักยังถึง ${Math.round(sellAt * 100)}% กรุณาฝากของในคลัง`);
@@ -2689,6 +3878,10 @@ function mountNightCampHelper() {
     press(signal, start, 'กด Start Farming ไม่ได้');
     startedAuto = true;
     await waitForAuto(autoOn, 3500, 'เกมไม่ได้เริ่ม AUTO หลังจากกด Start Farming');
+    trackingFarm = true;
+    farmDailyLastTickAt = Date.now();
+    farmDailyCoinsStart = farmDailyCoins();
+    farmDailyExpStart = farmDailyExpPercent();
     if (spot && !farmSpotGame('anchor', spot)) {
       press(signal, hudAuto(), 'หยุด AUTO ไม่ได้');
       closeWindow(signal, 'auto');
@@ -3662,13 +4855,13 @@ function mountNightCampHelper() {
     async function ensureFarmAuto(arrivalZone, onPoll = assistBeforeAuto) {
       checkFarmNeeds();
       const zone = currentZone();
-      if (!spot && zone && zone !== arrivalZone && !atDestination(destination)) return false;
-      // กัน AUTO เริ่มก่อนถึงแผนที่จริง (เช่นระหว่างเดินหรือเพิ่งใช้ยา)
-      if (!spot) {
-        const target = maps.get(destination)?.path?.at(-1);
-        const live = farmSpotGame('read')?.map;
-        if (target && live && live !== target) return false;
-      }
+      // map id จริงจากเกมตรงกับปลายทาง = ถึงแล้ว เปิด AUTO ได้เลย แม้ชื่อโซนยังไม่ตรง
+      const targetMapId = maps.get(destination)?.path?.at(-1);
+      const liveMapId = farmSpotGame('read')?.map;
+      const arrivedByMapId = typeof liveMapId === 'string' && liveMapId && targetMapId
+        ? liveMapId === targetMapId : null;
+      if (arrivedByMapId === false) return false;
+      if (arrivedByMapId !== true && !spot && zone && zone !== arrivalZone && !atDestination(destination)) return false;
 
       if (autoOn() || reopenAutoPanel) {
         closeWindow(signal, 'auto');
@@ -3710,6 +4903,13 @@ function mountNightCampHelper() {
         checkFarmNeeds();
         if (repairAll()) await runStep(() => dismissRepairWindow(signal));
         const arrivalZone = currentZone();
+        {
+          const targetId = maps.get(destination)?.path?.at(-1);
+          const liveId = farmSpotGame('read')?.map;
+          if (targetId && liveId === targetId) {
+            say('map id ตรงปลายทาง · ถึง ' + mapLabel(destination) + ' แล้ว · กำลังเปิด AUTO');
+          }
+        }
         // Loading a new area can reopen the game map even after AUTO is on.
         const closeArrivalMap = watchFarmMap(signal, 10000);
         closeArrivalMap();
@@ -4440,7 +5640,7 @@ function mountNightCampHelper() {
     loadButton.disabled = true;
     modeSelect.disabled = miningMaterials.disabled = oreSelect.disabled = mineMapSelect.disabled =
       warpToggle.disabled = hopToggle.disabled = recordButton.disabled = true;
-    mapPicker.disabled = mapSelect.disabled = mapSearch.disabled = mapSort.disabled = farmWarpToggle.disabled = sellToggle.disabled =
+    mapPicker.disabled = mapSelect.disabled = mapSearch.disabled = mapSort.disabled =       farmWarpToggle.disabled = sellToggle.disabled = depositEquipToggle.disabled = sellEquipToggle.disabled =
       autoRepairToggle.disabled = travelHealToggle.disabled = sellAtSelect.disabled =
       repairAtSelect.disabled = travelHealAtSelect.disabled = hpPotionSelect.disabled =
       spPotionSelect.disabled = autoRestToggle.disabled = lowWarpToggle.disabled = lowWarpAtSelect.disabled = true;
@@ -4499,7 +5699,7 @@ function mountNightCampHelper() {
       modeSelect.disabled = miningMaterials.disabled = oreSelect.disabled = mineMapSelect.disabled =
         warpToggle.disabled = hopToggle.disabled = recordButton.disabled = false;
       loadButton.disabled = startButton.disabled = mapPicker.disabled = mapSelect.disabled = mapSearch.disabled = mapSort.disabled =
-        farmWarpToggle.disabled = sellToggle.disabled = autoRepairToggle.disabled = travelHealToggle.disabled = false;
+        farmWarpToggle.disabled = sellToggle.disabled = depositEquipToggle.disabled = sellEquipToggle.disabled = autoRepairToggle.disabled = travelHealToggle.disabled = false;
       sellAtSelect.disabled = repairAtSelect.disabled = travelHealAtSelect.disabled = hpPotionSelect.disabled =
         spPotionSelect.disabled = autoRestToggle.disabled = lowWarpToggle.disabled = false;
       lowWarpAtSelect.disabled = !lowWarpEnabled;
@@ -4591,6 +5791,49 @@ function mountNightCampHelper() {
       say('ทดสอบขายของไม่สำเร็จ');
     });
   });
+
+  if (testDepositEquipButton) {
+    testDepositEquipButton.addEventListener('click', () => {
+      if (!nightCampLicense.allowed() || run || scanning || recording) return testBlocked();
+
+      console.log('__NIGHTCAMP_HELPER_TEST_START__' + JSON.stringify({ at: Date.now(), action: 'depositEquip' }));
+      void startHelper(async signal => {
+        const runStep = farmStepRunner(signal);
+        await stopAutoBefore(signal, runStep, 'เกมยังไม่หยุด AUTO ก่อนฝากอุปกรณ์');
+        if (!atForestCampNow()) say('กำลังวาร์ปกลับค่าย 20 เหรียญเพื่อฝากอุปกรณ์');
+        await warpToForestCamp(signal, { runStep });
+        say('กำลังเดินไปร้านลุงโกโก้เพื่อฝากอุปกรณ์');
+        await runStep(() => openUncleCocoShop(signal, true));
+        await depositEquipment(signal, runStep);
+        console.log('__NIGHTCAMP_HELPER_TEST_DONE__' + JSON.stringify({ at: Date.now(), action: 'depositEquip', result: 'ok' }));
+        return 'ทดสอบฝากอุปกรณ์เสร็จ';
+      }).catch(err => {
+        console.log('__NIGHTCAMP_HELPER_TEST_ERROR__' + JSON.stringify({ at: Date.now(), action: 'depositEquip', error: String(err && err.message || err) }));
+        say('ทดสอบฝากอุปกรณ์ไม่สำเร็จ');
+      });
+    });
+  }
+
+  if (testSellEquipButton) {
+    testSellEquipButton.addEventListener('click', () => {
+      if (!nightCampLicense.allowed() || run || scanning || recording) return testBlocked();
+      console.log('__NIGHTCAMP_HELPER_TEST_START__' + JSON.stringify({ at: Date.now(), action: 'sellEquip' }));
+      void startHelper(async signal => {
+        const runStep = farmStepRunner(signal);
+        await stopAutoBefore(signal, runStep, 'เกมยังไม่หยุด AUTO ก่อนขายอุปกรณ์');
+        if (!atForestCampNow()) say('กำลังวาร์ปกลับค่าย 20 เหรียญเพื่อขายอุปกรณ์');
+        await warpToForestCamp(signal, { runStep });
+        say('กำลังเดินไปร้านลุงโกโก้เพื่อขายอุปกรณ์');
+        await runStep(() => openUncleCocoShop(signal, true));
+        await sellEquipment(signal, runStep);
+        console.log('__NIGHTCAMP_HELPER_TEST_DONE__' + JSON.stringify({ at: Date.now(), action: 'sellEquip', result: 'ok' }));
+        return 'ทดสอบขายอุปกรณ์เสร็จ';
+      }).catch(err => {
+        console.log('__NIGHTCAMP_HELPER_TEST_ERROR__' + JSON.stringify({ at: Date.now(), action: 'sellEquip', error: String(err && err.message || err) }));
+        say('ทดสอบขายอุปกรณ์ไม่สำเร็จ');
+      });
+    });
+  }
 
   if (testWarpButton) {
     testWarpButton.addEventListener('click', () => {
@@ -4716,6 +5959,8 @@ function mountNightCampHelper() {
       const levelText = level === null ? '(ไม่ทราบ)' : `Lv.${level}`;
       const mode = modeSelect ? modeSelect.value : '(ไม่ทราบ)';
       const map = mapSelect ? (mapSelect.value || '(ยังไม่เลือก)') : '(ไม่ทราบ)';
+      const equipDebugLines = equipDebugEntries.slice(-110)
+        .map(e => `${new Date(e.at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })} · ${e.message}`);
       const lines = [
         `MR.Camp Debug Info — ${new Date().toLocaleString('th-TH')}`,
         `Mode: ${mode}`,
@@ -4730,6 +5975,9 @@ function mountNightCampHelper() {
         ...testLogEntries.slice(-10).map(e =>
           `${new Date(e.at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })} · ${e.message}`
         ),
+        '',
+        '--- Equip Debug Dump (ล่าสุด) ---',
+        ...(equipDebugLines.length ? equipDebugLines : ['(ไม่มี — ยังไม่เคยหาปุ่มเลือกหลายชิ้นไม่เจอ)']),
         '',
         '--- Farm History (ล่าสุด 5) ---',
         ...farmHistory.slice(0, 5).map(e => `${new Date(e.at).toLocaleString('th-TH')} · ${e.message}`)

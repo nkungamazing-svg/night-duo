@@ -5620,6 +5620,14 @@ function registerIpc() {
             if (shared.length === 1) region = shared[0];
           }
         }
+        const bossMapPath = [];
+        if (map) {
+          let cur = map;
+          while (cur && maps[cur] && !bossMapPath.includes(cur)) {
+            bossMapPath.unshift(cur);
+            cur = maps[cur].parent;
+          }
+        }
         N.MapWin.open();
         if (map) {
           if (typeof N.MapWin.select === 'function') N.MapWin.select(map);
@@ -5635,10 +5643,32 @@ function registerIpc() {
           }
           if (N.MapRoute && typeof N.MapRoute.set === 'function') N.MapRoute.set(null);
         }
-        return true;
+        return { ok: true, map: map || '', name: map ? text(maps[map] && maps[map].name || '') : '', region: map ? regionOfMap(map) : region, path: bossMapPath };
       } catch (e) { return false; } })()`;
       Promise.all(targets.map((slot) => Promise.resolve(slot.wc.executeJavaScript(script, true)).catch(() => false)))
         .then((results) => {
+          // จอที่เปิด MR.Camp ไว้: ส่งแมพบอสที่หาเจอให้ MR.Camp วาร์ป/เดินไปเอง
+          // จอที่ไม่ได้เปิด MR.Camp: ใช้พฤติกรรมเดิม คือเปิดแผนที่เกมไว้ให้กดเอง
+          // ต้องมาจากปุ่มแมพบอสใน telemetry เท่านั้น: ต้องมีเลขจอที่เลือกไว้
+          const bossTabIndex = Number(msg.tabId);
+          const preferredSlot = Number.isInteger(bossTabIndex) && slots[bossTabIndex] ? slots[bossTabIndex] : null;
+          if (!preferredSlot) return;
+          targets.forEach((slot, i) => {
+            const found = results[i];
+            if (!found || typeof found !== 'object' || !found.map || !slot.helperEnabled || slot.sleeping) return;
+            if (preferredSlot && slot !== preferredSlot) return;
+            const payload = JSON.stringify({
+              source: 'telemetry',
+              tabId: bossTabIndex,
+              mapId: found.map,
+              name: found.name || '',
+              region: found.region || '',
+              path: Array.isArray(found.path) ? found.path : [],
+              bossName
+            });
+            const dispatch = `try { document.dispatchEvent(new CustomEvent('nightcamp-helper:boss-travel', { detail: ${JSON.stringify(payload)} })); } catch (e) {}`;
+            Promise.resolve(slot.wc.executeJavaScript(dispatch, true)).catch(() => {});
+          });
           if (results.some(Boolean)) return;
           dialog.showMessageBox(mainWindow, {
             type: 'info',
