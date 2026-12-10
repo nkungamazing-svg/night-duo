@@ -14,12 +14,18 @@ test('sell equipment waits for the shop face, then clicks the bag button, then m
   assert.match(source, /const equipBagButton = \(\) => visible\('#sq \[data-a="I"\]'\)/);
   assert.doesNotMatch(source, /holdKeys\(canvas, \['i'\]/);
   assert.match(source, /เลือกหลายชิ้น/);
-  // shop face must be complete before opening the bag
-  assert.match(source, /waitFor\(signal, equipShopReady, 15000/);
-  assert.match(source, /หน้าต่างขายของยังไม่ขึ้น · รอให้หน้าต่างขายขึ้นก่อนกด I/);
+  // must arrive at Coco via the shared helper first (log 23:11 shop-not-open:
+  // walk button still present, so waiting alone timed out every round).
+  // openUncleCocoShop opens the shop if closed, walks if the button is shown,
+  // and waits up to 150s until it disappears; no duplicated walk logic here.
+  assert.match(source, /await openUncleCocoShop\(signal, true, onPoll\);/);
+  assert.doesNotMatch(source, /equipShopReady/);
   assert.match(source, /หน้าต่างขายขึ้นแล้ว · กำลังกดปุ่มกระเป๋าเปิดกระเป๋า/);
-  // equipShopReady = shop visible AND walk-to-Coco button gone (arrived, panel settled)
-  assert.match(source, /const equipShopReady = \(\) => Boolean\(shopWindow\(\) && walkToCocoButton\(shopWindow\(\)\) == null\)/);
+  assert.match(source, /equipDebugDump\('shop-not-open'\)/);
+  // walking flag must clear on every path out of openUncleCocoShop, not only on success
+  const cocoSrc = source.slice(source.indexOf('async function openUncleCocoShop'),
+    source.indexOf('async function returnToShop'));
+  assert.match(cocoSrc, /finally \{\s*(?:\/\/[^\n]*\n\s*)*walkingToDestination = false;/);
   // step 2 must really see equip + bag/shopbag on screen before multi-select
   assert.match(source, /const equipWearVisibleOnScreen = \(\) => equipWindowVisibleOnScreen\('equip'\)/);
   assert.match(source, /const equipBagPairVisible = \(\) => equipBagVisibleOnScreen\(\) && equipWearVisibleOnScreen\(\)/);
@@ -29,7 +35,7 @@ test('sell equipment waits for the shop face, then clicks the bag button, then m
   assert.doesNotMatch(source, /equipBagPairOpen|equipWearWindows/);
   const sellSrc = source.slice(source.indexOf('async function sellEquipment'));
   const stepAt = sellSrc.indexOf('await runStep(async () => {');
-  const shopAt = sellSrc.indexOf('waitFor(signal, equipShopReady');
+  const shopAt = sellSrc.indexOf('await openUncleCocoShop(signal, true, onPoll)');
   const bagAt = sellSrc.indexOf('press(signal, bagButton');
   assert.ok(stepAt >= 0 && shopAt > stepAt && bagAt > shopAt,
     'shop -> bag button -> multi-select must be inside one retryable runStep');

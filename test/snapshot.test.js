@@ -31,6 +31,10 @@ test('abnormal points request a snapshot automatically', () => {
   assert.match(farm, /if \(state === 'stopped'\) requestSnapshot\('stopped'/);
   // ปิดหน้าขายไม่สำเร็จ (กันหน้าค้างข้ามรอบ)
   assert.match(farm, /requestSnapshot\('close-failed'\)/);
+  // เริ่มเดินไปแมพฟาร์มไม่สำเร็จ: ถ่ายเฉพาะทางฟาร์ม (travel ส่ง snapshotOnFailure)
+  assert.match(farm, /requestSnapshot\('begin-walk-failed', stage \+ ' id=' \+ id\)/);
+  assert.match(farm, /failSnapshot\('drops-not-found'\)/);
+  assert.match(farm, /failSnapshot\('walk-not-found'\)/);
   // ตัดออกแล้ว: ถ่ายทุกครั้งที่ปุ่มทดสอบพัง (ซ้ำกับ log error ที่มีอยู่แล้ว)
   assert.doesNotMatch(farm, /requestSnapshot\('test-error'\)/);
 });

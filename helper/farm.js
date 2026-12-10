@@ -3081,7 +3081,7 @@ function mountNightCampHelper() {
         }
         say('กำลังเดินไป ' + mapLabel(destination));
         const departure = { zone: currentZone(), area: mapArea(map) };
-        await beginMapWalk(signal, map, id);
+        await beginMapWalk(signal, map, id, { snapshotOnFailure: true });
         walkingToDestination = true;
         await dismissFarmMap(signal);
         await waitForFarmArrival(signal, destination, departure, assistBeforeAuto, spot, id);
@@ -3221,10 +3221,16 @@ function mountNightCampHelper() {
     return path.at(-1) || pin.dataset.map;
   }
 
-  async function beginMapWalk(signal, map, id) {
+  async function beginMapWalk(signal, map, id, { snapshotOnFailure = false } = {}) {
     // เกมต้องกดปุ่มนำทางก่อน เส้นทางจึงจะขึ้น:
     // <button class="ghost bt pr" data-route="<mapId>">นำทางไปที่นี่</button>
     // กดปุ่มนี้ก่อน แล้วค่อยรอปุ่มเดิน (data-go / Go there) ตามเดิม
+    // snapshotOnFailure: เฉพาะเส้นทางฟาร์ม (travel) ถ่ายภาพตอนพลาดไว้ศึกษา
+    // ทางขุดแร่ไม่ส่งค่านี้ จึงไม่ถ่ายตามที่สั่งไว้
+    const failSnapshot = stage => {
+      if (!snapshotOnFailure || signal.aborted) return;
+      try { requestSnapshot('begin-walk-failed', stage + ' id=' + id); } catch {}
+    };
     const routeButton = () => {
       const byRoute = visible('button[data-route="' + CSS.escape(id) + '"]', map);
       if (byRoute && !byRoute.disabled) return byRoute;
@@ -3232,7 +3238,7 @@ function mountNightCampHelper() {
     };
     let routed = false;
     try {
-      const route = await waitFor(signal, routeButton, 3500, '', 150, false);
+      const route = await waitFor(signal, routeButton, 3500, 'ไม่พบปุ่มนำทางไปที่นี่ · ใช้ทางเดิม', 150, false);
       press(signal, route, 'กดปุ่มนำทางไปที่นี่ไม่ได้');
       routed = true;
       say('กดนำทางแล้ว · รอปุ่มเดินไป ' + (route.dataset.route || id));
@@ -3241,25 +3247,37 @@ function mountNightCampHelper() {
       // ไม่มีปุ่มนำทางในเกมเวอร์ชันนี้ -> ใช้ทางเดิมด้านล่าง
     }
     void routed;
-    const viewDrops = await waitFor(signal, () =>
-      visible('button[data-go="drops"]', map),
-    3000, 'แผนที่นี้ไม่มีรายการมอนสเตอร์สำหรับสั่งเดิน');
-    press(signal, viewDrops, 'เปิดรายการมอนสเตอร์ไม่ได้');
+    let viewDrops;
+    try {
+      viewDrops = await waitFor(signal, () =>
+        visible('button[data-go="drops"]', map),
+      3000, 'แผนที่นี้ไม่มีรายการมอนสเตอร์สำหรับสั่งเดิน');
+      press(signal, viewDrops, 'เปิดรายการมอนสเตอร์ไม่ได้');
+    } catch (error) {
+      failSnapshot('drops-not-found');
+      throw error;
+    }
     const walkButtonWaitMs = 12000;
-    const walk = await waitFor(signal, () => {
-      const selected = visible('button[data-mdmap].on', map);
-      if (selected?.dataset.mdmap !== id) return null;
-      // Prefer the real "Go there" action. The old fallback picked the first
-      // data-go button, which can be a tab/close button instead of walking.
-      const goThere = gameButton(ThaiPatterns.goThere, map);
-      if (goThere) return goThere;
-      const nav = gameButton(ThaiPatterns.navigateHere, map);
-      if (nav) return nav;
-      return [...map.querySelectorAll('button[data-go]')].find(button =>
-        button.dataset.go !== 'drops' && button.dataset.go !== 'monsters' &&
-        !button.dataset.sqb && button.getClientRects().length) || null;
-    }, walkButtonWaitMs, 'ไม่พบปุ่มเดินอัตโนมัติไปแผนที่ที่เลือก');
-    press(signal, walk, 'เริ่มเดินทางไม่ได้');
+    let walk;
+    try {
+      walk = await waitFor(signal, () => {
+        const selected = visible('button[data-mdmap].on', map);
+        if (selected?.dataset.mdmap !== id) return null;
+        // Prefer the real "Go there" action. The old fallback picked the first
+        // data-go button, which can be a tab/close button instead of walking.
+        const goThere = gameButton(ThaiPatterns.goThere, map);
+        if (goThere) return goThere;
+        const nav = gameButton(ThaiPatterns.navigateHere, map);
+        if (nav) return nav;
+        return [...map.querySelectorAll('button[data-go]')].find(button =>
+          button.dataset.go !== 'drops' && button.dataset.go !== 'monsters' &&
+          !button.dataset.sqb && button.getClientRects().length) || null;
+      }, walkButtonWaitMs, 'ไม่พบปุ่มเดินอัตโนมัติไปแผนที่ที่เลือก');
+      press(signal, walk, 'เริ่มเดินทางไม่ได้');
+    } catch (error) {
+      failSnapshot('walk-not-found');
+      throw error;
+    }
     // Give the game a frame to register navigation before the map closes;
     // closing in the same tick can cancel the walk and leave the bot stuck.
     await new Promise(resolve => setTimeout(resolve, 450));
@@ -3440,16 +3458,20 @@ function mountNightCampHelper() {
       const tab = visible('button[data-tab="sell"]', shop);
       if (tab && !tab.classList.contains('on')) press(signal, tab, 'เปิดแท็บขายไม่ได้');
     }
-    const walk = walkToCocoButton(shop);
-    if (walk) {
-      press(signal, walk, 'เดินไปหาลุงโกโก้ไม่ได้');
-      walkingToDestination = true;
+    try {
+      const walk = walkToCocoButton(shop);
+      if (walk) {
+        press(signal, walk, 'เดินไปหาลุงโกโก้ไม่ได้');
+        walkingToDestination = true;
+      }
+      await waitFor(signal, () => {
+        const current = shopWindow();
+        return current && !walkToCocoButton(current);
+      }, 150000, 'ยังเดินไปไม่ถึงร้านลุงโกโก้', 400, false, onTravelPoll);
+    } finally {
+      // เคลียร์ธงเดินทุกทาง: เดิมเคลียร์เฉพาะตอนสำเร็จ หมดเวลาจะค้าง true ข้ามรอบ
+      walkingToDestination = false;
     }
-    await waitFor(signal, () => {
-      const current = shopWindow();
-      return current && !walkToCocoButton(current);
-    }, 150000, 'ยังเดินไปไม่ถึงร้านลุงโกโก้', 400, false, onTravelPoll);
-    walkingToDestination = false;
   }
 
   async function returnToShop(signal) {
@@ -3658,7 +3680,6 @@ function mountNightCampHelper() {
   const equipWearVisibleOnScreen = () => equipWindowVisibleOnScreen('equip');
   // กด I แล้วต้องเห็นหน้าสวมใส่ equip คู่กับกระเป๋า bag/shopbag ก่อน จึงหาปุ่มเลือกหลายชิ้น
   const equipBagPairVisible = () => equipBagVisibleOnScreen() && equipWearVisibleOnScreen();
-  const equipShopReady = () => Boolean(shopWindow() && walkToCocoButton(shopWindow()) == null);
   const equipElText = el => (el?.innerText || el?.textContent || '').replace(/\s+/g, ' ').trim();
   const equipElLabel = el => equipElText(el) || el?.getAttribute?.('title') || el?.getAttribute?.('aria-label') || '';
   // รูปจริง 5 รูป: ปุ่มเลือกหลายชิ้นอยู่แถวล่างกระเป๋า จอขายชื่อขายหลายชิ้น อุปกรณ์
@@ -3907,10 +3928,13 @@ function mountNightCampHelper() {
     // ชั้นเดียวที่ retry ได้: ทุกรอบลองใหม่ต้องเริ่มจากหน้าร้าน -> กด I เปิดกระเป๋า -> กดเลือกหลายชิ้น
     // เดิมกด I ครั้งเดียวตอนเริ่ม การลองซ้ำของ helper จึงวนรอปุ่มเดิมโดยไม่เปิดกระเป๋าใหม่
     await runStep(async () => {
-      // ขั้น 1: เดินถึงร้าน ต้องรอหน้าต่างขายของขึ้นครบก่อน (ปุ่มเดินไปหาลุงหายแล้ว)
+      // ขั้น 1: ต้องยืนถึงร้านลุงโกโก้ก่อนกด I (ปุ่มเดินไปหาลุงโกโก้หายเมื่อถึงร้าน)
+      // dump จริง 23:11: ตอนเริ่มขั้นนี้ปุ่ม 'พาเดินไปหาลุงโกโก้' ยังอยู่ disabled=false
+      //   แปลว่าตัวไม่ได้อยู่ร้าน แม้หน้าร้านจะเปิดค้างอยู่ (ไม่พิสูจน์ว่าขั้นก่อนหน้าทำค้าง)
+      // ใช้ openUncleCocoShop ที่มีอยู่แล้ว: เปิดร้านถ้ายังปิด กดเดินถ้าปุ่มยังอยู่
+      // รอจนถึงร้านสูงสุด 150 วิแทนโค้ดกดปุ่มเดินและรอซ้ำที่เคยเขียนไว้ตรงนี้
       try {
-        await waitFor(signal, equipShopReady, 15000,
-          'หน้าต่างขายของยังไม่ขึ้น · รอให้หน้าต่างขายขึ้นก่อนกด I', 300, false, onPoll);
+        await openUncleCocoShop(signal, true, onPoll);
       } catch (error) {
         equipDebugDump('shop-not-open');
         throw error;
