@@ -1,0 +1,76 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const source = fs.readFileSync(path.join(__dirname, '..', 'helper', 'farm.js'), 'utf8');
+
+function fnBody(name) {
+  const at = source.indexOf('function ' + name + '(');
+  assert.ok(at >= 0, 'missing ' + name);
+  // skip the parameter list (may contain destructuring braces) to the body brace
+  let parens = 0;
+  let i = source.indexOf('(', at);
+  for (; i < source.length; i++) {
+    if (source[i] === '(') parens++;
+    if (source[i] === ')') { parens--; if (parens === 0) { i++; break; } }
+  }
+  const open = source.indexOf('{', i);
+  let depth = 0;
+  for (let j = open; j < source.length; j++) {
+    if (source[j] === '{') depth++;
+    if (source[j] === '}') { depth--; if (depth === 0) return source.slice(open, j + 1); }
+  }
+  throw new Error('unclosed ' + name);
+}
+
+test('buyConfirmState requires both delivered count and spent coins', () => {
+  const delivered = fnBody('buyDelivered');
+  const spentFn = fnBody('buyCoinSpent');
+  const state = fnBody('buyConfirmState');
+  assert.match(delivered, /have - beforeHave/);
+  assert.match(spentFn, /beforeCoins - coins/);
+  assert.match(state, /delivered >= chunk/);
+  assert.match(state, /spent >= cost/);
+  assert.match(state, /done: haveDone && coinDone/);
+  // a single symptom alone must not mark done
+  assert.doesNotMatch(state, /done: haveDone \|\| coinDone/);
+  assert.doesNotMatch(state, /done: haveDone \?|done: coinDone \?/);
+});
+
+test('bridge buy waits staged and never re-buys while one symptom is seen', () => {
+  assert.match(source, /const BUY_CONFIRM_WAIT_MS = 30000/);
+  assert.match(source, /let sawHave = false/);
+  assert.match(source, /let sawCoins = false/);
+  assert.match(source, /if \(s\.haveDone\) sawHave = true/);
+  assert.match(source, /if \(s\.coinDone\) sawCoins = true/);
+  assert.match(source, /if \(!sawHave && !sawCoins\) return false/);
+  assert.match(source, /เกมยืนยันบางส่วน/);
+  // the old both-at-once 12s wait is gone from the bridge path
+  const bridgeAt = source.indexOf('async function buyPotionsViaCampBridge');
+  const bridgeSrc = source.slice(bridgeAt, bridgeAt + 7000);
+  assert.doesNotMatch(bridgeSrc, /q\.have >= beforeHave \+ chunk && now\.coins <= beforeCoins/);
+  assert.doesNotMatch(bridgeSrc, /12000, 'เกมยังไม่ยืนยันยอดซื้อยา/);
+  // timeout keeps the original stop message, no resend inside the wait
+  assert.match(bridgeSrc, /BUY_CONFIRM_WAIT_MS, 'เกมยังไม่ยืนยันยอดซื้อยา · ตรวจตะกร้าและกระเป๋า'/);
+});
+
+test('DOM buy path still requires cart empty plus both symptoms', () => {
+  const progress = fnBody('domBuyProgress');
+  assert.match(progress, /deliveredTotal >= totalQuantity/);
+  assert.match(progress, /spent >= totalCost/);
+  assert.match(progress, /done: haveDone && coinDone && cartEmpty === true/);
+  assert.match(source, /const progress = domBuyProgress\(\{/);
+  assert.match(source, /if \(progress\.done\) return 'done'/);
+  // rejection-retry logic must stay: partial resend only after a fresh rejection
+  assert.match(source, /เกมปฏิเสธรายการก่อนหน้า/);
+  assert.match(source, /shopCartMatches\(pending\)/);
+});
+
+test('heavy bag clear still runs before and after buying', () => {
+  assert.match(source, /const clearHeavyBag = async \(\) => \{/);
+  assert.match(source, /ซื้อยาแล้วยังหนักเกิน · กำลังลองล้างกระเป๋าอีกครั้ง/);
+  assert.match(source, /if \(forPurchase && amount === 0\) \{[\s\S]{0,520}sellEquipment/);
+});

@@ -15,6 +15,17 @@ test('main sends the resolved boss map to MR.Camp on slots with MR.Camp enabled'
   assert.match(main, /found\.map/);
 });
 
+test('boss map is dispatched to every MR.Camp slot, not only the selected telemetry tab', () => {
+  // user report: two slots open, map button sent to both, but only one warped
+  // cause: main restricted dispatch to slots[bossTabIndex] (the selected tab)
+  assert.doesNotMatch(main, /slot !== preferredSlot/);
+  assert.doesNotMatch(main, /const preferredSlot =/);
+  assert.match(main, /if \(!Number\.isInteger\(bossTabIndex\)\) return;/);
+  assert.match(main, /targets\.forEach\(\(slot, i\) => \{/);
+  // provenance stays: integer tabId is still required and sent with the payload
+  assert.match(main, /tabId: bossTabIndex,/);
+});
+
 test('main returns the resolved map object instead of only true', () => {
   assert.match(main, /return \{ ok: true, map: map \|\| ''/);
 });

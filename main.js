@@ -5647,16 +5647,14 @@ function registerIpc() {
       } catch (e) { return false; } })()`;
       Promise.all(targets.map((slot) => Promise.resolve(slot.wc.executeJavaScript(script, true)).catch(() => false)))
         .then((results) => {
-          // จอที่เปิด MR.Camp ไว้: ส่งแมพบอสที่หาเจอให้ MR.Camp วาร์ป/เดินไปเอง
+          // จอที่เปิด MR.Camp ไว้: ส่งแมพบอสที่หาเจอให้ MR.Camp วาร์ป/เดินไปเอง ทุกจอ ไม่ใช่แค่จอที่เลือกใน telemetry
           // จอที่ไม่ได้เปิด MR.Camp: ใช้พฤติกรรมเดิม คือเปิดแผนที่เกมไว้ให้กดเอง
-          // ต้องมาจากปุ่มแมพบอสใน telemetry เท่านั้น: ต้องมีเลขจอที่เลือกไว้
+          // ต้องมาจากปุ่มแมพบอสใน telemetry เท่านั้น: ต้องมีเลขจอที่เลือกไว้ (ใช้ยืนยันแหล่งที่มา ไม่ได้ใช้เลือกปลายทาง)
           const bossTabIndex = Number(msg.tabId);
-          const preferredSlot = Number.isInteger(bossTabIndex) && slots[bossTabIndex] ? slots[bossTabIndex] : null;
-          if (!preferredSlot) return;
+          if (!Number.isInteger(bossTabIndex)) return;
           targets.forEach((slot, i) => {
             const found = results[i];
             if (!found || typeof found !== 'object' || !found.map || !slot.helperEnabled || slot.sleeping) return;
-            if (preferredSlot && slot !== preferredSlot) return;
             const payload = JSON.stringify({
               source: 'telemetry',
               tabId: bossTabIndex,

@@ -194,10 +194,14 @@ test('sell equipment grades default to grade 1 and persist', () => {
 });
 
 test('sell equipment runs after selling materials only when still heavy and enabled, before depositing', () => {
-  assert.match(
-    source,
-    /sellEquipToggle\.checked && weight\(\) >= sellAt[\s\S]{0,200}sellEquipment\(signal, runStep, onTravelPoll\)[\s\S]{0,160}depositEquipment\(signal, runStep, onTravelPoll\)/,
-  );
+  // clearHeavyBag: deposit materials -> sell equipment (toggle+heavy) -> deposit equipment (toggle+heavy)
+  const clearAt = source.indexOf('const clearHeavyBag = async () =>');
+  assert.ok(clearAt >= 0, 'expected shared clearHeavyBag in sellMaterials');
+  const clearSrc = source.slice(clearAt, clearAt + 1800);
+  assert.match(clearSrc, /depositMaterials\(signal, runStep, onTravelPoll\)/);
+  assert.match(clearSrc, /sellEquipToggle\.checked && \(weight\(\) \?\? 0\) >= sellAt[\s\S]{0,120}sellEquipment\(signal, runStep, onTravelPoll\)/);
+  assert.match(clearSrc, /depositEquipToggle\.checked && \(weight\(\) \?\? 0\) >= sellAt[\s\S]{0,120}depositEquipment\(signal, runStep, onTravelPoll\)/);
+  assert.ok(clearSrc.indexOf('sellEquipment') < clearSrc.indexOf('depositEquipment'), 'sell equipment must run before deposit equipment');
 });
 
 test('sell equipment has a standalone test button', () => {

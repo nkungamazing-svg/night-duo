@@ -3808,7 +3808,16 @@ function mountNightCampHelper() {
       return button && (!button.disabled || forPurchase && saleAmount(button) === 0) && button;
     }, 150000, 'ยังขายวัสดุไม่ได้ที่ร้านลุงโกโก้', 400));
     const amount = saleAmount(sale);
-    if (forPurchase && amount === 0) return;
+    // ขายก่อนซื้อยาแม้ยอดขายวัสดุเป็น 0: กระเป๋าอาจหนักด้วยอุปกรณ์ล้วน ต้องล้างต่อด้วยขายอุปกรณ์/ฝากอุปกรณ์ ไม่งั้นซื้อยาเสร็จแล้วหนักเกินจนบอทหยุดเอง
+    if (forPurchase && amount === 0) {
+      if (weight() >= sellAt) {
+        if (sellEquipToggle.checked) await sellEquipment(signal, runStep, onTravelPoll).catch(() => {});
+        if (depositEquipToggle.checked && weight() >= sellAt) {
+          await depositEquipment(signal, runStep, onTravelPoll).catch(() => {});
+        }
+      }
+      return;
+    }
     if (!amount) throw new Error('ร้านแสดงยอดขายเป็น 0 กรุณาตรวจวัสดุหรือนำของไปฝากคลัง');
     const before = weight();
     const coinsBefore = forPurchase ? shopCoins() : null;
@@ -3832,17 +3841,34 @@ function mountNightCampHelper() {
       return weightDecreased || (buttonDisabled && coinsIncreased);
     }, 30000, 'ยังยืนยันไม่ได้ว่าน้ำหนักลดหลังขาย');
     // ขายไม่หมดเพราะของที่ขายไม่ได้: ฝากเข้าคลังให้เอง ตอนร้านและคลังยังเปิดอยู่
-    if (weight() >= sellAt) await depositMaterials(signal, runStep, onTravelPoll);
-    if (sellEquipToggle.checked && weight() >= sellAt) {
-      await sellEquipment(signal, runStep, onTravelPoll);
-    }
-    if (depositEquipToggle.checked && weight() >= sellAt) {
-      await depositEquipment(signal, runStep, onTravelPoll);
-    }
+    // ฝากวัสดุก่อนเสมอ (ไม่มีสวิตช์แยก) แล้วค่อยขายอุปกรณ์/ฝากอุปกรณ์ตามที่ติ๊ก
+    // ช่วงขายก่อนซื้อยาไม่ให้ข้อผิดพลาดของขั้นเสริมหยุดรอบซื้อทั้งหมด
+    const clearHeavyBag = async () => {
+      if ((weight() ?? 0) >= sellAt) {
+        try { await depositMaterials(signal, runStep, onTravelPoll); } catch (error) {
+          if (!forPurchase || signal.aborted) throw error;
+          say('ฝากวัสดุไม่สำเร็จ · ข้ามไปขั้นต่อไป (' + (error?.message || error) + ')');
+        }
+      }
+      if (sellEquipToggle.checked && (weight() ?? 0) >= sellAt) {
+        try { await sellEquipment(signal, runStep, onTravelPoll); } catch (error) {
+          if (!forPurchase || signal.aborted) throw error;
+          say('ขายอุปกรณ์ไม่สำเร็จ · ข้ามไปขั้นต่อไป (' + (error?.message || error) + ')');
+        }
+      }
+      if (depositEquipToggle.checked && (weight() ?? 0) >= sellAt) {
+        try { await depositEquipment(signal, runStep, onTravelPoll); } catch (error) {
+          if (!forPurchase || signal.aborted) throw error;
+          say('ฝากอุปกรณ์ไม่สำเร็จ · ข้ามไปขั้นต่อไป (' + (error?.message || error) + ')');
+        }
+      }
+    };
+    await clearHeavyBag();
     if (!forPurchase) await dismissSaleWindows(signal);
-    if (!forPurchase && weight() >= sellAt) {
+    if (!forPurchase && (weight() ?? 0) >= sellAt) {
       throw new Error(`ขายแล้วแต่น้ำหนักยังถึง ${Math.round(sellAt * 100)}% กรุณาฝากของในคลัง`);
     }
+    return clearHeavyBag;
   }
 
   async function startFarming(signal, assistBeforeAuto, spot) {
@@ -4561,6 +4587,14 @@ function mountNightCampHelper() {
     }
   }
 
+  // เส้นทาง DOM: เกมอาจอัปเดตเหรียญก่อนหรือยาขึ้นตะกร้าก่อน ตรวจแบบค่อยผ่านเหมือน bridge
+  // ยังคงต้องเห็นครบทั้งยา เหรียญ และตะกร้าว่าง ก่อนถือว่าเสร็จ — อาการเดียวห้ามจบ
+  function domBuyProgress({ deliveredTotal, totalQuantity, spent, totalCost, cartEmpty }) {
+    const haveDone = Number.isSafeInteger(deliveredTotal) && deliveredTotal >= totalQuantity;
+    const coinDone = Number.isSafeInteger(spent) && spent >= totalCost;
+    return { haveDone, coinDone, cartEmpty: cartEmpty === true, done: haveDone && coinDone && cartEmpty === true };
+  }
+
   async function confirmPotionOrder(signal, order, totalCost, runStep) {
     const beforeCoins = shopCoins();
     const beforeStock = order.map(potionStock);
@@ -4607,8 +4641,14 @@ function mountNightCampHelper() {
           const delivered = stocks.map((stock, index) => stock === null ? null : stock - beforeStock[index]);
           const current = delivered.reduce((sum, value, index) =>
             sum + Math.min(order[index].quantity, Math.max(0, value ?? 0)), 0);
-          if (current === totalQuantity && balance !== null && balance <= beforeCoins - totalCost &&
-              shopCartMatches([])) return 'done';
+          // เกมอัปเดตยอดยากับเหรียญไม่พร้อมกัน: ใช้ domBuyProgress ตรวจแบบค่อยผ่าน
+          // ต้องเห็นครบทั้งยา เหรียญลดครบ และตะกร้าว่าง ก่อนจบ อาการเดียวห้ามจบ
+          const spentNow = balance !== null ? beforeCoins - balance : null;
+          const progress = domBuyProgress({
+            deliveredTotal: current, totalQuantity, spent: spentNow, totalCost,
+            cartEmpty: shopCartMatches([]),
+          });
+          if (progress.done) return 'done';
 
           // Retry only after a fresh rejection and only for quantities still in the cart.
           if (retryAt !== null && performance.now() >= retryAt &&
@@ -4661,6 +4701,28 @@ function mountNightCampHelper() {
     return !!(state && state.shop && state.shop.canStock);
   }
 
+  // ยืนยันการซื้อผ่าน bridge: เกมอัปเดตยอดยากับยอดเหรียญไม่พร้อมกันเสมอ
+  // บางรอบเห็นเหรียญลดก่อนยาขึ้น บางรอบยาขึ้นก่อนเหรียญลด
+  // จึงถือว่าผ่านเมื่อเห็นอาการใดอาการหนึ่งชัด แล้วรอยืนยันอีกอาการต่อ
+  // อาการชัดของยา: ยาเพิ่มครบจำนวนที่ซื้อ — เหรียญแค่น้อยลงเฉย ๆ ไม่พอถือว่าซื้อสำเร็จ
+  // อาการชัดของเหรียญ: เหรียญลดครบราคาที่ซื้อ — ยาเพิ่มแค่นิดเดียวไม่พอ
+  // เงื่อนไขสุดท้ายที่เก็บไว้: ต้องเห็นอีกอาการครบภายในเวลารอ ไม่ซื้อซ้ำถ้ายังไม่แน่ใจ
+  const BUY_CONFIRM_WAIT_MS = 30000;
+  const BUY_CONFIRM_POLL_MS = 250;
+  function buyDelivered(have, beforeHave) {
+    return Number.isSafeInteger(have) && Number.isSafeInteger(beforeHave) ? have - beforeHave : null;
+  }
+  function buyCoinSpent(coins, beforeCoins) {
+    return Number.isSafeInteger(coins) && Number.isSafeInteger(beforeCoins) ? beforeCoins - coins : null;
+  }
+  function buyConfirmState({ have, beforeHave, chunk, coins, beforeCoins, cost }) {
+    const delivered = buyDelivered(have, beforeHave);
+    const spent = buyCoinSpent(coins, beforeCoins);
+    const haveDone = delivered !== null && delivered >= chunk;
+    const coinDone = spent !== null && spent >= cost;
+    return { delivered, spent, haveDone, coinDone, done: haveDone && coinDone };
+  }
+
   async function buyPotionsViaCampBridge(signal, order, runStep) {
     const state = campState();
     if (!state || !state.shop || !state.shop.api) return false;
@@ -4694,12 +4756,28 @@ function mountNightCampHelper() {
         if (!answer || !answer.ok) {
           throw new Error(answer && answer.message ? answer.message : 'เกมไม่รับคำสั่งซื้อยา');
         }
-        await waitFor(signal, () => {
+        // รอแบบค่อยผ่าน: เห็นอาการใดอาการหนึ่งชัดก่อนให้รออีกอาการต่อ ห้ามซื้อซ้ำระหว่างรอ
+        // ถ้าเห็นอาการหนึ่งแล้วอีกอาการไม่ครบในเวลารอ ให้หยุดด้วยข้อความเดิม ไม่กดซื้อซ้ำ
+        const cost = potion.price * chunk;
+        let sawHave = false;
+        let sawCoins = false;
+        const confirmed = await waitFor(signal, () => {
           const now = campState();
           if (!now || !now.shop) return false;
           const q = now.shop.potions.find(x => x.id === potion.key);
-          return q && q.have >= beforeHave + chunk && now.coins <= beforeCoins - potion.price * chunk;
-        }, 12000, 'เกมยังไม่ยืนยันยอดซื้อยา · ตรวจตะกร้าและกระเป๋า', 250);
+          if (!q) return false;
+          const s = buyConfirmState({
+            have: q.have, beforeHave, chunk, coins: now.coins, beforeCoins, cost,
+          });
+          if (s.haveDone) sawHave = true;
+          if (s.coinDone) sawCoins = true;
+          if (!sawHave && !sawCoins) return false;
+          if (s.done) return true;
+          say('เกมยืนยันบางส่วน · ยา +' + (s.delivered ?? '?') + '/' + chunk +
+            ' · เหรียญลด ' + (s.spent ?? '?') + '/' + cost + ' · กำลังรอให้ครบ');
+          return false;
+        }, BUY_CONFIRM_WAIT_MS, 'เกมยังไม่ยืนยันยอดซื้อยา · ตรวจตะกร้าและกระเป๋า', BUY_CONFIRM_POLL_MS);
+        if (!confirmed) throw new Error('เกมยังไม่ยืนยันยอดซื้อยา · ตรวจตะกร้าและกระเป๋า');
         current = campState() || current;
         remaining -= chunk;
         await new Promise(resolve => setTimeout(resolve, 300));
@@ -4726,10 +4804,11 @@ function mountNightCampHelper() {
     await stopAutoBefore(signal, runStep, 'เกมยังไม่หยุด AUTO ก่อนซื้อยา');
     const bridgeReady = campState();
     if (bridgeReady && bridgeReady.shop && bridgeReady.shop.api) {
+      let clearHeavyBag = null;
       if (shouldSell) {
         say('กำลังเดินไปร้านลุงโกโก้เพื่อขายของก่อนซื้อยา');
         await runStep(() => openUncleCocoShop(signal));
-        await sellMaterials(signal, runStep, { forPurchase: true });
+        clearHeavyBag = await sellMaterials(signal, runStep, { forPurchase: true });
       } else {
         await ensureCocoForBuy(signal, runStep);
       }
@@ -4746,8 +4825,21 @@ function mountNightCampHelper() {
         }
         return { ...potion, key, price: item.price };
       });
-      const result = await buyPotionsViaCampBridge(signal, order, runStep);
+      let result = await buyPotionsViaCampBridge(signal, order, runStep);
+      // ซื้อเพิ่มแล้วยังหนักเกินและติ๊กขาย/ฝากไว้: ล้างซ้ำก่อนยอมหยุด (bridge คืนข้อความหยุดเองเมื่อหนักเกิน)
+      const heavyAfterBuy = (weight() ?? 0) >= sellAt;
+      const stoppedHeavy = typeof result === 'string' && /กระเป๋าถึง/.test(result);
+      if (clearHeavyBag && heavyAfterBuy && (stoppedHeavy || !result) &&
+          (sellEquipToggle.checked || depositEquipToggle.checked)) {
+        say('ซื้อยาแล้วยังหนักเกิน · กำลังลองล้างกระเป๋าอีกครั้ง');
+        await clearHeavyBag().catch(() => {});
+        if (stoppedHeavy && (weight() ?? 0) < sellAt) result = undefined;
+      }
       await dismissSaleWindows(signal);
+      if (stoppedHeavy && (weight() ?? 0) >= sellAt) return result;
+      if (!result && (weight() ?? 0) >= sellAt) {
+        return `ซื้อยาแล้ว · กระเป๋าถึง ${Math.round(sellAt * 100)}% กรุณาจัดการของ`;
+      }
       return result;
     }
     say('กำลังเดินไปร้านลุงโกโก้เพื่อซื้อยา');
@@ -4760,9 +4852,10 @@ function mountNightCampHelper() {
       if (!price) throw new Error(`อ่านราคาซื้อ${farmPotions[potion.index]} ${potion.size} ไม่ได้`);
       return { ...potion, key, price };
     });
+    let clearHeavyBag = null;
     if (shouldSell) {
       cartAlreadyPrepared(order);
-      await sellMaterials(signal, runStep, { forPurchase: true });
+      clearHeavyBag = await sellMaterials(signal, runStep, { forPurchase: true });
       await openPotionCart(signal, runStep);
     }
     const prepared = cartAlreadyPrepared(order);
@@ -4777,6 +4870,12 @@ function mountNightCampHelper() {
     await confirmPotionOrder(signal, order, totalCost, runStep);
 
     await dismissSaleWindows(signal);
+    // ซื้อเพิ่มแล้วยังหนักเกินและติ๊กขาย/ฝากไว้: ล้างซ้ำก่อนยอมหยุด (เส้นทาง DOM)
+    if (clearHeavyBag && (weight() ?? 0) >= sellAt &&
+        (sellEquipToggle.checked || depositEquipToggle.checked)) {
+      say('ซื้อยาแล้วยังหนักเกิน · กำลังลองล้างกระเป๋าอีกครั้ง');
+      await clearHeavyBag().catch(() => {});
+    }
     if ((weight() ?? 0) >= sellAt) return `ซื้อยาแล้ว · กระเป๋าถึง ${Math.round(sellAt * 100)}% กรุณาจัดการของ`;
     const low = potions.find(potion => (potionStock(potion) ?? -1) <= potion.threshold);
     if (low) return `ซื้อแล้วแต่${farmPotions[low.index]} ${low.size} ยังไม่เกินเกณฑ์ · หยุดที่ค่าย`;
