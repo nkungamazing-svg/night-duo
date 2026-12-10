@@ -590,8 +590,8 @@ function mountNightCampHelper() {
             <label class="cb-row cb-with-select grp-shop"><input type="checkbox" data-sell> <span>ขายวัสดุเมื่อกระเป๋าถึง</span> <select data-sell-at>${sellAtOptions}</select></label>
             <label class="cb-row cb-with-select grp-shop"><input type="checkbox" data-auto-repair> <span>ซ่อมเมื่ออาวุธเหลือ</span> <select data-repair-at>${repairAtOptions}</select></label>
           </div>
-          <label class="cb-row cb-long-deposit grp-shop" title="หลังขายวัสดุ ถ้าน้ำหนักยังถึงเกณฑ์ขาย จะฝากอุปกรณ์ในกระเป๋า (ไม่รวมที่สวมอยู่) เข้าคลังด้วย"><input type="checkbox" data-deposit-equip> <span>ฝากอุปกรณ์ไม่ได้สวมเมื่อน้ำหนักเกิน</span></label>
-          <label class="cb-row grp-sell-equip" title="ยืนใกล้ร้านลุงโกโก้ กด I เปิดกระเป๋า เลือกหลายชิ้น ขายเฉพาะเกรดที่ติ๊ก"><input type="checkbox" data-sell-equip> ขายอุปกรณ์ <span data-sell-equip-grades></span></label>
+          <label class="cb-row cb-long-deposit grp-shop" title="ทุกครั้งที่กลับค่ายไปขายของหรือซื้อยา ตอนอยู่ร้านลุงโกโก้และติ๊กช่องนี้ไว้ จะฝากอุปกรณ์ในกระเป๋า (ไม่รวมที่สวมอยู่) เข้าคลัง ไม่รอให้กระเป๋าหนักถึงเกณฑ์"><input type="checkbox" data-deposit-equip> <span>ฝากอุปกรณ์ไม่ได้สวมทุกครั้งที่กลับค่าย</span></label>
+          <label class="cb-row grp-sell-equip" title="ทุกครั้งที่กลับค่ายไปขายของหรือซื้อยา ตอนอยู่ร้านลุงโกโก้และติ๊กช่องนี้ไว้ จะขายอุปกรณ์ตามเกรดที่ติ๊ก ไม่รอให้กระเป๋าหนักถึงเกณฑ์"><input type="checkbox" data-sell-equip> ขายอุปกรณ์ทุกครั้งที่กลับค่าย <span data-sell-equip-grades></span></label>
           <div class="cb-grid">
             <label class="cb-row grp-sell-equip" title="เปิดปุ่มเก็บชิ้นดีสุดของแต่ละอย่างในจอขายหลายชิ้น"><input type="checkbox" data-sell-equip-keepbest checked> เก็บชิ้นดีสุดของแต่ละอย่าง</label>
             <label class="cb-row grp-sell-equip" title="เปิดปุ่มรวมชิ้นที่ตีบวกแล้วในจอขายหลายชิ้น"><input type="checkbox" data-sell-equip-enhanced> รวมชิ้นที่ตีบวกแล้ว</label>
@@ -636,7 +636,7 @@ function mountNightCampHelper() {
         <p class="tab-hint">ทดสอบการทำงานจริง 1 ครั้ง · ใช้เหรียญ/เวลาในเกมตามปกติ</p>
         <div class="test-actions">
           <button type="button" data-test-repair title="ทดสอบซ่อมอาวุธทันที 1 ครั้ง">🔧 ซ่อมอาวุธ</button>
-          <button type="button" data-test-sell title="ทดสอบขายวัสดุทันที 1 ครั้ง">💰 ขายของ</button>
+          <button type="button" data-test-sell title="ทดสอบทำตามที่ติ๊กไว้ที่ร้านทันที 1 ครั้ง: ขายวัสดุเมื่อติ๊กขายวัสดุ, ฝากวัสดุเมื่อน้ำหนักถึงเกณฑ์, ขาย/ฝากอุปกรณ์ตามที่ติ๊ก">🛒 กลับร้านตามที่ติ๊ก</button>
           <button type="button" data-test-deposit-equip title="ทดสอบฝากอุปกรณ์ที่ไม่ได้สวมเข้าคลังทันที 1 ครั้ง (“ฝากทั้งหมด” ฝากเฉพาะของในกระเป๋า เกมไม่แตะชิ้นที่สวมอยู่)">🏦 ฝากอุปกรณ์</button>
           <button type="button" data-test-sell-equip title="ทดสอบขายอุปกรณ์ตามเกรดที่ติ๊กไว้ทันที 1 ครั้ง (ยืนใกล้ร้านลุงโกโก้)">💰 ขายอุปกรณ์</button>
           <button type="button" data-test-warp title="ทดสอบวาร์ปไปค่ายกลางป่า 1 ครั้ง">🌀 Warp</button>
@@ -644,6 +644,9 @@ function mountNightCampHelper() {
           <button type="button" data-test-mine title="ทดสอบขุดแร่ 1 รอบ">⛏️ ขุดแร่</button>
           <button type="button" data-test-quest title="ทดสอบ Auto Quest เนื้อเรื่อง">📜 Auto Quest</button>
           <button type="button" data-test-discord title="ส่ง DM ทดสอบด้วยค่าที่บันทึกไว้">💬 Discord</button>
+          <button type="button" data-test-snapshot title="ถ่ายจอของจอนี้ตอนนี้ เก็บไว้ศึกษาในโฟลเดอร์ logs ของโปรแกรม พร้อมจด log">📷 ถ่ายจอ</button>
+          <button type="button" data-test-close-news title="ทดสอบปิดหน้าต่างที่ค้างของจอนี้เท่านั้น: ข่าวสาร, ขายหลายชิ้น/กระเป๋า/สวมใส่, สรุปฟาร์ม, แผนที่, Crafting/Repair, Life Skill, AUTO. ไม่วาร์ป ไม่ขายของ. หน้าร้าน/คลังให้ใช้ปุ่มปิดร้านและคลังแยกต่างหาก">❌ ปิดจอที่ค้าง</button>
+          <button type="button" data-test-close-shop title="ทดสอบปิดหน้าร้านและหน้าต่างคลังของจอนี้เท่านั้น (shop/shopbag/store). ไม่ขายของ ไม่ฝากของ">❌ ปิดร้านและคลัง</button>
         </div>
         <label class="discord-mute"><input type="checkbox" data-no-discord> ไม่ส่งข้อความ Discord</label>
         <small>สถานะล่าสุด</small>
@@ -890,6 +893,9 @@ function mountNightCampHelper() {
   const testMineButton = root.querySelector('[data-test-mine]');
   const testQuestButton = root.querySelector('[data-test-quest]');
   const testDiscordButton = root.querySelector('[data-test-discord]');
+  const testSnapshotButton = root.querySelector('[data-test-snapshot]');
+  const testCloseNewsButton = root.querySelector('[data-test-close-news]');
+  const testCloseShopButton = root.querySelector('[data-test-close-shop]');
   const goShopButton = root.querySelector('[data-go-shop]');
   const testLogEntries = [];
   const equipDebugEntries = [];
@@ -1499,6 +1505,8 @@ function mountNightCampHelper() {
 
   const mapSelector = '#sq [data-sq="map"]';
   const shopWindowKeys = ['shop', 'shopbag', 'store'];
+  // หน้าจอตอนขายอุปกรณ์หลายชิ้น: ปิด bulk/กระเป๋า/หน้าใส่หลังขายเสร็จด้วย
+  const equipSaleWindowKeys = ['bulk', 'bag', 'equip'];
   const gameWindow = key => visible(`#sq [data-sq="${key}"]`);
   const mapWindow = () => visible(mapSelector);
   const shopWindow = () => gameWindow('shop');
@@ -2057,6 +2065,31 @@ function mountNightCampHelper() {
     }
   }
 
+  // ถ่ายจอไว้ศึกษา: ส่งสัญญาณให้โปรแกรมหลักถ่ายหน้านี้ตอนนี้ แล้วเก็บเป็น PNG ในโฟลเดอร์ logs
+  // โปรแกรมหลักจับคู่ภาพกับบรรทัด log ให้ด้วยชื่อเหตุการณ์และเวลาเดียวกัน
+  let snapshotLastAt = 0;
+  function requestSnapshot(reason, detail) {
+    if (globalThis.__NIGHTCAMP_SNAPSHOT_DISABLED__) return;
+    const now = Date.now();
+    if (now - snapshotLastAt < 3000) return; // กันถ่ายรัวซ้ำเหตุการณ์เดิมใน 3 วินาที
+    snapshotLastAt = now;
+    try {
+      const visibleWindows = visible('#sq')
+        ? [...visible('#sq').querySelectorAll('[data-sq]')]
+            .filter(el => el.getClientRects().length && getComputedStyle(el).visibility === 'visible')
+            .map(el => el.dataset.sq)
+        : [];
+      console.log('__NIGHTCAMP_HELPER_SNAPSHOT__' + JSON.stringify({
+        at: now, reason: String(reason || 'manual').slice(0, 80),
+        detail: String(detail || '').slice(0, 300),
+        status: String(status.textContent || '').slice(0, 300),
+        mode: modeSelect.value, map: mapSelect.value || '',
+        windows: [...new Set(visibleWindows)],
+        weight: weight(), auto: autoOn(),
+      }));
+    } catch {}
+  }
+
   function say(message) {
     status.textContent = message;
     const stamped = `${new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })} · ${message}`;
@@ -2071,6 +2104,7 @@ function mountNightCampHelper() {
   }
 
   function reportHelperState(state, message, extra) {
+    if (state === 'stopped') requestSnapshot('stopped', String(message || '').slice(0, 300));
     try {
       console.log('__NIGHTCAMP_HELPER_STATUS__' + JSON.stringify({
         state, message: String(message || '').slice(0, 300), at: Date.now(), ...(extra || {})
@@ -2205,9 +2239,22 @@ function mountNightCampHelper() {
     lastHelperWarpAt = performance.now();
   }
 
+  // เฟรมหน้าต่างเกมปิดกากบาทที่ mousedown ก่อน click (แบบเดียวกับ closeFarmMap):
+  // กด click ตรง ๆ หน้าข่าวสารไม่ปิด · ส่ง mousedown ก่อน ถ้า handler กันค่าเริ่มต้นไว้ถือว่ารับแล้ว ไม่กดซ้ำ
+  function pressWindowClose(signal, close, error) {
+    checkRunning(signal);
+    if (!close || close.disabled || close.getAttribute('aria-disabled') === 'true') {
+      throw new GameWaitTimeout(error);
+    }
+    const handled = !close.dispatchEvent(new MouseEvent('mousedown', {
+      bubbles: true, cancelable: true, button: 0, buttons: 1
+    }));
+    if (!handled && close.isConnected) close.click();
+  }
+
   function closeWindow(signal, key) {
     const window = gameWindow(key);
-    if (window) press(signal, visible('[data-sqb="close"]', window), 'ปิดหน้าต่างเกมไม่ได้');
+    if (window) pressWindowClose(signal, visible('button[data-sqb="close"]', window), 'ปิดหน้าต่างเกมไม่ได้');
   }
 
   async function openWindow(signal, action, getWindow, onPoll) {
@@ -2481,6 +2528,82 @@ function mountNightCampHelper() {
     let payload = null;
     try { payload = JSON.parse(event.detail); } catch { payload = null; }
     if (payload && event.target === document) requestBossTravel(payload);
+  });
+
+  // คำสั่งจาก Discord (main.js ตรวจแล้วว่าเป็นเจ้าของแอปเท่านั้นก่อนส่งมา)
+  // รับเฉพาะ source 'discord' ที่มี requestId แล้วตอบกลับด้วย nightcamp-helper:remote-result รหัสเดียวกัน
+  document.addEventListener('nightcamp-helper:remote-command', event => {
+    if (event.target !== document) return;
+    let payload = null;
+    try { payload = JSON.parse(event.detail); } catch { payload = null; }
+    if (!payload || payload.source !== 'discord') return;
+    const requestId = typeof payload.requestId === 'string' && payload.requestId ? payload.requestId : null;
+    if (!requestId) return;
+    const reply = (data) => {
+      try {
+        console.log('__NIGHTCAMP_HELPER_REMOTE_RESULT__' + JSON.stringify({ requestId, ...data }));
+      } catch { /* ignore */ }
+      try {
+        document.dispatchEvent(new CustomEvent('nightcamp-helper:remote-result', {
+          detail: JSON.stringify({ requestId, ...data })
+        }));
+      } catch { /* ignore */ }
+    };
+    if (payload.action === 'status') {
+      let liveWeight = null;
+      let liveAuto = null;
+      try { liveWeight = weight(); } catch { /* ignore */ }
+      try { liveAuto = autoOn(); } catch { /* ignore */ }
+      reply({
+        ok: true,
+        action: 'status',
+        running: Boolean(run),
+        auto: liveAuto,
+        zone: currentZone() || '',
+        weightPct: liveWeight === null || liveWeight === undefined ? null : Math.round(liveWeight * 100),
+        mode: modeSelect.value,
+        mapSelected: mapSelect.value || '',
+        bossTravel: Boolean(bossTravelController),
+        statusText: String(status.textContent || '').trim().slice(0, 200)
+      });
+      return;
+    }
+    if (payload.action === 'stop') {
+      const wasRunning = Boolean(run);
+      const wasBossTravel = Boolean(bossTravelController);
+      if (bossTravelController) bossTravelController.abort();
+      if (run) {
+        run.userStop = true;
+        run.abort();
+        startButton.disabled = true;
+      }
+      if (!wasRunning && !wasBossTravel) {
+        reply({ ok: false, action: 'stop', message: 'MR.Camp ไม่ได้ทำงานอยู่' });
+      } else {
+        reply({ ok: true, action: 'stop', message: wasRunning ? 'กำลังหยุด MR.Camp' : 'กำลังหยุดการเดินทางไปหาบอส' });
+      }
+      return;
+    }
+    if (payload.action === 'start') {
+      if (!nightCampLicense.allowed()) return reply({ ok: false, action: 'start', message: 'ยังใช้งานไม่ได้ · ตรวจไลเซนส์ก่อน' });
+      if (run) return reply({ ok: false, action: 'start', message: 'MR.Camp กำลังทำงานอยู่แล้ว' });
+      if (bossTravelController) return reply({ ok: false, action: 'start', message: 'กำลังเดินทางไปหาบอสอยู่ · รอให้จบก่อน' });
+      if (scanning) return reply({ ok: false, action: 'start', message: 'กำลังอ่านแผนที่ · รอสักครู่' });
+      if (recording) return reply({ ok: false, action: 'start', message: 'กำลังจำรูปสายแร่ · ยกเลิกก่อน' });
+      if (shopTripPending) return reply({ ok: false, action: 'start', message: 'กำลังไปร้านอยู่ · รอสักครู่' });
+      if (modeSelect.value === 'farm' && !mapSelect.value) {
+        return reply({ ok: false, action: 'start', message: 'ยังไม่ได้เลือกแมพฟาร์ม · เปิด MR.Camp ในโปรแกรมไปเลือกก่อน' });
+      }
+      startButton.click();
+      reply({
+        ok: Boolean(run),
+        action: 'start',
+        message: run
+          ? 'เริ่มแล้ว · ' + (modeSelect.value === 'farm' ? mapSelect.value : modeSelect.value)
+          : 'เริ่มไม่สำเร็จ · ' + String(status.textContent || '').trim()
+      });
+      return;
+    }
   });
 
   async function waitForPostReviveWarp(signal, revivedAt, onPoll) {
@@ -3161,6 +3284,35 @@ function mountNightCampHelper() {
     press(signal, close, 'ปิดสรุปรอบฟาร์มไม่ได้');
   }
 
+  // หน้าข่าวสารเกม [data-sq="news"] ขึ้นเองครั้งแรกที่กลับถึงค่ายกลางป่า (เข้าเกมครั้งแรกล็อกค้าง)
+  // ปุ่มปิดจริง: <button class="ghost wb" data-sqb="close" aria-label="ปิด"> เหมือนหน้าขายหลายชิ้น
+  // ปิดก่อนเริ่มเดิน/เปิดร้าน ไม่งั้นหน้าข่าวค้างบัง ต้องกดปิดเองทุกครั้งที่เข้าเกมจากแมพฟาร์ม
+  async function dismissNewsWindow(signal) {
+    const deadline = performance.now() + 4000;
+    let closedSince;
+    while (!signal.aborted && performance.now() < deadline) {
+      checkAlive();
+      const now = performance.now();
+      const panel = gameWindow('news');
+      if (!panel) {
+        if (closedSince == null) closedSince = now;
+        if (now - closedSince >= 750) return;
+      } else {
+        closedSince = undefined;
+        const close = visible('button[data-sqb="close"][aria-label="ปิด"]', panel) ||
+          visible('button[data-sqb="close"]', panel);
+        if (close && !close.disabled && close.getAttribute('aria-disabled') !== 'true') {
+          try { pressWindowClose(signal, close, 'กดปิดหน้าข่าวสารไม่ได้'); } catch { return; }
+        }
+      }
+      await new Promise(resolve => setTimeout(resolve, 300));
+    }
+    if (gameWindow('news')) {
+      say('ปิดหน้าข่าวสารไม่สำเร็จ · ไปขั้นต่อไป');
+      requestSnapshot('news-close-failed');
+    }
+  }
+
   function closeShopWindows(signal) {
     for (const key of shopWindowKeys) {
       const panel = gameWindow(key);
@@ -3168,11 +3320,89 @@ function mountNightCampHelper() {
       const close = visible('button[data-sqb="close"][aria-label="Close"]', panel) ||
         visible('button[data-sqb="close"]', panel);
       if (close && !close.disabled && close.getAttribute('aria-disabled') !== 'true') {
-        press(signal, close, 'กดปิดหน้าต่างร้านค้าไม่ได้');
+        pressWindowClose(signal, close, 'กดปิดหน้าต่างร้านค้าไม่ได้');
       }
     }
   }
 
+  // ปิดหน้าจอขายอุปกรณ์หลายชิ้นที่เหลือค้างหลังขายเสร็จ: bulk, bag, equip
+  // วิธีหลัก: กดปุ่มกากบาท [data-sqb="close"] ของหน้าขายหลายชิ้น (bulk) เองก่อน
+  // ปุ่มจริง: <button class="ghost wb" data-sqb="close" aria-label="ปิด"> (ปุ่มปิดของหน้า ขายหลายชิ้น)
+  // ค้นในหน้า bulk ก่อน แล้วค่อย bag/equip; ตก I ได้ครั้งเดียวเฉพาะตอน bag ยังเปิดอยู่
+  // I เป็น toggle: ห้ามกดซ้ำเมื่อ bag ปิดแล้ว จะเปิดกระเป๋าใหม่ทันที
+  // ปิดไม่ได้ก็ปล่อยผ่าน ไม่หยุดรอบ: ขั้นต่อไปในร้านอาจยังใช้หน้าต่างร้านต่อ
+  async function dismissEquipSaleWindows(signal) {
+    const deadline = performance.now() + 9000;
+    let closedSince;
+    let triedBagToggle = false;
+    let crossFailedLastRound = false;
+    // ปุ่มปิดของหน้า ขายหลายชิ้น ตามปุ่มจริงที่ให้มา: aria-label="ปิด" ไม่ใช่ "Close"
+    const bulkCloseButton = () => {
+      const bulk = gameWindow('bulk');
+      if (!bulk) return null;
+      return visible('button[data-sqb="close"][aria-label="ปิด"]', bulk) ||
+        visible('button[data-sqb="close"]', bulk);
+    };
+    while (!signal.aborted && performance.now() < deadline) {
+      checkAlive();
+      const now = performance.now();
+      if (!equipSaleWindowKeys.some(gameWindow)) {
+        crossFailedLastRound = false;
+        if (closedSince == null) closedSince = now;
+        if (now - closedSince >= 750) return;
+      } else {
+        closedSince = undefined;
+        // วิธีหลักรอบแรก: กดปุ่มกากบาทของหน้า bulk เองเลย (ปุ่มที่ให้มา aria-label="ปิด")
+        // กดสำเร็จจบรอบทันที ไม่กด I ซ้ำในรอบเดียวกัน
+        const bulkClose = bulkCloseButton();
+        if (bulkClose && !bulkClose.disabled && bulkClose.getAttribute('aria-disabled') !== 'true') {
+          try {
+            pressWindowClose(signal, bulkClose, 'กดปิดหน้าขายหลายชิ้นไม่ได้');
+            await new Promise(resolve => setTimeout(resolve, 300));
+            continue;
+          } catch { crossFailedLastRound = true; /* กดปุ่มปิด bulk ไม่สำเร็จ: ลอง I ต่อ */ }
+        }
+        // ตอน bag ยังเปิดอยู่เท่านั้น (I เป็น toggle: bag ปิดแล้วห้ามกดซ้ำ จะเปิดใหม่)
+        // กด I ไม่สำเร็จค่อยตกไปกดกากบาท bag/equip ต่อในรอบเดียวกัน
+        if (!triedBagToggle && gameWindow('bag')) {
+          const bagButton = visible('#sq [data-a="I"]');
+          const bagOk = bagButton && !bagButton.disabled && bagButton.getAttribute('aria-disabled') !== 'true';
+          // รอบแรก bag เปิดอยู่: กด I เลย รอบถัดไปหลังกด I: bag ควรปิด ถ้ายังเปิดแปลว่า I ไม่ปิดให้
+          if (bagOk && (!crossFailedLastRound || !triedBagToggle)) {
+            try {
+              press(signal, bagButton, 'กดปิดกระเป๋าไม่ได้');
+              triedBagToggle = true;
+              await new Promise(resolve => setTimeout(resolve, 300));
+              continue;
+            } catch { triedBagToggle = true; /* กด I ไม่สำเร็จ: กดกากบาทต่อ */ }
+          }
+        }
+        let crossTriedThisRound = false;
+        let crossFailedThisRound = false;
+        for (const key of equipSaleWindowKeys) {
+          const panel = gameWindow(key);
+          if (!panel) continue;
+          crossTriedThisRound = true;
+          const close = visible('button[data-sqb="close"][aria-label="ปิด"]', panel) ||
+            visible('button[data-sqb="close"][aria-label="Close"]', panel) ||
+            visible('button[data-sqb="close"]', panel);
+          if (close && !close.disabled && close.getAttribute('aria-disabled') !== 'true') {
+            try { pressWindowClose(signal, close, 'กดปิดหน้าต่างขายอุปกรณ์ไม่ได้'); } catch { crossFailedThisRound = true; }
+          } else {
+            crossFailedThisRound = true;
+          }
+        }
+        crossFailedLastRound = crossTriedThisRound && crossFailedThisRound;
+        // ถ้าเพิ่งกด I ไปแล้ว bag ยังไม่ปิดในรอบนี้ ห้ามกด I ซ้ำ (toggle จะเปิดใหม่หลังปิดช้า)
+        if (triedBagToggle && gameWindow('bag') && !crossFailedLastRound) crossFailedLastRound = true;
+      }
+      await new Promise(resolve => setTimeout(resolve, 300));
+    }
+    if (equipSaleWindowKeys.some(gameWindow)) {
+      say('ปิดหน้าจอขายอุปกรณ์ไม่ครบ · ไปขั้นต่อไป');
+      requestSnapshot('close-failed');
+    }
+  }
   async function dismissSaleWindows(signal) {
     const deadline = performance.now() + 6000;
     let closedSince;
@@ -3204,6 +3434,7 @@ function mountNightCampHelper() {
     shop, { includeDisabled: true });
 
   async function openUncleCocoShop(signal, selectSell = false, onTravelPoll) {
+    if (gameWindow('news')) await dismissNewsWindow(signal);
     const shop = await openWindow(signal, 'B', shopWindow, onTravelPoll);
     if (selectSell) {
       const tab = visible('button[data-tab="sell"]', shop);
@@ -3276,8 +3507,26 @@ function mountNightCampHelper() {
     depositTabLabel.test(button.innerText.trim())) || null;
   const depositEquipTab = () => storageButtons().find(button =>
     depositEquipTabLabel.test(button.innerText.trim())) || null;
+  // แท็บว่างจริงไหม: หน้าต่างคลังมีข้อความบอกว่าไม่มีของ หรือปุ่มฝากทั้งหมดไม่มี/ถูกปิด
+  // เช็กจากหน้าต่างคลัง/store หรือร้านเท่านั้น ห้ามอ่านทั้ง #sq เพราะปุ่มฝากของอีกแท็บ
+  // และข้อความอื่นบนจอจะทำให้อ่านผิดว่าแท็บนี้ว่างทั้งที่มีของให้ฝาก
+  const storageEmptyOnTab = () => {
+    const root = visible('#sq [data-sq="store"]') || shopWindow();
+    if (!root) return false;
+    const buttons = [...root.querySelectorAll('button, [data-tab]')].filter(button =>
+      button.getClientRects().length && getComputedStyle(button).visibility === 'visible');
+    const text = (root.innerText || root.textContent || '');
+    if (/ไม่มีของ|ไม่มีวัสดุ|ไม่มีอุปกรณ์|คลังว่าง|ยังไม่มีของ|nothing (?:in|to deposit)|empty/i.test(text)) return true;
+    const primary = buttons.find(button =>
+      !button.disabled && depositLabel.test(button.innerText.trim()) &&
+      !depositConfirmLabel.test(button.innerText));
+    return !primary;
+  };
 
   async function openStorageWindow(signal, onPoll) {
+    // log 20:32: หน้าขายอุปกรณ์ bulk/bag/equip ค้างทับอยู่ ปุ่มฝากในคลังโดนบังจนหาไม่เจอ
+    // ปิดหน้าค้างก่อนเสมอ แล้วค่อยหาคลัง/ปุ่มฝากต่อ
+    if (equipSaleWindowKeys.some(gameWindow)) await dismissEquipSaleWindows(signal);
     // หน้าต่างคลังเปิดมาพร้อมร้านลุงโกโก้ ไม่ต้องกดเพิ่ม
     if (depositPrimary()) return true;
     // เปิดแท็บฝากของในหน้าต่างร้าน ถ้าเกมแยกแท็บไว้
@@ -3323,14 +3572,18 @@ function mountNightCampHelper() {
     if (!await runStep(() => openStorageWindow(signal, onPoll))) {
       throw new Error('ไม่พบหน้าต่างคลัง · กรุณาเปิดคลังของเกมก่อน');
     }
-    const before = weight();
-    say('กำลังฝาก' + kind + 'ทั้งหมดเข้าคลัง');
     // หาแท็บหลังหน้าต่างเปิดแล้วเท่านั้น กันหาแท็บจากหน้าต่างที่ยังปิดอยู่ไม่ได้
     const tab = findTab();
     if (tab && !tab.classList.contains('on')) {
       press(signal, tab, errorPrefix + 'ไม่ได้');
       await new Promise(resolve => setTimeout(resolve, 250));
     }
+    // อ่านน้ำหนักก่อนเช็กแท็บว่าง: น้ำหนักเปลี่ยนระหว่างรอแท็บได้ ห้ามใช้ค่าก่อนหน้าเทียบหลังฝาก
+    const before = weight();
+    // ไม่มีของในแท็บนี้ให้ฝาก: เกมนิ่ง ไม่มีอะไรจะฝาก ข้ามเงียบ ๆ ไม่กดปุ่มฝาก
+    // กันทริปทุกครั้งที่กลับค่ายไม่หยุดรอบแค่เพราะไม่มีอุปกรณ์ให้ฝาก
+    if (storageEmptyOnTab()) return 'empty';
+    say('กำลังฝาก' + kind + 'ทั้งหมดเข้าคลัง');
     for (let attempt = 0; attempt < 3; attempt++) {
       const primary = await runStep(() => waitFor(signal, depositPrimary, 4000,
         'ไม่พบปุ่มฝากทั้งหมดในคลัง', 120, false, onPoll));
@@ -3523,10 +3776,22 @@ function mountNightCampHelper() {
   // เลือกค่าที่สูงที่สุดตามเกรดที่ติ๊ก เช่น ติ๊กเฉพาะเกรด 1 -> ธรรมดา
   const equipFilterLevelByGrade = { 1: 'common', 2: 'rare', 3: 'epic', 4: 'legend' };
   const equipFilterPane = () => {
-    const sq = visible('#sq') || document;
-    return [...sq.querySelectorAll('.ap-pane')]
-      .find(el => el.getClientRects().length && getComputedStyle(el).visibility === 'visible') ||
-      visible('#sq .ap-pane');
+    // log 20:32: ไม่พบแผง ทั้งที่หน้าขาย bulk เปิดอยู่จริง (ปุ่มเกรด gb:bulk:* อยู่ใน dump)
+    // selector .ap-pane อย่างเดียวอาจไม่ตรง DOM จริงของเกมรอบนี้ จึงหาจาก document ทั้งก้อน
+    // และยอมรับ host ที่มี data-ap อยู่ข้างในเป็นแผงตัวกรองด้วย
+    const scopes = [visible('#sq'), document].filter(Boolean);
+    for (const scope of scopes) {
+      const pane = [...scope.querySelectorAll('.ap-pane')]
+        .find(el => el.getClientRects().length && getComputedStyle(el).visibility === 'visible');
+      if (pane) return pane;
+    }
+    for (const scope of scopes) {
+      const host = [...scope.querySelectorAll('[data-ap]')]
+        .map(el => el.closest('.ap-pane') || el.parentElement)
+        .find(el => el && el.getClientRects().length && getComputedStyle(el).visibility === 'visible');
+      if (host) return host;
+    }
+    return visible('#sq .ap-pane');
   };
   // ตัวเลือกในแผงเป็น <span data-ap=... data-ap-v=...> สถานะเปิดคือ class on
   const equipFilterOption = (kind, value) => {
@@ -3617,6 +3882,7 @@ function mountNightCampHelper() {
       if (equipDebugEntries.length > 120) equipDebugEntries.splice(0, equipDebugEntries.length - 120);
       // อย่าสแปมแผง: ข้อความบรรทัดเดียวพอ รายละเอียดอยู่ใน Debug Info ตอนผู้ใช้คัดลอก
       say(header);
+      requestSnapshot('equip-debug', stage);
       console.log('__NIGHTCAMP_EQUIP_DEBUG__' + JSON.stringify({
         at: Date.now(), stage, windows: [...new Set(windows)],
         buttons: lines, totalVisible: buttons.length
@@ -3629,6 +3895,9 @@ function mountNightCampHelper() {
   async function sellEquipment(signal, runStep = runOnce, onPoll) {
     const grades = sellEquipGradeInputs.filter(box => box.checked).map(box => Number(box.dataset.sellEquipGrade));
     if (!grades.length) { say('ไม่เลือกเกรดอุปกรณ์สำหรับขาย · ข้ามการขายอุปกรณ์'); return; }
+    // กันหน้าค้างข้ามรอบ: ถ้ารอบก่อนปิดหน้าขายไม่สำเร็จ bulk/bag/equip จะค้างทับร้าน
+    // รอบใหม่ห้ามเริ่มจากจอค้าง (panelOpen จะเข้าใจผิดว่าหน้าขายเปิดอยู่แล้ว) ให้ปิดก่อนเสมอ
+    if (equipSaleWindowKeys.some(gameWindow)) await dismissEquipSaleWindows(signal);
     // 1) ลำดับจริง: เดินถึงลุงโกโก้จนหน้าร้านเปิดก่อน แล้วกด I อีกครั้งเพื่อเปิดกระเป๋าเรา
     // ปุ่มเลือกหลายชิ้นอยู่ในกระเป๋า กด I ก่อนหน้าร้านเปิดหรือหาปุ่มจากหน้าร้านจะไม่เจอ
     // โค้ดเก่าข้ามการกด I เมื่อเห็นปุ่มขายค้างในหน้าร้าน จึงค้างอยู่หน้ากระเป๋า/ร้าน
@@ -3748,26 +4017,27 @@ function mountNightCampHelper() {
       equipDebugDump('sell-result-not-found');
       throw error;
     }
-    if (!none || equipNoMatchButton() === none) {
+    if (equipNoMatchButton()) {
       say('ไม่มีอุปกรณ์เกรด ' + grades.join(',') + ' ที่ตรงเงื่อนไข');
-      const close = equipButtonByText(/^(?:ปิด|ยกเลิก|Close|Cancel)$/i) ||
-        visible('#sq [data-sq="shopbag"] [data-sqb="close"]');
-      if (close && close.getClientRects().length) press(signal, close, 'ปิดจอขายอุปกรณ์ไม่ได้');
-      return;
+      // ภาพจริง 21:06: จอขายหลายชิ้นขึ้นว่าไม่มีชิ้นที่ตรงเงื่อนไข ปุ่มขายเป็น disabled
+      // ห้าม return ตรงนี้: เดิมกดกากบาท shopbag อย่างเดียว หน้าขายค้างแล้วรอบถัดไปพัง
+      // ต้องตกไปปิดด้วย dismissEquipSaleWindows เหมือนตอนขายสำเร็จ (ปุ่ม bulk aria-label="ปิด")
+    } else if (none) {
+      const before = weight();
+      const countMatch = (none.innerText || none.textContent || '').match(/ขาย\s*([\d,]+)\s*ชิ้น/);
+      const count = countMatch ? readNumber(countMatch[1]) : null;
+      say('กำลังขายอุปกรณ์ ' + (count ?? '?') + ' ชิ้น เกรด ' + grades.join(','));
+      press(signal, none, 'กดขายอุปกรณ์ไม่ได้');
+      const confirm = await runStep(() => waitFor(signal, equipSellConfirm, 3000, 'เกมไม่แสดงปุ่มกดอีกครั้งเพื่อยืนยันขายอุปกรณ์', 80, false, onPoll));
+      press(signal, confirm, 'กดยืนยันขายอุปกรณ์ไม่ได้');
+      await verifyGameAction(signal, runStep, () => {
+        const load = weight();
+        return before !== null && load !== null && load < before;
+      }, 15000, 'น้ำหนักยังไม่ลดหลังขายอุปกรณ์', 300, { onPoll });
+      say('ขายอุปกรณ์แล้ว · เกรด ' + grades.join(','));
     }
-    if (equipNoMatchButton()) { say('ไม่มีอุปกรณ์เกรด ' + grades.join(',') + ' ที่ตรงเงื่อนไข'); return; }
-    const before = weight();
-    const countMatch = (none.innerText || none.textContent || '').match(/ขาย\s*([\d,]+)\s*ชิ้น/);
-    const count = countMatch ? readNumber(countMatch[1]) : null;
-    say('กำลังขายอุปกรณ์ ' + (count ?? '?') + ' ชิ้น เกรด ' + grades.join(','));
-    press(signal, none, 'กดขายอุปกรณ์ไม่ได้');
-    const confirm = await runStep(() => waitFor(signal, equipSellConfirm, 3000, 'เกมไม่แสดงปุ่มกดอีกครั้งเพื่อยืนยันขายอุปกรณ์', 80, false, onPoll));
-    press(signal, confirm, 'กดยืนยันขายอุปกรณ์ไม่ได้');
-    await verifyGameAction(signal, runStep, () => {
-      const load = weight();
-      return before !== null && load !== null && load < before;
-    }, 15000, 'น้ำหนักยังไม่ลดหลังขายอุปกรณ์', 300, { onPoll });
-    say('ขายอุปกรณ์แล้ว · เกรด ' + grades.join(','));
+    // หลังขาย (หรือไม่มีของตรงเงื่อนไข): ปิดจอ bulk + กระเป๋า bag + หน้าใส่ equip ให้เหลือแต่หน้าร้าน
+    await dismissEquipSaleWindows(signal);
   }
 
   // หยุด AUTO ก่อนเข้าหน้าต่างร้าน/ซ่อม: ถ้าเกมไม่รับการกดรอบแรก ให้กดซ้ำทุกรอบ retry
@@ -3780,7 +4050,7 @@ function mountNightCampHelper() {
     });
   }
 
-  async function sellMaterials(signal, runStep = runOnce, { forPurchase = false, warpBeforeSale = false, onTravelPoll } = {}) {
+  async function sellMaterials(signal, runStep = runOnce, { forPurchase = false, warpBeforeSale = false, onTravelPoll, sellMaterialsToo = true } = {}) {
     say('กำลังไปหาลุงโกโก้');
     dismissFarmReport(signal);
     if (warpBeforeSale) {
@@ -3803,22 +4073,49 @@ function mountNightCampHelper() {
       return shop && visible('button[data-sellall]', shop);
     };
     const saleAmount = button => readNumber(button?.innerText.match(/([\d,]+)\s*$/)?.[1]);
-    const sale = await runStep(() => waitFor(signal, () => {
-      const button = sellAll();
-      return button && (!button.disabled || forPurchase && saleAmount(button) === 0) && button;
-    }, 150000, 'ยังขายวัสดุไม่ได้ที่ร้านลุงโกโก้', 400));
-    const amount = saleAmount(sale);
-    // ขายก่อนซื้อยาแม้ยอดขายวัสดุเป็น 0: กระเป๋าอาจหนักด้วยอุปกรณ์ล้วน ต้องล้างต่อด้วยขายอุปกรณ์/ฝากอุปกรณ์ ไม่งั้นซื้อยาเสร็จแล้วหนักเกินจนบอทหยุดเอง
-    if (forPurchase && amount === 0) {
-      if (weight() >= sellAt) {
-        if (sellEquipToggle.checked) await sellEquipment(signal, runStep, onTravelPoll).catch(() => {});
-        if (depositEquipToggle.checked && weight() >= sellAt) {
-          await depositEquipment(signal, runStep, onTravelPoll).catch(() => {});
+    // ทริปอุปกรณ์ล้วน: ไม่รอและไม่กดปุ่มขายวัสดุเลย เปิดร้านแล้วไปขั้นอุปกรณ์ทันที
+    const sale = sellMaterialsToo
+      ? await runStep(() => waitFor(signal, () => {
+          const button = sellAll();
+          return button && (!button.disabled || forPurchase && saleAmount(button) === 0) && button;
+        }, 150000, 'ยังขายวัสดุไม่ได้ที่ร้านลุงโกโก้', 400))
+      : null;
+    const amount = sale ? saleAmount(sale) : 0;
+    // ทุกครั้งที่กลับค่าย (ซื้อยา/ขายของ): ฝากวัสดุถ้าน้ำหนักถึงเกณฑ์ แล้วขาย/ฝากอุปกรณ์
+    // ตามที่ติ๊กไว้ทุกครั้ง ไม่รอให้กระเป๋าหนักถึงเกณฑ์
+    // ช่วงขายก่อนซื้อยาไม่ให้ข้อผิดพลาดของขั้นเสริมหยุดรอบซื้อทั้งหมด
+    const clearHeavyBag = async () => {
+      if (sellMaterialsToo && (weight() ?? 0) >= sellAt) {
+        try { await depositMaterials(signal, runStep, onTravelPoll); } catch (error) {
+          if (!forPurchase || signal.aborted) throw error;
+          say('ฝากวัสดุไม่สำเร็จ · ข้ามไปขั้นต่อไป (' + (error?.message || error) + ')');
         }
       }
-      return;
+      if (sellEquipToggle.checked) {
+        try { await sellEquipment(signal, runStep, onTravelPoll); } catch (error) {
+          if (!forPurchase || signal.aborted) throw error;
+          say('ขายอุปกรณ์ไม่สำเร็จ · ข้ามไปขั้นต่อไป (' + (error?.message || error) + ')');
+        }
+      }
+      if (depositEquipToggle.checked) {
+        try {
+          await depositEquipment(signal, runStep, onTravelPoll);
+        } catch (error) {
+          if (!forPurchase || signal.aborted) throw error;
+          say('ฝากอุปกรณ์ไม่สำเร็จ · ข้ามไปขั้นต่อไป (' + (error?.message || error) + ')');
+        }
+      }
+    };
+    // ขายก่อนซื้อยาแม้ยอดขายวัสดุเป็น 0: กระเป๋าอาจหนักด้วยอุปกรณ์ล้วน ต้องล้างต่อด้วยขายอุปกรณ์/ฝากอุปกรณ์ ไม่งั้นซื้อยาเสร็จแล้วหนักเกินจนบอทหยุดเอง
+    if (!sellMaterialsToo) {
+      await clearHeavyBag();
+      return clearHeavyBag;
     }
-    if (!amount) throw new Error('ร้านแสดงยอดขายเป็น 0 กรุณาตรวจวัสดุหรือนำของไปฝากคลัง');
+    if (amount === 0) {
+      say('ไม่มีวัสดุขาย · ข้ามไปขั้นต่อไป');
+      await clearHeavyBag();
+      return clearHeavyBag;
+    }
     const before = weight();
     const coinsBefore = forPurchase ? shopCoins() : null;
     if (forPurchase && coinsBefore === null) throw new Error('อ่านยอดเหรียญก่อนขายวัสดุไม่ได้');
@@ -3840,29 +4137,6 @@ function mountNightCampHelper() {
       const coinsIncreased = !forPurchase || (shopCoins() ?? 0) > coinsBefore;
       return weightDecreased || (buttonDisabled && coinsIncreased);
     }, 30000, 'ยังยืนยันไม่ได้ว่าน้ำหนักลดหลังขาย');
-    // ขายไม่หมดเพราะของที่ขายไม่ได้: ฝากเข้าคลังให้เอง ตอนร้านและคลังยังเปิดอยู่
-    // ฝากวัสดุก่อนเสมอ (ไม่มีสวิตช์แยก) แล้วค่อยขายอุปกรณ์/ฝากอุปกรณ์ตามที่ติ๊ก
-    // ช่วงขายก่อนซื้อยาไม่ให้ข้อผิดพลาดของขั้นเสริมหยุดรอบซื้อทั้งหมด
-    const clearHeavyBag = async () => {
-      if ((weight() ?? 0) >= sellAt) {
-        try { await depositMaterials(signal, runStep, onTravelPoll); } catch (error) {
-          if (!forPurchase || signal.aborted) throw error;
-          say('ฝากวัสดุไม่สำเร็จ · ข้ามไปขั้นต่อไป (' + (error?.message || error) + ')');
-        }
-      }
-      if (sellEquipToggle.checked && (weight() ?? 0) >= sellAt) {
-        try { await sellEquipment(signal, runStep, onTravelPoll); } catch (error) {
-          if (!forPurchase || signal.aborted) throw error;
-          say('ขายอุปกรณ์ไม่สำเร็จ · ข้ามไปขั้นต่อไป (' + (error?.message || error) + ')');
-        }
-      }
-      if (depositEquipToggle.checked && (weight() ?? 0) >= sellAt) {
-        try { await depositEquipment(signal, runStep, onTravelPoll); } catch (error) {
-          if (!forPurchase || signal.aborted) throw error;
-          say('ฝากอุปกรณ์ไม่สำเร็จ · ข้ามไปขั้นต่อไป (' + (error?.message || error) + ')');
-        }
-      }
-    };
     await clearHeavyBag();
     if (!forPurchase) await dismissSaleWindows(signal);
     if (!forPurchase && (weight() ?? 0) >= sellAt) {
@@ -4005,6 +4279,7 @@ function mountNightCampHelper() {
       if (atCamp()) {
         walkingToDestination = false;
         await dismissFarmMap(signal);
+        if (gameWindow('news')) await dismissNewsWindow(signal);
         return true;
       }
       return false;
@@ -4020,6 +4295,7 @@ function mountNightCampHelper() {
         await verifyGameAction(signal, runStep, atCamp, 8000, 'ยังยืนยันว่ากลับถึงค่ายไม่ได้', 150, { onPoll });
         walkingToDestination = false;
         await dismissFarmMap(signal);
+        if (gameWindow('news')) await dismissNewsWindow(signal);
         return true;
       } catch (error) {
         if (signal.aborted || error instanceof CharacterDown || attempt + 1 >= warpAttemptLimit) throw error;
@@ -4027,6 +4303,7 @@ function mountNightCampHelper() {
       if (atCamp()) {
         walkingToDestination = false;
         await dismissFarmMap(signal);
+        if (gameWindow('news')) await dismissNewsWindow(signal);
         return true;
       }
       say('ยังไม่วาร์ปถึงค่าย · ลองวาร์ปใหม่ ' + (attempt + 1) + '/' + (warpAttemptLimit - 1));
@@ -4037,6 +4314,7 @@ function mountNightCampHelper() {
         if (atCamp()) {
           walkingToDestination = false;
           await dismissFarmMap(signal);
+          if (gameWindow('news')) await dismissNewsWindow(signal);
           return true;
         }
         return false;
@@ -4045,6 +4323,7 @@ function mountNightCampHelper() {
     walkingToDestination = false;
     await dismissFarmMap(signal);
     if (!atCamp()) throw new Error('ยังไม่วาร์ปถึงค่ายกลางป่า · ตรวจแผนที่ในเกม');
+    if (gameWindow('news')) await dismissNewsWindow(signal);
     return true;
   }
 
@@ -4363,7 +4642,7 @@ function mountNightCampHelper() {
           } else {
             const close = visible('button[data-sqb="close"]', panel);
             if (close && !close.disabled && close.getAttribute('aria-disabled') !== 'true') {
-              press(signal, close, 'กดปิดหน้า Crafting ไม่ได้');
+              pressWindowClose(signal, close, 'กดปิดหน้า Crafting ไม่ได้');
               clickedClose = true;
               nextCloseAt = now + 700;
             }
@@ -4800,19 +5079,28 @@ function mountNightCampHelper() {
     }
     dismissFarmReport(signal);
     say('กำลังวาร์ปกลับค่าย 20 เหรียญเพื่อซื้อยา');
+    // หยุด AUTO ก่อนเปิดแผนที่วาร์ป · เดิมวาร์ปก่อนแล้วหยุด AUTO
+    // ระหว่างวาร์ป AUTO ยังเดินต่อและอาจกดปุ่มผิดจังหวะ (log 22:31)
+    await stopAutoBefore(signal, runStep, 'เกมยังไม่หยุด AUTO ก่อนซื้อยา');
     await warpToForestCamp(signal, { runStep });
     await stopAutoBefore(signal, runStep, 'เกมยังไม่หยุด AUTO ก่อนซื้อยา');
+    // หน้าขายอุปกรณ์ค้างอยู่จะบังหน้าร้าน/ตะกร้า จนยืนยันยอดซื้อไม่ได้ (log 20:32)
+    if (equipSaleWindowKeys.some(gameWindow)) await dismissEquipSaleWindows(signal);
     const bridgeReady = campState();
     if (bridgeReady && bridgeReady.shop && bridgeReady.shop.api) {
       let clearHeavyBag = null;
-      if (shouldSell) {
+      // ติ๊กขายอุปกรณ์/ฝากอุปกรณ์ไว้: ทุกทริปซื้อยาต้องขายของที่ร้านก่อน
+      // ต่อให้ไม่ได้ติ๊กขายวัสดุไว้ ก็ต้องแวะร้านเพื่อให้ขาย/ฝากอุปกรณ์ได้ทุกครั้ง
+      const shopTrip = sellToggle.checked || sellEquipToggle.checked || depositEquipToggle.checked;
+      if (shopTrip) {
         say('กำลังเดินไปร้านลุงโกโก้เพื่อขายของก่อนซื้อยา');
         await runStep(() => openUncleCocoShop(signal));
-        clearHeavyBag = await sellMaterials(signal, runStep, { forPurchase: true });
+        // ติ๊กแค่อุปกรณ์ (ไม่ติ๊กขายวัสดุ): เข้าร้านแล้วห้ามขายวัสดุและห้ามฝากวัสดุ
+        clearHeavyBag = await sellMaterials(signal, runStep, { forPurchase: true, sellMaterialsToo: sellToggle.checked });
       } else {
         await ensureCocoForBuy(signal, runStep);
       }
-      if (shouldSell && !(campState()?.shop?.canStock)) await ensureCocoForBuy(signal, runStep);
+      if (shopTrip && !(campState()?.shop?.canStock)) await ensureCocoForBuy(signal, runStep);
       const current = campState();
       if (!current || !current.shop || !current.shop.canStock) {
         throw new Error('ยังอยู่ไกลร้านลุงโกโก้ · ตรวจว่าตัวละครเดินถึงร้านแล้ว');
@@ -4853,9 +5141,10 @@ function mountNightCampHelper() {
       return { ...potion, key, price };
     });
     let clearHeavyBag = null;
-    if (shouldSell) {
+    const shopTrip = sellToggle.checked || sellEquipToggle.checked || depositEquipToggle.checked;
+    if (shopTrip) {
       cartAlreadyPrepared(order);
-      clearHeavyBag = await sellMaterials(signal, runStep, { forPurchase: true });
+      clearHeavyBag = await sellMaterials(signal, runStep, { forPurchase: true, sellMaterialsToo: sellToggle.checked });
       await openPotionCart(signal, runStep);
     }
     const prepared = cartAlreadyPrepared(order);
@@ -4919,7 +5208,7 @@ function mountNightCampHelper() {
         throw new LowHpWarp();
       }
       checkAlive();
-      salePending ||= shouldSell && ((weight() ?? 0) >= sellAt || Boolean(weightPrompt()));
+      salePending ||= sellToggle.checked && ((weight() ?? 0) >= sellAt || Boolean(weightPrompt()));
       const shortage = potionShortage();
       if (restockEnabled) {
         const checkBeforeSale = !buyingPotions && salePending && !restockedForSale;
@@ -4988,7 +5277,7 @@ function mountNightCampHelper() {
           'กรุณาเข้าเล่นด้วยตัวละครและใช้หน้าจอเกมแบบเดิม'));
         checkFarmNeeds();
         if (salePending || weight() >= sellAt || weightPrompt()) {
-          if (!shouldSell) throw new Error(`กระเป๋าถึง ${Math.round(sellAt * 100)}% ระบบรอให้คุณจัดการของ`);
+          if (!sellToggle.checked) throw new Error(`กระเป๋าถึง ${Math.round(sellAt * 100)}% ระบบรอให้คุณจัดการของ`);
           await sellMaterials(signal, runStep, { warpBeforeSale: true, onTravelPoll: healBeforeAuto });
           salePending = restockedForSale = false;
           recheckShopOnReturn = true;
@@ -5062,7 +5351,7 @@ function mountNightCampHelper() {
         if (error instanceof RestockRequested) {
           try {
             const stopped = buyingPotions
-              ? await buyPotionsAtCamp(signal, error, shouldSell, runStep)
+              ? await buyPotionsAtCamp(signal, error, sellToggle.checked, runStep)
               : await restockAtCamp(signal, error, potionShortage, runStep);
             if (stopped) return stopped;
             if (buyingPotions) {
@@ -5084,7 +5373,7 @@ function mountNightCampHelper() {
           retryRepair = false;
           try {
             // ขายของที่ค้างอยู่ก่อนในทริปเดียวกัน จะได้ไม่ต้องวาร์ปกลับค่ายสองรอบ
-            if (shouldSell && (salePending || (weight() ?? 0) >= sellAt)) {
+            if (sellToggle.checked && (salePending || (weight() ?? 0) >= sellAt)) {
               await sellMaterials(signal, runStep, { warpBeforeSale: true, onTravelPoll: healBeforeAuto });
               salePending = restockedForSale = false;
               recheckShopOnReturn = true;
@@ -5415,7 +5704,7 @@ function mountNightCampHelper() {
       const life = lifeWindow();
       if (life) {
         const close = visible('[data-sqb="close"]', life);
-        if (close) close.click();
+        if (close) pressWindowClose(signal, close, 'กดปิดหน้า Life Skill ไม่ได้');
       }
       if (signal.aborted) return;
       // The game can redraw the window after the Mining tab refreshes.
@@ -5598,8 +5887,8 @@ function mountNightCampHelper() {
     const initialWeight = weight();
     if (initialWeight === null || !hudAuto()) throw new Error('กรุณาเข้าเล่นด้วยตัวละครก่อน');
     if (autoOn()) throw new Error('ปิด AUTO ของเกมก่อนเริ่มขุดแร่');
-    if (initialWeight >= 0.7 || weightPrompt()) {
-      if (!shouldSell) return 'กระเป๋าถึง 70% · เก็บวัสดุไว้แล้ว';
+    if (initialWeight >= sellAt || weightPrompt()) {
+      if (!sellToggle.checked) return `กระเป๋าถึง ${Math.round(sellAt * 100)}% · เก็บวัสดุไว้แล้ว`;
       await sellMaterials(signal);
       if (mineMapSelect.value === 'here') {
         return 'ขายวัสดุแล้ว · เลือกจุดขุดจากเมนูเพื่อเดินทางกลับ';
@@ -5677,7 +5966,7 @@ function mountNightCampHelper() {
           : 'สำรวจแล้วไม่พบสายแร่ที่ขุดได้';
         return unrecorded ? message + ' · ยังไม่ได้จำรูปอีก ' + unrecorded + ' ชนิด' : message;
       }
-      if (!shouldSell) return 'กระเป๋าถึง 70% · เก็บวัสดุไว้แล้ว';
+      if (!sellToggle.checked) return `กระเป๋าถึง ${Math.round(sellAt * 100)}% · เก็บวัสดุไว้แล้ว`;
       await sellMaterials(signal);
       if (destination === 'here') return 'ขายวัสดุแล้ว · เลือกจุดขุดจากเมนูเพื่อเดินทางกลับ';
       visitedChannels.clear();
@@ -5739,11 +6028,12 @@ function mountNightCampHelper() {
     loadButton.disabled = true;
     modeSelect.disabled = miningMaterials.disabled = oreSelect.disabled = mineMapSelect.disabled =
       warpToggle.disabled = hopToggle.disabled = recordButton.disabled = true;
-    mapPicker.disabled = mapSelect.disabled = mapSearch.disabled = mapSort.disabled =       farmWarpToggle.disabled = sellToggle.disabled = depositEquipToggle.disabled = sellEquipToggle.disabled =
-      autoRepairToggle.disabled = travelHealToggle.disabled = sellAtSelect.disabled =
-      repairAtSelect.disabled = travelHealAtSelect.disabled = hpPotionSelect.disabled =
-      spPotionSelect.disabled = autoRestToggle.disabled = lowWarpToggle.disabled = lowWarpAtSelect.disabled = true;
-    restockToggle.disabled = restockEdit.disabled = autoRestartToggle.disabled = true;
+    // เปลี่ยนสดระหว่างทำงานได้: ติ๊กขาย/ฝาก + เกรด, % ทุกตัว, ยา HP/SP, พัก, วาร์ปเลือดน้อย,
+    // ซ่อม, เติมเลือดตอนเดินทาง, วาร์ปหลังตาย, เริ่มใหม่เมื่อหยุด, เติมยาที่ค่าย
+    // loop อ่านค่าใหม่ทุกครั้งหรือ handler อัปเดตตัวแปรทันที เลยไม่ต้องกดหยุดก่อน
+    // ล็อกต่อ: แมพฟาร์ม/โหมด/จุดปักหมุด/สายแร่ (เปลี่ยนกลางรอบจะหลงปลายทาง)
+    mapPicker.disabled = mapSelect.disabled = mapSearch.disabled = mapSort.disabled = true;
+    lowWarpAtSelect.disabled = !lowWarpEnabled;
     if (toggleFarmSpotButton) toggleFarmSpotButton.disabled = true;
     setMapMenu(false);
     const { signal } = controller;
@@ -5797,8 +6087,8 @@ function mountNightCampHelper() {
       startButton.textContent = 'เริ่ม';
       modeSelect.disabled = miningMaterials.disabled = oreSelect.disabled = mineMapSelect.disabled =
         warpToggle.disabled = hopToggle.disabled = recordButton.disabled = false;
-      loadButton.disabled = startButton.disabled = mapPicker.disabled = mapSelect.disabled = mapSearch.disabled = mapSort.disabled =
-        farmWarpToggle.disabled = sellToggle.disabled = depositEquipToggle.disabled = sellEquipToggle.disabled = autoRepairToggle.disabled = travelHealToggle.disabled = false;
+      loadButton.disabled = startButton.disabled = mapPicker.disabled = mapSelect.disabled = mapSearch.disabled = mapSort.disabled = false;
+      farmWarpToggle.disabled = sellToggle.disabled = depositEquipToggle.disabled = sellEquipToggle.disabled = autoRepairToggle.disabled = travelHealToggle.disabled = false;
       sellAtSelect.disabled = repairAtSelect.disabled = travelHealAtSelect.disabled = hpPotionSelect.disabled =
         spPotionSelect.disabled = autoRestToggle.disabled = lowWarpToggle.disabled = false;
       lowWarpAtSelect.disabled = !lowWarpEnabled;
@@ -5879,15 +6169,42 @@ function mountNightCampHelper() {
 
   testSellButton.addEventListener('click', () => {
     if (!nightCampLicense.allowed() || run || scanning || recording) return testBlocked();
-
-    console.log('__NIGHTCAMP_HELPER_TEST_START__' + JSON.stringify({ at: Date.now(), action: 'sell' }));
+    // บันทึกสิ่งที่ติ๊กไว้ก่อนเริ่มทุกครั้ง: ชื่อติ๊ก + ค่าจริงตอนกด
+    const sellMaterialsToo = sellToggle.checked;
+    const sellEquip = sellEquipToggle.checked;
+    const depositEquip = depositEquipToggle.checked;
+    const sellEquipGrades = sellEquipGradeInputs.filter(box => box.checked).map(box => Number(box.dataset.sellEquipGrade));
+    const ticks = [
+      sellMaterialsToo ? 'ขายวัสดุ' : null,
+      sellEquip ? 'ขายอุปกรณ์' : null,
+      depositEquip ? 'ฝากอุปกรณ์' : null,
+    ].filter(Boolean);
+    console.log('__NIGHTCAMP_HELPER_TEST_START__' + JSON.stringify({
+      at: Date.now(), action: 'sell',
+      ticks: {
+        sellMaterials: sellMaterialsToo,
+        sellEquip, sellEquipGrades,
+        depositEquip,
+        sellAt: Math.round(sellAt * 100) + '%',
+      },
+    }));
     void startHelper(async signal => {
-      await sellMaterials(signal, farmStepRunner(signal), { warpBeforeSale: true });
-      console.log('__NIGHTCAMP_HELPER_TEST_DONE__' + JSON.stringify({ at: Date.now(), action: 'sell', result: 'ok' }));
-      return 'ทดสอบขายของเสร็จ';
+      if (!ticks.length) {
+        throw new Error('ยังไม่ได้ติ๊กขายวัสดุ ขายอุปกรณ์ หรือฝากอุปกรณ์ · ติ๊กก่อนกดปุ่มนี้');
+      }
+      say('ทดสอบกลับร้าน: ' + ticks.join(' · ') +
+        (sellEquip && sellEquipGrades.length ? ' (เกรด ' + sellEquipGrades.join(',') + ')' : ''));
+      await sellMaterials(signal, farmStepRunner(signal), { warpBeforeSale: true, sellMaterialsToo });
+      console.log('__NIGHTCAMP_HELPER_TEST_DONE__' + JSON.stringify({
+        at: Date.now(), action: 'sell', result: 'ok', ticks: ticks.slice(),
+      }));
+      return 'ทดสอบกลับร้านตามที่ติ๊กเสร็จ: ' + ticks.join(' · ');
     }).catch(err => {
-      console.log('__NIGHTCAMP_HELPER_TEST_ERROR__' + JSON.stringify({ at: Date.now(), action: 'sell', error: String(err && err.message || err) }));
-      say('ทดสอบขายของไม่สำเร็จ');
+      console.log('__NIGHTCAMP_HELPER_TEST_ERROR__' + JSON.stringify({
+        at: Date.now(), action: 'sell', ticks: ticks.slice(),
+        error: String(err && err.message || err),
+      }));
+      say('ทดสอบกลับร้านไม่สำเร็จ');
     });
   });
 
@@ -6097,6 +6414,99 @@ function mountNightCampHelper() {
   }
 
 
+
+  // ปิดหน้าต่างที่ค้างของจอนี้: ใช้ฟังก์ชันปิดเดิมของแต่ละหน้า ไม่รวมหน้าร้าน/คลัง (มีปุ่มแยก)
+  async function dismissStuckWindowsForTest(signal) {
+    const closed = [];
+    if (gameWindow('news')) { await dismissNewsWindow(signal); if (!gameWindow('news')) closed.push('news'); }
+    if (equipSaleWindowKeys.some(gameWindow)) {
+      await dismissEquipSaleWindows(signal);
+      if (!equipSaleWindowKeys.some(gameWindow)) closed.push('bulk/bag/equip');
+    }
+    if (gameWindow('report')) {
+      dismissFarmReport(signal);
+      await new Promise(resolve => setTimeout(resolve, 300));
+      dismissFarmReport(signal);
+      if (!gameWindow('report')) closed.push('report');
+    }
+    if (mapWindow()) { await dismissFarmMap(signal); if (!mapWindow()) closed.push('map'); }
+    if (craftWindow()) {
+      try { await dismissCraftingWindow({ signal }); if (!craftWindow()) closed.push('craft'); } catch { /* ปิด Crafting ไม่สำเร็จ: ปล่อยให้สรุปสุดท้ายฟ้อง */ }
+    }
+    if (lifeWindow()) {
+      try { await dismissLifeSkill(signal); if (!lifeWindow()) closed.push('life'); } catch { /* เช่นกัน */ }
+    }
+    if (autoWindow()) { closeWindow(signal, 'auto'); if (!autoWindow()) closed.push('auto'); }
+    // หน้าต่างอื่นที่มีปุ่มกากบาทมาตรฐาน แต่ไม่ได้อยู่ในเส้นทางหลัก: ปิดแบบเดียวกับ closeWindow เดิม
+    for (const key of ['chan', 'questdone', 'status', 'skill', 'journal']) {
+      if (gameWindow(key)) {
+        try { closeWindow(signal, key); } catch { /* ปุ่มปิดไม่ได้/ไม่มีปุ่ม: ข้าม */ }
+        await new Promise(resolve => setTimeout(resolve, 200));
+        if (!gameWindow(key)) closed.push(key);
+      }
+    }
+    const stillOpen = [
+      gameWindow('news') ? 'news' : null,
+      ...equipSaleWindowKeys.filter(gameWindow),
+      gameWindow('report') ? 'report' : null,
+      mapWindow() ? 'map' : null,
+      craftWindow() ? 'craft' : null,
+      lifeWindow() ? 'life' : null,
+      autoWindow() ? 'auto' : null,
+      gameWindow('chan') ? 'chan' : null,
+      gameWindow('questdone') ? 'questdone' : null,
+      gameWindow('status') ? 'status' : null,
+      gameWindow('skill') ? 'skill' : null,
+      gameWindow('journal') ? 'journal' : null,
+    ].filter(Boolean);
+    return { closed, stillOpen };
+  }
+
+  if (testCloseNewsButton) {
+    testCloseNewsButton.addEventListener('click', () => {
+      if (!nightCampLicense.allowed() || run || scanning || recording) return testBlocked();
+
+      console.log('__NIGHTCAMP_HELPER_TEST_START__' + JSON.stringify({ at: Date.now(), action: 'closeWindows' }));
+      void startHelper(async signal => {
+        const { closed, stillOpen } = await dismissStuckWindowsForTest(signal);
+        const ok = !stillOpen.length;
+        console.log('__NIGHTCAMP_HELPER_TEST_DONE__' + JSON.stringify({ at: Date.now(), action: 'closeWindows', result: ok ? 'ok' : 'failed', closed, stillOpen }));
+        if (!gameWindow('news') && !equipSaleWindowKeys.some(gameWindow) && !gameWindow('report') && !mapWindow() &&
+            !craftWindow() && !lifeWindow() && !autoWindow() && !closed.length) return 'ไม่มีจอที่ค้างในจอนี้';
+        return ok ? 'ปิดจอที่ค้างแล้ว: ' + closed.join(', ') : 'ยังปิดไม่ได้: ' + stillOpen.join(', ');
+      }).catch(err => {
+        console.log('__NIGHTCAMP_HELPER_TEST_ERROR__' + JSON.stringify({ at: Date.now(), action: 'closeWindows', error: String(err && err.message || err) }));
+        say('ทดสอบปิดจอที่ค้างไม่สำเร็จ');
+      });
+    });
+  }
+
+  if (testCloseShopButton) {
+    testCloseShopButton.addEventListener('click', () => {
+      if (!nightCampLicense.allowed() || run || scanning || recording) return testBlocked();
+
+      console.log('__NIGHTCAMP_HELPER_TEST_START__' + JSON.stringify({ at: Date.now(), action: 'closeShop' }));
+      void startHelper(async signal => {
+        if (!shopWindowKeys.some(gameWindow)) return 'ไม่มีหน้าร้าน/คลังในจอนี้';
+        await dismissSaleWindows(signal);
+        const closed = !shopWindowKeys.some(gameWindow);
+        console.log('__NIGHTCAMP_HELPER_TEST_DONE__' + JSON.stringify({ at: Date.now(), action: 'closeShop', result: closed ? 'ok' : 'failed' }));
+        return closed ? 'ปิดร้านและคลังแล้ว' : 'ปิดร้านและคลังไม่สำเร็จ';
+      }).catch(err => {
+        console.log('__NIGHTCAMP_HELPER_TEST_ERROR__' + JSON.stringify({ at: Date.now(), action: 'closeShop', error: String(err && err.message || err) }));
+        say('ทดสอบปิดร้านและคลังไม่สำเร็จ');
+      });
+    });
+  }
+
+  if (testSnapshotButton) {
+    // ตัวปล่อยจริงไม่ต้องเห็นปุ่มนี้: โปรแกรมหลักตั้งธงปิดไว้แล้ว
+    if (globalThis.__NIGHTCAMP_SNAPSHOT_DISABLED__) testSnapshotButton.hidden = true;
+    testSnapshotButton.addEventListener('click', () => {
+      requestSnapshot('manual');
+      say('กำลังถ่ายจอไว้ศึกษา · ดูไฟล์ในโฟลเดอร์ logs');
+    });
+  }
 
   goShopButton.addEventListener('click', async () => {
     if (!nightCampLicense.allowed() || scanning || recording || shopTripPending || modeSelect.value !== 'farm') return;

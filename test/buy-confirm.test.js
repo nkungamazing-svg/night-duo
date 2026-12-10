@@ -69,8 +69,20 @@ test('DOM buy path still requires cart empty plus both symptoms', () => {
   assert.match(source, /shopCartMatches\(pending\)/);
 });
 
+test('buy potions stops AUTO before warp to camp (log 22:31)', () => {
+  const at = source.indexOf('async function buyPotionsAtCamp');
+  assert.ok(at >= 0, 'expected buyPotionsAtCamp');
+  const body = source.slice(at, at + 900);
+  const stopAt = body.indexOf("await stopAutoBefore(signal, runStep, 'เกมยังไม่หยุด AUTO ก่อนซื้อยา')");
+  const warpAt = body.indexOf('await warpToForestCamp(signal, { runStep })');
+  assert.ok(stopAt >= 0 && warpAt >= 0 && stopAt < warpAt, 'expected stop AUTO before warp');
+});
+
 test('heavy bag clear still runs before and after buying', () => {
   assert.match(source, /const clearHeavyBag = async \(\) => \{/);
   assert.match(source, /ซื้อยาแล้วยังหนักเกิน · กำลังลองล้างกระเป๋าอีกครั้ง/);
-  assert.match(source, /if \(forPurchase && amount === 0\) \{[\s\S]{0,520}sellEquipment/);
+  // amount-0 path uses the shared clear pass; trip runs when either equipment toggle is on
+  assert.match(source, /if \(amount === 0\) \{[\s\S]{0,120}await clearHeavyBag\(\);/);
+  assert.doesNotMatch(source, /if \(forPurchase && !sellMaterialsToo\)/);
+  assert.match(source, /let clearHeavyBag = null;\s*const shopTrip = sellToggle.checked \|\| sellEquipToggle\.checked \|\| depositEquipToggle\.checked;/);
 });

@@ -37,6 +37,51 @@ test('sell equipment waits for the shop face, then clicks the bag button, then m
   assert.match(sellSrc, /lastBagPressAt/);
 });
 
+test('per-slot test buttons dismiss stuck windows without shop or travel work', () => {
+  assert.match(source, /data-test-close-news/);
+  assert.match(source, /data-test-close-shop/);
+  assert.match(source, /ปิดจอที่ค้าง/);
+  assert.match(source, /ปิดร้านและคลัง/);
+  assert.match(source, /const testCloseNewsButton = root\.querySelector\('\[data-test-close-news\]'\)/);
+  assert.match(source, /const testCloseShopButton = root\.querySelector\('\[data-test-close-shop\]'\)/);
+  assert.match(source, /async function dismissStuckWindowsForTest\(signal\)/);
+  // ปิดข่าวสาร/ขายหลายชิ้น/สรุปฟาร์ม/แผนที่/Crafting/Life/AUTO ด้วยฟังก์ชันเดิม
+  assert.match(source, /gameWindow\('skill'\) \? 'skill' : null/);
+  assert.match(source, /\['chan', 'questdone', 'status', 'skill', 'journal'\]/);
+  assert.match(source, /gameWindow\('journal'\) \? 'journal' : null/);
+  for (const call of [
+    'await dismissNewsWindow(signal)',
+    'await dismissEquipSaleWindows(signal)',
+    'dismissFarmReport(signal)',
+    'await dismissFarmMap(signal)',
+    'await dismissCraftingWindow({ signal })',
+    'await dismissLifeSkill(signal)',
+    "closeWindow(signal, 'auto')",
+  ]) assert.ok(source.includes(call), call);
+  // ไม่รวมหน้าร้าน/คลังในปุ่มปิดจอที่ค้าง (มีปุ่มแยก) และปุ่มต้องไม่วาร์ป/ขาย/ฝาก
+  const helperAt = source.indexOf('async function dismissStuckWindowsForTest(signal)');
+  const helper = source.slice(helperAt, source.indexOf('if (testCloseNewsButton) {', helperAt));
+  assert.doesNotMatch(helper, /dismissSaleWindows|closeShopWindows|warpToForestCamp|sellEquipment|depositEquipment|sellMaterials/);
+  assert.match(source, /action: 'closeWindows'/);
+  assert.match(source, /ไม่มีจอที่ค้างในจอนี้/);
+  // ปุ่มปิดร้านและคลังแยกต่างหาก ใช้ dismissSaleWindows เดิมเท่านั้น
+  assert.match(source, /action: 'closeShop'/);
+  assert.match(source, /await dismissSaleWindows\(signal\);/);
+  assert.match(source, /ไม่มีหน้าร้าน\/คลังในจอนี้/);
+});
+
+test('news window is dismissed after camp warp and before Coco shop opens', () => {
+  assert.match(source, /async function dismissNewsWindow\(signal\)/);
+  assert.match(source, /const panel = gameWindow\('news'\);/);
+  // ปุ่มปิดจริงที่ให้มา: aria-label="ปิด" ชุดเดียวกับหน้าขายหลายชิ้น
+  assert.match(source, /visible\('button\[data-sqb="close"\]\[aria-label="ปิด"\]', panel\)/);
+  assert.match(source, /requestSnapshot\('news-close-failed'\)/);
+  // ทางวาร์ป 5 เส้นทางเมื่อถึงค่ายแล้วต้องปิดหน้าข่าวก่อนคืนสำเร็จ
+  assert.match(source, /if \(gameWindow\('news'\)\) await dismissNewsWindow\(signal\);\s*return true;/);
+  // จุดเปิดร้านลุงโกโก้ทุกเส้นทางก็ต้องกันหน้าข่าวค้างก่อนเปิดร้าน
+  assert.match(source, /async function openUncleCocoShop\(signal, selectSell = false, onTravelPoll\) \{\s*if \(gameWindow\('news'\)\) await dismissNewsWindow\(signal\);\s*const shop =/);
+});
+
 test('sell equipment presses multi-select directly (grade buttons alone do not mean panel open)', () => {
   // regression: old wait returned true when any grade button existed, so it skipped
   // pressing เลือกหลายชิ้น and froze on the bag screen
@@ -86,6 +131,47 @@ test('sell equipment searches the real bag window from dump 13:31', () => {
   // real HTML: equipped window is .win[data-sq=equip], bag is .win[data-sq=bag] width 302px
   assert.match(source, /equipWindowVisibleOnScreen\('equip'\)/);
   assert.match(source, /rect\.width >= 50 && rect\.height >= 50/);
+});
+
+test('equip sale windows close after selling (bulk bag equip)', () => {
+  assert.match(source, /const equipSaleWindowKeys = \['bulk', 'bag', 'equip'\];/);
+  assert.match(source, /async function dismissEquipSaleWindows\(signal\)/);
+  // close each with its own [data-sqb="close"]; bag I toggle is the fallback, once
+  assert.match(source, /for \(const key of equipSaleWindowKeys\)/);
+  assert.match(source, /visible\('#sq \[data-a="I"\]'\)/);
+  const sellSrc = source.slice(source.indexOf('async function sellEquipment'));
+  const soldAt = sellSrc.indexOf("say('ขายอุปกรณ์แล้ว");
+  // ปิดหน้าหลังขายอยู่ท้ายฟังก์ชัน (แยกจากตัวปิดหน้าค้างตอนเริ่มฟังก์ชัน)
+  const dismissAt = sellSrc.indexOf('await dismissEquipSaleWindows(signal);', soldAt);
+  assert.ok(soldAt >= 0 && dismissAt > soldAt, 'equip sale windows must close after the sale completes');
+  // no-match must fall through to the dismiss call below (photo 21:06: shopbag cross left bulk open)
+  assert.match(sellSrc, /if \(equipNoMatchButton\(\)\) \{[\s\S]{0,220}ไม่มีอุปกรณ์เกรด /);
+  assert.doesNotMatch(sellSrc, /shopbag.*\[data-sqb="close"\][\s\S]{0,80}return;/);
+  const noMatchAt = sellSrc.indexOf('ไม่มีอุปกรณ์เกรด');
+  assert.ok(noMatchAt >= 0 && dismissAt > noMatchAt, 'no-match branch must reach dismissEquipSaleWindows');
+});
+
+test('bag I fallback fires next round only while bag is still open (toggle risk)', () => {
+  const fnAt = source.indexOf('async function dismissEquipSaleWindows(signal)');
+  assert.ok(fnAt >= 0);
+  const fn = source.slice(fnAt, source.indexOf('async function dismissSaleWindows', fnAt));
+  // log 20:32: กากบาทกดไม่ปิดจริง I จึงเป็นวิธีหลักตั้งแต่รอบแรก ตอน bag ยังเปิดอยู่เท่านั้น
+  // ธงเดียวพอ: crossFailedLastRound บอกว่ารอบก่อนกากบาทพัง ไม่ต้องแยก pressed/failed
+  assert.match(fn, /let crossFailedLastRound = false;/);
+  assert.match(fn, /let crossTriedThisRound = false;/);
+  assert.match(fn, /crossTriedThisRound = true;/);
+  assert.match(fn, /crossFailedLastRound = crossTriedThisRound && crossFailedThisRound;/);
+  assert.doesNotMatch(fn, /crossPressed/);
+  assert.doesNotMatch(fn, /crossTriedLastRound = crossTriedThisRound;/);
+  // I เป็น toggle: กดได้เฉพาะตอน bag เปิดอยู่จริง และครั้งเดียวเท่านั้น
+  // ถ้า bag ปิดแล้วแต่ bulk/equip ค้างอยู่ การกด I จะเปิดกระเป๋าใหม่ทันที
+  assert.match(fn, /if \(!triedBagToggle && gameWindow\('bag'\)\)/);
+  const gateAt = fn.indexOf("if (!triedBagToggle && gameWindow('bag'))");
+  const crossLoopAt = fn.indexOf('for (const key of equipSaleWindowKeys)');
+  assert.ok(gateAt >= 0 && crossLoopAt > gateAt, 'I gate must run before this round cross presses');
+  // กด I สำเร็จจบรอบทันที ไม่กดกากบาทซ้ำในรอบเดียวกัน
+  assert.match(fn, /triedBagToggle = true;[\s\S]{0,160}continue;/);
+  assert.doesNotMatch(fn, /if \(open && !triedBagToggle\)/);
 });
 
 test('sell equipment uses real checkboxes and the yellow sell button from screenshots', () => {
@@ -193,14 +279,16 @@ test('sell equipment grades default to grade 1 and persist', () => {
   assert.match(source, /sellEquipGrades:/);
 });
 
-test('sell equipment runs after selling materials only when still heavy and enabled, before depositing', () => {
-  // clearHeavyBag: deposit materials -> sell equipment (toggle+heavy) -> deposit equipment (toggle+heavy)
+test('sell equipment runs after selling materials on every camp trip when enabled, before depositing', () => {
+  // clearHeavyBag: deposit materials (weight-gated) -> sell equipment (toggle only, every trip) -> deposit equipment (toggle only)
   const clearAt = source.indexOf('const clearHeavyBag = async () =>');
   assert.ok(clearAt >= 0, 'expected shared clearHeavyBag in sellMaterials');
   const clearSrc = source.slice(clearAt, clearAt + 1800);
-  assert.match(clearSrc, /depositMaterials\(signal, runStep, onTravelPoll\)/);
-  assert.match(clearSrc, /sellEquipToggle\.checked && \(weight\(\) \?\? 0\) >= sellAt[\s\S]{0,120}sellEquipment\(signal, runStep, onTravelPoll\)/);
-  assert.match(clearSrc, /depositEquipToggle\.checked && \(weight\(\) \?\? 0\) >= sellAt[\s\S]{0,120}depositEquipment\(signal, runStep, onTravelPoll\)/);
+  assert.match(clearSrc, /if \(sellMaterialsToo && \(weight\(\) \?\? 0\) >= sellAt\)[\s\S]{0,120}depositMaterials\(signal, runStep, onTravelPoll\)/);
+  assert.match(clearSrc, /if \(sellEquipToggle\.checked\) \{[\s\S]{0,160}sellEquipment\(signal, runStep, onTravelPoll\)/);
+  assert.match(clearSrc, /if \(depositEquipToggle\.checked\) \{[\s\S]{0,160}depositEquipment\(signal, runStep, onTravelPoll\)/);
+  assert.doesNotMatch(clearSrc, /sellEquipToggle\.checked && \(weight/);
+  assert.doesNotMatch(clearSrc, /depositEquipToggle\.checked && \(weight/);
   assert.ok(clearSrc.indexOf('sellEquipment') < clearSrc.indexOf('depositEquipment'), 'sell equipment must run before deposit equipment');
 });
 
@@ -208,4 +296,90 @@ test('sell equipment has a standalone test button', () => {
   assert.match(source, /data-test-sell-equip/);
   assert.match(source, /action: 'sellEquip'/);
   assert.match(source, /ทดสอบขายอุปกรณ์เสร็จ/);
+});
+
+test('bulk close button (aria-label ปิด) is pressed first before bag I (user gave real button)', () => {
+  const fnAt = source.indexOf('async function dismissEquipSaleWindows(signal)');
+  assert.ok(fnAt > 0);
+  const fn = source.slice(fnAt, fnAt + 3500);
+  // ปุ่มปิดหน้าขายหลายชิ้นจริง: <button class="ghost wb" data-sqb="close" aria-label="ปิด">
+  assert.match(fn, /const bulkCloseButton = \(\) => \{/);
+  assert.match(fn, /gameWindow\('bulk'\)/);
+  assert.match(fn, /visible\('button\[data-sqb="close"\]\[aria-label="ปิด"\]', bulk\)/);
+  assert.match(fn, /pressWindowClose\(signal, bulkClose, 'กดปิดหน้าขายหลายชิ้นไม่ได้'\)/);
+  const bulkAt = fn.indexOf('const bulkClose = bulkCloseButton();');
+  const bagAt = fn.indexOf("if (!triedBagToggle && gameWindow('bag'))");
+  assert.ok(bulkAt >= 0 && bagAt > bulkAt, 'bulk close must be tried before bag I fallback');
+  // กด bulk สำเร็จจบรอบทันที ไม่กด I ซ้ำในรอบเดียวกัน
+  assert.match(fn, /pressWindowClose\(signal, bulkClose[\s\S]{0,160}continue;/);
+  // รอบกากบาททั่วไปก็หา aria-label="ปิด" ก่อน "Close"
+  assert.match(fn, /visible\('button\[data-sqb="close"\]\[aria-label="ปิด"\]', panel\)/);
+});
+
+test('window close sends mousedown before click (news log 21:55, bulk log 22:02)', () => {
+  assert.match(source, /function pressWindowClose\(signal, close, error\)/);
+  assert.match(source, /new MouseEvent\('mousedown', \{\s*bubbles: true, cancelable: true, button: 0, buttons: 1\s*\}\)/);
+  // ส่ง mousedown ก่อน: ถ้า handler กันค่าเดิมไว้ ถือว่ารับแล้ว ไม่กด click ซ้ำ
+  assert.match(source, /if \(!handled && close\.isConnected\) close\.click\(\);/);
+  for (const call of [
+    "pressWindowClose(signal, close, 'กดปิดหน้าข่าวสารไม่ได้')",
+    "pressWindowClose(signal, close, 'กดปิดหน้าต่างร้านค้าไม่ได้')",
+    "pressWindowClose(signal, bulkClose, 'กดปิดหน้าขายหลายชิ้นไม่ได้')",
+    "pressWindowClose(signal, close, 'กดปิดหน้าต่างขายอุปกรณ์ไม่ได้')",
+    "pressWindowClose(signal, close, 'กดปิดหน้า Crafting ไม่ได้')",
+    "pressWindowClose(signal, close, 'กดปิดหน้า Life Skill ไม่ได้')",
+  ]) assert.ok(source.includes(call), call);
+});
+
+test('dismiss I is primary while bag is open, cross is fallback only once (log 20:32)', () => {
+  const fnAt = source.indexOf('async function dismissEquipSaleWindows(signal)');
+  assert.ok(fnAt > 0);
+  const fn = source.slice(fnAt, fnAt + 3500);
+  // กด I รอบแรกเลยตอน bag เปิดอยู่ ไม่รอให้กากบาทล้มก่อน 1 รอบ
+  assert.match(fn, /if \(!triedBagToggle && gameWindow\('bag'\)\)/);
+  assert.match(fn, /triedBagToggle = true;/);
+  assert.doesNotMatch(fn, /crossPressed|crossTriedLastRound = crossTriedThisRound;[\s\S]{0,80}continue/);
+  // กด I ได้ครั้งเดียวเท่านั้น (toggle ห้ามกดซ้ำ)
+  const iCount = (fn.match(/press\(signal, bagButton/g) || []).length;
+  assert.equal(iCount, 1);
+  // กากบาทยังเป็นทางรองเมื่อ I กดไม่สำเร็จ
+  assert.match(fn, /for \(const key of equipSaleWindowKeys\)/);
+});
+
+test('stale sale windows are cleared before deposit and before buying (log 20:32)', () => {
+  assert.match(source, /async function openStorageWindow\(signal, onPoll\) \{\s*\/\/[^\n]*\n\s*\/\/[^\n]*\n\s*if \(equipSaleWindowKeys\.some\(gameWindow\)\) await dismissEquipSaleWindows\(signal\);/);
+  assert.match(source, /หน้าขายอุปกรณ์ค้างอยู่จะบังหน้าร้าน\/ตะกร้า/);
+  assert.match(source, /if \(equipSaleWindowKeys\.some\(gameWindow\)\) await dismissEquipSaleWindows\(signal\);\s*const bridgeReady = campState\(\);/);
+});
+
+test('filter pane search widens to document and data-ap host (log 20:32)', () => {
+  const paneAt = source.indexOf('const equipFilterPane = () =>');
+  assert.ok(paneAt > 0);
+  const pane = source.slice(paneAt, paneAt + 1400);
+  assert.match(pane, /querySelectorAll\('\.ap-pane'\)/);
+  assert.match(pane, /querySelectorAll\('\[data-ap\]'\)/);
+  assert.match(pane, /el\.closest\('\.ap-pane'\) \|\| el\.parentElement/);
+});
+
+test('stale sale windows from the last round are cleared at sellEquipment entry', () => {
+  const fnAt = source.indexOf('async function sellEquipment(signal');
+  assert.ok(fnAt > 0);
+  const head = source.slice(fnAt, fnAt + 1200);
+  assert.match(head, /equipSaleWindowKeys\.some\(gameWindow\)\) await dismissEquipSaleWindows\(signal\)/);
+  const clearAt = head.indexOf('await dismissEquipSaleWindows(signal)');
+  const panelAt = head.indexOf('const panelOpen');
+  assert.ok(clearAt >= 0 && clearAt < panelAt, 'stale windows must close before panelOpen can skip the bag step');
+  // ปิดไม่สำเร็จต้องถ่ายจอไว้ดู ไม่ปล่อยผ่านเงียบ ๆ
+  assert.match(source, /ปิดหน้าจอขายอุปกรณ์ไม่ครบ[\s\S]{0,120}requestSnapshot\('close-failed'\)/);
+});
+
+test('no-match branch falls through to bulk dismiss instead of returning on shopbag close (photo 21:06)', () => {
+  const sellSrc = source.slice(source.indexOf('async function sellEquipment'));
+  const noMatchAt = sellSrc.indexOf('ไม่มีอุปกรณ์เกรด');
+  // ตัวปิดหลังขาย/ไม่มีของตรงเงื่อนไข อยู่หลังสาขานี้ (ไม่ใช่ตัวปิดหน้าค้างตอนเริ่ม)
+  const dismissAt = sellSrc.indexOf('await dismissEquipSaleWindows(signal);', noMatchAt);
+  assert.ok(noMatchAt >= 0 && dismissAt > noMatchAt);
+  const branch = sellSrc.slice(noMatchAt, dismissAt);
+  assert.doesNotMatch(branch, /\breturn;\b/);
+  assert.match(sellSrc, /else if \(none\) \{/);
 });

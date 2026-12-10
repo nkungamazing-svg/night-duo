@@ -1,6 +1,7 @@
 'use strict';
 const path = require('node:path');
 const fs = require('node:fs');
+const { randomUUID } = require('node:crypto');
 const {
   app,
   BrowserWindow,
@@ -122,6 +123,10 @@ const RAM_WARN_MB = 2600;
 
 // บันทึกเหตุการณ์ของจอ/โปรเซสลงไฟล์ เพื่อย้อนดูสาเหตุจอดับ
 const LOG_DIRECTORY = path.join(app.getPath('userData'), 'logs');
+// ภาพถ่ายจอไว้ศึกษา: เก็บใน logs/snapshots แยกจอและเวลา จะได้จับคู่กับ log ได้ตรงเวลา
+const SNAPSHOT_DIRECTORY = path.join(LOG_DIRECTORY, 'snapshots');
+// จำกัดจำนวนไฟล์ภาพ ไม่ให้สะสมไม่จำกัด: เก็บเฉพาะภาพล่าสุดใหม่สุดต่อจอ
+const SNAPSHOT_KEEP_PER_SLOT = 100;
 const appendLog = createLogger(LOG_DIRECTORY);
 
 // เก็บ error ระดับ process ไว้ใน log แทนการเงียบหาย (ไม่ปิดแอป)
@@ -526,7 +531,11 @@ function createSlot(index, options = {}) {
     telemetryHost.resetSlot(index);
   });
   attachWikiShortcut(wc, () => index);
-  slot.helperInject = helperBridge.attach(wc, { enabled: () => Boolean(slot.helperEnabled) });
+  slot.helperInject = helperBridge.attach(wc, {
+    enabled: () => Boolean(slot.helperEnabled),
+    // ถ่ายจอเฉพาะตอนรันทดสอบบนเครื่องนี้ (npm start) ตัวปล่อยจริงปิดสนิทตั้งแต่ก่อนฉีดตัวช่วย
+    snapshotDisabled: app.isPackaged,
+  });
   loadGame(slot);
 }
 
@@ -966,8 +975,33 @@ let gatewayApplicationId = '1576243950690242802'; // MarshmallowCamp Discord App
 /* คำสั่ง slash ของบอท — ลงทะเบียนแบบ guild command ให้ขึ้นในโปรไฟล์บอททันที */
 const DISCORD_COMMANDS = [
   { name: 'disid', description: 'บอก Discord User ID ของคุณ (เอาไปใส่ใน NightCamp Dual)', type: 1 },
-  { name: 'help', description: 'วิธีตั้งค่าแจ้งเตือน DM ของ NightCamp Dual', type: 1 }
+  { name: 'help', description: 'วิธีตั้งค่าแจ้งเตือน DM ของ NightCamp Dual', type: 1 },
+  { name: 'start', description: 'เริ่ม MR.Camp (เฉพาะเจ้าของแอป กดใน DM ของตัวเอง)', type: 1,
+    options: [{ name: 'slot', description: 'เลขจอ 1-3 ว่างไว้ = ทุกจอที่เปิด MR.Camp', type: 4, required: false }] },
+  { name: 'stop', description: 'หยุด MR.Camp (เฉพาะเจ้าของแอป กดใน DM ของตัวเอง)', type: 1,
+    options: [{ name: 'slot', description: 'เลขจอ 1-3 ว่างไว้ = ทุกจอที่ MR.Camp กำลังทำงาน', type: 4, required: false }] },
+  { name: 'status', description: 'ดูสถานะ MR.Camp แต่ละจอ (เฉพาะเจ้าของแอป กดใน DM ของตัวเอง)', type: 1 }
 ];
+
+function discordRemoteHint(slotIndex) {
+  const n = Number.isInteger(slotIndex) ? slotIndex + 1 : null;
+  return n
+    ? `กดปุ่มด้านล่างสั่งจอนี้ได้เลย: เริ่มจอ ${n} / หยุดจอ ${n} / สถานะจอ ${n} (หรือพิมพ์ start ${n} / stop ${n} / status ก็ได้)`
+    : 'กดปุ่มด้านล่างสั่งโปรแกรมได้เลย: เริ่มทุกจอ / หยุดทุกจอ / ดูสถานะ (หรือพิมพ์ start / stop / status ก็ได้)';
+}
+
+function discordDmHelpText() {
+  return [
+    `**🎛️ NightCamp Dual** v${app.getVersion()}`,
+    '──────────────────',
+    '**กดปุ่มด้านล่างได้เลย** ไม่ต้องพิมพ์',
+    '▶ เริ่มทุกจอ · ■ หยุดทุกจอ · 📺 สถานะทุกจอ',
+    'ปุ่มแยกแต่ละจออยู่แถวบนเหนือปุ่มรวม',
+    '',
+    '*พิมพ์แทนก็ได้:* `start` `stop` `status`',
+    '*เจาะจอ:* `start 1` ทีละจอ (เลข 1-3)'
+  ].join('\n');
+}
 
 function discordCommandText(name, userId) {
   if (name === 'disid') {
@@ -984,6 +1018,9 @@ function discordCommandText(name, userId) {
       '',
       '**/disid** — ขอ User ID ของคุณ เอาไปใส่ในช่อง “User ID” ของแอป',
       '**/help** — แสดงข้อความนี้',
+      '**/start** [slot] — เริ่ม MR.Camp (เฉพาะเจ้าของแอป กดใน DM ของตัวเอง)',
+      '**/stop** [slot] — หยุด MR.Camp (เฉพาะเจ้าของแอป กดใน DM ของตัวเอง)',
+      '**/status** — ดูสถานะ MR.Camp แต่ละจอ (เฉพาะเจ้าของแอป กดใน DM ของตัวเอง)',
       '',
       'วิธีตั้งค่าแจ้งเตือน DM:',
       '1) เปิดแอป NightCamp Dual แล้วกด Night Mode',
@@ -1034,16 +1071,429 @@ async function answerDiscordInteraction(interaction) {
   const name = interaction.data && interaction.data.name;
   const user = (interaction.member && interaction.member.user) || interaction.user || {};
   if (name === 'disid') appendLog('session.log', `/disid used by ${user.id || 'unknown'}`);
+  // คำสั่ง start/stop/status ต้องรอ MR.Camp ตอบ (สูงสุด 8 วิ) เกินเวลา 3 วิของ Discord:
+  // ตอบรับแบบ defer ทันที แล้วส่งผลจริงเป็น followup ให้เจ้าของเห็นคนเดียวเหมือนเดิม
+  if (DISCORD_REMOTE_ACTIONS.has(name)) {
+    fetch(`https://discord.com/api/v10/interactions/${interaction.id}/${interaction.token}/callback`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: 5, data: { flags: 64 } })
+    }).catch((error) => appendLog('session.log', `discord slash defer failed: ${error.message}`));
+    let content;
+    if (!isDiscordOwner(user.id)) {
+      content = '⛔ คำสั่งนี้ใช้ได้เฉพาะเจ้าของแอป (User ID ที่บันทึกไว้ใน NightCamp Dual) เท่านั้น';
+    } else {
+      const opt = Array.isArray(interaction.data?.options) ? interaction.data.options.find((o) => o.name === 'slot') : null;
+      const rawSlot = opt ? Number(opt.value) : NaN;
+      const onlySlot = Number.isInteger(rawSlot) && rawSlot >= 1 && rawSlot <= 3 ? rawSlot - 1 : null;
+      appendLog('session.log', `discord slash remote from owner: ${name}${onlySlot !== null ? ' slot' + (onlySlot + 1) : ''}`);
+      content = await handleDiscordRemoteCommand(name, onlySlot);
+    }
+    try {
+      const token = notifyTokenValue();
+      if (token) {
+        await fetch(`https://discord.com/api/v10/webhooks/${gatewayApplicationId}/${interaction.token}/messages/@original`, {
+          method: 'PATCH',
+          headers: { Authorization: `Bot ${token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ content: String(content).slice(0, 1900), flags: 64 })
+        });
+      }
+    } catch (error) {
+      appendLog('session.log', `discord slash followup failed: ${error.message}`);
+    }
+    return;
+  }
+  const content = discordCommandText(name, user.id);
   try {
     const response = await fetch(`https://discord.com/api/v10/interactions/${interaction.id}/${interaction.token}/callback`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ type: 4, data: { flags: 64, content: discordCommandText(name, user.id) } })
+      body: JSON.stringify({ type: 4, data: { flags: 64, content: String(content).slice(0, 1900) } })
     });
     if (!response.ok) appendLog('session.log', `discord interaction reply ${response.status} (มีอีกเครื่องตอบไปก่อน)`);
   } catch (error) {
     appendLog('session.log', `discord interaction reply failed: ${error.message}`);
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* คำสั่งจาก Discord DM: start / stop / status (เฉพาะเจ้าของแอป)      */
+/* ------------------------------------------------------------------ */
+
+const DISCORD_REMOTE_ACTIONS = new Set(['start', 'stop', 'status']);
+const discordRemotePending = new Map(); // requestId -> { slotIndex, resolve, timer }
+
+// ปุ่มกดใน DM: custom_id รูปแบบ ncremote:<action>:<slot+1 หรือ all> เช่น ncremote:start:all, ncremote:stop:2
+const DISCORD_REMOTE_BUTTON_PREFIX = 'ncremote:';
+
+function discordRemoteButtonId(action, slotIndex) {
+  if (!DISCORD_REMOTE_ACTIONS.has(action)) return null;
+  const part = Number.isInteger(slotIndex) && slotIndex >= 0 && slotIndex <= 2 ? String(slotIndex + 1) : 'all';
+  return `${DISCORD_REMOTE_BUTTON_PREFIX}${action}:${part}`;
+}
+
+function parseDiscordRemoteButton(customId) {
+  const text = String(customId || '');
+  if (!text.startsWith(DISCORD_REMOTE_BUTTON_PREFIX)) return null;
+  const parts = text.split(':');
+  const action = parts[1] || '';
+  if (!DISCORD_REMOTE_ACTIONS.has(action)) return null;
+  if (parts[2] === 'all') return { action, slot: null };
+  const n = Number(parts[2]);
+  if (!Number.isInteger(n) || n < 1 || n > 3) return null;
+  return { action, slot: n - 1 };
+}
+
+function discordRemoteComponents(slotIndex) {
+  const rows = [];
+  const allRow = {
+    type: 1,
+    components: [
+      { type: 2, style: 3, label: '▶ เริ่มทุกจอ', custom_id: discordRemoteButtonId('start', null) },
+      { type: 2, style: 2, label: '📺 สถานะทุกจอ', custom_id: discordRemoteButtonId('status', null) },
+      { type: 2, style: 4, label: '■ หยุดทุกจอ', custom_id: discordRemoteButtonId('stop', null) }
+    ]
+  };
+  if (Number.isInteger(slotIndex) && slotIndex >= 0 && slotIndex <= 2) {
+    const n = slotIndex + 1;
+    rows.push({
+      type: 1,
+      components: [
+        { type: 2, style: 3, label: `▶ เริ่มจอ ${n}`, custom_id: discordRemoteButtonId('start', slotIndex) },
+        { type: 2, style: 2, label: `📺 สถานะจอ ${n}`, custom_id: discordRemoteButtonId('status', slotIndex) },
+        { type: 2, style: 4, label: `■ หยุดจอ ${n}`, custom_id: discordRemoteButtonId('stop', slotIndex) }
+      ]
+    });
+  }
+  rows.push(allRow);
+  return rows;
+}
+
+function discordOwnerId() {
+  return String(loadNotifyConfig().userId || '').trim();
+}
+
+function isDiscordOwner(authorId) {
+  const owner = discordOwnerId();
+  return Boolean(owner && authorId && String(authorId) === owner);
+}
+
+function parseDiscordRemoteCommand(content) {
+  const text = String(content || '').trim().toLowerCase();
+  if (!text) return null;
+  if (text === 'help' || text === '/help') return { action: 'help' };
+  const parts = text.replace(/^\//, '').split(/\s+/).filter(Boolean);
+  const action = parts[0];
+  if (!DISCORD_REMOTE_ACTIONS.has(action)) return null;
+  let slot = null;
+  if (parts.length > 1) {
+    const n = Number(parts[1]);
+    if (!Number.isInteger(n) || n < 1 || n > 3) return { action, invalidSlot: true };
+    slot = n - 1;
+  }
+  return { action, slot };
+}
+
+function discordRemoteResultLine(slot, action, result) {
+  const head = `🖥️ **จอ ${slot.index + 1}**`;
+  if (!result || typeof result !== 'object') return `${head} — ไม่ตอบกลับ\n> MR.Camp ไม่ได้เปิดอยู่ในจอนี้`;
+  if (action === 'status') {
+    if (!result.ok) return `${head} — อ่านสถานะไม่ได้\n> ${result.message || ''}`;
+      const stateIcon = result.running ? '🟢 กำลังทำงาน' : '⚪ หยุดอยู่';
+    const auto = result.auto === null || result.auto === undefined ? '' : result.auto ? ' · AUTO เปิด' : ' · AUTO ปิด';
+    const zone = result.zone ? `\n> 📍 ${result.zone}` : '';
+    const mapSel = result.mapSelected && result.mapSelected !== result.zone ? `\n> 🎯 แมพที่เลือก: ${result.mapSelected}` : '';
+    const wt = result.weightPct === null || result.weightPct === undefined ? '' : `\n> 🎒 น้ำหนัก ${result.weightPct}%`;
+    const statusText = result.statusText ? `\n> 💬 ${result.statusText}` : '';
+    return `${head} — ${stateIcon}${auto}${zone}${mapSel}${wt}${statusText}`;
+  }
+  return `${head} — ${result.message || (result.ok ? 'รับคำสั่งแล้ว' : 'ทำไม่ได้')}`;
+}
+
+function formatDiscordRemoteReply(action, lines) {
+  const titles = {
+    start: '**▶ เริ่ม MR.Camp**',
+    stop: '**■ หยุด MR.Camp**',
+    status: '**📺 สถานะ MR.Camp**',
+    help: '**🎛️ NightCamp Dual**',
+    error: '**⚠️ NightCamp Dual**'
+  };
+  const head = titles[action] || titles.error;
+  return [head, '──────────────────', ...lines].join('\n');
+}
+
+/* ข้อความสั่งงานล่าสุดใน DM: เก็บ ID ไว้ลบข้อความเก่าทิ้ง เหลือข้อความเดียวที่กดปุ่มได้ */
+let discordRemoteLastMessage = null;
+let discordRemoteCleanupChain = Promise.resolve();
+let discordLegacySweepDone = false;
+let discordLegacySweeping = false;
+let discordLegacySwept = false;
+
+// ข้อความสั่งงานของบอทเองเท่านั้น: มีปุ่ม ncremote หัวข้อ NightCamp หรือรูปแบบข้อความสั่งงาน
+// ข้อความสั่งงานรุ่นแรกไม่มีปุ่มและไม่มีคำว่า NightCamp เลยต้องจับหัวข้อเริ่ม/หยุด/สถานะ เส้นคั่น และประโยคปุ่มด้านล่างด้วย
+// ข้อความอื่นของบอทและข้อความผู้ใช้ไม่ลบ
+function isDiscordRemoteCommandMessage(message) {
+  if (!message || !message.author || message.author.bot !== true) return false;
+  const content = String(message.content || '');
+  if (/NightCamp Dual/.test(content)) return true;
+  if (content.includes('──────────────────')) return true;
+  if (/\*\*(▶ เริ่ม MR\.Camp|■ หยุด MR\.Camp|📺 สถานะ MR\.Camp)/.test(content)) return true;
+  if (content.includes('กดปุ่มด้านล่างสั่ง')) return true;
+  if (/MR\.Camp หยุด:/.test(content) || /— AUTO:/.test(content)) return true;
+  if (content.includes('🖥️ **จอ')) return true;
+  const raw = JSON.stringify(message.components || []);
+  return raw.includes('ncremote:');
+}
+
+function discordRemoteStatePath() {
+  return path.join(app.getPath('userData'), 'discord-remote-state.json');
+}
+
+function loadDiscordRemoteState() {
+  try {
+    const raw = JSON.parse(fs.readFileSync(discordRemoteStatePath(), 'utf8'));
+    if (raw && raw.legacySwept === true) discordLegacySwept = true;
+    if (raw && typeof raw.channelId === 'string' && typeof raw.messageId === 'string') {
+      discordRemoteLastMessage = { channelId: raw.channelId, messageId: raw.messageId };
+    }
+  } catch { /* ยังไม่เคยสั่งงาน */ }
+}
+
+function saveDiscordRemoteState() {
+  if (!discordRemoteLastMessage) return;
+  // เก็บ legacySwept ไว้ด้วย กันรอบบันทึก ID ข้อความใหม่ทับธงกวาดข้อความเก่าทิ้ง
+  const next = { ...discordRemoteLastMessage, ...(discordLegacySwept ? { legacySwept: true } : {}) };
+  try { writeJsonAtomic(discordRemoteStatePath(), next); } catch { /* ignore */ }
+}
+
+async function discordBotDeleteMessage(channelId, messageId) {
+  const token = notifyTokenValue();
+  if (!token || !channelId || !messageId) return false;
+  // Discord จำกัดจังหวะลบ (429) ตอนไล่ลบหลายข้อความ: รอตาม retry_after แล้วลองใหม่ ไม่ใช่ทิ้งทันที
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    try {
+      const response = await fetch(`https://discord.com/api/v10/channels/${channelId}/messages/${messageId}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bot ${token}` }
+      });
+      if (response.ok) return true;
+      if (response.status === 429 && attempt < 3) {
+        let retryAfter = 1;
+        try { const data = await response.json(); retryAfter = Number(data.retry_after) || 1; } catch { /* ignore */ }
+        const waitMs = Math.min(Math.max(retryAfter * 1000, 300), 15000);
+        await new Promise((resolve) => setTimeout(resolve, waitMs));
+        continue;
+      }
+      appendLog('session.log', `discord delete old command message failed: ${response.status}`);
+      return false;
+    } catch (error) {
+      if (attempt < 3) {
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        continue;
+      }
+      appendLog('session.log', `discord delete old command message failed: ${error.message}`);
+      return false;
+    }
+  }
+  return false;
+}
+
+// ลบข้อความสั่งงานก่อนหน้า: ต้องเรียกก่อนบันทึก ID ข้อความใหม่ทับ
+// (เดิมบันทึกทับก่อน ตัวลบเลยเห็น ID เก่า = ID ใหม่ และไม่ลบอะไรเลย)
+function discordRemoteCleanupPrevious(channelId, keepMessageId) {
+  const previous = discordRemoteLastMessage;
+  if (!previous || previous.channelId !== channelId || previous.messageId === keepMessageId) return Promise.resolve();
+  const stale = { ...previous };
+  discordRemoteCleanupChain = discordRemoteCleanupChain.then(() => discordBotDeleteMessage(stale.channelId, stale.messageId)).catch(() => {});
+  return discordRemoteCleanupChain;
+}
+
+function discordRemoteRemember(channelId, messageId) {
+  if (!channelId || !messageId) return;
+  discordRemoteLastMessage = { channelId: String(channelId), messageId: String(messageId) };
+  saveDiscordRemoteState();
+}
+
+// ลบข้อความสั่งงานค้างจากก่อนแก้: ดึงประวัติ DM (สูงสุด 4 หน้า x 100) แล้วลบเฉพาะข้อความสั่งงานของบอทเอง
+// เรียกครั้งเดียวต่อรอบเปิดโปรแกรม และหลังลบเสร็จค่อยจำ ID เลิกทำ flag ใน state file
+async function discordSweepLegacyCommandMessages() {
+  if (discordLegacySweepDone || discordLegacySweeping) return;
+  discordLegacySweeping = true;
+  try {
+    const config = loadNotifyConfig();
+    const token = notifyTokenValue(config);
+    if (!token || !config.userId) return;
+    let state = {};
+    try { state = JSON.parse(fs.readFileSync(discordRemoteStatePath(), 'utf8')); } catch { /* ยังไม่มีไฟล์ */ }
+    if (state && state.legacySwept === true && discordLegacySwept) return;
+    const channelResponse = await fetch('https://discord.com/api/v10/users/@me/channels', {
+      method: 'POST',
+      headers: { Authorization: `Bot ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ recipient_id: config.userId })
+    });
+    if (!channelResponse.ok) return;
+    const channel = await channelResponse.json();
+    if (!channel || !channel.id) return;
+    let deleted = 0;
+    let before = null;
+    let pages = 0;
+    for (; pages < 4; pages += 1) {
+      const query = before ? `?limit=100&before=${encodeURIComponent(before)}` : '?limit=100';
+      const response = await fetch(`https://discord.com/api/v10/channels/${channel.id}/messages${query}`, {
+        headers: { Authorization: `Bot ${token}` }
+      });
+      if (!response.ok) break;
+      const batch = await response.json();
+      if (!Array.isArray(batch) || !batch.length) break;
+      for (const message of batch) {
+        if (!isDiscordRemoteCommandMessage(message)) continue;
+        if (discordRemoteLastMessage && discordRemoteLastMessage.channelId === String(channel.id) && discordRemoteLastMessage.messageId === String(message.id)) continue;
+        if ((await discordBotDeleteMessage(String(channel.id), String(message.id)))) deleted += 1;
+      }
+      before = batch[batch.length - 1].id;
+      if (batch.length < 100) break;
+    }
+    appendLog('session.log', `discord legacy command sweep: deleted=${deleted} pages=${pages + 1}`);
+    discordLegacySwept = true;
+    try {
+      const next = { ...(discordRemoteLastMessage || {}), legacySwept: true };
+      writeJsonAtomic(discordRemoteStatePath(), next);
+    } catch { /* ignore */ }
+  } catch (error) {
+    appendLog('session.log', `discord legacy command sweep failed: ${error.message}`);
+  } finally {
+    discordLegacySweepDone = true;
+    discordLegacySweeping = false;
+  }
+}
+
+async function discordBotSendDmMessage(channelId, body) {
+  const token = notifyTokenValue();
+  if (!token || !channelId) return null;
+  const response = await fetch(`https://discord.com/api/v10/channels/${channelId}/messages`, {
+    method: 'POST',
+    headers: { Authorization: `Bot ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+  if (!response.ok) throw new Error(`discord send ${response.status}`);
+  const message = await response.json();
+  if (message && message.id) {
+    // ลบข้อความเก่าก่อน แล้วค่อยจำ ID ใหม่ กันตัวลบอ่าน ID เก่าเป็น ID ใหม่
+    discordRemoteCleanupPrevious(String(channelId), String(message.id));
+    discordRemoteRemember(String(channelId), String(message.id));
+  }
+  return message;
+}
+
+async function fillDiscordSlotFromMain(slot, action, result) {
+  if (action !== 'status' || !result || !result.ok) return result;
+  const filled = { ...result };
+  if (!filled.zone) {
+    try {
+      const tabs = (typeof telemetryHost.tabsSnapshot === 'function') ? telemetryHost.tabsSnapshot() : [];
+      // tabId คือเลขจอโดยตรง และ tabsSnapshot ให้ mapName (ไม่มี map.name)
+      const tab = tabs.find((t) => t.tabId === slot.index);
+      if (tab?.mapName) filled.zone = tab.mapName;
+    } catch { /* ignore */ }
+  }
+  // helperRunning แปลแค่ว่า MR.Camp กำลังทำงาน ไม่ใช่สถานะ AUTO ของเกม
+  // ไม่เติม AUTO จากตรงนี้: ถ้าอ่าน AUTO ของเกมไม่ได้ ให้โชว์ว่างไว้ตามจริง
+  return filled;
+}
+
+async function runDiscordRemoteOnSlot(slot, action) {
+  if (!slot || !slot.wc || slot.wc.isDestroyed() || slot.sleeping) return null;
+  if (!slot.helperEnabled) return null;
+  const requestId = randomUUID();
+  const payload = JSON.stringify({ source: 'discord', requestId, action });
+  const result = await new Promise((resolve) => {
+    const timer = setTimeout(() => { discordRemotePending.delete(requestId); resolve(null); }, 8000);
+    discordRemotePending.set(requestId, { slotIndex: slot.index, resolve, timer });
+    const dispatch = `try { document.dispatchEvent(new CustomEvent('nightcamp-helper:remote-command', { detail: ${JSON.stringify(payload)} })); } catch (e) {}`;
+    Promise.resolve(slot.wc.executeJavaScript(dispatch, true)).catch(() => {
+      clearTimeout(timer);
+      discordRemotePending.delete(requestId);
+      resolve(null);
+    });
+  });
+  return fillDiscordSlotFromMain(slot, action, result);
+}
+
+async function handleDiscordRemoteCommand(action, onlySlot) {
+  const targets = slots.filter((slot) => slot && slot.wc && !slot.wc.isDestroyed() && !slot.sleeping && slot.helperEnabled);
+  const picked = onlySlot === null || onlySlot === undefined ? targets : targets.filter((slot) => slot.index === onlySlot);
+  if (!picked.length) {
+    const lines = [onlySlot === null || onlySlot === undefined
+      ? 'ตอนนี้ไม่มีจอที่เปิด MR.Camp ไว้ — เปิด MR.Camp ในโปรแกรมก่อน แล้วพิมพ์คำสั่งอีกครั้ง'
+      : `จอ #${onlySlot + 1} ไม่ได้เปิด MR.Camp ไว้ หรือจอนั้นหลับอยู่`];
+    return formatDiscordRemoteReply(action, lines);
+  }
+  const results = await Promise.all(picked.map((slot) => runDiscordRemoteOnSlot(slot, action)));
+  const lines = picked.map((slot, i) => discordRemoteResultLine(slot, action, results[i]));
+  return formatDiscordRemoteReply(action, lines);
+}
+
+function answerDiscordDmHelp(channelId) {
+  const token = notifyTokenValue();
+  if (!token || !channelId) return;
+  discordBotSendDmMessage(channelId, { content: discordDmHelpText().slice(0, 1900), components: discordRemoteComponents(null) })
+    .catch((error) => appendLog('session.log', `discord dm help failed: ${error.message}`));
+}
+
+async function answerDiscordButton(interaction) {
+  const customId = interaction.data?.custom_id;
+  const parsed = parseDiscordRemoteButton(customId);
+  const user = interaction.user || {};
+  // Discord บังคับตอบรับภายใน 3 วินาที: ส่ง defer ทันทีแบบไม่รอ แล้วค่อยทำงานต่อเบื้องหลัง
+  fetch(`https://discord.com/api/v10/interactions/${interaction.id}/${interaction.token}/callback`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ type: 6 })
+  }).catch((error) => appendLog('session.log', `discord button defer failed: ${error.message}`));
+  const token = notifyTokenValue();
+  const channelId = interaction.channel_id || interaction.channel?.id;
+  if (!token || !channelId) return;
+  let text;
+  if (!parsed) {
+    text = 'ปุ่มนี้ใช้ไม่ได้แล้ว — กดปุ่มจากข้อความล่าสุดของบอท หรือพิมพ์ status ใน DM นี้';
+  } else if (!isDiscordOwner(user.id)) {
+    text = '⛔ ปุ่มสั่งงานนี้ใช้ได้เฉพาะเจ้าของแอป (User ID ที่บันทึกไว้ใน NightCamp Dual) เท่านั้น';
+  } else {
+    appendLog('session.log', `discord button remote from owner: ${parsed.action}${parsed.slot !== null && parsed.slot !== undefined ? ' slot' + (parsed.slot + 1) : ' all'}`);
+    text = await handleDiscordRemoteCommand(parsed.action, parsed.slot ?? null);
+  }
+  try {
+    await discordBotSendDmMessage(channelId, { content: String(text).slice(0, 1900), components: discordRemoteComponents(parsed?.slot ?? null) });
+  } catch (error) {
+    appendLog('session.log', `discord button reply failed: ${error.message}`);
+  }
+}
+
+async function answerDiscordDm(channelId, content) {
+  const token = notifyTokenValue();
+  if (!token || !channelId) return;
+  const parsed = parseDiscordRemoteCommand(content);
+  let text;
+  if (!parsed || parsed.action === 'help') text = discordDmHelpText();
+  else if (parsed.invalidSlot) text = formatDiscordRemoteReply(parsed.action, ['เลขจอต้องเป็น **1-3** เช่น `start 1`']);
+  else text = await handleDiscordRemoteCommand(parsed.action, parsed.slot ?? null);
+  try {
+    await discordBotSendDmMessage(channelId, { content: String(text).slice(0, 1900), components: discordRemoteComponents(parsed?.slot ?? null) });
+  } catch (error) {
+    appendLog('session.log', `discord dm reply failed: ${error.message}`);
+  }
+}
+
+function handleDiscordDmMessage(data) {
+  const author = data.author || {};
+  if (author.bot) return;
+  if (Number(data.channel_type) !== 1) return; // รับเฉพาะ DM ส่วนตัว ไม่รับในแชแนลเซิร์ฟเวอร์
+  if (!isDiscordOwner(author.id)) return;
+  const parsed = parseDiscordRemoteCommand(data.content);
+  if (!parsed) return;
+  appendLog('session.log', `discord dm command from owner: ${parsed.action}${parsed.slot !== null && parsed.slot !== undefined ? ' slot' + (parsed.slot + 1) : ''}`);
+  if (parsed.action === 'help') answerDiscordDmHelp(data.channel_id);
+  else answerDiscordDm(data.channel_id, data.content);
 }
 
 function setGatewayOnline(value) {
@@ -1105,7 +1555,7 @@ function startDiscordGateway() {
         op: 2,
         d: {
           token,
-          intents: 0,
+          intents: 4608, // GUILD_MESSAGES (512) + DIRECT_MESSAGES (4096) = รับข้อความพิมพ์ใน DM ได้
           properties: { os: process.platform, browser: 'NightCamp Dual', device: 'NightCamp Dual' },
           presence: { status: 'online', since: null, afk: false, activities: [{ name: `/disid · /help · v${app.getVersion()}`.slice(0, 128), type: 2 }] }
         }
@@ -1117,11 +1567,18 @@ function startDiscordGateway() {
       gatewayApplicationId = (data.application && data.application.id) || gatewayApplicationId;
       if (gatewayApplicationId) discordRichPresence.connect(gatewayApplicationId);
       syncDiscordCommands();
+      // ล้างข้อความสั่งงานค้างจากก่อนแก้ครั้งแรกที่ Gateway พร้อม
+      void discordSweepLegacyCommandMessages();
       return;
     }
 
     if (payload.op === 0 && payload.t === 'INTERACTION_CREATE') {
-      if (data && data.type === 2) answerDiscordInteraction(data);
+      if (data && data.type === 3) answerDiscordButton(data);
+      else if (data && data.type === 2) answerDiscordInteraction(data);
+      return;
+    }
+    if (payload.op === 0 && payload.t === 'MESSAGE_CREATE') {
+      handleDiscordDmMessage(data);
       return;
     }
     if (payload.op === 7 || payload.op === 9) {
@@ -1385,7 +1842,9 @@ async function runOnlineOcr(pngBuffer, options = {}) {
 
 // Discord ไม่มี API ให้ส่ง DM ด้วย webhook: ต้องใช้บอทของตัวเอง (Bot Token)
 // แล้วเปิด DM channel กับ User ID ของเจ้าของก่อนส่งข้อความ
-async function sendDiscordDM(content) {
+// ใส่ components ได้: ปุ่มกดสั่งงานจาก DM (discordRemoteComponents)
+async function sendDiscordDM(content, options) {
+  const slotIndex = options && Number.isInteger(options.slotIndex) ? options.slotIndex : null;
   const config = loadNotifyConfig();
   const token = notifyTokenValue(config);
   if (!token || !config.userId) return { ok: false, message: 'ยังไม่ได้ใส่ Bot Token หรือ User ID' };
@@ -1408,10 +1867,12 @@ async function sendDiscordDM(content) {
       return { ok: false, message: `Discord ปฏิเสธการเปิด DM (${channelResponse.status})` };
     }
     const channel = await channelResponse.json();
+    const messageBody = { content: String(content).slice(0, 1900) };
+    if (!options || options.buttons !== false) messageBody.components = discordRemoteComponents(slotIndex);
     const messageResponse = await fetch(`https://discord.com/api/v10/channels/${channel.id}/messages`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ content: String(content).slice(0, 1900) })
+      body: JSON.stringify(messageBody)
     });
     if (messageResponse.status === 429) {
       let retryAfter = 1;
@@ -1421,6 +1882,14 @@ async function sendDiscordDM(content) {
     if (!messageResponse.ok) {
       return { ok: false, message: `ส่ง DM ไม่สำเร็จ (${messageResponse.status})` };
     }
+    // ข้อความสั่งงานล่าสุด: ลบข้อความก่อนหน้าทิ้ง เหลืออันเดียวที่กดปุ่มได้
+    try {
+      const sent = await messageResponse.json();
+      if (sent && sent.id) {
+        discordRemoteCleanupPrevious(String(channel.id), String(sent.id));
+        discordRemoteRemember(String(channel.id), String(sent.id));
+      }
+    } catch { /* ส่งสำเร็จแล้ว อ่าน id ไม่ได้ก็ไม่เป็นไร */ }
     return { ok: true, message: 'ส่ง DM แล้ว' };
   } catch {
     return { ok: false, message: 'เชื่อมต่อ Discord ไม่ได้' };
@@ -1458,7 +1927,8 @@ function maybeNotifyHelperStop(slot, data) {
   }
   const at = data.at ? new Date(data.at).toLocaleTimeString('th-TH', { hour12: false }) : '';
   lines.push(`เวลา: ${at || new Date(now).toLocaleTimeString('th-TH', { hour12: false })}`);
-  sendDiscordDM(lines.join('\n')).then((result) => {
+  lines.push(discordRemoteHint(slot.index));
+  sendDiscordDM(lines.join('\n'), { slotIndex: slot.index }).then((result) => {
     appendLog('slots.log', `slot${slot.index + 1} MR.Camp stop notify: ${result.message}`);
     if (!result.ok) notifyOnce('discord-dm', 'แจ้งเตือน Discord ไม่สำเร็จ', result.message);
   });
@@ -1482,10 +1952,34 @@ function maybeNotifyPowerSave(slot, data) {
     : 'OCR ในเครื่อง';
   const readAt = data.at ? new Date(data.at).toLocaleTimeString('th-TH', { hour12: false }) : '';
   lines.push(`อ่านสถานะ: ${engineLabel}${readAt ? ` · ${readAt}` : ''}`);
-  sendDiscordDM(lines.join('\n')).then((result) => {
+  lines.push(discordRemoteHint(slot.index));
+  sendDiscordDM(lines.join('\n'), { slotIndex: slot.index }).then((result) => {
     appendLog('slots.log', `slot${slot.index + 1} discord notify: ${result.message}`);
     if (!result.ok) notifyOnce('discord-dm', 'แจ้งเตือน Discord ไม่สำเร็จ', result.message);
   });
+}
+
+// ลบไฟล์ภาพเก่าของจอนั้นทิ้ง เก็บเฉพาะใหม่สุด SNAPSHOT_KEEP_PER_SLOT ไฟล์
+// ชื่อไฟล์ขึ้นต้นด้วย slotN-เวลา เรียงตามเวลาได้ตรง ๆ ไม่ต้องอ่านแก้เวลาไฟล์
+function pruneSnapshots(slotNumber) {
+  try {
+    const prefix = `slot${slotNumber}-`;
+    const files = fs.readdirSync(SNAPSHOT_DIRECTORY)
+      .filter(name => name.startsWith(prefix) && name.endsWith('.png'))
+      .sort();
+    const extra = files.length - SNAPSHOT_KEEP_PER_SLOT;
+    if (extra <= 0) return 0;
+    let removed = 0;
+    for (const name of files.slice(0, extra)) {
+      try {
+        fs.unlinkSync(path.join(SNAPSHOT_DIRECTORY, name));
+        removed += 1;
+      } catch { /* ไฟล์หายไปแล้ว ไม่ต้องทำอะไร */ }
+    }
+    return removed;
+  } catch {
+    return 0;
+  }
 }
 
 function wireSlotEvents(slot) {
@@ -1501,6 +1995,17 @@ function wireSlotEvents(slot) {
 
   wc.on('console-message', (event) => {
     const message = event && event.message;
+    if (typeof message === 'string' && message.startsWith('__NIGHTCAMP_HELPER_REMOTE_RESULT__')) {
+      let data = null;
+      try { data = JSON.parse(message.slice('__NIGHTCAMP_HELPER_REMOTE_RESULT__'.length)); } catch { /* ignore */ }
+      const pending = data && discordRemotePending.get(data.requestId);
+      if (pending && pending.slotIndex === slot.index) {
+        discordRemotePending.delete(data.requestId);
+        clearTimeout(pending.timer);
+        pending.resolve(data);
+      }
+      return;
+    }
     if (typeof message === 'string' && message.startsWith('__NIGHTCAMP_HELPER_STATUS__')) {
       let data = null;
       try { data = JSON.parse(message.slice('__NIGHTCAMP_HELPER_STATUS__'.length)); } catch { /* ignore */ }
@@ -1524,13 +2029,61 @@ function wireSlotEvents(slot) {
         broadcastSlots();
         return;
       }
-      sendDiscordDM(`🔔 ทดสอบจาก MR.Camp จอ #${slot.index + 1} — การแจ้งเตือนใช้งานได้`)
+      sendDiscordDM(`🔔 ทดสอบจาก MR.Camp จอ #${slot.index + 1} — การแจ้งเตือนใช้งานได้\n\n${discordRemoteHint(slot.index)}`, { slotIndex: slot.index })
         .then((result) => {
           appendLog('slots.log', `slot${slot.index + 1} MR.Camp discord test: ${result.message}`);
           pushHelperHistory(slot, 'ทดสอบ Discord: ' + result.message);
           sendToMain('toast:inline', 'ทดสอบ Discord: ' + result.message);
           broadcastSlots();
         });
+      return;
+    }
+    // บันทึกทดสอบจาก MR.Camp: ลง slots.log ถาวร รวมสิ่งที่ติ๊กไว้ตอนกดปุ่ม
+    if (typeof message === 'string' && message.startsWith('__NIGHTCAMP_HELPER_TEST_')) {
+      try {
+        const payload = message.slice(message.indexOf('{'));
+        const data = JSON.parse(payload);
+        const tickText = data.ticks
+          ? (Array.isArray(data.ticks) ? data.ticks.join(' · ') : JSON.stringify(data.ticks))
+          : '';
+        const parts = [
+          `slot${slot.index + 1}`,
+          message.startsWith('__NIGHTCAMP_HELPER_TEST_START__') ? 'test start' :
+            message.startsWith('__NIGHTCAMP_HELPER_TEST_DONE__') ? 'test done' : 'test error',
+          data.action || '',
+          tickText ? `ticks=[${tickText}]` : '',
+          data.ticks && !Array.isArray(data.ticks) ? '' : (data.sellAt ? `sellAt=${data.sellAt}` : ''),
+          data.result ? `result=${data.result}` : '',
+          data.error ? `error=${data.error}` : '',
+        ].filter(Boolean);
+        appendLog('slots.log', parts.join(' '));
+      } catch { /* ignore */ }
+      return;
+    }
+    if (typeof message === 'string' && message.startsWith('__NIGHTCAMP_HELPER_SNAPSHOT__')) {
+      // ถ่ายจอเฉพาะเครื่องนี้ตอนรันทดสอบ (npm start) เท่านั้น
+      // ตัวติดตั้งที่ปล่อยจริง (packaged) ไม่ถ่ายและไม่สร้างไฟล์ภาพเด็ดขาด
+      if (app.isPackaged) return;
+      let snap = null;
+      try { snap = JSON.parse(message.slice('__NIGHTCAMP_HELPER_SNAPSHOT__'.length)); } catch { /* ignore */ }
+      if (snap && !wc.isDestroyed()) {
+        const stamp = new Date(snap.at || Date.now());
+        const pad = n => String(n).padStart(2, '0');
+        const timePart = `${stamp.getFullYear()}${pad(stamp.getMonth() + 1)}${pad(stamp.getDate())}-${pad(stamp.getHours())}${pad(stamp.getMinutes())}${pad(stamp.getSeconds())}`;
+        const reasonSafe = String(snap.reason || 'manual').replace(/[^a-z0-9_-]/gi, '-').slice(0, 40) || 'manual';
+        const fileName = `slot${slot.index + 1}-${timePart}-${reasonSafe}.png`;
+        // ใช้ตัวจับภาพเดียวกับ Night Mode: จอซ่อนอยู่ (setVisible false) ก็ได้ภาพจริง
+        // ไม่ใช่ภาพว่าง/ภาพค้างจาก capturePage ตรง ๆ
+        captureSlotImage(slot).then(image => {
+          if (!image || isBlankImage(image)) throw new Error('จับภาพจอไม่ได้หรือภาพว่าง');
+          fs.mkdirSync(SNAPSHOT_DIRECTORY, { recursive: true });
+          fs.writeFileSync(path.join(SNAPSHOT_DIRECTORY, fileName), image.toPNG());
+          const pruned = pruneSnapshots(slot.index + 1);
+          appendLog('slots.log', `slot${slot.index + 1} snapshot ${fileName} reason=${reasonSafe} status=${snap.status || ''} mode=${snap.mode || ''} map=${snap.map || ''} windows=[${(snap.windows || []).join(',')}] weight=${snap.weight ?? ''} auto=${snap.auto ?? ''} detail=${snap.detail || ''}${pruned ? ` pruned=${pruned}` : ''}`);
+        }).catch(error => {
+          appendLog('slots.log', `slot${slot.index + 1} snapshot failed reason=${reasonSafe}: ${error && error.message}`);
+        });
+      }
       return;
     }
     if (typeof message === 'string' && message.startsWith('__NIGHTCAMP_HELPER_EVENT__')) {
@@ -5265,7 +5818,9 @@ function registerIpc() {
         try { discordRichPresence.stop(); } catch { /* ignore */ }
       }
     }
-    // บอทไม่ต้องออนไลน์ — การส่ง DM ใช้ REST และไม่กินแรมจาก gateway
+    // เปิด Gateway ให้บอทรับคำสั่งจาก DM (พิมพ์คำสั่ง + ปุ่ม) และคำสั่ง slash ได้
+    // ถ้า Gateway ยังไม่ทำงาน จะเริ่มให้เดี๋ยวนี้ ไม่ต้องเปิดโปรแกรมใหม่
+    if (notifyTokenValue() && !gatewaySocket) startDiscordGateway();
     return saved;
   });
   ipcMain.handle('notify:test', async () => {
@@ -5293,6 +5848,10 @@ function registerIpc() {
   });
   // Rich Presence: อัปเดตสถานะทุก 10s (throttle 15s ภายใน) เพื่อให้แมพ/hero เปลี่ยนแล้วตามทัน
   setInterval(() => { try { if (loadNotifyConfig().richPresence === false) { discordRichPresence.stop(); return; } updateDiscordPresence(); } catch { /* ignore */ } }, 10000);
+  // Discord Gateway: เปิดรับคำสั่ง DM (พิมพ์คำสั่ง + ปุ่ม + slash) ตั้งแต่เปิดโปรแกรม
+  // ถ้า token ไม่มีหรือต่อไม่ติด จะเงียบและลองใหม่เองตอน Gateway ปิด
+  loadDiscordRemoteState();
+  if (notifyTokenValue()) startDiscordGateway();
   // --- Discord Rich Presence: แสดง Hero/Map ใน Discord status (MarshmallowCamp) ---
   // ดึง application id จาก bot token (ถ้ามี) แล้ว connect presence
   setTimeout(async () => {
@@ -5375,7 +5934,7 @@ function registerIpc() {
         try { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.flashFrame(true); } catch { /* ignore */ }
         notifyUser(alertTitle, alertBody);
       }
-      if (msg.discord) sendDiscordDM(`**${alertTitle}**\n${alertBody}`).catch(() => {});
+      if (msg.discord) sendDiscordDM(`**${alertTitle}**\n${alertBody}\n\n${discordRemoteHint()}`).catch(() => {});
       return;
     }
     if (msg && msg.cmd === 'bossAreaMaps') {

@@ -23,8 +23,12 @@ test('equipment deposit reuses the shared confirm flow after selecting its tab',
   assert.match(source, /const tab = findTab\(\);/);
 });
 
-test('equipment deposit runs after selling only when the bag is still heavy and the option is on', () => {
-  assert.match(source, /depositEquipToggle\.checked && weight\(\) >= sellAt[\s\S]{0,120}depositEquipment\(signal, runStep, onTravelPoll\)/);
+test('equipment deposit runs after selling on every camp trip when the option is on (no weight gate)', () => {
+  const clearAt = source.indexOf('const clearHeavyBag = async () =>');
+  assert.ok(clearAt >= 0, 'expected shared clearHeavyBag');
+  const clearSrc = source.slice(clearAt, clearAt + 1800);
+  assert.match(clearSrc, /if \(depositEquipToggle\.checked\) \{[\s\S]{0,160}depositEquipment\(signal, runStep, onTravelPoll\)/);
+  assert.doesNotMatch(clearSrc, /depositEquipToggle\.checked && \(weight/);
 });
 
 test('deposit waits until the weight settles before finishing (items land one by one)', () => {

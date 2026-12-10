@@ -158,7 +158,7 @@ function isGameUrl(rawUrl) {
  * - isolated world: ตัวบอททั้งหมด
  * คืนฟังก์ชันสำหรับถอด listener
  */
-function attach(contents, { enabled = () => true } = {}) {
+function attach(contents, { enabled = () => true, snapshotDisabled = false } = {}) {
   if (!contents || contents.isDestroyed?.() || attachedContents.has(contents)) {
     return { run: () => {}, detach: () => {} };
   }
@@ -178,7 +178,10 @@ function attach(contents, { enabled = () => true } = {}) {
     }
     contents.executeJavaScript(mainScript, true)
       .catch(error => console.error('[helper] main world:', error));
-    contents.executeJavaScriptInIsolatedWorld(WORLD_ID, [{ code: isolatedScript }])
+    // ธงปิดถ่ายจอต้องอยู่ในสคริปต์ isolated ชุดเดียวกันกับ farm.js และตั้งก่อน mount เสมอ
+    // (ตัวปล่อยจริง: ธง=true ตั้งแต่ก่อนแผงวาด ปุ่มถ่ายจอจึงไม่โผล่ให้เห็นเลย)
+    const snapshotFlag = snapshotDisabled ? 'globalThis.__NIGHTCAMP_SNAPSHOT_DISABLED__ = true;' : '';
+    contents.executeJavaScriptInIsolatedWorld(WORLD_ID, [{ code: snapshotFlag + isolatedScript }])
       .catch(error => console.error('[helper] isolated world:', error));
   };
 

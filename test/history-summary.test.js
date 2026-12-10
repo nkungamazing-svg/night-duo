@@ -38,7 +38,7 @@ test('7-day summary table fits the dialog without clipped headers (photo regress
   assert.match(source, /\.farm-summary-table th:nth-child\(4\)/);
   assert.match(source, /ไม่มีข้อมูล/);
   assert.doesNotMatch(source, /empty\.textContent = '—'/);
-  assert.match(source, /ฝากอุปกรณ์ไม่ได้สวมเมื่อน้ำหนักเกิน/);
+  assert.match(source, /ฝากอุปกรณ์ไม่ได้สวมทุกครั้งที่กลับค่าย/);
 });
 
 test('settings rows with selects stay on one line and fill the grid (settings photo)', () => {
