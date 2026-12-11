@@ -94,11 +94,15 @@
       } else if (request.action === 'boss') {
         // รายชื่อมอนที่มีชีวิตในแมพนี้ + ธงบอสแบบเดียวกับ telemetry/main-hook.js
         // บอสตัวจริงต้องไม่ใช่ระดับถึก/แชมป์ และต้องเป็นบอสตามธงเกมหรือมีธงชนิดบอส
-        // ต้องเชื่อมต่อออนไลน์และตัวละครไม่ตาย/ไม่วาร์ปอยู่ ไม่งั้นสแน็ปช็อตค้างอาจฟ้องบอสของแมพเดิม
+        // เงื่อนไขความสดใช้ธงที่ main-hook.js ใช้จริง: ออนไลน์เปิด + ตัวละครในสน็ปช็อตไม่ตาย/มี HP
+        // และ snap.mapId ตรง game.mapId ไม่งั้นสแน็ปช็อตค้างอาจฟ้องบอสของแมพเดิม
+        // ไม่ใช้ OnlineWorld.ready เพราะ main-hook.js ไม่ได้ใช้ธงนั้น ถ้าไม่มีจริงหนีบอสจะเงียบไปเลย
         const snap = nc?.OnlineWorld?.snap;
         response = null;
-        if (nc?.OnlineWorld?.ready && game?.world && !game.warping && !game.hold &&
-            game.player?.dead <= 0 && snap && snap.mapId === game.mapId && Array.isArray(snap.monsters)) {
+        if (nc?.Online?.enabled && (!nc.Online.status || nc.Online.status === 'online') &&
+            game?.world && !game.warping && !game.hold &&
+            game.player?.dead <= 0 && snap && snap.self && snap.self.dead <= 0 && snap.self.hp > 0 &&
+            snap.mapId === game.mapId && Array.isArray(snap.monsters)) {
           const found = [];
           for (const m of snap.monsters) {
             if (!m || m.dead > 0 || m.dummy) continue;

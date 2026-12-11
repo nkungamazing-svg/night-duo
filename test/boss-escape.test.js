@@ -58,10 +58,14 @@ test('while waiting at spare map, errors return to main farm loop instead of esc
   assert.match(farm, /if \(bossEscapeEnabled\(\) && autoOn\(\) && !bossEscapeState &&\s+performance\.now\(\) >= nextBossEscapeAt\)/);
 });
 
-test('boss check requires ready online snapshot of this map, not a stale snapshot', () => {
-  assert.match(spot, /OnlineWorld\?\.ready/);
+test('boss check requires fresh online snapshot of this map, not a stale snapshot', () => {
+  // ใช้ธงที่ telemetry/main-hook.js ใช้จริง (Online.enabled/status + snap.self) ไม่พึ่ง OnlineWorld.ready ซึ่ง main-hook.js ไม่ได้ใช้
+  assert.match(spot, /nc\?\.Online\?\.enabled/);
+  assert.match(spot, /Online\.status === 'online'/);
+  assert.match(spot, /snap\.self\.dead <= 0 && snap\.self\.hp > 0/);
   assert.match(spot, /snap\.mapId === game\.mapId/);
   assert.match(spot, /Array\.isArray\(snap\.monsters\)/);
+  assert.doesNotMatch(spot.slice(spot.indexOf("request.action === 'boss'")), /OnlineWorld\?\.ready/);
 });
 
 test('escape travel must confirm the spare map id before opening AUTO', () => {
