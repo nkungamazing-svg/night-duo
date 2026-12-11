@@ -116,6 +116,7 @@ function mountNightCampHelper() {
   let nextReportCloseAt = 0;
   let tryReportCross = false;
   let trackingFarm = false;
+  let farmSayCount = 0; // นับข้อความ say() ไว้ให้ watchdog ฝั่งขั้นงานรู้ว่ามีคืบหน้า
   let farmHistory = [];
   let farmLoot = [];
   let farmDaily = [];
@@ -581,8 +582,10 @@ function mountNightCampHelper() {
           <div class="cb-grid">
             <label class="cb-row cb-with-select grp-potion"><input type="checkbox" data-travel-heal> <span>ยาแดงระหว่างทาง</span> <select data-travel-heal-at>${travelHealAtOptions}</select></label>
             <label class="cb-row cb-with-select grp-potion"><input type="checkbox" data-low-warp> <span>วาร์ปเลือดน้อย</span> <select data-low-warp-at>${lowWarpAtOptions}</select></label>
+            <label class="cb-row" title="เจอบอสเกิดตอนฟาร์ม: หยุด AUTO แล้ววาร์ปไปแมพสำรองที่เลือกไว้ในแชนแนลเดิม ฟาร์มต่อที่นั่น บอสหมดเวลาแล้วกลับจุดเดิม ไม่จอดค่าย"><input type="checkbox" data-boss-escape> <span>หนีบอสไปแมพสำรอง</span></label>
             <label class="cb-row restock-toggle grp-potion"><input type="checkbox" data-restock> เติมยา</label>
             <span class="cb-filler" aria-hidden="true">เติมยาเมื่อยาหมดก่อนขาย</span>
+            <label class="cb-row" title="แมพสำรองตอนหนีบอส ต้องวาร์ปได้และไม่เป็นดัน เลือกจากแมพที่เหมาะกับเลเวล EXP ขึ้น เหมาะสมกับเวลา ใช้แมพเดียวกันทุกจอ (เก็บในไฟล์กลางของโปรแกรม)"><span>แมพสำรองหนีบอส</span> <select data-boss-escape-map></select></label>
           </div>
 
         <span class="section-title">💰 ขาย & ซ่อม</span>
@@ -851,6 +854,8 @@ function mountNightCampHelper() {
   const travelHealToggle = root.querySelector('[data-travel-heal]');
   const travelHealAtSelect = root.querySelector('[data-travel-heal-at]');
   const lowWarpToggle = root.querySelector('[data-low-warp]');
+  const bossEscapeToggle = root.querySelector('[data-boss-escape]');
+  const bossEscapeMapSelect = root.querySelector('[data-boss-escape-map]');
   const lowWarpAtSelect = root.querySelector('[data-low-warp-at]');
   const autoRestartToggle = root.querySelector('[data-auto-restart]');
   const restockToggle = root.querySelector('[data-restock]');
@@ -967,6 +972,13 @@ function mountNightCampHelper() {
   travelHealAtSelect.value = String(travelHealAt);
   lowWarpToggle.checked = lowWarpEnabled;
   lowWarpAtSelect.value = String(lowWarpAt);
+  const bossEscapeEnabled = preferences.bossEscape === true;
+  const bossEscapeMapName = typeof preferences.bossEscapeMap === 'string' ? preferences.bossEscapeMap : '';
+  bossEscapeToggle.checked = bossEscapeEnabled;
+  bossEscapeMapSelect.innerHTML = '<option value="">— ยังไม่เลือกแมพสำรอง —</option>' +
+    [...maps.values()].filter(entry => bossEscapeCandidate(entry))
+      .map(entry => `<option value="${entry.name}">${entry.name}</option>`).join('');
+  bossEscapeMapSelect.value = bossEscapeMapName;
   lowWarpAtSelect.disabled = !lowWarpEnabled;
   autoRestartToggle.checked = preferences.autoRestart === true;
   restockToggle.checked = restockEnabled;
@@ -994,6 +1006,7 @@ function mountNightCampHelper() {
         autoRepair: autoRepairToggle.checked,
         travelHeal: travelHealToggle.checked, autoRestart: autoRestartToggle.checked,
         sellAt, repairAt, travelHealAt, lowWarp: lowWarpEnabled, lowWarpAt,
+        bossEscape: bossEscapeToggle.checked, bossEscapeMap: bossEscapeMapSelect.value,
         hpPotion, spPotion, autoRest,
         restockEnabled, restockMethod, restockSettings, purchaseSettings, minimumPotionsBeforeSale,
         mode: modeSelect.value, miningMaterials: miningMaterials.value, ore: oreSelect.value,
@@ -1154,6 +1167,11 @@ function mountNightCampHelper() {
     saveSettings();
   });
   autoRestartToggle.addEventListener('change', saveSettings);
+  bossEscapeToggle.addEventListener('change', saveSettings);
+  bossEscapeMapSelect.addEventListener('change', () => {
+    writeBossEscapeMap(bossEscapeMapSelect.value);
+    saveSettings();
+  });
   function showRestockMethod() {
     const buying = restockMethodSelect.value === 'buy';
     if (brewSettingsSection) brewSettingsSection.hidden = buying;
@@ -1698,6 +1716,27 @@ function mountNightCampHelper() {
     return response;
   }
 
+  // บอสเกิดในแมพปัจจุบัน: อ่านจากสแน็ปช็อตเกมผ่าน farm-spot-page (action 'boss')
+  // คืน null = อ่านไม่ได้/ไม่มีบอส ต้องไม่หนี ไม่มีข้อมูลห้ามเดา
+  function liveBossHere() {
+    try {
+      const found = farmSpotGame('boss');
+      return Array.isArray(found) && found.length ? found[0] : null;
+    } catch { return null; }
+  }
+
+  // แมพสำรองที่ปลอดภัย: มี EXP เหมาะกับเลเวล (fit) และค่า EXP เป็นบวก ไม่ใช่ดัน
+  // ดันแยกด้วยโครง path: ดันมีชั้นย่อยที่ต้องเลือกต่อ ใช้เฉพาะแมพตื้นที่วาร์ปตรงได้
+  function bossEscapeCandidate(entry) {
+    if (!entry || !entry.path?.length || !entry.group) return false;
+    if (entry.name === 'Forest Camp' || /camp/i.test(entry.path.at(-1) || '')) return false;
+    if (entry.fit === 'hard' || entry.fit === 'easy') return false;
+    if (!(Number(entry.exp) > 0)) return false;
+    // ไม่ใช่ดัน: path ของดันลึกหลายชั้นและต้องเลือกชั้นย่อยต่อ ใช้เฉพาะแมพตื้นที่วาร์ปตรงได้
+    if (entry.path.length > 3) return false;
+    return true;
+  }
+
   function atSavedFarmSpot(spot, position = farmSpotGame('read', spot)) {
     return position?.map === spot.map && !position.walking && position.near;
   }
@@ -2053,6 +2092,219 @@ function mountNightCampHelper() {
   }
   setInterval(() => { try { tickFarmDaily(''); } catch {} }, 5000);
 
+  // Watchdog เต็ม: จับอาการนิ่งเงียบที่ไม่มีข้อความผิดพลาด (โปรแกรมเดิมกู้เฉพาะขั้นที่พังให้เห็น)
+  // ฝั่งฟาร์ม (AUTO เปิด ไม่มีหน้าต่างงาน): 90 วิ เตือน+ถ่ายภาพ · 180 วิ ปิด AUTO ให้เกมเปิดฟาร์มใหม่
+  //   · 300 วิ ยกเลิกทั้งรอบแล้วเริ่มรอบฟาร์มใหม่ผ่าน scheduleFarmRestart เดิม (จำกัด 3 ครั้ง/10 นาทีเท่าเดิม
+  //   ตันซ้ำกว่านั้นระบบเดิมจะหยุดรอคนตรวจเอง)
+  // ฝั่งขั้นงานอื่น (ขาย/ฝาก/คราฟ/เดินทาง/ระหว่างขั้น): ไม่มีความคืบหน้า 240 วิ เตือน · 300 วิ ยกเลิกทั้งรอบเริ่มใหม่
+  // ขั้นยืนนิ่งปกติไม่ฟ้องผิด: ขาย/ฝาก/คราฟ/ซ่อมมีหน้าต่างงานเปิดและ AUTO ปิดก่อนเข้า · เดินทางมีธงเดินหรือแผนที่เปิด
+  //   · นั่งพักยาหมดหยุดนับ · ขั้นจริงทุกขั้นมีเวลารอสูงสุด 180 วิ จึงตั้งเส้นเตือน/กู้ไว้เกินนั้น
+  // สัญญาณคืบหน้า: EXP% / เหรียญ / น้ำหนัก / ชื่อแมพ / ตำแหน่งขยับตั้งแต่ 80 หน่วย / ข้อความฆ่าหรือตาย / ข้อความ say() ใหม่ / ชุดหน้าต่างเปลี่ยน
+  const farmStuckWarnMs = 90000;
+  const farmStuckReopenMs = 180000;
+  const farmStuckRestartMs = 300000;
+  const farmStuckGraceMs = 15000;
+  const farmPhaseWarnMs = 240000;
+  const farmPhaseRestartMs = 300000;
+  const farmWatchRecoverSignal = Symbol('farm-watch-recover');
+  // ชื่อหน้าต่างจริงในเกมเท่านั้น: แท็บ Brew/Repair อยู่ในหน้าต่าง craft ไม่ใช่หน้าต่างแยก
+  const farmWatchBlockingWindows = ['shop', 'shopbag', 'store', 'bulk', 'bag', 'equip',
+    'craft', 'life', 'map', 'chan', 'premstop', 'news', 'auto', 'status'];
+  let farmWatch = null;
+  let farmPhaseWatch = null;
+  let watchRestartCount = 0; // เพดานเริ่มรอบใหม่ของ watchdog เอง แยกจาก restartCount ของระบบเดิม
+  let watchdogGaveUp = false; // กันข้อความ/ภาพซ้ำทุก 5 วินาทีหลังครบเพดานกู้
+  function farmWatchReset() { farmWatch = null; }
+  function farmPhaseReset() { farmPhaseWatch = null; }
+  function farmWatchProgress() {
+    if (farmWatch) { farmWatch.lastProgressAt = Date.now(); farmWatch.warned = false; farmWatch.stage = 0; }
+  }
+  function farmWatchResetCounts() { watchRestartCount = 0; watchdogGaveUp = false; }
+  function farmWatchLog(stage, detail, extra = {}) {
+    try {
+      console.log('__NIGHTCAMP_HELPER_WATCHDOG__' + JSON.stringify({ at: Date.now(), stage, detail, ...extra }));
+    } catch {}
+  }
+  // กู้ขั้นสูงสุด: ยกเลิกทั้งรอบด้วยสัญญาณเฉพาะ watchdog ให้ runHelper จบและล้างหน้าจอก่อน
+  // แล้ว scheduleFarmRestart เดิมจะเริ่มรอบฟาร์มใหม่จากปลายทางเดิม (วาร์ป/เดินทาง/เปิด AUTO ตามทางปกติ)
+  function farmWatchAbortRun(reason, detail, snapshotReason) {
+    if (!run || run.signal.aborted || modeSelect.value !== 'farm') return false;
+    if (watchRestartCount >= farmRestartLimit) {
+      if (!watchdogGaveUp) {
+        watchdogGaveUp = true;
+        farmWatchLog('give-up', detail + ' · กู้ครบเพดานแล้ว รอตรวจเอง', { reason });
+        requestSnapshot(snapshotReason + '-giveup', detail);
+        say('นิ่งซ้ำหลังกู้ครบ ' + farmRestartLimit + ' ครั้ง · หยุดรอตรวจด้วยตัวเอง');
+      }
+      return false;
+    }
+    watchdogGaveUp = false;
+    watchRestartCount += 1;
+    farmWatchLog('abort-restart', detail + ' · กู้ครั้งที่ ' + watchRestartCount,
+      { reason, watchdogRestarts: watchRestartCount });
+    requestSnapshot(snapshotReason, detail);
+    say('นิ่งไม่หาย · ยกเลิกทั้งรอบแล้วเริ่มใหม่ผ่านระบบเดิม · ครั้งที่ ' + watchRestartCount);
+    run.abort(farmWatchRecoverSignal);
+    return true;
+  }
+  function farmWatchPosition() {
+    const pos = farmSpotGame('read');
+    return pos && Number.isFinite(pos.x) && Number.isFinite(pos.y)
+      ? { map: pos.map || '', x: pos.x, y: pos.y } : null;
+  }
+  function farmWatchMoved(a, b) {
+    if (!a || !b) return false;
+    if (a.map && b.map && a.map !== b.map) return true;
+    return Math.hypot(a.x - b.x, a.y - b.y) >= 80;
+  }
+  function farmWatchTick() {
+    try {
+      if (modeSelect.value !== 'farm' || scanning || recording || !nightCampLicense.allowed()) {
+        farmWatchReset(); farmPhaseReset(); return;
+      }
+      const scope = visible('#sq');
+      if (!scope) { farmWatchReset(); farmPhaseReset(); return; }
+      const openWindows = [...scope.querySelectorAll('[data-sq]')]
+        .filter(el => el.getClientRects().length && getComputedStyle(el).visibility === 'visible')
+        .map(el => el.dataset.sq);
+      const blockingOpen = openWindows.some(name => farmWatchBlockingWindows.includes(name));
+      const farmingNow = trackingFarm && autoOn() && !walkingToDestination && !blockingOpen;
+      if (!farmingNow) {
+        farmWatchReset();
+        if (!run || run.signal.aborted) { farmPhaseReset(); return; }
+        farmPhaseTick(openWindows);
+        return;
+      }
+      farmPhaseReset();
+      // นั่งพักเมื่อยาหมด: เกมพักตัวอยู่กับที่โดยไม่มี EXP/เหรียญเพิ่ม เป็นเรื่องปกติ
+      // อ่านตัวเลขในช่องลัด pot1/pot2 แบบเดียวกับ potionShortage() ใน farm() (ไม่ผูกขนาดยา S/M/L)
+      if (autoRest) {
+        const shortcutEmpty = [1, 2].every(slot =>
+          visible(`#sq button[data-a="pot${slot}"] [data-f="n"]`)?.textContent.trim() === '0');
+        if (shortcutEmpty) {
+          if (farmWatch) farmWatch.lastProgressAt = Date.now();
+          return;
+        }
+      }
+      const coinsRaw = farmDailyCoins();
+      const snapshot = {
+        exp: farmDailyExpPercent(),
+        coins: typeof coinsRaw === 'number' ? coinsRaw : null,
+        load: weight(),
+        zone: currentZone() || '',
+        pos: farmWatchPosition()
+      };
+      if (snapshot.exp === null && snapshot.coins === null && snapshot.load === null) {
+        farmWatchReset();
+        return;
+      }
+      const now = Date.now();
+      if (!farmWatch) {
+        farmWatch = { ...snapshot, firstAt: now, lastProgressAt: now, warned: false, stage: 0 };
+        return;
+      }
+      const progressed =
+        (snapshot.exp !== null && farmWatch.exp !== null && snapshot.exp !== farmWatch.exp) ||
+        (snapshot.coins !== null && farmWatch.coins !== null && snapshot.coins !== farmWatch.coins) ||
+        (snapshot.load !== null && farmWatch.load !== null && snapshot.load !== farmWatch.load) ||
+        (snapshot.zone && farmWatch.zone && snapshot.zone !== farmWatch.zone) ||
+        farmWatchMoved(snapshot.pos, farmWatch.pos);
+      if (progressed) {
+        farmWatch = { ...snapshot, firstAt: farmWatch.firstAt, lastProgressAt: now, warned: false, stage: 0 };
+        farmWatchResetCounts();
+        return;
+      }
+      if (farmWatch.exp === null && snapshot.exp !== null) farmWatch.exp = snapshot.exp;
+      if (farmWatch.coins === null && snapshot.coins !== null) farmWatch.coins = snapshot.coins;
+      if (farmWatch.load === null && snapshot.load !== null) farmWatch.load = snapshot.load;
+      if (!farmWatch.zone && snapshot.zone) farmWatch.zone = snapshot.zone;
+      if (!farmWatch.pos && snapshot.pos) farmWatch.pos = snapshot.pos;
+      if (now - farmWatch.firstAt < farmStuckGraceMs) return;
+      const detail = 'AUTO เปิดแต่อย่างไม่ขยับ · EXP ' + (snapshot.exp === null ? 'อ่านไม่ได้' : snapshot.exp + '%') +
+        ' · เหรียญ ' + (snapshot.coins === null ? 'อ่านไม่ได้' : snapshot.coins) +
+        ' · น้ำหนัก ' + (snapshot.load === null ? 'อ่านไม่ได้' : Math.round(snapshot.load * 100) + '%') +
+        ' · แมพ ' + (snapshot.zone || 'ไม่ทราบ') +
+        ' · ตำแหน่ง ' + (snapshot.pos ? Math.round(snapshot.pos.x) + ',' + Math.round(snapshot.pos.y) : 'อ่านไม่ได้') +
+        ' · หน้าต่างเปิด: ' + (openWindows.join(',') || 'ไม่มี');
+      const idleMs = now - farmWatch.lastProgressAt;
+      // ขั้น 3: ยังนิ่งหลังลองเปิด AUTO ใหม่แล้ว -> ยกเลิกทั้งรอบ เริ่มรอบฟาร์มใหม่ผ่านระบบเดิม
+      if (idleMs >= farmStuckRestartMs && farmWatch.stage < 3) {
+        farmWatchReset();
+        farmWatchAbortRun('farm-stuck', detail + ' · 300 วิ', 'farm-stuck-restart');
+        return;
+      }
+      // ขั้น 2: ปิด AUTO ก่อน เกมจะเปิดฟาร์มใหม่เองผ่าน farmUntilHeavy (เดินเข้าจุดที่บันทึกถ้ามีหมุด) ไม่ต้องกดแข่งกับรอบหลัก
+      if (idleMs >= farmStuckReopenMs && farmWatch.stage < 2) {
+        farmWatch.stage = 2;
+        farmWatchLog('reopen-auto', detail + ' · 180 วิ', { reason: 'farm-stuck', auto: true });
+        requestSnapshot('farm-stuck-reopen', detail);
+        say('ฟาร์มนิ่ง 180 วิ · ปิด AUTO ให้เกมเปิดฟาร์มใหม่');
+        try {
+          if (autoOn() && run && !run.signal.aborted) press(run.signal, hudAuto(), 'ปิด AUTO เพื่อเปิดใหม่ไม่ได้');
+        } catch {
+          farmWatch.stage = 1;
+          return;
+        }
+        return;
+      }
+      // ขั้น 1: เตือนครั้งเดียวต่อรอบค้าง
+      if (farmWatch.warned || idleMs < farmStuckWarnMs) return;
+      farmWatch.warned = true;
+      farmWatch.stage = 1;
+      farmWatchLog('warn', detail + ' · 90 วิ', {
+        reason: 'farm-stuck', auto: true,
+        exp: snapshot.exp, coins: snapshot.coins, load: snapshot.load, zone: snapshot.zone
+      });
+      requestSnapshot('farm-stuck', detail);
+      say('เตือน: ฟาร์มนิ่ง 90 วิทั้งที่ AUTO เปิดอยู่ · ถ่ายภาพไว้ตรวจแล้ว · จะลองเปิด AUTO ใหม่ถ้ายังนิ่งต่อ');
+    } catch {
+      farmWatchReset(); farmPhaseReset();
+    }
+  }
+  // ฝั่งขั้นงานอื่น: รอบกำลังรันแต่ไม่มีข้อความใหม่และหน้าจอไม่เปลี่ยนเกินเส้นเวลา -> เตือนแล้วกู้ขั้นสูงสุด
+  function farmPhaseTick(openWindows) {
+    const now = Date.now();
+    const snap = {
+      say: farmSayCount,
+      windows: openWindows.join(','),
+      zone: currentZone() || '',
+      load: weight(),
+      pos: farmWatchPosition()
+    };
+    if (!farmPhaseWatch) {
+      farmPhaseWatch = { ...snap, firstAt: now, lastProgressAt: now, warned: false };
+      return;
+    }
+    const watch = farmPhaseWatch;
+    const progressed = snap.say !== watch.say || snap.windows !== watch.windows ||
+      (snap.zone && watch.zone && snap.zone !== watch.zone) ||
+      (snap.load !== null && watch.load !== null && snap.load !== watch.load) ||
+      farmWatchMoved(snap.pos, watch.pos);
+    if (progressed) {
+      farmPhaseWatch = { ...snap, firstAt: watch.firstAt, lastProgressAt: now, warned: false };
+      farmWatchResetCounts();
+      return;
+    }
+    if (snap.pos && !watch.pos) watch.pos = snap.pos;
+    if (now - watch.firstAt < farmStuckGraceMs) return;
+    const idleMs = now - watch.lastProgressAt;
+    const detail = 'ขั้นงานนิ่ง · หน้าต่าง: ' + (openWindows.join(',') || 'ไม่มี') +
+      ' · แมพ ' + (snap.zone || 'ไม่ทราบ') +
+      ' · น้ำหนัก ' + (snap.load === null ? 'อ่านไม่ได้' : Math.round(snap.load * 100) + '%');
+    if (idleMs >= farmPhaseRestartMs) {
+      farmPhaseReset();
+      farmWatchAbortRun('phase-stuck', detail + ' · 300 วิ', 'phase-stuck-restart');
+      return;
+    }
+    if (idleMs >= farmPhaseWarnMs && !watch.warned) {
+      watch.warned = true;
+      farmWatchLog('warn', detail + ' · 240 วิ', { reason: 'phase-stuck' });
+      requestSnapshot('phase-stuck', detail);
+      say('เตือน: ขั้นงานนิ่ง 240 วิ · ถ่ายภาพไว้ตรวจแล้ว · จะเริ่มรอบใหม่ถ้ายังนิ่งต่อ');
+    }
+  }
+  setInterval(() => { try { farmWatchTick(); } catch {} }, 5000);
+
   async function playStopVoice() {
     try {
       if (!stopVoice) stopVoice = new Audio((typeof chrome !== 'undefined' && chrome.runtime && typeof chrome.runtime.getURL === 'function') ? chrome.runtime.getURL('farm-stopped-th.wav') : 'farm-stopped-th.wav');
@@ -2099,7 +2351,10 @@ function mountNightCampHelper() {
     renderTestLog();
     title.textContent = run ? 'MR.Camp · ทำงานอยู่' : 'MR.Camp';
     if (autoOn()) trackingFarm = true;
+    farmSayCount++;
     tickFarmDaily(message);
+    if (/ฆ่า\s*[\d,]+\s*(?:ตัว|มอน)|ตาย|เสียชีวิต|ล้ม/.test(message || '')) farmWatchProgress();
+    if (/เกมหยุด AUTO · /.test(message || '')) farmWatchReset();
     if (trackingFarm) recordFarmEvent(message);
   }
 
@@ -2119,6 +2374,28 @@ function mountNightCampHelper() {
   class PotionsEmpty extends Error {}
   class RepairRequested extends Error {}
   class LowHpWarp extends Error {}
+  class BossEscapeNeeded extends Error {
+    constructor(boss) { super('เจอบอสเกิด'); this.boss = boss; }
+  }
+  // แมพสำรองหนีบอสมาจาก main ไฟล์เดียว: ทุกจอรับค่าเดียวกัน จึงวาร์ปไปแมพเดียวกันในแชนแนลเดิม
+  // แต่ละจอแยก persist:slotN localStorage ในจอจึงใช้แชร์ข้ามจอไม่ได้
+  // ส่งกลับ main ด้วย console.log แบบเดียวกับช่อง __NIGHTCAMP_HELPER_* อื่น ๆ
+  let bossEscapeMap = '';
+  const readBossEscapeMap = () => bossEscapeMap;
+  const writeBossEscapeMap = name => {
+    bossEscapeMap = typeof name === 'string' ? name : '';
+    try { console.log('__NIGHTCAMP_HELPER_BOSS_ESCAPE_SET__' + JSON.stringify({ map: bossEscapeMap })); } catch {}
+  };
+  document.addEventListener('nightcamp-helper:boss-escape-map', event => {
+    if (event.target !== document) return;
+    let payload = null;
+    try { payload = JSON.parse(event.detail); } catch { payload = null; }
+    if (!payload || payload.source !== 'main' || typeof payload.map !== 'string') return;
+    bossEscapeMap = payload.map;
+    if (bossEscapeToggle.checked && bossEscapeMapSelect.value !== bossEscapeMap) bossEscapeMapSelect.value = bossEscapeMap;
+  });
+  // ขอค่าปัจจุบันจาก main ตอนเปิดจอ (จอเปิดใหม่จะไม่พลาดค่าที่ตั้งไว้จากจอออื่น)
+  try { console.log('__NIGHTCAMP_HELPER_BOSS_ESCAPE_GET__'); } catch {}
   class RestockRequested extends Error {
     constructor(potions, shortage) {
       super('ยาถึงเกณฑ์เติม');
@@ -2401,6 +2678,11 @@ function mountNightCampHelper() {
       for (const entry of found.values()) maps.set(entry.name, entry);
       catalogLoaded = true;
       catalogLevel = characterLevel;
+      const escapeChoice = bossEscapeMapSelect.value;
+      bossEscapeMapSelect.innerHTML = '<option value="">— ยังไม่เลือกแมพสำรอง —</option>' +
+        [...maps.values()].filter(entry => bossEscapeCandidate(entry))
+          .map(entry => `<option value="${entry.name}">${entry.name}</option>`).join('');
+      bossEscapeMapSelect.value = escapeChoice && maps.has(escapeChoice) ? escapeChoice : '';
       fillMapPicker(namesById.get(selectedId) || selected);
       saveSettings();
       say('พบแผนที่ฟาร์ม ' + maps.size + ' แห่ง');
@@ -5224,6 +5506,26 @@ function mountNightCampHelper() {
     let reopenAutoPanel = false;
     let nextTravelPotionAt = 0;
     let nextLowWarpAt = 0;
+    let bossEscapeState = null; // { spare, bossMap, bossId, since }
+    let nextBossEscapeAt = 0; // เวลาเย็นตัวหลังหนีไม่สำเร็จ กันวนวาร์ปหนีซ้ำตอนบอสยังอยู่ในสแน็ปช็อต
+    const bossEscapeEnabled = () => bossEscapeToggle.checked && Boolean(readBossEscapeMap());
+    // ฟาร์มที่แมพสำรองต่อ: วาร์ปไปแมพที่เลือก (ต้องวาร์ปตรงได้ ไม่ใช่ดัน) แล้วเปิด AUTO
+    const travelToBossEscape = async (spareName) => {
+      const spare = maps.get(spareName);
+      if (!spare) throw new Error('แมพสำรองหนีบอสไม่มีในรายการแมพ · โหลดแมพก่อน');
+      if (autoOn()) press(signal, hudAuto(), 'หยุด AUTO ไม่ได้');
+      say('เจอบอสเกิด · หนีไปแมพสำรอง ' + mapLabel(spareName) + ' · แชนแนลเดิม');
+      maps.set(spareName, spare);
+      const warpPlan = farmWarpToggle.checked ? { revivedAt: null, sent: false } : null;
+      await runStep(() => travel(signal, spareName, null, warpPlan, null));
+      const spareId = spare.path?.at(-1);
+      const live = farmSpotGame('read');
+      if (!spareId) throw new Error('แมพสำรองไม่มีรหัสแมพจริง · โหลดแมพก่อน');
+      if (!live?.map) throw new Error('ยังยืนยันแมพปัจจุบันไม่ได้หลังวาร์ปหนีบอส');
+      if (live.map !== spareId) throw new Error('ยังไม่ถึงแมพสำรอง · อยู่ ' + live.map);
+      if (!autoOn()) await runStep(() => startFarming(signal, null, null));
+      say('กำลังฟาร์มที่แมพสำรอง ' + mapLabel(spareName) + ' · รอกลับจุดเดิมเมื่อบอสหมดเวลา');
+    };
     const checkFarmNeeds = () => {
       const health = healthRatio({ hudOnly: true });
       if (health === 0) throw new CharacterDown('ตัวละครล้ม');
@@ -5232,6 +5534,20 @@ function mountNightCampHelper() {
         throw new LowHpWarp();
       }
       checkAlive();
+      // หนีบอสตอนฟาร์ม: เห็นบอสมีชีวิตในแมพนี้ขณะ AUTO เปิดอยู่ -> หยุด AUTO แล้วโยนไปขั้นหนี
+      // เงื่อนไขต้องครบ: ติ๊กไว้ เลือกแมพสำรองแล้ว อยู่แมพฟาร์มหลัก (ไม่ใช่แมพสำรองเอง) และ AUTO เปิดจริง
+      if (bossEscapeEnabled() && autoOn() && !bossEscapeState &&
+          performance.now() >= nextBossEscapeAt) {
+        const spareName = readBossEscapeMap();
+        const spareId = maps.get(spareName)?.path?.at(-1);
+        const live = farmSpotGame('read');
+        const hereId = live?.map || null;
+        if (spareName && hereId && hereId !== spareId) {
+          const boss = liveBossHere();
+          // boss.map ต้องตรงแมพปัจจุบันเท่านั้น: ถ้าสแน็ปช็อตยังเป็นของแมพเดิมจะ map ไม่ตรงและไม่หนี
+          if (boss && boss.map === hereId) throw new BossEscapeNeeded(boss);
+        }
+      }
       salePending ||= sellToggle.checked && ((weight() ?? 0) >= sellAt || Boolean(weightPrompt()));
       const shortage = potionShortage();
       if (restockEnabled) {
@@ -5390,6 +5706,44 @@ function mountNightCampHelper() {
             if (!(restockError instanceof CharacterDown) || signal.aborted) throw restockError;
             await revive('กำลังกลับค่ายเพื่อเติมยา');
           }
+          continue;
+        }
+        if (error instanceof BossEscapeNeeded) {
+          if (bossEscapeState) { bossEscapeState = null; continue; }
+          const spareName = readBossEscapeMap();
+          const bossId = error.boss?.id ?? null;
+          bossEscapeState = { spare: spareName, bossMap: destination, bossId, since: performance.now() };
+          try {
+            await travelToBossEscape(spareName);
+          } catch (escapeError) {
+            bossEscapeState = null;
+            if (signal.aborted) throw escapeError;
+            // หนีไม่สำเร็จ: ห้ามลองหนีซ้ำทันทีตอนบอสยังอยู่ใกล้ตัว รอ 60 วินาทีแล้วระบบฟาร์มปกติจัดการต่อ
+            nextBossEscapeAt = performance.now() + 60000;
+            say('หนีบอสไปแมพสำรองไม่สำเร็จ · ' + (escapeError?.message || escapeError) + ' · กลับไปฟาร์มต่อที่จุดเดิม');
+            continue;
+          }
+          // ฟาร์มที่แมพสำรองระหว่างรอ: อยู่แมพสำรองเช็กบอสแมพเดิมไม่ได้ (ข้อมูลมอนเป็นของแมพนี้)
+          // จึงรอด้วยเวลาเป็นหลักครบรอบเกิดบอส 480 วินาที แล้วกลับจุดเดิม ไม่จอดค่าย
+          // ระหว่างรอ ถ้าเลือดต่ำ/ตาย/ยาใกล้หมด ให้ข้อผิดพลาดหลุดกลับวงหลักจัดการเหมือนฟาร์มปกติ
+          // (checkFarmNeeds กันโยนหนีซ้ำเองด้วย bossEscapeState ที่ตั้งอยู่)
+          const bossTimeoutMs = 8 * 60 * 1000;
+          try {
+            while (!signal.aborted && performance.now() - bossEscapeState.since < bossTimeoutMs) {
+              await new Promise(resolve => setTimeout(resolve, 5000));
+              if (signal.aborted) break;
+              checkFarmNeeds();
+            }
+          } catch (waitError) {
+            bossEscapeState = null;
+            if (waitError instanceof BossEscapeNeeded) continue;
+            // ระหว่างรอที่แมพสำรองเลือดต่ำ/ตาย/ยาหมด: ส่งกลับวงหลักจัดการแบบเดิม
+            nextBossEscapeAt = performance.now() + 60000;
+            throw waitError;
+          }
+          bossEscapeState = null;
+          nextBossEscapeAt = performance.now() + 60000;
+          say('บอสหมดเวลาแล้ว · กลับไปฟาร์มที่จุดเดิม');
           continue;
         }
         if (error instanceof PotionsEmpty) return escapeToCamp(signal, error.message, revive);
@@ -6073,7 +6427,8 @@ function mountNightCampHelper() {
       say(licenseStop?.message || outcome);
       const changingToShop = signal.reason === switchToShop;
       const userStopped = Boolean(controller.userStop) || changingToShop;
-      const preserveMonsterAuto = signal.aborted && !changingToShop && !licenseStop && modeSelect.value === 'farm';
+      const preserveMonsterAuto = signal.aborted && !changingToShop && !licenseStop && modeSelect.value === 'farm' &&
+        signal.reason !== farmWatchRecoverSignal;
       const leavingAutoOn = preserveMonsterAuto && autoOn();
       if (!changingToShop && !preserveMonsterAuto && !licenseStop && startedAuto && autoOn()) hudAuto()?.click();
       if (!leavingAutoOn || walkingToDestination) {
@@ -6106,7 +6461,8 @@ function mountNightCampHelper() {
       run = null;
       summary.classList.remove('is-running');
       summary.title = 'MR.Camp — คลิกเพื่อเปิด · ลากเพื่อย้าย';
-      reportHelperState('stopped', outcome || 'จบงาน', { userStopped, noDiscordNotify });
+      reportHelperState('stopped', outcome || 'จบงาน', {
+        userStopped, noDiscordNotify: noDiscordNotify || signal.reason === farmWatchRecoverSignal });
       title.textContent = 'MR.Camp';
       startButton.textContent = 'เริ่ม';
       modeSelect.disabled = miningMaterials.disabled = oreSelect.disabled = mineMapSelect.disabled =
@@ -6114,40 +6470,50 @@ function mountNightCampHelper() {
       loadButton.disabled = startButton.disabled = mapPicker.disabled = mapSelect.disabled = mapSearch.disabled = mapSort.disabled = false;
       farmWarpToggle.disabled = sellToggle.disabled = depositEquipToggle.disabled = sellEquipToggle.disabled = autoRepairToggle.disabled = travelHealToggle.disabled = false;
       sellAtSelect.disabled = repairAtSelect.disabled = travelHealAtSelect.disabled = hpPotionSelect.disabled =
+        bossEscapeToggle.disabled = bossEscapeMapSelect.disabled = false;
         spPotionSelect.disabled = autoRestToggle.disabled = lowWarpToggle.disabled = false;
       lowWarpAtSelect.disabled = !lowWarpEnabled;
       restockToggle.disabled = restockEdit.disabled = autoRestartToggle.disabled = false;
       if (toggleFarmSpotButton) toggleFarmSpotButton.disabled = false;
       if (farmDestination) {
-        const stoppedByHelper = !signal.aborted || Boolean(licenseStop);
+        const stoppedByHelper = !signal.aborted || Boolean(licenseStop) ||
+          signal.reason === farmWatchRecoverSignal;
         const stopMessage = stoppedByHelper ? 'บอทหยุดเอง · ' + outcome
           : changingToShop ? 'หยุดฟาร์มเพื่อไปร้าน' : 'กดหยุดฟาร์ม · ' + status.textContent;
         recordFarmEvent(stopMessage);
-        if (stoppedByHelper && !userStopped && stopVoiceToggle.checked) void playStopVoice();
-        scheduleFarmRestart({ failed, aborted: signal.aborted, stoppedByHelper, userStopped });
+        if (stoppedByHelper && !userStopped && signal.reason !== farmWatchRecoverSignal &&
+            stopVoiceToggle.checked) void playStopVoice();
+        const byWatchdog = signal.reason === farmWatchRecoverSignal;
+        scheduleFarmRestart({
+          failed: failed || byWatchdog,
+          aborted: signal.aborted && !byWatchdog,
+          stoppedByHelper, userStopped: userStopped && !byWatchdog,
+          allowRestart: byWatchdog });
       }
     }
   }
 
   // เริ่มใหม่เมื่อหยุด: เริ่มรอบฟาร์มอีกครั้งเมื่อบอทหยุดเองจากข้อผิดพลาด
   // ไม่เริ่มเมื่อผู้ใช้กดหยุด, สลับโหมด หรือไลเซนส์หลุด
-  function scheduleFarmRestart({ failed, aborted, stoppedByHelper, userStopped }) {
+  function scheduleFarmRestart({ failed, aborted, stoppedByHelper, userStopped,
+    allowRestart = false, restartCap = farmRestartLimit }) {
     if (!failed || aborted || !stoppedByHelper || userStopped) return;
-    if (!autoRestartToggle.checked || !farmRun || restartTimer) return;
+    // เคส watchdog ขอเริ่มใหม่เองแม้ผู้ใช้ไม่ได้ติ๊กเริ่มใหม่อัตโนมัติไว้ แต่ยังใช้เพดานเดียวกัน
+    if ((!autoRestartToggle.checked && !allowRestart) || !farmRun || restartTimer) return;
     if (performance.now() - runStartedAt >= farmRestartResetMs) restartCount = 0;
-    if (restartCount >= farmRestartLimit) {
+    if (restartCount >= restartCap) {
       restartCount = 0;
-      say('บอทหยุดเอง · เริ่มใหม่อัตโนมัติครบ ' + farmRestartLimit + ' ครั้งแล้ว · รอตรวจด้วยตัวเอง');
+      say('บอทหยุดเอง · เริ่มใหม่อัตโนมัติครบ ' + restartCap + ' ครั้งแล้ว · รอตรวจด้วยตัวเอง');
       return;
     }
     restartCount += 1;
     const attempt = restartCount;
     const plan = farmRun;
-    say('บอทหยุดเอง · เริ่มใหม่ใน ' + (farmRestartDelayMs / 1000) + ' วินาที (' + attempt + '/' + farmRestartLimit + ')');
+    say('บอทหยุดเอง · เริ่มใหม่ใน ' + (farmRestartDelayMs / 1000) + ' วินาที (' + attempt + '/' + restartCap + ')');
     restartTimer = setTimeout(() => {
       restartTimer = null;
       if (run || modeSelect.value !== 'farm' || !nightCampLicense.allowed()) return;
-      say('เริ่มฟาร์มใหม่อัตโนมัติ · ลอง ' + attempt + '/' + farmRestartLimit);
+      say('เริ่มฟาร์มใหม่อัตโนมัติ · ลอง ' + attempt + '/' + restartCap);
       startHelper(plan.action, plan.destination);
     }, farmRestartDelayMs);
   }

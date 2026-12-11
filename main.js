@@ -1401,6 +1401,30 @@ async function fillDiscordSlotFromMain(slot, action, result) {
   return filled;
 }
 
+// แมพสำรองหนีบอส: เก็บที่ main ตัวเดียว แล้วส่งไปทุกจอที่เปิด MR.Camp
+// แต่ละจอแยก persist:slotN ของใครของมัน localStorage ในจอจึงแชร์กันไม่ได้
+// ทางรับจากจอใช้ console-message แบบเดียวกับ __NIGHTCAMP_HELPER_* อื่น ๆ
+let bossEscapeMapName = '';
+const BOSS_ESCAPE_FILE = path.join(app.getPath('userData'), 'boss-escape-map.json');
+function loadBossEscapeMapName() {
+  try {
+    const saved = JSON.parse(fs.readFileSync(BOSS_ESCAPE_FILE, 'utf8'));
+    if (typeof saved?.map === 'string') bossEscapeMapName = saved.map;
+  } catch { /* ยังไม่มีไฟล์ = ยังไม่เลือกแมพสำรอง */ }
+}
+function saveBossEscapeMapName(name) {
+  bossEscapeMapName = typeof name === 'string' ? name : '';
+  try { writeJsonAtomic(BOSS_ESCAPE_FILE, { map: bossEscapeMapName }); } catch {}
+}
+function broadcastBossEscapeMap() {
+  const payload = JSON.stringify({ source: 'main', map: bossEscapeMapName });
+  const dispatch = `try { document.dispatchEvent(new CustomEvent('nightcamp-helper:boss-escape-map', { detail: ${JSON.stringify(payload)} })); } catch (e) {}`;
+  for (const targetSlot of slots) {
+    if (!targetSlot || !targetSlot.wc || targetSlot.wc.isDestroyed() || targetSlot.sleeping || !targetSlot.helperEnabled) continue;
+    Promise.resolve(targetSlot.wc.executeJavaScript(dispatch, true)).catch(() => {});
+  }
+}
+
 async function runDiscordRemoteOnSlot(slot, action) {
   if (!slot || !slot.wc || slot.wc.isDestroyed() || slot.sleeping) return null;
   if (!slot.helperEnabled) return null;
@@ -1418,6 +1442,7 @@ async function runDiscordRemoteOnSlot(slot, action) {
   });
   return fillDiscordSlotFromMain(slot, action, result);
 }
+
 
 async function handleDiscordRemoteCommand(action, onlySlot) {
   const targets = slots.filter((slot) => slot && slot.wc && !slot.wc.isDestroyed() && !slot.sleeping && slot.helperEnabled);
@@ -2004,6 +2029,21 @@ function wireSlotEvents(slot) {
         clearTimeout(pending.timer);
         pending.resolve(data);
       }
+      return;
+    }
+    if (typeof message === 'string' && message.startsWith('__NIGHTCAMP_HELPER_BOSS_ESCAPE_SET__')) {
+      let data = null;
+      try { data = JSON.parse(message.slice('__NIGHTCAMP_HELPER_BOSS_ESCAPE_SET__'.length)); } catch { /* ignore */ }
+      if (data && typeof data.map === 'string') {
+        saveBossEscapeMapName(data.map);
+        broadcastBossEscapeMap();
+      }
+      return;
+    }
+    if (typeof message === 'string' && message.startsWith('__NIGHTCAMP_HELPER_BOSS_ESCAPE_GET__')) {
+      const payload = JSON.stringify({ source: 'main', map: bossEscapeMapName });
+      const dispatch = `try { document.dispatchEvent(new CustomEvent('nightcamp-helper:boss-escape-map', { detail: ${JSON.stringify(payload)} })); } catch (e) {}`;
+      Promise.resolve(slot.wc.executeJavaScript(dispatch, true)).catch(() => {});
       return;
     }
     if (typeof message === 'string' && message.startsWith('__NIGHTCAMP_HELPER_STATUS__')) {
@@ -6671,6 +6711,7 @@ function registerIpc() {
 /* ------------------------------------------------------------------ */
 
 function onReady() {
+  loadBossEscapeMapName();
   helperBridge.registerAssets();
   app.setAppUserModelId('com.nightcamp.dual');
   appendLog('session.log', `start v${app.getVersion()} packaged=${app.isPackaged}`);

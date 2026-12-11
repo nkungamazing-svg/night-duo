@@ -91,6 +91,29 @@
             game.player?.dead <= 0 && snapshot?.mapId === game.mapId &&
             !(snapshot.self?.dead > 0) && snapshot.self?.hp > 0);
         }
+      } else if (request.action === 'boss') {
+        // รายชื่อมอนที่มีชีวิตในแมพนี้ + ธงบอสแบบเดียวกับ telemetry/main-hook.js
+        // บอสตัวจริงต้องไม่ใช่ระดับถึก/แชมป์ และต้องเป็นบอสตามธงเกมหรือมีธงชนิดบอส
+        // ต้องเชื่อมต่อออนไลน์และตัวละครไม่ตาย/ไม่วาร์ปอยู่ ไม่งั้นสแน็ปช็อตค้างอาจฟ้องบอสของแมพเดิม
+        const snap = nc?.OnlineWorld?.snap;
+        response = null;
+        if (nc?.OnlineWorld?.ready && game?.world && !game.warping && !game.hold &&
+            game.player?.dead <= 0 && snap && snap.mapId === game.mapId && Array.isArray(snap.monsters)) {
+          const found = [];
+          for (const m of snap.monsters) {
+            if (!m || m.dead > 0 || m.dummy) continue;
+            const type = typeof m.type === 'string' ? m.type : '';
+            const mobName = m.name || nc?.MONSTERS?.[type]?.name || '';
+            const elite = !!(m.elite || m.champ || /ระดับ/.test(mobName) ||
+              nc?.MONSTERS?.[type]?.eliteOf || /(?:^|_)(?:elite|champ)(?:_|$)/.test(type));
+            if (elite) continue;
+            const isBoss = !!(m.boss || nc?.BOSSES?.[type] || nc?.DUNGEON_BOSSES?.[type] ||
+              nc?.STORY_BOSSES?.[type] || m.rootBoss || m.storyBoss || m.worldBoss ||
+              m.guildBoss || m.dungeonBoss || /^sb_/.test(type));
+            if (isBoss) found.push({ id: m.id ?? null, type, name: mobName || type, map: snap.mapId });
+          }
+          response = found.length ? found : null;
+        }
       } else if (game?.world && !game.warping && !game.hold && typeof game.mapId === 'string') {
         const player = game.player;
         if (player && player.dead <= 0 && Number.isFinite(player.x) && Number.isFinite(player.y)) {
