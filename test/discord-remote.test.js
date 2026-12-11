@@ -98,6 +98,29 @@ test('status reply carries running auto zone weight and map selection', () => {
   assert.match(main, /น้ำหนัก/);
 });
 
+test('discord status sends detailed live readings and main shows them without guessing', () => {
+  // ตัวช่วยอ่านสดครั้งเดียวต่อค่า ค่าไหนอ่านไม่ได้เป็น null แล้ว main บอกว่าอ่านไม่ได้
+  for (const key of ['runSeconds', 'hpPct', 'channel', 'pot1', 'pot2', 'expPct', 'coins', 'openWindows']) {
+    assert.match(farm, new RegExp(`${key}:`), `status field ${key}`);
+  }
+  assert.match(farm, /healthRatio\(\{ hudOnly: true \}\)/);
+  assert.match(farm, /currentChannel\(\)/);
+  // main แสดงบรรทัดแยก ไม่เติม AUTO จากธงทำงาน และไม่บังคับเลขที่อ่านไม่ได้
+  assert.match(main, /AUTO อ่านไม่ได้/);
+  assert.match(main, /รันมาแล้ว/);
+  assert.match(main, /แชนแนล/);
+  assert.match(main, /ยา/);
+  assert.match(main, /EXP/);
+  assert.match(main, /เหรียญ/);
+  assert.match(main, /หน้าต่างเปิด/);
+  assert.match(main, /slot\?\.helperMessage/);
+  // ไม่โชว์แมพที่เลือกซ้ำกับโซน และไม่โชว์ข้อความล่าสุดที่ซ้ำกับข้อความสถานะในจอ
+  assert.match(main, /result\.mapSelected !== result\.zone/);
+  assert.match(main, /helperCore !== statusText/);
+  assert.match(main, /!statusText\.includes\(helperCore\)/);
+  assert.doesNotMatch(main, /filled\.auto = Boolean\(slot\.helperRunning\)/);
+});
+
 test('stop notifications tell the owner how to command from dm', () => {
   assert.match(main, /discordRemoteHint/);
   assert.match(main, /กดปุ่มด้านล่างสั่งจอนี้ได้เลย/);
@@ -165,4 +188,63 @@ test('button presses are owner only and run through the same remote path', () =>
   assert.match(main, /answerDiscordButton/);
   assert.match(main, /isDiscordOwner\(user\.id\)/);
   assert.match(main, /handleDiscordRemoteCommand\(parsed\.action/);
+});
+
+test('sleeping slots still answer discord status, start and stop require awake slot', () => {
+  const runBody = main.slice(main.indexOf('async function runDiscordRemoteOnSlot'));
+  const handleBody = main.slice(main.indexOf('async function handleDiscordRemoteCommand'));
+  // status ผ่านจอหลับได้โดยไม่ปลุกจอ: ไม่กรอง sleeping ทิ้งสำหรับ status เท่านั้น
+  assert.match(runBody, /if \(slot\.sleeping && action !== 'status'\) return null;/);
+  assert.match(handleBody, /\(!slot\.sleeping \|\| action === 'status'\)/);
+  // start/stop ยังต้องจอตื่น: ข้อความจอเดียวที่หลับอยู่ยังบอกสาเหตุหลับเฉพาะ start/stop
+  assert.match(handleBody, /if \(only\?\.sleeping && only\?\.helperEnabled\) line = `จอ #\$\{onlySlot \+ 1\} หลับอยู่ — ปลุกจอก่อน แล้วสั่งอีกครั้ง`;/);
+  assert.match(handleBody, /else if \(only\?\.sleeping\) line = `จอ #\$\{onlySlot \+ 1\} หลับอยู่และไม่ได้เปิด MR\.Camp ไว้`;/);
+  // ผล status ของจอหลับต้องบอกว่าหลับ ไม่เดา AUTO จากธงทำงาน
+  assert.match(main, /const sleepTag = slot\?\.sleeping \? ' · 💤 จอหลับอยู่' : '';/);
+  assert.match(main, /อ่านสถานะจากจอนี้ไม่ได้ในตอนนี้/);
+  assert.doesNotMatch(main, /filled\.auto = Boolean\(slot\.helperRunning\)/);
+});
+
+test('background throttling is off whenever MR.Camp is enabled in the slot', () => {
+  const throttleStart = main.indexOf('function setSlotThrottling');
+  const throttleBody = main.slice(throttleStart, main.indexOf('function applyThrottling', throttleStart));
+  // ยึด helperEnabled ที่เปิดไว้ ไม่พึ่ง helperRunning ชั่วคราวที่มาจากข้อความ running/stopped
+  assert.match(throttleBody, /const value = slot\.helperEnabled \? false\s*:\s*Boolean\(slot\.sleeping \|\| \(nightState\.active && nightState\.throttle\)\);/);
+  assert.doesNotMatch(throttleBody, /slot\.helperRunning/);
+  // เปิด MR.Camp สำเร็จต้องปลด throttle ทันที ไม่รอข้อความ running
+  assert.match(main, /slot\.helperEnabled = true;\s*setSlotThrottling\(slot\);/);
+});
+
+test('discord status for three slots fits 1900 without cutting slot name or main status mid-line', () => {
+  assert.match(main, /const DISCORD_CONTENT_LIMIT = 1900;/);
+  assert.match(main, /function fitDiscordContent\(text\)/);
+  // ลำดับตัดบรรทัดไม่สำคัญก่อน: ข้อความล่าสุดซ้ำและข้อความสถานะยาวไปก่อนบรรทัดหลักของจอ
+  assert.match(main, /DISCORD_DROP_PREFIXES = \['> 🕒', '> 💬', '> 🪟'/);
+  // ทุกจุดส่งข้อความสั่งงานต้องผ่าน fit ไม่ slice กลางบรรทัดอีก
+  const sendPoints = main.match(/fitDiscordContent\(/g) || [];
+  assert.ok(sendPoints.length >= 5, `fitDiscordContent uses: ${sendPoints.length}`);
+  assert.doesNotMatch(main, /String\(text\)\.slice\(0, 1900\)/);
+  assert.doesNotMatch(main, /String\(content\)\.slice\(0, 1900\)/);
+  // พฤติกรรมจริง: จำลอง 3 จอด้วยฟังก์ชันจริง แล้วตัดแล้วต้องไม่เกินและยังเห็นชื่อจอครบ
+  const start = main.indexOf('function discordRemoteResultLine');
+  const end = main.indexOf('/* ข้อความสั่งงานล่าสุดใน DM:', start);
+  const chunk = main.slice(start, end);
+  assert.ok(start > 0 && end > start, 'result line chunk found');
+  const fn = new Function(`${chunk}; return { discordRemoteResultLine, formatDiscordRemoteReply, fitDiscordContent };`)();
+  const base = {
+    ok: true, action: 'status', running: true, runSeconds: 3725, auto: true,
+    hpPct: 87, zone: 'Tharnica - North Grasslands Lv45-55', channel: 12,
+    pot1: 42, pot2: 39, weightPct: 94, expPct: 63.5, coins: 1234567,
+    openWindows: ['shop', 'shopbag', 'store', 'bulk', 'bag', 'equip', 'craft', 'life', 'map', 'chan', 'news', 'auto', 'status', 'premstop', 'extra1', 'extra2', 'extra3', 'extra4', 'extra5', 'extra6', 'extra7', 'extra8'],
+    mode: 'farm', mapSelected: 'Tharnica - North Grasslands Lv45-55 (แมพที่เลือกต่างจากโซนปัจจุบัน)', bossTravel: true,
+    statusText: 'กำลังฟาร์มที่ Tharnica · ' + 'ข้อความสถานะยาวต่อเนื่องเพื่อจำลองกรณีข้อความล่าสุดยาวที่สุด '.repeat(6),
+  };
+  const slots = [0, 1, 2].map((index) => ({ index, sleeping: index === 0, helperMessage: 'กำลังทำงาน · Tharnica' }));
+  const full = fn.formatDiscordRemoteReply('status', slots.map((slot) => fn.discordRemoteResultLine(slot, 'status', { ...base })));
+  const fitted = fn.fitDiscordContent(full);
+  assert.ok(full.length > 1900, `full status should exceed limit, got ${full.length}`);
+  assert.ok(fitted.length <= 1900, `fitted status must fit, got ${fitted.length}`);
+  for (const n of [1, 2, 3]) assert.ok(fitted.includes(`จอ ${n}`), `slot ${n} name kept`);
+  assert.ok(fitted.includes('กำลังทำงาน'), 'main running state kept');
+  assert.ok(!fitted.endsWith('> 💬'), 'must not end mid-line on an empty detail marker');
 });

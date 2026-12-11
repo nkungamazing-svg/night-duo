@@ -542,9 +542,10 @@ function createSlot(index, options = {}) {
 function setSlotThrottling(slot) {
   if (!slot || !slot.wc || slot.wc.isDestroyed()) return;
   if (typeof slot.wc.setBackgroundThrottling !== 'function') return;
-  // หลับ/Night Mode ลดงานเบื้องหลังได้ตามปกติ แต่ถ้า MR.Camp กำลังทำงานอยู่
-  // ต้องไม่ throttle WebContents ของเกม ไม่งั้นตัวช่วยจะหยุดเดิน
-  const value = Boolean(slot.helperRunning) ? false
+  // หลับ/Night Mode ลดงานเบื้องหลังได้ตามปกติ แต่ถ้า MR.Camp เปิดไว้ในจอนี้
+  // ต้องไม่ throttle WebContents ของเกม ไม่งั้น timer ของตัวช่วยจะตื่นช้าและงานพลาดง่าย
+  // ยึด helperEnabled ที่ตั้งไว้ก่อนฉีดตัวช่วย: ค้าค่านี้ไม่ขึ้นกับข้อความ running/stopped ที่มาถึงช้าหรือไม่มา
+  const value = slot.helperEnabled ? false
     : Boolean(slot.sleeping || (nightState.active && nightState.throttle));
   try {
     slot.wc.setBackgroundThrottling(value);
@@ -1095,7 +1096,7 @@ async function answerDiscordInteraction(interaction) {
         await fetch(`https://discord.com/api/v10/webhooks/${gatewayApplicationId}/${interaction.token}/messages/@original`, {
           method: 'PATCH',
           headers: { Authorization: `Bot ${token}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ content: String(content).slice(0, 1900), flags: 64 })
+          body: JSON.stringify({ content: fitDiscordContent(content), flags: 64 })
         });
       }
     } catch (error) {
@@ -1108,7 +1109,7 @@ async function answerDiscordInteraction(interaction) {
     const response = await fetch(`https://discord.com/api/v10/interactions/${interaction.id}/${interaction.token}/callback`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ type: 4, data: { flags: 64, content: String(content).slice(0, 1900) } })
+      body: JSON.stringify({ type: 4, data: { flags: 64, content: fitDiscordContent(content) } })
     });
     if (!response.ok) appendLog('session.log', `discord interaction reply ${response.status} (มีอีกเครื่องตอบไปก่อน)`);
   } catch (error) {
@@ -1196,16 +1197,51 @@ function parseDiscordRemoteCommand(content) {
 
 function discordRemoteResultLine(slot, action, result) {
   const head = `🖥️ **จอ ${slot.index + 1}**`;
-  if (!result || typeof result !== 'object') return `${head} — ไม่ตอบกลับ\n> MR.Camp ไม่ได้เปิดอยู่ในจอนี้`;
+  const sleepTag = slot?.sleeping ? ' · 💤 จอหลับอยู่' : '';
+  if (!result || typeof result !== 'object') return `${head} — ไม่ตอบกลับ${sleepTag}\n> อ่านสถานะจากจอนี้ไม่ได้ในตอนนี้`;
   if (action === 'status') {
-    if (!result.ok) return `${head} — อ่านสถานะไม่ได้\n> ${result.message || ''}`;
-      const stateIcon = result.running ? '🟢 กำลังทำงาน' : '⚪ หยุดอยู่';
-    const auto = result.auto === null || result.auto === undefined ? '' : result.auto ? ' · AUTO เปิด' : ' · AUTO ปิด';
-    const zone = result.zone ? `\n> 📍 ${result.zone}` : '';
-    const mapSel = result.mapSelected && result.mapSelected !== result.zone ? `\n> 🎯 แมพที่เลือก: ${result.mapSelected}` : '';
-    const wt = result.weightPct === null || result.weightPct === undefined ? '' : `\n> 🎒 น้ำหนัก ${result.weightPct}%`;
-    const statusText = result.statusText ? `\n> 💬 ${result.statusText}` : '';
-    return `${head} — ${stateIcon}${auto}${zone}${mapSel}${wt}${statusText}`;
+    if (!result.ok) return `${head} — อ่านสถานะไม่ได้${sleepTag}\n> ${result.message || ''}`;
+    const num = (value, suffix = '') => (typeof value === 'number' && Number.isFinite(value) ? `${value}${suffix}` : null);
+    const line = (label, value) => (value === null || value === '' || value === undefined ? '' : `\n> ${label} ${value}`);
+    const stateIcon = result.running ? '🟢 กำลังทำงาน' : '⚪ หยุดอยู่';
+    const auto = result.auto === null || result.auto === undefined ? ' · AUTO อ่านไม่ได้' : result.auto ? ' · AUTO เปิด' : ' · AUTO ปิด';
+    const modeNames = { farm: 'ฟาร์ม', mine: 'ขุดแร่', quest: 'เควส' };
+    const runText = num(result.runSeconds, ' วินาที');
+    const hpText = num(result.hpPct, '%');
+    const chText = num(result.channel);
+    const potText = (typeof result.pot1 === 'number' && typeof result.pot2 === 'number')
+      ? `${result.pot1}/${result.pot2}` : null;
+    const expText = num(result.expPct, '%');
+    const coinsText = num(result.coins);
+    const winText = Array.isArray(result.openWindows) && result.openWindows.length ? result.openWindows.join(', ') : '';
+    const statusText = String(result.statusText || '').trim().slice(0, 200);
+    // ข้อความล่าสุดจาก main มักซ้ำกับข้อความสถานะในจอ: โชว์เฉพาะเมื่อเนื้อหาต่างจริง
+    const helperCore = String(slot?.helperMessage || '').replace(/^(กำลังทำงาน|หยุด)\s*·\s*/, '').trim();
+    const helperLine = helperCore && helperCore !== statusText && !statusText.includes(helperCore) ? helperCore : '';
+    const lines = [
+      `${head} — ${stateIcon}${sleepTag}${auto}`,
+      line('🏃 รันมาแล้ว:', runText),
+      line('🎛️ โหมด:', modeNames[result.mode] || (result.mode || '')),
+      line('📍 โซนปัจจุบัน:', result.zone || ''),
+      // แมพที่เลือกเท่ากับโซนปัจจุบันไม่ต้องโชว์ซ้ำ
+      line('🎯 แมพที่เลือก:', result.mapSelected && result.mapSelected !== result.zone ? result.mapSelected : ''),
+      line('📺 แชนแนล:', chText),
+      line('❤️ เลือด:', hpText),
+      [
+        line('🎒 น้ำหนัก:', num(result.weightPct, '%')),
+        line('🧪 ยา:', potText),
+        line('✨ EXP:', expText),
+        line('🪙 เหรียญ:', coinsText),
+      ].filter(Boolean).join(''),
+      line('🪟 หน้าต่างเปิด:', winText),
+      line('🧭 ไปหาบอสอยู่:', result.bossTravel ? 'ใช่' : ''),
+      // ข้อความสถานะล่าสุดจากตัวช่วยในจอ บอกขั้นที่ทำอยู่/สาเหตุที่หยุดล่าสุด
+      line('💬', statusText),
+      // ข้อความล่าสุดที่ main เห็น: แสดงเมื่อต่างจากข้อความสถานะในจอเท่านั้น
+      line('🕒 ข้อความล่าสุด:', helperLine),
+    ].filter(Boolean).join('\n');
+    // บรรทัดย่อยขึ้นต้นด้วยตัวตัดบรรทัดอยู่แล้ว ตัดบรรทัดว่างที่ join สร้างออก
+    return lines.replace(/\n\n>/g, '\n>');
   }
   return `${head} — ${result.message || (result.ok ? 'รับคำสั่งแล้ว' : 'ทำไม่ได้')}`;
 }
@@ -1220,6 +1256,41 @@ function formatDiscordRemoteReply(action, lines) {
   };
   const head = titles[action] || titles.error;
   return [head, '──────────────────', ...lines].join('\n');
+}
+
+// ข้อความ Discord รับได้ 2000 ตัว ส่วนที่ส่งจริงตัดที่ 1900 ตัว
+// ถ้า status 3 จอยาวเกิน ให้ตัดบรรทัดรายละเอียดทิ้งก่อนจากท้ายสุดที่ไม่สำคัญ
+// ห้ามตัดชื่อจอและบรรทัดสถานะหลัก และห้ามตัดกลางบรรทัด
+const DISCORD_CONTENT_LIMIT = 1900;
+// ลำดับตัดทิ้งก่อน: ข้อความล่าสุดซ้ำ, สถานะยาว, หน้าต่าง, ไปหาบอส, เหรียญ, EXP, ยา, แชนแนล, เลือด, น้ำหนัก
+const DISCORD_DROP_PREFIXES = ['> 🕒', '> 💬', '> 🪟', '> 🧭', '> 🪙', '> ✨', '> 🧪', '> 📺', '> ❤️', '> 🎒'];
+function fitDiscordContent(text) {
+  let out = String(text || '');
+  if (out.length <= DISCORD_CONTENT_LIMIT) return out;
+  const rows = out.split('\n');
+  for (const prefix of DISCORD_DROP_PREFIXES) {
+    rows.forEach((row, index) => {
+      if (row && row.startsWith(prefix)) rows[index] = null;
+    });
+    out = rows.filter(Boolean).join('\n');
+    if (out.length <= DISCORD_CONTENT_LIMIT) return out;
+  }
+  // เหลือเฉพาะบรรทัดหลักแล้วยังเกิน: ตัดท้ายทั้งบรรทัดจากท้ายสุด ห้ามตัดชื่อจอแถวแรกของแต่ละจอ
+  const kept = [];
+  let total = 0;
+  for (const row of out.split('\n')) {
+    const need = kept.length ? row.length + 1 : row.length;
+    if (row.startsWith('🖥️') || total + need <= DISCORD_CONTENT_LIMIT) {
+      kept.push(row);
+      total += need;
+    }
+  }
+  out = kept.join('\n');
+  if (out.length <= DISCORD_CONTENT_LIMIT) return out;
+  // กรณีสุดโต่งบรรทัดหลักยาวเอง: หั่นที่ขอบบรรทัดสุดท้ายพอดีแบบไม่ตัดกลางคำของบรรทัดนั้น
+  const cut = out.slice(0, DISCORD_CONTENT_LIMIT);
+  const lastBreak = cut.lastIndexOf('\n');
+  return lastBreak > 0 ? cut.slice(0, lastBreak) : cut;
 }
 
 /* ข้อความสั่งงานล่าสุดใน DM: เก็บ ID ไว้ลบข้อความเก่าทิ้ง เหลือข้อความเดียวที่กดปุ่มได้ */
@@ -1426,7 +1497,10 @@ function broadcastBossEscapeMap() {
 }
 
 async function runDiscordRemoteOnSlot(slot, action) {
-  if (!slot || !slot.wc || slot.wc.isDestroyed() || slot.sleeping) return null;
+  if (!slot || !slot.wc || slot.wc.isDestroyed()) return null;
+  // จอหลับยังตอบ status ได้: executeJavaScript เข้า WebContents ที่มีอยู่โดยไม่ต้องปลุกจอ
+  // start/stop ต้องจอตื่นเท่านั้น เพราะต้องเห็นผลบนหน้าจอและกันสั่งซ้อนตอนปลุก
+  if (slot.sleeping && action !== 'status') return null;
   if (!slot.helperEnabled) return null;
   const requestId = randomUUID();
   const payload = JSON.stringify({ source: 'discord', requestId, action });
@@ -1445,13 +1519,22 @@ async function runDiscordRemoteOnSlot(slot, action) {
 
 
 async function handleDiscordRemoteCommand(action, onlySlot) {
-  const targets = slots.filter((slot) => slot && slot.wc && !slot.wc.isDestroyed() && !slot.sleeping && slot.helperEnabled);
+  // status อ่านจอหลับได้ด้วย (helper ในจอยังอยู่ ไม่ต้องปลุกจอ) ส่วน start/stop ต้องจอตื่นเหมือนเดิม
+  const targets = slots.filter((slot) => slot && slot.wc && !slot.wc.isDestroyed() && slot.helperEnabled &&
+    (!slot.sleeping || action === 'status'));
   const picked = onlySlot === null || onlySlot === undefined ? targets : targets.filter((slot) => slot.index === onlySlot);
   if (!picked.length) {
-    const lines = [onlySlot === null || onlySlot === undefined
-      ? 'ตอนนี้ไม่มีจอที่เปิด MR.Camp ไว้ — เปิด MR.Camp ในโปรแกรมก่อน แล้วพิมพ์คำสั่งอีกครั้ง'
-      : `จอ #${onlySlot + 1} ไม่ได้เปิด MR.Camp ไว้ หรือจอนั้นหลับอยู่`];
-    return formatDiscordRemoteReply(action, lines);
+    let line;
+    if (onlySlot === null || onlySlot === undefined) {
+      line = 'ตอนนี้ไม่มีจอที่เปิด MR.Camp ไว้ — เปิด MR.Camp ในโปรแกรมก่อน แล้วพิมพ์คำสั่งอีกครั้ง';
+    } else {
+      const only = slots[onlySlot];
+      if (action === 'status') line = `จอ #${onlySlot + 1} ไม่ได้เปิด MR.Camp ไว้`;
+      else if (only?.sleeping && only?.helperEnabled) line = `จอ #${onlySlot + 1} หลับอยู่ — ปลุกจอก่อน แล้วสั่งอีกครั้ง`;
+      else if (only?.sleeping) line = `จอ #${onlySlot + 1} หลับอยู่และไม่ได้เปิด MR.Camp ไว้`;
+      else line = `จอ #${onlySlot + 1} ไม่ได้เปิด MR.Camp ไว้`;
+    }
+    return formatDiscordRemoteReply(action, [line]);
   }
   const results = await Promise.all(picked.map((slot) => runDiscordRemoteOnSlot(slot, action)));
   const lines = picked.map((slot, i) => discordRemoteResultLine(slot, action, results[i]));
@@ -1461,7 +1544,7 @@ async function handleDiscordRemoteCommand(action, onlySlot) {
 function answerDiscordDmHelp(channelId) {
   const token = notifyTokenValue();
   if (!token || !channelId) return;
-  discordBotSendDmMessage(channelId, { content: discordDmHelpText().slice(0, 1900), components: discordRemoteComponents(null) })
+  discordBotSendDmMessage(channelId, { content: fitDiscordContent(discordDmHelpText()), components: discordRemoteComponents(null) })
     .catch((error) => appendLog('session.log', `discord dm help failed: ${error.message}`));
 }
 
@@ -1488,7 +1571,7 @@ async function answerDiscordButton(interaction) {
     text = await handleDiscordRemoteCommand(parsed.action, parsed.slot ?? null);
   }
   try {
-    await discordBotSendDmMessage(channelId, { content: String(text).slice(0, 1900), components: discordRemoteComponents(parsed?.slot ?? null) });
+    await discordBotSendDmMessage(channelId, { content: fitDiscordContent(text), components: discordRemoteComponents(parsed?.slot ?? null) });
   } catch (error) {
     appendLog('session.log', `discord button reply failed: ${error.message}`);
   }
@@ -1503,7 +1586,7 @@ async function answerDiscordDm(channelId, content) {
   else if (parsed.invalidSlot) text = formatDiscordRemoteReply(parsed.action, ['เลขจอต้องเป็น **1-3** เช่น `start 1`']);
   else text = await handleDiscordRemoteCommand(parsed.action, parsed.slot ?? null);
   try {
-    await discordBotSendDmMessage(channelId, { content: String(text).slice(0, 1900), components: discordRemoteComponents(parsed?.slot ?? null) });
+    await discordBotSendDmMessage(channelId, { content: fitDiscordContent(text), components: discordRemoteComponents(parsed?.slot ?? null) });
   } catch (error) {
     appendLog('session.log', `discord dm reply failed: ${error.message}`);
   }
@@ -1892,7 +1975,7 @@ async function sendDiscordDM(content, options) {
       return { ok: false, message: `Discord ปฏิเสธการเปิด DM (${channelResponse.status})` };
     }
     const channel = await channelResponse.json();
-    const messageBody = { content: String(content).slice(0, 1900) };
+    const messageBody = { content: fitDiscordContent(content) };
     if (!options || options.buttons !== false) messageBody.components = discordRemoteComponents(slotIndex);
     const messageResponse = await fetch(`https://discord.com/api/v10/channels/${channel.id}/messages`, {
       method: 'POST',
@@ -2418,6 +2501,7 @@ async function setSlotHelper(slot, enabled) {
   if (slot.sleeping || !slot.wc || slot.wc.isDestroyed()) return;
 
   slot.helperEnabled = true;
+  setSlotThrottling(slot);
   appendLog('session.log', `slot${slot.index + 1} MR.Camp enabled (user accepted ban risk)`);
   try {
     // ถ้าเกมยังโหลดไม่เสร็จ ปล่อยให้ dom-ready ฉีดให้เอง

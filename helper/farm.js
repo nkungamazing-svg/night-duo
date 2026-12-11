@@ -2832,17 +2832,34 @@ function mountNightCampHelper() {
       } catch { /* ignore */ }
     };
     if (payload.action === 'status') {
-      let liveWeight = null;
-      let liveAuto = null;
-      try { liveWeight = weight(); } catch { /* ignore */ }
-      try { liveAuto = autoOn(); } catch { /* ignore */ }
+      // อ่านสดครั้งเดียวต่อค่า: ค่าไหนอ่านไม่ได้ให้เป็น null/ว่าง แล้ว main จะบอกว่าไม่ทราบ ไม่เดาแทน
+      const safe = (read, fallback) => { try { return read(); } catch { return fallback; } };
+      const liveWeight = safe(() => weight(), null);
+      const liveAuto = safe(() => autoOn(), null);
+      const hpRatio = safe(() => healthRatio({ hudOnly: true }), null);
+      const readPotions = slot => {
+        const text = safe(() => visible(`#sq button[data-a="pot${slot}"] [data-f="n"]`)?.textContent.trim(), '') || '';
+        return /^\d+$/.test(text) ? Number(text) : null;
+      };
+      const openWins = safe(() => [...document.querySelectorAll('#sq [data-sq]')]
+        .filter(el => el.getClientRects().length && getComputedStyle(el).visibility === 'visible')
+        .map(el => el.dataset.sq), []);
       reply({
         ok: true,
         action: 'status',
         running: Boolean(run),
+        // เวลาตั้งแต่เริ่มรอบนี้ (วินาที) ใช้บอกว่ารันมานานแค่ไหนแล้ว
+        runSeconds: run && runStartedAt ? Math.max(0, Math.round((performance.now() - runStartedAt) / 1000)) : null,
         auto: liveAuto,
-        zone: currentZone() || '',
+        hpPct: hpRatio === null || hpRatio === undefined ? null : Math.round(hpRatio * 100),
+        zone: safe(() => currentZone(), '') || '',
+        channel: safe(() => currentChannel(), null),
+        pot1: readPotions(1),
+        pot2: readPotions(2),
         weightPct: liveWeight === null || liveWeight === undefined ? null : Math.round(liveWeight * 100),
+        expPct: safe(() => farmDailyExpPercent(), null),
+        coins: safe(() => farmDailyCoins(), null),
+        openWindows: openWins.filter(Boolean),
         mode: modeSelect.value,
         mapSelected: mapSelect.value || '',
         bossTravel: Boolean(bossTravelController),
