@@ -95,6 +95,41 @@ function mountNightCampHelper() {
   const postReviveWarpSettleMs = 1500;
   const helperWarpCooldownMs = 1550; // The game ignores another warp within 1,500 ms.
   const warpAttemptLimit = 3; // ลองวาร์ปซ้ำได้สูงสุด 3 รอบ ถ้าเกมยังไม่ย้ายแมพ (เซิร์ฟปิงเยอะ) แล้วค่อยเดิน
+  // สุ่ม ±5 ให้จังหวะและเกณฑ์ไม่ซ้ำเป๊ะทุกครั้ง (หน้าตั้งค่ายังโชว์ค่าที่ผู้ใช้ตั้งเสมอ)
+  // shift(value, amount, min, max) = value + จำนวนเต็มสุ่มใน -amount..+amount แล้วจำกัดใน [min, max]
+  // หน่วยตามค่าที่ตั้ง: เกณฑ์ % ใช้ 0.05, คะแนนซ่อมและจำนวนขวดใช้ 5
+  function shift(value, amount, min, max) {
+    return Math.min(max, Math.max(min, value + Math.round((Math.random() * 2 - 1) * amount)));
+  }
+  // จำนวนซื้อ/ต้มต่อชนิด: สุ่ม ±5 ขวด ไม่ต่ำกว่า 1 (ต้นฉบับตรวจเพดานร้านมาแล้วที่จุดซื้อ)
+  const jitteredPotionOrder = potions =>
+    potions.map(potion => ({ ...potion, quantity: shift(potion.quantity, 5, 1, potion.quantity + 5) }));
+  // รอสุ่มหน่วงในช่วง [minMs, maxMs] เช็กหยุด/ตายทุก 250 ms เหมือน waitFor
+  async function jitterPause(signal, minMs, maxMs) {
+    const until = performance.now() + minMs + Math.random() * (maxMs - minMs);
+    while (performance.now() < until) {
+      checkRunning(signal);
+      checkAlive();
+      await new Promise(resolve => setTimeout(resolve, Math.min(250, until - performance.now())));
+    }
+  }
+  // เกณฑ์ % สุ่มครั้งเดียวตอนเริ่มรอบ แล้วใช้ค่าคงที่ตลอดรอบ (สุ่มตอนตรวจซ้ำจะกระโดดจนทริกผิดจังหวะ)
+  // ถ้ายังไม่มีรอบทำงาน (กดทดสอบตรง) ให้ใช้ค่าที่ตั้งไว้ตรง ๆ
+  let runThresholds = null;
+  function rollRunThresholds() {
+    runThresholds = {
+      sellAt: shift(sellAt, 0.05, 0.4, 0.9),
+      repairAt: shift(repairAt, 5, 10, 100),
+      travelHealAt: shift(travelHealAt, 0.05, 0.3, 0.7),
+      lowWarpAt: shift(lowWarpAt, 0.05, 0.1, 0.4),
+      hpPotion: shift(hpPotion, 0.05, 0, 1),
+      spPotion: shift(spPotion, 0.05, 0, 1),
+    };
+  }
+  const activeSellAt = () => runThresholds ? runThresholds.sellAt : sellAt;
+  const activeRepairAt = () => runThresholds ? runThresholds.repairAt : repairAt;
+  const activeTravelHealAt = () => runThresholds ? runThresholds.travelHealAt : travelHealAt;
+  const activeLowWarpAt = () => runThresholds ? runThresholds.lowWarpAt : lowWarpAt;
   const runOnce = action => action();
   const switchToShop = Symbol('switch to shop');
   const licenseLocked = Symbol('license locked');
@@ -160,6 +195,7 @@ function mountNightCampHelper() {
   } catch {
     // Daily summary remains in memory for this tab.
   }
+  let panelSide = preferences.panelSide === 'right' ? 'right' : 'left';
   let restockEnabled = preferences.restockEnabled === true;
   let restockMethod = preferences.restockMethod === 'buy' ? 'buy' : 'brew';
   let noDiscordNotify = preferences.noDiscordNotify === true;
@@ -229,8 +265,8 @@ function mountNightCampHelper() {
       details { width: fit-content; max-width: calc(100vw - 12px) }
       :host(.dock-right) details { display: flex; flex-direction: column; align-items: flex-end; }
       summary { display: block; box-sizing: border-box; width: 54px; height: 54px; padding: 0;
-        overflow: hidden; border: 1px solid #2d3f5a; border-radius: 14px; background: linear-gradient(135deg, #1a2332, #0f1724);
-        box-shadow: 0 4px 12px rgba(0,0,0,0.3), 0 0 0 1px rgba(255,215,0,0.06);
+        overflow: hidden; border: 1px solid #3d4f6f; border-radius: 14px; background: linear-gradient(135deg, #1a2332, #0f1724);
+        box-shadow: 0 4px 12px #0008, 0 0 0 1px rgba(255,215,0,0.06);
         cursor: grab; touch-action: none; user-select: none; transition: box-shadow .2s ease, transform .15s ease; }
       summary:hover { box-shadow: 0 6px 16px rgba(0,0,0,0.4), 0 0 0 1px rgba(255,215,0,0.12), 0 0 12px rgba(255,215,0,0.15); transform: translateY(-1px); }
       summary::-webkit-details-marker { display: none }
@@ -247,19 +283,14 @@ function mountNightCampHelper() {
       button { background: #ffcc55; color: #14233a; border: 0; font-weight: 700; cursor: pointer }
       button[data-record] { background: #253d5b; color: #f4f6fc }
       .settings select, .settings button, .settings input[type="search"] { margin: 3px 0; padding: 4px 6px }
-      .settings label { margin-top: 3px }
-      .settings input[type="checkbox"] { margin: 0 4px 0 0; vertical-align: -2px }
       .utility-row { display: flex; gap: 5px; justify-content: flex-end; margin-top: 3px }
       .utility-row button, button[data-load-maps] { width: auto; font-size: 11.5px;
         background: #283f60; color: #f4f6fc }
        .farm-spot-actions { justify-content: flex-start; flex-wrap: wrap; }
       button[data-go-shop]:disabled { opacity: .55; cursor: default }
-      button[data-map-picker] { display: flex; align-items: center; justify-content: space-between; gap: 5px;
-        text-align: left; background: #f4f6fc; color: #14233a; min-height: 27px }
       button[data-map-picker]::after { content: '▾'; flex: none }
       button[data-map-picker][aria-expanded="true"]::after { content: '▴' }
       .map-picker-menu { padding: 4px; border: 1px solid #2d3f5a; border-radius: 8px; background: #0a1420; }
-      .map-caption { display: block; margin-top: 3px }
       input[type="search"] { background: #f4f6fc; color: #14233a; border: 1px solid #8799b3 }
       .map-results { max-height: 112px; overflow-y: auto;
         border-radius: 6px; padding: 2px; background: #0a1420; border: 1px solid #2d3f5a; }
@@ -274,7 +305,6 @@ function mountNightCampHelper() {
       .map-result-fit { font-size: 10px; font-weight: 400 }
       .map-results small { display: block; padding: 4px 6px }
       .map-picker-actions { display: flex; gap: 5px; align-items: center; flex-wrap: wrap }
-      .map-picker-actions select { flex: 1; min-width: 0; font-size: 11.5px; color: #14233a; background: #f4f6fc; box-sizing: border-box; }
       .map-picker-actions button { flex: none; white-space: nowrap; }
       label { display: block; margin-top: 6px }
       p { margin: 6px 0 0; overflow-wrap: anywhere }
@@ -283,66 +313,48 @@ function mountNightCampHelper() {
       .ore-icon { width: 24px; height: 24px; background-repeat: no-repeat }
       .ore-info a { color: #ffda82 }
       .restock-toggle { display: flex; align-items: start; gap: 5px }
-      .restock-edit, .restock-cancel { background: #283f60; color: #f4f6fc }
+
       dialog { box-sizing: border-box; width: 460px; max-width: calc(100vw - 24px); max-height: calc(100dvh - 28px);
-        background: linear-gradient(180deg, #151f30, #0d1520); color: #f4f6fc; border: 1px solid #2d3f5a; border-radius: 12px; padding: 14px;
+        overflow: auto;
+        background: #10141c; color: #e9edf7; border: 1px solid #1f2637; border-radius: 12px; padding: 16px;
         box-shadow: 0 12px 36px rgba(0,0,0,0.4), 0 0 0 1px rgba(255,215,0,0.04); }
       dialog::backdrop { background: #070e19a8 }
-      dialog h2 { color: #ffd700; margin: 0 0 12px; font-size: 17px; font-weight: 700; letter-spacing: 0.3px; }
+      dialog h2 { color: #ffd184; margin: 0 0 12px; font-size: 17px; font-weight: 700; letter-spacing: 0.2px; }
       dialog fieldset { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 10px;
-        border: 1px solid #61749a; border-radius: 5px; margin: 0 0 10px; padding: 5px 10px }
-      dialog legend { color: #ffda82; padding: 0 5px }
-      dialog input[type="number"] { border: 1px solid #8799b3; background: #f4f6fc; color: #14233a }
-      .restock-actions { display: flex; gap: 8px }
-      .farm-history { list-style: none; margin: 8px 0; padding: 0; max-height: min(45vh, 290px); overflow-y: auto }
+        border: 1px solid #2a3a4f; border-radius: 6px; margin: 0 0 10px; padding: 5px 10px }
+      dialog legend { color: #ffd184; padding: 0 5px }
+      dialog input[type="number"], dialog select { border: 1px solid #3a4e6f;
+        background: #0e1a2b; color: #eaf1ff; }
+      dialog select option { background: #132136; color: #eaf1ff; }
+      dialog input[type="checkbox"] { accent-color: #f0a13a; width: 17px; height: 17px; }
+      .restock-actions { display: flex; gap: 8px; position: sticky; bottom: -16px; z-index: 1;
+        margin: 10px -16px -16px; padding: 10px 16px 16px; background: #10141c; border-top: 1px solid #1f2637; }
+      .restock-actions button { min-height: 34px; border-radius: 9px; background: #141926;
+        border: 1px solid #1f2637; color: #e9edf7; font-size: 13px; font-weight: 600; }
+      .restock-actions button:hover { background: #1b2230; border-color: #2f3a4e; }
+      .restock-actions button[type="submit"] { background: #ffd184; border-color: #ffd184; color: #1a1206; font-weight: 700; }
+      .restock-actions button[type="submit"]:hover { background: #ffdfa0; border-color: #ffdfa0; }
+      .farm-history { list-style: none; margin: 8px 0; padding: 0 }
       .farm-summary-table { width: 100%; border-collapse: collapse; font-size: 11.5px; margin: 6px 0 }
       .farm-summary-table th, .farm-summary-table td { padding: 4px 6px; border-bottom: 1px solid #2d3f5a; text-align: right; white-space: nowrap }
       .farm-summary-table th:first-child, .farm-summary-table td:first-child { text-align: left }
-      .farm-summary-table tr.no { color: #93a6c2 }
       .farm-history li { padding: 6px 4px; border-bottom: 1px solid #2d3f5a; overflow-wrap: anywhere; transition: background .12s ease; }
       .farm-history li:hover { background: #1a2840; }
       .farm-history time { display: block; color: #bed0e8; font-size: 11px }
-      .history-views { display: flex; gap: 5px }
-      .history-views button[aria-pressed="false"] { background: #283f60; color: #f4f6fc }
       .farm-loot li { display: grid; grid-template-columns: 30px minmax(0, 1fr); align-items: center; gap: 8px }
       .farm-loot img { width: 30px; height: 30px; object-fit: contain }
       /* --- UI system unified (ทุกหน้า) --- */
-      .settings { --line:#2d3f5a; --line-strong:#4a658c; --surface:#0d1929; --surface-2:#1e2d44; --surface-hover:#263a56; --ink:#eaf1ff; --muted:#a9c6e5; --faint:#93a6c2; --gold:#ffd700; --green:#4fb58a; scrollbar-width:thin; scrollbar-color:#3a4e6f #0c1727; }
+      .settings { --muted:#a9c6e5; --faint:#93a6c2; }
       .settings :is(p, small, label, .tab-hint) { color:var(--muted); }
       .settings details, .settings section { margin:0; }
-      .settings .section-title { border:1px solid var(--line); background:var(--surface); color:var(--gold); box-shadow:none; text-shadow:none; }
-      .settings .cb-row { border:1px solid var(--line); background:var(--surface); }
-      .settings .cb-row:hover { border-color:var(--line-strong); background:var(--surface-hover); }
-      .settings :is(select,input[type="search"],input[type="number"]) { border:1px solid #3a4e6f; background:#0e1a2b; color:var(--ink); }
-      .settings :is(button,input,select,[tabindex]):focus-visible { outline:2px solid var(--gold); outline-offset:2px; }
-      .settings button { background:var(--surface-2); }
-      .settings .grade-chip { padding:2px 7px 2px 3px; border:1px solid var(--line); border-radius:999px; background:var(--surface); }
-      .settings .grade-chip:has(input:checked) { border-color:var(--gold); background:#26365a; color:var(--ink); }
       .settings .tab-panel { min-width:0; }
       .settings .cb-grid { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin:4px 0; }
       .settings .cb-grid > .cb-row { margin-top:0; min-width:0; }
-      .settings .cb-grid .cb-row > select { margin-left:auto; }
       .settings .cb-row span, .settings .cb-row { overflow-wrap:anywhere; }
-      .settings .cb-row input[type="checkbox"] { flex:none; }
-      .settings .cb-row.is-important { border-color:#c9a227; background:#241d08; color:#ffe9a8; }
-      .settings .cb-row.is-important:hover { border-color:#ffd700; background:#2e250e; }
-      /* Same border color = same function group (user request). Pairs that work together share a frame color. */
-      .settings .cb-row.grp-potion { border-color:#7a3b4d; background:#22141c; }
-      .settings .cb-row.grp-potion:hover { border-color:#a34a63; background:#2c1a24; }
-      .settings .cb-row.grp-shop { border-color:#6e5526; background:#201a0d; }
-      .settings .cb-row.grp-shop:hover { border-color:#96733a; background:#2a2113; }
-      .settings .cb-row.grp-sell-equip { border-color:#4c3f7d; background:#181430; }
-      .settings .cb-row.grp-sell-equip:hover { border-color:#6a58a8; background:#201b3f; }
-      .settings .cb-row.grp-mine { border-color:#28584f; background:#0f1f1d; }
-      .settings .cb-row.grp-mine:hover { border-color:#357a6b; background:#142824; }
-      .settings .test-actions button, .settings .utility-row button { text-align:center; }
-      dialog { --line:#2d3f5a; }
       .farm-summary-table { table-layout:fixed; }
       .farm-summary-table th, .farm-summary-table td { overflow:hidden; text-overflow:ellipsis; }
-      .farm-summary-table th:first-child, .farm-summary-table td:first-child { width:26%; }
       /* Photos in Downloads/หน้าจอ: dialog 460px squeezed 7 columns; headers clipped.
          Give summary dialog more width, explicit column widths, and allow header wrap. */
-      dialog:has([data-history-summary-view]) { width: min(560px, calc(100vw - 24px)); }
       .farm-summary-table th:nth-child(1), .farm-summary-table td:nth-child(1) { width: 21%; }
       .farm-summary-table th:nth-child(2), .farm-summary-table td:nth-child(2) { width: 11%; }
       .farm-summary-table th:nth-child(3), .farm-summary-table td:nth-child(3) { width: 12%; }
@@ -354,25 +366,17 @@ function mountNightCampHelper() {
       .farm-summary-table tr.no td { color: #7e92b0; }
       .farm-summary-table tr.no td:nth-child(2) { text-align: left; }
       /* Long checkbox labels with a trailing % select: keep select on first line, label wraps. */
-      .settings .cb-row > select { flex: none; }
+      .settings .cb-row > select { flex:none; margin-left:auto; min-width:58px; width:58px; }
       .settings .cb-grid .cb-row { align-items: flex-start; }
       /* Settings rows with a trailing select: label wraps, select stays on the first line. */
       .settings .cb-row.cb-with-select { flex-wrap: nowrap; align-items: center; }
       .settings .cb-row.cb-with-select > span { min-width: 0; overflow-wrap: anywhere; }
-      .settings .cb-row.cb-with-select > select { flex: none; margin-left: auto; min-width: 58px; width: 58px !important; }
       .settings .cb-filler { color: var(--faint); font-size: 11px; border: 0; background: transparent; padding: 3px 5px; display: flex; align-items: center; }
       .settings .cb-long-deposit { flex-wrap: wrap; }
       .settings .cb-long-deposit > span { min-width: 0; }
       /* --- compact dark layout + tabs --- */
-      .settings { width: 420px; max-width: calc(100vw - 30px); padding: 12px 13px 13px;
-        border-color: #2d3f5a; border-radius: 14px;
-        background: linear-gradient(180deg, #151f30, #0d1520);
-        overscroll-behavior: contain; scroll-padding-top: 46px; box-sizing: border-box;
-        box-shadow: 0 8px 24px rgba(0,0,0,0.35), 0 0 0 1px rgba(255,215,0,0.04); }
-      .settings header { display: flex; align-items: center; justify-content: space-between;
-        gap: 6px; margin: 0 0 8px; padding: 8px 10px; border-radius: 10px; background: linear-gradient(135deg, rgba(255,215,0,0.12), rgba(255,215,0,0.02)); font-size: 13.5px; border-bottom: 1px solid rgba(255,215,0,0.2); box-shadow: 0 2px 6px rgba(0,0,0,0.15); }
-      .settings header .head-left { display: flex; align-items: center; gap: 6px; min-width: 0; }
-      .settings header .head-actions { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+      .settings { width: 420px; max-width: calc(100vw - 30px);
+        overscroll-behavior: contain; scroll-padding-top: 46px; box-sizing: border-box; }
       .settings label { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px;
         margin-top: 6px; font-size: 12.5px; line-height: 1.4; color: #d6e3f5; }
       .settings label > select, .settings label > input { margin-top: 3px; }
@@ -390,50 +394,21 @@ function mountNightCampHelper() {
       .settings button:focus-visible, .settings select:focus-visible, .settings input:focus-visible {
         outline: 2px solid #ffd700; outline-offset: 2px; box-shadow: 0 0 0 4px rgba(255,215,0,0.15); }
       .settings button:disabled { opacity: .5; cursor: not-allowed; transform: none; }
-      .settings button[data-start] { min-height: 40px; position: sticky; bottom: 6px; z-index: 2;
-        background: linear-gradient(180deg, #2d6b52, #235a44); border-color: #3f9a77; color: #eafff6;
-        font-weight: 700; letter-spacing: 0.3px;
-        box-shadow: 0 -6px 10px #132136, 0 2px 8px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.08); }
-      .settings button[data-start]:hover { background: #37835f; border-color: #55c294; }
-      .settings button[data-go-shop] { background: #263c5a; }
-      .settings .tabs { display: flex; gap: 4px; margin: 4px 0 9px; padding: 3px;
-        position: sticky; top: -10px; z-index: 3;
-        border: 1px solid #2d3f5a; border-radius: 10px; background: #0a1420;
-        box-shadow: 0 4px 12px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.03); }
-      .settings .tabs button { flex: 1 1 0; width: auto; min-height: 36px; margin: 0; padding: 0 4px;
-        border: 1px solid transparent; border-radius: 8px; background: #16253b; color: #c4d4ea;
-        font-size: 11.5px; font-weight: 600; transition: background .15s ease, color .15s ease, border-color .15s ease; }
-      .settings .tabs button:hover { background: #22344f; color: #f2f7ff; }
-      .settings .tabs button.is-active { background: linear-gradient(180deg, #2a3d5a, #1e2f48); color: #ffd700;
-        border-color: #5a7aa6; box-shadow: inset 0 1px 0 rgba(255,215,0,0.15), 0 1px 3px rgba(0,0,0,0.3); }
       .tab-panel[hidden] { display: none; }
       .tab-hint { margin: 2px 0 4px; color: #93a6c2; font-size: 11.5px; line-height: 1.5; }
       .section-title { display: block; margin: 6px 0 2px; padding: 4px 8px; border-radius: 8px; background: linear-gradient(90deg, rgba(255,215,0,0.15), rgba(255,215,0,0.02)); color: #ffd700; font-size: 12px; font-weight: 700; letter-spacing: 0.4px; box-shadow: 0 1px 4px rgba(0,0,0,0.2); text-shadow: 0 0 8px rgba(255,215,0,0.25); }
       .mode-row { display: flex; align-items: center; gap: 6px; margin: 4px 0 6px; flex-wrap: wrap; }
-      .mode-row select { width: auto; min-width: 88px; flex: 0 0 auto; }
       .mode-row button[data-map-picker] { flex: 1 1 auto; min-width: 0; }
-      .mode-buttons { display: flex; gap: 4px; flex: 0 0 auto; }
-      .mode-btn { width: auto !important; min-height: 30px; padding: 4px 8px; font-size: 11.5px; font-weight: 600; border-radius: 6px; background: #1e2d44; color: #c4d4ea; border: 1px solid #2d3f5a; cursor: pointer; white-space: nowrap; flex: none; }
-      .mode-btn:hover { background: #263a56; border-color: #4a658c; }
-      .mode-btn.is-active { background: linear-gradient(180deg, #2d6b52, #235a44); border-color: #3f9a77; color: #eafff6; font-weight: 700; }
       .potion-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 4px 0; }
       .potion-row label { margin-top: 0; font-size: 11.5px; }
       .potion-row select { min-height: 30px; font-size: 11.5px; }
       /* more visible checkboxes */
-      .settings input[type="checkbox"] { width: 18px; height: 18px; margin: 0 4px 0 0; accent-color: #4fb58a; cursor: pointer; vertical-align: -3px; }
-      .settings label.cb-row { padding: 3px 5px; border-radius: 6px; background: rgba(30,45,68,0.5); border: 1px solid #2d3f5a; margin-top: 4px; display: flex; align-items: center; gap: 4px; flex-wrap: nowrap; }
-      .settings label.cb-row > select { width: auto !important; min-width: 72px; margin-left: auto; }
-      .settings label.cb-row:hover { background: rgba(38,58,86,0.7); border-color: #4a658c; }
-      .settings label.cb-row { flex-wrap: wrap; }
-      .settings .grade-chip { margin-left: 2px; display: inline-flex; align-items: center; gap: 2px; cursor: pointer; }
+      .settings .grade-chip { display:inline-flex; align-items:center; gap:2px; margin-left:2px; padding:2px 7px 2px 3px;
+        border:1px solid var(--dash-line); border-radius:999px; background:var(--dash-panel-2); cursor:pointer; }
+      .settings .grade-chip:has(input:checked) { border-color:#4a3a1c; background:#141a22; color:var(--dash-ink); }
       .check-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 4px 0; align-items: center; }
       .check-grid label { margin-top: 0; }
       .map-picker-btn, .save-spot-btn { width: auto !important; min-height: 30px; padding: 4px 8px; font-size: 11.5px; font-weight: 600; border-radius: 6px; cursor: pointer; white-space: nowrap; flex: none; }
-      .map-picker-btn { background: #22344f; color: #eaf1ff; border: 1px solid #3a4e6f; }
-      .map-picker-btn:hover { background: #2c4463; }
-      .save-spot-btn { background: #2d6b52; color: #eafff6; border: 1px solid #3f9a77; }
-      .save-spot-btn:hover { background: #37835f; }
-      .mode-row { flex-wrap: wrap; }
       .test-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
       .test-actions button { width: 100%; min-width: 0; min-height: 30px; font-size: 11px;
         padding: 4px 6px; white-space: normal; line-height: 1.2; overflow-wrap: break-word; word-break: break-word;
@@ -445,30 +420,21 @@ function mountNightCampHelper() {
       .test-log li { padding: 2px 0; border-bottom: 1px dashed #1f2f4a; color: #a9c6e5; }
       .test-log li:last-child { border-bottom: 0; }
       .test-log time { color: #7c8aa4; margin-right: 4px; font-variant-numeric: tabular-nums; }
-      button[data-map-picker] { background: #22344f; color: #eaf1ff; border: 1px solid #3a4e6f; }
-      button[data-map-picker]:hover { background: #2c4463; }
-      .map-picker-actions select { background: #0e1a2b; color: #eaf1ff; border: 1px solid #3a4e6f; }
+      button[data-map-picker] { display: flex; align-items: center; justify-content: space-between; gap: 5px;
+        text-align: left; min-height: 27px }
+      .map-picker-actions select { flex:1; min-width:0; box-sizing:border-box; background: #0e1a2b; color: #eaf1ff; border: 1px solid #3a4e6f; }
       .settings .map-results button { background: transparent; border: 0; color: #eaf1ff; }
       .settings .map-results button:hover, .settings .map-results button:focus-visible { background: #2b4466; }
       .settings .utility-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
       .settings .utility-row > button { width: 100%; min-height: 34px; overflow-wrap: break-word; white-space: normal; word-break: break-word; }
       .settings .utility-row > button:only-child { grid-column: 1 / -1; }
-      .settings p[role="status"] { margin-top: 8px; padding: 7px 10px; border-radius: 8px;
-        border: 1px solid #2d3f5a; background: #0a1420; color: #a9c6e5;
-        font-size: 11.5px; min-height: 32px; line-height: 1.45; box-shadow: inset 0 1px 3px rgba(0,0,0,0.2); }
       .settings small { color: #93a6c2; font-size: 11px; }
       .settings .restock-toggle { display: flex; align-items: center; gap: 6px; }
-      .settings input[type="checkbox"] { flex: none; width: 17px; height: 17px;
-        margin: 0 2px 0 0; accent-color: #4fb58a; }
       .settings .discord-mute { display: flex; align-items: center; gap: 6px; margin: 9px 0 0;
         padding: 7px 8px; border: 1px solid #2a3d5a; border-radius: 7px;
         background: #0d1929; font-size: 11.5px; color: #c9d7ea; }
       /* no pulse: keep appearance calm / not like a bot overlay */
       summary.is-running { box-shadow: 0 3px 10px #0007, inset 0 0 0 1px #ffffff0d; }
-      /* Night Mode glassmorphism — professional dark/gold theme */
-      summary { background: linear-gradient(135deg, #1a2332, #0f1724); border-color: #3d4f6f; box-shadow: 0 4px 12px #0008, 0 0 0 1px rgba(255,215,0,0.06); }
-      .settings { background: linear-gradient(180deg, #151f30, #0d1520); border-color: #2d3f5a; box-shadow: 0 8px 24px #0009, 0 0 0 1px rgba(255,215,0,0.04); }
-      header { color: #ffd700; font-weight: 700; letter-spacing: 0.3px; }
       /* status dot on floating button */
       summary { position: relative; }
       summary::after { content: ''; position: absolute; right: 4px; bottom: 4px; width: 10px; height: 10px;
@@ -490,25 +456,14 @@ function mountNightCampHelper() {
       details.is-minimized summary { width: 40px; height: 40px; border-radius: 50% !important; overflow: hidden; padding: 0; clip-path: circle(50%); }
       details.is-minimized summary img { border-radius: 50% !important; object-fit: cover; width: 100%; height: 100%; clip-path: circle(50%); display: block; }
       details.is-minimized summary::before { display: none; }
-      /* scrollbar for settings panel */
-      .settings { scrollbar-width: thin; scrollbar-color: #3a4e6f #0c1727; }
-      .settings::-webkit-scrollbar { width: 8px; }
-      .settings::-webkit-scrollbar-track { background: #0c1727; border-radius: 4px; }
-      .settings::-webkit-scrollbar-thumb { background: #3a4e6f; border-radius: 4px; }
-      .settings::-webkit-scrollbar-thumb:hover { background: #5a7aa6; }
       /* contrast bump */
       .test-log { font-size: 11.5px; }
       .test-log li { line-height: 1.45; }
       /* minimize button */
-      .settings .min-btn { width: auto; min-height: 22px; padding: 2px 8px; font-size: 11px;
-        background: #1b2c44; color: #c9d7ea; border: 1px solid #3a4e6f; border-radius: 6px; }
       /* keep copy/debug buttons visible while scrolling long test log */
       .copy-row { display: flex; gap: 5px; position: sticky; bottom: 0;
         background: #172841; padding-top: 4px; z-index: 2; }
       .copy-row button { flex: 1 1 0; min-height: 26px; font-size: 11.5px; }
-      .settings .min-btn:hover { background: #2c4463; color: #eaf1ff; }
-      .settings .min-btn.hdr-start { background: #13362a; color: #8fe8c4; border-color: #2a6b52; font-weight: 700; }
-      .settings .min-btn.hdr-start:hover { background: #1b4d3a; color: #c8ffe4; border-color: #3ddc97; }
       /* empty state styling */
       .test-log li:only-child { color: #7c8aa4; font-style: italic; text-align: center; }
       /* drag affordance */
@@ -516,29 +471,183 @@ function mountNightCampHelper() {
       summary::before { content: '⋮⋮'; position: absolute; top: 2px; left: 50%; transform: translateX(-50%);
         font-size: 8px; color: #6b7a90; letter-spacing: -1px; pointer-events: none; opacity: 0.6; }
           @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; } }
+      /* --- แดชบอร์ดควบคุมงาน MR.Camp — โทเคนตาม DESIGN.md (โหมด Operate)
+         บล็อกนี้อยู่ท้ายสุดและชนะกฎ .settings ด้านบนทั้งหมด: แก้ .settings ให้แก้ที่นี่
+         ห้ามเพิ่มกฎ .settings เปล่า ๆ หลังบล็อกนี้ (ยกเว้นกฎ :host(.dock-apart) ด้านล่าง) --- */
+      .settings { --dash-bg:#080a0f; --dash-panel:#10141c; --dash-panel-2:#141926; --dash-line:#1f2637; --dash-line-soft:#171d29;
+        --dash-ink:#e9edf7; --dash-muted:#8b95ab; --dash-faint:#77839b; --dash-gold:#ffd184;
+        --dash-green:#3ddc97; --dash-red:#ff5d73; --dash-focus:#ffd184; --dash-radius:9px;
+        display:flex !important; flex-direction:column; gap:0; padding:0; overflow:hidden !important;
+        background:var(--dash-bg); border:1px solid var(--dash-line); border-radius:10px;
+        box-shadow:0 16px 40px rgba(0,0,0,.55); font-size:13px; line-height:1.5; }
+      .settings header { order:-1; flex:none; display:grid; grid-template-columns:1fr auto;
+        grid-template-areas:"head actions" "status status"; align-items:center; gap:6px 8px;
+        margin:0; padding:11px 12px 12px; border:0; border-bottom:1px solid var(--dash-line);
+        border-radius:0; background:var(--dash-panel); box-shadow:none; }
+      .settings header .head-left { grid-area:head; display:flex; align-items:baseline; gap:8px; min-width:0; }
+      .settings header .head-left > span { font-size:14px; font-weight:700; letter-spacing:.2px; color:var(--dash-ink); white-space:nowrap; }
+      .settings header .head-left > span::before { content:''; display:inline-block; width:6px; height:6px; margin-right:6px;
+        border-radius:50%; background:var(--dash-green); vertical-align:1px; }
+      .settings header [data-helper-phrase] { display:none; }
+      .settings header [data-status-text] { grid-area:status; min-width:0; margin:0; padding:8px 10px 8px 26px;
+        border:1px solid var(--dash-line); border-radius:8px; background:var(--dash-panel-2); color:var(--dash-ink); font-size:13px; font-weight:600; line-height:1.5;
+        white-space:normal; overflow-wrap:anywhere; position:relative; min-height:32px; box-shadow: inset 0 1px 3px rgba(0,0,0,.25); }
+      .settings header [data-status-text]::before { content:''; position:absolute; left:12px; top:14px; width:7px; height:7px;
+        border-radius:50%; background:var(--dash-gold); }
+      .settings .head-actions { grid-area:actions; display:flex; gap:6px; flex:none; }
+      .settings .head-actions .min-btn { width:auto; min-width:30px; min-height:30px; padding:0; border-radius:8px;
+        font-size:14px; font-weight:700; background:#1b2230; border:1px solid #39445c; color:var(--dash-ink); box-shadow:0 1px 3px rgba(0,0,0,.35); }
+      .settings .head-actions .min-btn:hover { background:#232c3d; border-color:#55627e; color:#fff; }
+      .settings .head-actions .min-btn.hdr-start { background:#163326; border-color:#357a58; color:#8ff0c4; font-weight:700; }
+      .settings .head-actions .min-btn.hdr-start:hover { background:#16332680; border-color:var(--dash-green); color:#c8ffe4; }
+      .settings .main-tip { margin: 14px 0 0; padding: 9px 10px; border: 1px solid var(--dash-line); border-radius: var(--dash-radius);
+        background: var(--dash-panel-2); color: var(--dash-muted); font-size: 12px; line-height: 1.55; }
+      .settings .main-tip strong { color: var(--dash-gold); font-weight: 700; }
+      .settings .tabs { position:static; order:30; display:grid; grid-template-columns:repeat(4,1fr); gap:0; flex:none;
+        margin:0; padding:0 6px; border:0; border-top:1px solid var(--dash-line); border-radius:0;
+        background:var(--dash-panel); box-shadow:none; }
+      .settings .tabs button { width:auto; min-height:34px; margin:0; padding:4px 2px; border:0; border-radius:0;
+        background:transparent; color:var(--dash-muted); font-size:13px; font-weight:600;
+        box-shadow:inset 0 -2px 0 transparent; transition:color .14s ease; }
+      .settings .tabs button:hover { background:transparent; color:var(--dash-ink); }
+      .settings .tabs button.is-active { background:transparent; color:var(--dash-gold); box-shadow:inset 0 -2px 0 var(--dash-gold); }
+      .settings .tab-panel { flex:1 1 auto; min-height:0; overflow-y:auto; padding:14px 12px 16px;
+        scrollbar-width:thin; scrollbar-color:#2b3446 transparent; }
+      .settings .tab-panel::-webkit-scrollbar { width:8px; }
+      .settings .tab-panel::-webkit-scrollbar-thumb { background:#2b3446; border-radius:8px; }
+      .settings .tab-panel::-webkit-scrollbar-thumb:hover { background:#3a465c; }
+      .settings .tab-panel::-webkit-scrollbar-track { background:transparent; }
+      .settings section[data-farm-settings], .settings section[data-mine-settings], .settings section[data-quest-settings] {
+        padding:0; border:0; border-radius:0; background:transparent; }
+      .settings .section-title { display:block; margin:20px 0 8px; padding:0 0 6px;
+        border:0; border-bottom:1px solid var(--dash-line); background:transparent; color:var(--dash-faint);
+        font-size:12px; font-weight:600; letter-spacing:.02em; text-transform:none;
+        text-shadow:none; box-shadow:none; text-align:left; }
+      .settings .section-title:first-child { margin-top:0; }
+      .settings label.cb-row, .settings .cb-filler { display:flex; align-items:center; gap:4px 8px; flex-wrap:wrap;
+        min-height:32px; margin-top:4px; padding:6px 10px; border-radius:var(--dash-radius);
+        border:1px solid var(--dash-line-soft); background:var(--dash-panel-2); font-size:13px; }
+      .settings label.cb-row { transition:background .14s ease, border-color .14s ease; }
+      .settings label.cb-row:hover { background:#1a212d; border-color:var(--dash-line); }
+      .settings label.cb-row:has(> input[type="checkbox"]:checked) { border-color:#54452a; background:#181d26; }
+      .settings .cb-grid, .settings .check-grid { gap:6px; margin-top:6px; }
+      .settings :is(select, input[type="search"], input[type="number"]) { min-height:28px; border-radius:8px;
+        border:1px solid var(--dash-line); background:var(--dash-bg); color:var(--dash-ink); font-size:13px;
+        font-variant-numeric:tabular-nums; }
+      .settings button { min-height:32px; border-radius:var(--dash-radius); border:1px solid var(--dash-line);
+        background:var(--dash-panel-2); color:var(--dash-ink); font-size:13px; font-weight:600; box-shadow:none; }
+      .settings button:hover { background:#1b2230; border-color:#2f3a4e; }
+      .settings button[data-start] { min-height:42px; border-radius:var(--dash-radius); font-size:14px; font-weight:700;
+        background:var(--dash-gold); border-color:var(--dash-gold); color:#1a1206; letter-spacing:.1px;
+        box-shadow:0 1px 0 rgba(255,255,255,.18) inset, 0 6px 16px rgba(0,0,0,.32); }
+      .settings button[data-start]:hover { background:#ffdfa0; border-color:#ffdfa0; }
+      .settings button[data-start]:disabled { background:#1a1d24; border-color:#262b36; color:#6b7385; }
+      .settings .hero-start { padding:0; margin:0 0 6px; border:0; border-radius:0; background:transparent; }
+      .settings .shop-restock-row { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:6px; margin-top:6px; }
+      .settings .shop-restock-row button { min-height:32px; }
+      .settings .mode-head { display:flex; align-items:center; gap:8px; }
+      .settings .mode-head .section-title { flex:1 1 auto; margin:0; }
+      .settings .mode-head select { flex:none; width:auto; min-width:104px; min-height:30px; }
+      .settings .boss-escape-group { gap:6px; margin-top:14px; padding:10px; border:1px solid #24382e;
+        border-radius:var(--dash-radius); background:#0d1411; }
+      .settings .boss-escape-map { color:#a3b8ab; font-size:12px; }
+      .settings .boss-escape-suitability { color:var(--dash-green); font-size:12px; }
+      .settings .mode-row button { min-height:32px; border-radius:var(--dash-radius); }
+      .settings .map-picker-menu { padding:8px; border:1px solid var(--dash-line); border-radius:var(--dash-radius); background:var(--dash-panel); }
+      .settings .map-results button[data-map-fit="fit"] { border-color:#2a6b4d; background:#0f241a; }
+      .settings .map-results button[data-map-fit="hard"] { border-color:#6e3a30; background:#241311; }
+      .settings .map-results button[data-map-fit="easy"] { border-color:#5a4a1e; background:#1d1809; }
+      .settings .test-actions { gap:6px; }
+      .settings .history-views { display:grid; grid-template-columns:repeat(3,1fr); gap:4px; margin:0 0 12px; }
+      .settings .history-views button { min-height:30px; padding:4px 2px; font-size:12px; }
+      .settings .history-views button[aria-pressed="true"] { background:#181d26; border-color:#54452a; color:var(--dash-gold); }
+      .settings .history-views button[aria-pressed="false"] { background:var(--dash-panel-2); border-color:var(--dash-line); color:var(--dash-muted); }
+      .settings [data-history-summary-view] { overflow-x:auto; }
+      .settings .farm-history li { padding:6px 8px; border:1px solid var(--dash-line-soft); border-radius:var(--dash-radius); background:var(--dash-panel-2); }
+      .settings .farm-history time { color:var(--dash-faint); }
+      .settings dialog { border-radius:16px; }
+      .settings :is(button, select, input):focus-visible {
+        outline:2px solid var(--dash-focus); outline-offset:2px; box-shadow:0 0 0 4px rgba(255,209,132,.18); }
+      .settings ::selection { background:#3a3018; color:#ffeec4; }
+      .settings .cb-row.grp-potion { border-color:#43303a; background:var(--dash-panel-2); }
+      .settings .cb-row.grp-shop { border-color:#43391f; background:var(--dash-panel-2); }
+      .settings .cb-row.grp-sell-equip { border-color:#33304f; background:var(--dash-panel-2); }
+      .settings .cb-row.grp-potion:hover, .settings .cb-row.grp-shop:hover,
+      .settings .cb-row.grp-sell-equip:hover { background:#1a212d; }
+      .settings input[type="checkbox"] { flex:none; width:18px; height:18px; margin:0 2px 0 0;
+        accent-color:var(--dash-gold); cursor:pointer; }
+      .settings .cb-row.is-important { border-color:#54452a; background:#181d26; color:var(--dash-ink); }
+      .settings .cb-row.is-important:hover { border-color:#6b5a34; background:#1a202a; }
+      .settings .map-picker-btn, .settings .save-spot-btn { background:var(--dash-panel-2); border:1px solid var(--dash-line); color:var(--dash-ink); }
+      .settings .map-picker-btn:hover, .settings .save-spot-btn:hover { background:#1b2230; border-color:#2f3a4e; }
+      /* --- แยกจอแบบในรูป: ไม่มีปุ่มไอคอนลอย แผงชิดบน-ล่างเต็มจอ เกมหดไปข้างที่ไม่มีแผง ---
+         summary (ไอคอนลอย) ถูกซ่อนในโหมดนี้ และแผง settings สูงเต็ม 100vh ชิดขอบ 0px ทั้งบนและล่าง
+         โหมดครึ่งจอ: แผงทับเกมเฉย ๆ ไม่แตะ panelLeft/panelTop ที่บันทึกไว้ --- */
+      :host(.dock-apart) details { width: min(420px, calc(100vw - 12px)); height: 100vh; }
+      :host(.dock-apart) details summary { display: none !important; }
+      :host(.dock-apart) details .settings { width: 420px; max-width: calc(100vw - 12px);
+        height: 100vh; max-height: 100vh; margin-top: 0; border-radius: 0; border-top-width: 0; border-bottom-width: 0; }
+      :host(.dock-apart) details[open] .settings { height: 100vh; max-height: 100vh; }
+      :host(.dock-apart) details.is-minimized { height: auto; }
+      :host(.dock-apart) details:not([open]) .settings { display: none !important; }
+      :host(.dock-apart) { pointer-events: none; }
+      /* dialog is a sibling of details, so it needs its own pointer-events back */
+      :host(.dock-apart) dialog { pointer-events: auto; }
+      :host(.dock-apart) details { position: relative; transition: transform .24s cubic-bezier(.2,.8,.2,1); }
+      :host(.dock-apart.dock-right.dock-hidden) details { transform: translateX(calc(100% - 18px)); }
+      :host(.dock-apart.dock-left.dock-hidden) details { transform: translateX(calc(-100% + 18px)); }
+      /* hidden: clip the 19px of panel edge that stays on screen until the slide ends, then hide it */
+      :host(.dock-apart.dock-hidden) details .settings { clip-path: inset(0 0 0 19px);
+        visibility: hidden; transition: visibility 0s linear .24s; }
+      /* dock-tab อยู่นอก .settings โทเคน --dash-* จึงไปไม่ถึง: ค่าทองด้านล่างตั้งใจให้ตรง --dash-gold / สว่าง #ffdfa0 / ตัวหนังสือ #1a1206 */
+      .dock-tab { display: none; }
+      :host(.dock-apart) .dock-tab { display: flex; align-items: center; justify-content: center; position: absolute; top: 50%;
+        transform: translateY(-50%); width: 18px; height: 60px; padding: 0; margin: 0; border: 1px solid #ffd184;
+        background: #ffd184; color: #1a1206; font-size: 18px; font-weight: 700; line-height: 1; cursor: pointer; z-index: 6;
+        box-shadow: 0 0 10px rgba(255,209,132,.35), 0 4px 12px rgba(0,0,0,.45); }
+      :host(.dock-apart.dock-right) .dock-tab { left: -10px; border-radius: 9px 0 0 9px; border-right-width: 0; }
+      :host(.dock-apart.dock-right.dock-hidden) .dock-tab { left: 0; }
+      :host(.dock-apart.dock-left) .dock-tab { right: -10px; border-radius: 0 9px 9px 0; border-left-width: 0; }
+      :host(.dock-apart.dock-left.dock-hidden) .dock-tab { right: 0; }
+      :host(.dock-apart.dock-right:not(.dock-hidden)) .dock-tab::before { content: '›'; }
+      :host(.dock-apart.dock-right.dock-hidden) .dock-tab::before { content: '‹'; }
+      :host(.dock-apart.dock-left:not(.dock-hidden)) .dock-tab::before { content: '‹'; }
+      :host(.dock-apart.dock-left.dock-hidden) .dock-tab::before { content: '›'; }
+      :host(.dock-apart) .dock-tab:hover { background: #ffdfa0; }
+      :host(.dock-apart) .dock-tab:focus-visible { outline: 2px solid #ffd184; outline-offset: 2px; }
+      :host(.dock-apart.dock-right) details { align-items: stretch; width: 420px; max-width: calc(100vw - 12px); pointer-events: none; }
+      :host(.dock-apart.dock-right) details > * { pointer-events: auto; }
+      :host(.dock-apart.dock-left) details { align-items: stretch; width: 420px; max-width: calc(100vw - 12px); pointer-events: none; }
+      :host(.dock-apart.dock-left) details > * { pointer-events: auto; }
 </style>
     <details>
       <summary aria-label="MR.Camp" title="คลิกเพื่อเปิด · ลากเพื่อย้าย">
         <img src="${logo}" alt="" draggable="false">
       </summary>
+      <button type="button" class="dock-tab" data-dock-tab title="พับ MR.Camp" aria-label="พับ MR.Camp"></button>
       <div class="settings">
-      <header><div class="head-left"><span>MR.Camp</span> <small data-helper-phrase>${pickHelperPhrase()}</small></div><div class="head-actions"><button type="button" class="min-btn hdr-start" data-header-start title="เริ่ม/หยุดการทำงาน" aria-label="เริ่มหรือหยุดการทำงาน">▶</button><button type="button" class="min-btn" data-minimize title="ย่อแผง" aria-label="ย่อแผง">−</button></div></header>
+      <header><div class="head-left"><span>MR.Camp</span> <small data-helper-phrase>${pickHelperPhrase()}</small></div><p role="status" data-status-text>พร้อม</p><div class="head-actions"><button type="button" class="min-btn hdr-start" data-header-start title="เริ่ม/หยุดการทำงาน" aria-label="เริ่มหรือหยุดการทำงาน"></button><button type="button" class="min-btn" data-panel-side title="ย้ายแผงไปด้านขวา" aria-label="ย้ายแผงไปด้านขวา">⇥</button><button type="button" class="min-btn" data-minimize title="ย่อแผง" aria-label="ย่อแผง">−</button></div></header>
       <div class="tabs" role="tablist" aria-label="เมนู MR.Camp">
-        <button type="button" class="is-active" data-helper-tab="main" role="tab" aria-selected="true">🏠 หลัก</button>
-        <button type="button" data-helper-tab="settings" role="tab" aria-selected="false">⚙️ ตั้งค่า</button>
-        <button type="button" data-helper-tab="test" role="tab" aria-selected="false">🧪 ทดสอบ</button>
-        <button type="button" data-helper-tab="history" role="tab" aria-selected="false">📜 ประวัติ</button>
+        <button type="button" class="is-active" data-helper-tab="main" role="tab" aria-selected="true">หลัก</button>
+        <button type="button" data-helper-tab="settings" role="tab" aria-selected="false">ตั้งค่า</button>
+        <button type="button" data-helper-tab="test" role="tab" aria-selected="false">ทดสอบ</button>
+        <button type="button" data-helper-tab="history" role="tab" aria-selected="false">ประวัติ</button>
       </div>
       <div class="tab-panel" data-helper-panel="main">
-      <span class="section-title">⚙️ โหมดการทำงาน</span>
-      <div class="mode-row">
+      <div class="mode-head">
+      <span class="section-title">โหมดการทำงาน</span>
         <select aria-label="โหมดการทำงาน" data-mode>
-          <option value="farm">🌾 ฟาร์ม</option>
-          <option value="mine">⛏️ ขุด</option>
-          <option value="quest">📜 เควส</option>
+          <option value="farm">ฟาร์ม</option>
+          <option value="mine">ขุด</option>
+          <option value="quest">เควส</option>
         </select>
-        <button type="button" data-map-picker aria-expanded="false" aria-controls="nightcamp-map-picker" class="map-picker-btn">🗺️ แมพ</button>
-        <button type="button" data-toggle-farm-spot class="save-spot-btn">📌 ปักหมุด</button>
+      </div>
+      <div class="mode-row">
+        <button type="button" data-map-picker aria-expanded="false" aria-controls="nightcamp-map-picker" class="map-picker-btn">แมพ</button>
+        <button type="button" data-toggle-farm-spot class="save-spot-btn">ปักหมุด</button>
+      </div>
+      <div class="hero-start">
+        <button type="button" data-start>▶ เริ่มฟาร์ม</button>
       </div>
       <label class="cb-row" title="ใช้เหรียญตามราคาที่เกมแสดง ถ้าวาร์ปไม่ได้จะเดิน"><input type="checkbox" data-farm-warp> วาร์ปไปแมพฟาร์มเมื่อทำได้</label>
       <select aria-label="แผนที่ฟาร์ม" hidden></select>
@@ -563,32 +672,40 @@ function mountNightCampHelper() {
            <button type="button" data-restore-farm-maps hidden>คืนแมพที่ลบ</button>
          </div>
       </div>
-      <span class="section-title">🚀 เริ่มการทำงาน</span>
-      <button type="button" data-start>เริ่ม</button>
-      <span class="section-title">📍 สถานะ</span>
-      <p role="status" data-status-text>พร้อม</p>
+
+      <div class="boss-escape-group">
+        <label class="cb-row boss-escape-toggle" title="เจอบอสเกิดตอนฟาร์ม: หยุด AUTO แล้ววาร์ปไปแมพสำรองที่เลือกไว้ในแชนแนลเดิม ฟาร์มต่อที่นั่น บอสหมดเวลาแล้วกลับจุดเดิม ไม่จอดค่าย"><input type="checkbox" data-boss-escape> <span>หนีบอสไปแมพสำรอง</span></label>
+        <label class="boss-escape-map" title="แมพสำรองตอนหนีบอส ต้องวาร์ปได้และไม่เป็นดัน เลือกจากแมพที่เหมาะกับเลเวล EXP ขึ้น เหมาะสมกับเวลา ใช้แมพเดียวกันทุกจอ (เก็บในไฟล์กลางของโปรแกรม)"><span>แมพสำรองหนีบอส</span> <select data-boss-escape-map aria-describedby="nightcamp-boss-suitability" aria-label="แมพสำรองหนีบอส"></select></label>
+        <small class="boss-escape-suitability" id="nightcamp-boss-suitability" data-boss-suitability hidden></small>
+      </div>
+      <p class="main-tip" data-main-tip><strong>💡 ทิป:</strong> โปรแกรมสุ่มเกณฑ์ทุกอย่างนิดหน่อยในแต่ละรอบ (เช่น ขาย 65% อาจเริ่มที่ 60–70%) เพื่อให้จังหวะไม่ซ้ำเดิม ค่าที่ตั้งไว้ไม่เปลี่ยนครับ</p>
       </div>
       <div class="tab-panel" data-helper-panel="settings" hidden>
       <section data-farm-settings>
-        <span class="section-title">💊 ยา & การพัก</span>
+        <span class="section-title">การทำงาน</span>
+          <label class="cb-row is-important" title="ถ้าบอทหยุดเองจากข้อผิดพลาด จะเริ่มฟาร์มใหม่อัตโนมัติ สูงสุด 3 ครั้ง"><input type="checkbox" data-auto-restart> เริ่มใหม่เมื่อหยุด</label>
+        <span class="section-title">ยา & การพัก</span>
           <div class="potion-row">
             <label>ยาแดง <select data-hp-potion>${ratioOptions(1)}</select></label>
             <label>ยาฟ้า <select data-sp-potion>${ratioOptions(1)}</select></label>
           </div>
           <div class="check-grid">
             <label class="cb-row"><input type="checkbox" data-auto-rest> นั่งพักเมื่อยาหมด</label>
-            <label class="cb-row is-important" title="ถ้าบอทหยุดเองจากข้อผิดพลาด จะเริ่มฟาร์มใหม่อัตโนมัติ สูงสุด 3 ครั้ง"><input type="checkbox" data-auto-restart> เริ่มใหม่เมื่อหยุด</label>
+
           </div>
           <div class="cb-grid">
             <label class="cb-row cb-with-select grp-potion"><input type="checkbox" data-travel-heal> <span>ยาแดงระหว่างทาง</span> <select data-travel-heal-at>${travelHealAtOptions}</select></label>
             <label class="cb-row cb-with-select grp-potion"><input type="checkbox" data-low-warp> <span>วาร์ปเลือดน้อย</span> <select data-low-warp-at>${lowWarpAtOptions}</select></label>
-            <label class="cb-row" title="เจอบอสเกิดตอนฟาร์ม: หยุด AUTO แล้ววาร์ปไปแมพสำรองที่เลือกไว้ในแชนแนลเดิม ฟาร์มต่อที่นั่น บอสหมดเวลาแล้วกลับจุดเดิม ไม่จอดค่าย"><input type="checkbox" data-boss-escape> <span>หนีบอสไปแมพสำรอง</span></label>
             <label class="cb-row restock-toggle grp-potion"><input type="checkbox" data-restock> เติมยา</label>
             <span class="cb-filler" aria-hidden="true">เติมยาเมื่อยาหมดก่อนขาย</span>
-            <label class="cb-row" title="แมพสำรองตอนหนีบอส ต้องวาร์ปได้และไม่เป็นดัน เลือกจากแมพที่เหมาะกับเลเวล EXP ขึ้น เหมาะสมกับเวลา ใช้แมพเดียวกันทุกจอ (เก็บในไฟล์กลางของโปรแกรม)"><span>แมพสำรองหนีบอส</span> <select data-boss-escape-map></select></label>
           </div>
 
-        <span class="section-title">💰 ขาย & ซ่อม</span>
+          <div class="shop-restock-row">
+            <button type="button" data-go-shop title="วาร์ปกลับค่ายกลางป่า 20 เหรียญ แล้วเดินไปร้านลุงโกโก้">ไปร้าน</button>
+            <button type="button" data-restock-edit hidden>ตั้งค่าเติมยา</button>
+          </div>
+
+        <span class="section-title">ขาย & ซ่อม</span>
           <div class="cb-grid">
             <label class="cb-row cb-with-select grp-shop"><input type="checkbox" data-sell> <span>ขายวัสดุเมื่อกระเป๋าถึง</span> <select data-sell-at>${sellAtOptions}</select></label>
             <label class="cb-row cb-with-select grp-shop"><input type="checkbox" data-auto-repair> <span>ซ่อมเมื่ออาวุธเหลือ</span> <select data-repair-at>${repairAtOptions}</select></label>
@@ -599,11 +716,6 @@ function mountNightCampHelper() {
             <label class="cb-row grp-sell-equip" title="เปิดปุ่มเก็บชิ้นดีสุดของแต่ละอย่างในจอขายหลายชิ้น"><input type="checkbox" data-sell-equip-keepbest checked> เก็บชิ้นดีสุดของแต่ละอย่าง</label>
             <label class="cb-row grp-sell-equip" title="เปิดปุ่มรวมชิ้นที่ตีบวกแล้วในจอขายหลายชิ้น"><input type="checkbox" data-sell-equip-enhanced> รวมชิ้นที่ตีบวกแล้ว</label>
           </div>
-
-        <div class="utility-row">
-          <button type="button" data-restock-edit class="restock-edit" hidden>ตั้งค่าเติมยา</button>
-          <button type="button" data-go-shop title="วาร์ปกลับค่ายกลางป่า 20 เหรียญ แล้วเดินไปร้านลุงโกโก้">ไปร้าน</button>
-        </div>
       </section>
       <section data-mine-settings hidden>
         <div class="cb-grid">
@@ -635,21 +747,21 @@ function mountNightCampHelper() {
       </div>
 
       <div class="tab-panel" data-helper-panel="test" hidden>
-        <span class="section-title">🧪 ทดสอบการทำงาน</span>
+        <span class="section-title">ทดสอบการทำงาน</span>
         <p class="tab-hint">ทดสอบการทำงานจริง 1 ครั้ง · ใช้เหรียญ/เวลาในเกมตามปกติ</p>
         <div class="test-actions">
-          <button type="button" data-test-repair title="ทดสอบซ่อมอาวุธทันที 1 ครั้ง">🔧 ซ่อมอาวุธ</button>
-          <button type="button" data-test-sell title="ทดสอบทำตามที่ติ๊กไว้ที่ร้านทันที 1 ครั้ง: ขายวัสดุเมื่อติ๊กขายวัสดุ, ฝากวัสดุเมื่อน้ำหนักถึงเกณฑ์, ขาย/ฝากอุปกรณ์ตามที่ติ๊ก">🛒 กลับร้านตามที่ติ๊ก</button>
-          <button type="button" data-test-deposit-equip title="ทดสอบฝากอุปกรณ์ที่ไม่ได้สวมเข้าคลังทันที 1 ครั้ง (“ฝากทั้งหมด” ฝากเฉพาะของในกระเป๋า เกมไม่แตะชิ้นที่สวมอยู่)">🏦 ฝากอุปกรณ์</button>
-          <button type="button" data-test-sell-equip title="ทดสอบขายอุปกรณ์ตามเกรดที่ติ๊กไว้ทันที 1 ครั้ง (ยืนใกล้ร้านลุงโกโก้)">💰 ขายอุปกรณ์</button>
-          <button type="button" data-test-warp title="ทดสอบวาร์ปไปค่ายกลางป่า 1 ครั้ง">🌀 Warp</button>
-          <button type="button" data-test-restock title="ทดสอบเติมยาที่ค่าย 1 ครั้ง">💊 Restock</button>
-          <button type="button" data-test-mine title="ทดสอบขุดแร่ 1 รอบ">⛏️ ขุดแร่</button>
-          <button type="button" data-test-quest title="ทดสอบ Auto Quest เนื้อเรื่อง">📜 Auto Quest</button>
-          <button type="button" data-test-discord title="ส่ง DM ทดสอบด้วยค่าที่บันทึกไว้">💬 Discord</button>
-          <button type="button" data-test-snapshot title="ถ่ายจอของจอนี้ตอนนี้ เก็บไว้ศึกษาในโฟลเดอร์ logs ของโปรแกรม พร้อมจด log">📷 ถ่ายจอ</button>
-          <button type="button" data-test-close-news title="ทดสอบปิดหน้าต่างที่ค้างของจอนี้เท่านั้น: ข่าวสาร, ขายหลายชิ้น/กระเป๋า/สวมใส่, สรุปฟาร์ม, แผนที่, Crafting/Repair, Life Skill, AUTO. ไม่วาร์ป ไม่ขายของ. หน้าร้าน/คลังให้ใช้ปุ่มปิดร้านและคลังแยกต่างหาก">❌ ปิดจอที่ค้าง</button>
-          <button type="button" data-test-close-shop title="ทดสอบปิดหน้าร้านและหน้าต่างคลังของจอนี้เท่านั้น (shop/shopbag/store). ไม่ขายของ ไม่ฝากของ">❌ ปิดร้านและคลัง</button>
+          <button type="button" data-test-sell title="ทดสอบทำตามที่ติ๊กไว้ที่ร้านทันที 1 ครั้ง: ขายวัสดุเมื่อติ๊กขายวัสดุ, ฝากวัสดุเมื่อน้ำหนักถึงเกณฑ์, ขาย/ฝากอุปกรณ์ตามที่ติ๊ก">กลับร้านตามที่ติ๊ก</button>
+          <button type="button" data-test-sell-equip title="ทดสอบขายอุปกรณ์ตามเกรดที่ติ๊กไว้ทันที 1 ครั้ง (ยืนใกล้ร้านลุงโกโก้)">ขายอุปกรณ์</button>
+          <button type="button" data-test-deposit-equip title="ทดสอบฝากอุปกรณ์ที่ไม่ได้สวมเข้าคลังทันที 1 ครั้ง (“ฝากทั้งหมด” ฝากเฉพาะของในกระเป๋า เกมไม่แตะชิ้นที่สวมอยู่)">ฝากอุปกรณ์</button>
+          <button type="button" data-test-repair title="ทดสอบซ่อมอาวุธทันที 1 ครั้ง">ซ่อมอาวุธ</button>
+          <button type="button" data-test-warp title="ทดสอบวาร์ปไปค่ายกลางป่า 1 ครั้ง">Warp</button>
+          <button type="button" data-test-restock title="ทดสอบเติมยาที่ค่าย 1 ครั้ง">Restock</button>
+          <button type="button" data-test-mine title="ทดสอบขุดแร่ 1 รอบ">ขุดแร่</button>
+          <button type="button" data-test-quest title="ทดสอบ Auto Quest เนื้อเรื่อง">Auto Quest</button>
+          <button type="button" data-test-snapshot title="ถ่ายจอของจอนี้ตอนนี้ เก็บไว้ศึกษาในโฟลเดอร์ logs ของโปรแกรม พร้อมจด log">ถ่ายจอ</button>
+          <button type="button" data-test-discord title="ส่ง DM ทดสอบด้วยค่าที่บันทึกไว้">Discord</button>
+          <button type="button" data-test-close-news title="ทดสอบปิดหน้าต่างที่ค้างของจอนี้เท่านั้น: ข่าวสาร, ขายหลายชิ้น/กระเป๋า/สวมใส่, สรุปฟาร์ม, แผนที่, Crafting/Repair, Life Skill, AUTO. ไม่วาร์ป ไม่ขายของ. หน้าร้าน/คลังให้ใช้ปุ่มปิดร้านและคลังแยกต่างหาก">ปิดจอที่ค้าง</button>
+          <button type="button" data-test-close-shop title="ทดสอบปิดหน้าร้านและหน้าต่างคลังของจอนี้เท่านั้น (shop/shopbag/store). ไม่ขายของ ไม่ฝากของ">ปิดร้านและคลัง</button>
         </div>
         <label class="discord-mute"><input type="checkbox" data-no-discord> ไม่ส่งข้อความ Discord</label>
         <small>สถานะล่าสุด</small>
@@ -662,44 +774,36 @@ function mountNightCampHelper() {
         </div>
       </div>
       <div class="tab-panel" data-helper-panel="history" hidden>
-        <span class="section-title">📜 ประวัติฟาร์ม</span>
-        <p class="tab-hint">ประวัติฟาร์ม สถานะล่าสุด และเสียงแจ้งเตือนเมื่อบอทหยุดเอง</p>
+        <span class="section-title">ประวัติฟาร์ม</span>
+        <div class="history-views" role="group" aria-label="เลือกประวัติที่ต้องการดู">
+          <button type="button" data-history-activity aria-pressed="true">สถานะฟาร์ม</button>
+          <button type="button" data-history-loot aria-pressed="false">รูนและการ์ด</button>
+          <button type="button" data-history-summary aria-pressed="false">สรุป 7 วัน</button>
+        </div>
+        <section data-history-summary-view hidden>
+          <p data-summary-current>ยังไม่ได้เปิด AUTO</p>
+          <table class="farm-summary-table">
+            <thead><tr><th>วัน</th><th>ฟาร์ม</th><th>EXP</th><th>เหรียญสุทธิ</th><th>มอน</th><th>ตาย</th><th>ของหายาก</th></tr></thead>
+            <tbody data-summary-body></tbody>
+          </table>
+          <p class="tab-hint">EXP เป็น % ของเลเวลที่เริ่มรอบ · เหรียญสุทธิ = ได้ − ใช้ · ของหายาก = รูนและการ์ดที่เก็บได้ · เก็บในเครื่องนี้</p>
+        </section>
+        <section data-history-activity-view>
+          <p data-history-empty>ยังไม่มีประวัติการฟาร์ม</p>
+          <ul class="farm-history" data-history-list hidden></ul>
+        </section>
+        <section data-history-loot-view hidden>
+          <p data-loot-empty>ยังไม่ได้รับรูนหรือการ์ดระหว่างฟาร์ม</p>
+          <ul class="farm-history farm-loot" data-loot-list hidden></ul>
+        </section>
+        <label class="cb-row"><input type="checkbox" data-stop-voice> เปิดเสียงเตือนเมื่อบอทหยุดเอง</label>
+        <p data-voice-feedback role="status" hidden></p>
         <div class="utility-row">
-          <button type="button" data-history-open>📂 เปิดประวัติ</button>
+          <button type="button" data-voice-preview>ทดสอบเสียง</button>
         </div>
       </div>
       </div>
     </details>
-    <dialog aria-labelledby="farm-history-title" data-history-dialog>
-      <h2 id="farm-history-title">ประวัติฟาร์มมอนสเตอร์</h2>
-      <div class="history-views" role="group" aria-label="เลือกประวัติที่ต้องการดู">
-        <button type="button" data-history-activity aria-pressed="true">สถานะฟาร์ม</button>
-        <button type="button" data-history-loot aria-pressed="false">รูนและการ์ด</button>
-        <button type="button" data-history-summary aria-pressed="false">สรุป 7 วัน</button>
-      </div>
-      <section data-history-summary-view hidden>
-        <p data-summary-current>ยังไม่ได้เปิด AUTO</p>
-        <table class="farm-summary-table">
-          <thead><tr><th>วัน</th><th>ฟาร์ม</th><th>EXP</th><th>เหรียญสุทธิ</th><th>มอน</th><th>ตาย</th><th>ของหายาก</th></tr></thead>
-          <tbody data-summary-body></tbody>
-        </table>
-        <p class="tab-hint">EXP เป็น % ของเลเวลที่เริ่มรอบ · เหรียญสุทธิ = ได้ − ใช้ · ของหายาก = รูนและการ์ดที่เก็บได้ · เก็บในเครื่องนี้</p>
-      </section>
-      <section data-history-activity-view>
-        <p data-history-empty>ยังไม่มีประวัติการฟาร์ม</p>
-        <ul class="farm-history" data-history-list hidden></ul>
-      </section>
-      <section data-history-loot-view hidden>
-        <p data-loot-empty>ยังไม่ได้รับรูนหรือการ์ดระหว่างฟาร์ม</p>
-        <ul class="farm-history farm-loot" data-loot-list hidden></ul>
-      </section>
-      <label><input type="checkbox" data-stop-voice> เปิดเสียงเตือนเมื่อบอทหยุดเอง</label>
-      <p data-voice-feedback role="status" hidden></p>
-      <div class="restock-actions">
-        <button type="button" data-voice-preview class="restock-cancel">ทดสอบเสียง</button>
-        <button type="button" data-history-close>ปิด</button>
-      </div>
-    </dialog>
     <dialog aria-labelledby="restock-title" data-restock-dialog>
       <form data-restock-form>
         <h2 id="restock-title">ตั้งค่าเติมยาอัตโนมัติ</h2>
@@ -720,7 +824,6 @@ function mountNightCampHelper() {
           </fieldset>`).join('')}
         </section>
         <section data-purchase-settings hidden>
-          <small>ถ้าเปิดขายอัตโนมัติ จะขายวัสดุก่อนซื้อทุกครั้งที่กลับมาเติมยา</small>
           ${potionSettingsOrder.map(index => `
             <fieldset data-purchase-potion="${index}">
               <legend>${farmPotions[index]} (${index === 0 ? 'HP' : 'SP'})</legend>
@@ -759,6 +862,7 @@ function mountNightCampHelper() {
     minimizeButton.addEventListener('click', (event) => {
       event.preventDefault();
       event.stopPropagation();
+      if (panel.classList.contains('dock-apart')) { setDockHidden(true); return; }
       minimized = !minimized;
       try { localStorage.setItem(MINIMIZED_KEY, minimized ? '1' : '0'); } catch {}
       applyMinimized();
@@ -784,7 +888,7 @@ function mountNightCampHelper() {
              : 'MR.Camp — คลิกเพื่อเปิด · ลากเพื่อย้าย');
   };
   applyMinimized();
-  const historyDialog = root.querySelector('[data-history-dialog]');
+  const historyPanel = root.querySelector('[data-helper-panel="history"]');
   const historyList = root.querySelector('[data-history-list]');
   const historyEmpty = root.querySelector('[data-history-empty]');
   const historyActivityButton = root.querySelector('[data-history-activity]');
@@ -856,6 +960,7 @@ function mountNightCampHelper() {
   const lowWarpToggle = root.querySelector('[data-low-warp]');
   const bossEscapeToggle = root.querySelector('[data-boss-escape]');
   const bossEscapeMapSelect = root.querySelector('[data-boss-escape-map]');
+  const bossEscapeSuitability = root.querySelector('[data-boss-suitability]');
   const lowWarpAtSelect = root.querySelector('[data-low-warp-at]');
   const autoRestartToggle = root.querySelector('[data-auto-restart]');
   const restockToggle = root.querySelector('[data-restock]');
@@ -975,10 +1080,7 @@ function mountNightCampHelper() {
   const bossEscapeEnabled = preferences.bossEscape === true;
   const bossEscapeMapName = typeof preferences.bossEscapeMap === 'string' ? preferences.bossEscapeMap : '';
   bossEscapeToggle.checked = bossEscapeEnabled;
-  bossEscapeMapSelect.innerHTML = '<option value="">— ยังไม่เลือกแมพสำรอง —</option>' +
-    [...maps.values()].filter(entry => bossEscapeCandidate(entry))
-      .map(entry => `<option value="${entry.name}">${entry.name}</option>`).join('');
-  bossEscapeMapSelect.value = bossEscapeMapName;
+  fillBossEscapeMaps(bossEscapeMapName);
   lowWarpAtSelect.disabled = !lowWarpEnabled;
   autoRestartToggle.checked = preferences.autoRestart === true;
   restockToggle.checked = restockEnabled;
@@ -1011,6 +1113,7 @@ function mountNightCampHelper() {
         restockEnabled, restockMethod, restockSettings, purchaseSettings, minimumPotionsBeforeSale,
         mode: modeSelect.value, miningMaterials: miningMaterials.value, ore: oreSelect.value,
         mineMap: mineMapSelect.value, warp: warpToggle.checked, miningHop: hopToggle.checked, oreSamples,
+        panelSide,
         panelLeft: Number.parseFloat(panel.style.left), panelTop: Number.parseFloat(panel.style.top),
         catalog: [...maps.values()].filter(entry => entry.group),
         mapCatalogVersion: catalogLoaded ? mapCatalogVersion : undefined,
@@ -1040,7 +1143,7 @@ function mountNightCampHelper() {
       farmSpots.delete(spot.map);
       updateFarmSpotLabel();
       saveSettings();
-      toggleFarmSpotButton.textContent = '📌 ปักหมุด';
+      toggleFarmSpotButton.textContent = 'ปักหมุด';
       say('ลบจุดฟาร์มที่บันทึกแล้ว');
       return;
     }
@@ -1066,7 +1169,7 @@ function mountNightCampHelper() {
     setMapMenu(false);
     fillMapPicker(name);
     saveSettings();
-    toggleFarmSpotButton.textContent = '🗑️ ลบหมุด';
+    toggleFarmSpotButton.textContent = 'ลบหมุด';
     say('บันทึกแมพและจุดฟาร์ม · ' + mapLabel(name));
   });
   hideFarmMapButton.addEventListener('click', () => {
@@ -1169,6 +1272,7 @@ function mountNightCampHelper() {
   autoRestartToggle.addEventListener('change', saveSettings);
   bossEscapeToggle.addEventListener('change', saveSettings);
   bossEscapeMapSelect.addEventListener('change', () => {
+    fillBossEscapeMaps(bossEscapeMapSelect.value);
     writeBossEscapeMap(bossEscapeMapSelect.value);
     saveSettings();
   });
@@ -1261,16 +1365,9 @@ function mountNightCampHelper() {
     if (modeSelect.value === 'farm' && !catalogLoaded && hudAuto()) void loadMaps();
   });
   updateMode();
-  root.querySelector('[data-history-open]').addEventListener('click', () => {
-    showFarmHistory(historyActivityView ? historyActivityView.hidden : false);
-    if (voiceFeedback) voiceFeedback.hidden = true;
-    historyDialog.showModal();
-  });
   historyActivityButton.addEventListener('click', () => showFarmHistory(false));
   historyLootButton.addEventListener('click', () => showFarmHistory(true));
   historySummaryButton?.addEventListener('click', () => showFarmHistory('summary'));
-  root.querySelector('[data-history-close]').addEventListener('click', () => historyDialog.close());
-  shieldKeyboard(historyDialog);
   stopVoiceToggle.addEventListener('change', saveSettings);
   noDiscordToggle.addEventListener('change', () => {
     noDiscordNotify = noDiscordToggle.checked;
@@ -1289,6 +1386,7 @@ function mountNightCampHelper() {
       if (panel.contains(event.target)) event.stopPropagation();
     }, true);
   }
+  let panelDockHidden = false;
   document.body.append(panel);
   document.documentElement.classList.remove('nightcamp-helper-off');
   positionPanel(preferences.panelLeft, preferences.panelTop);
@@ -1310,7 +1408,9 @@ function mountNightCampHelper() {
     if (!movedPanel && Math.hypot(x, y) < 5) return;
     movedPanel = true;
     // ลากจริงเท่านั้นจึงปลดการจัดชิดขอบ (คลิกเปิดเมนูต้องยังชิดด้านเดิม)
-    panel.classList.remove('dock-left', 'dock-right');
+    panel.classList.remove('dock-left', 'dock-right', 'dock-apart');
+    panelDockHidden = false;
+    panel.classList.remove('dock-hidden');
     positionPanel(drag.left + x, drag.top + y);
   });
   function endDrag(event) {
@@ -1335,7 +1435,36 @@ function mountNightCampHelper() {
     movedPanel = false;
   });
 
+  // โหมดครึ่งจอ: แผงทับจอเกมเฉย ๆ ไม่แตะขนาด/ตำแหน่งเกมเลย (ชื่อตำแหน่งที่บันทึก panelLeft/panelTop ไม่ถูกแตะ)
+  // พับ = details เลื่อนออกนอกขอบเหลือแท็บ 18px พร้อมอนิเมชัน · ปุ่มย่อในโหมดนี้เรียก setDockHidden(true)
+  function setDockHidden(hidden) {
+    panelDockHidden = Boolean(hidden);
+    panel.classList.toggle('dock-hidden', panelDockHidden);
+    const tab = root.querySelector('[data-dock-tab]');
+    if (tab) {
+      const label = panelDockHidden ? 'เปิด MR.Camp' : 'พับ MR.Camp';
+      tab.title = label;
+      tab.setAttribute('aria-label', label);
+      tab.setAttribute('aria-expanded', String(!panelDockHidden));
+    }
+  }
+  function applyDockApart(open) {
+    panel.classList.toggle('dock-apart', open);
+    if (!open) { panelDockHidden = false; panel.classList.remove('dock-hidden'); return; }
+    const side = panelSide;
+    panel.classList.toggle('dock-left', side === 'left');
+    panel.classList.toggle('dock-right', side === 'right');
+    const width = Math.min(420, Math.max(240, window.innerWidth - 12));
+    panel.style.transform = '';
+    panel.style.top = '0px';
+    panel.style.left = side === 'left' ? '0px' : Math.max(0, window.innerWidth - width) + 'px';
+    panel.style.setProperty('--nc-panel-max', window.innerHeight + 'px');
+  }
   function positionPanel(left = panel.offsetLeft, top = panel.offsetTop) {
+    if (panel.classList.contains('dock-apart') && disclosure.open) {
+      applyDockApart(true);
+      return;
+    }
     if (!Number.isFinite(left)) left = 12;
     if (!Number.isFinite(top)) top = 166;
     panel.style.left = Math.max(6, Math.min(left, window.innerWidth - panel.offsetWidth - 6)) + 'px';
@@ -1360,6 +1489,11 @@ function mountNightCampHelper() {
       button.setAttribute('aria-selected', String(active));
     }
     for (const tabPanel of tabPanels) if (tabPanel) tabPanel.hidden = tabPanel.dataset.helperPanel !== name;
+    if (name === 'history') {
+      const view = historyLootView && !historyLootView.hidden ? true
+        : (historySummaryView && !historySummaryView.hidden ? 'summary' : false);
+      showFarmHistory(view);
+    }
     positionPanel();
   };
   for (const button of tabButtons) {
@@ -1373,7 +1507,7 @@ function mountNightCampHelper() {
   let focusInside = false;
   let dockTimer = 0;
 
-  const dockDialogOpen = () => historyDialog.open || restockDialog.open;
+  const dockDialogOpen = () => restockDialog.open;
   const canDock = () => !disclosure.open && !drag && !dockDialogOpen()
     && !pointerInside && !focusInside;
 
@@ -1395,6 +1529,9 @@ function mountNightCampHelper() {
   // ย้ายตัวแผงไปชิดขอบจริง (ไม่ใช่แค่ translate หลบเล็กน้อย)
   // แล้วค่อย translate ให้เหลือติ่งโผล่ — ค่า panelLeft/panelTop ที่บันทึกไว้ไม่ถูกแตะ
   function applyDockPosition(side) {
+    panel.classList.remove('dock-apart');
+    panelDockHidden = false;
+    panel.classList.remove('dock-hidden');
     panel.classList.toggle('dock-left', side === 'left');
     panel.classList.toggle('dock-right', side === 'right');
     const left = side === 'left' ? 0 : Math.max(0, window.innerWidth - panel.offsetWidth);
@@ -1456,6 +1593,7 @@ function mountNightCampHelper() {
 
   summary.addEventListener('pointerdown', undockPanel);
   disclosure.addEventListener('toggle', () => {
+    applyDockApart(disclosure.open);
     if (disclosure.open) {
       undockPanel();
     } else {
@@ -1467,10 +1605,10 @@ function mountNightCampHelper() {
       scheduleDock(120);
     }
   });
-  for (const dialog of [historyDialog, restockDialog]) {
+  for (const dialog of [restockDialog]) {
     dialog.addEventListener('close', () => scheduleDock(180));
   }
-  for (const selector of ['[data-history-open]', '[data-restock-edit]']) {
+  for (const selector of ['[data-restock-edit]']) {
     root.querySelector(selector)?.addEventListener('click', () => {
       pointerInside = true;
       undockPanel();
@@ -1482,8 +1620,37 @@ function mountNightCampHelper() {
       undockPanel();
     }
   });
-  // เริ่มต้นให้ปุ่มเกาะขอบทันที ไม่ลอยกลางจอ
-  dockPanel();
+  // เปิดแผงค้างในคอลัมน์ขวาตั้งแต่เริ่ม ไม่ต้องกดไอคอนลอย — ล้างค่าย่อที่บันทึกไว้ด้วย
+  if (minimized) {
+    minimized = false;
+    try { localStorage.setItem(MINIMIZED_KEY, '0'); } catch {}
+    applyMinimized();
+  }
+  const panelSideButton = root.querySelector('[data-panel-side]');
+  function syncPanelSideButton() {
+    if (!panelSideButton) return;
+    const atRight = panelSide === 'right';
+    panelSideButton.textContent = atRight ? '⇤' : '⇥';
+    panelSideButton.title = atRight ? 'ย้ายแผงไปด้านซ้าย' : 'ย้ายแผงไปด้านขวา';
+    panelSideButton.setAttribute('aria-label', panelSideButton.title);
+  }
+  syncPanelSideButton();
+  panelSideButton?.addEventListener('click', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    panelSide = panelSide === 'left' ? 'right' : 'left';
+    saveSettings();
+    syncPanelSideButton();
+    if (panel.classList.contains('dock-apart') && disclosure.open) applyDockApart(true);
+  });
+  root.querySelector('[data-dock-tab]')?.addEventListener('click', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setDockHidden(!panelDockHidden);
+  });
+  disclosure.open = true;
+  applyDockApart(true);
+  undockPanel();
 
   function fillMiningMaps(selected) {
     const available = oreSelect.value === 'all'
@@ -1553,7 +1720,8 @@ function mountNightCampHelper() {
     return response && response.ok && response.state ? response.state : null;
   }
   function applyAutoPotionLines() {
-    return campBridge({ action: 'auto-lines', hp: hpPotion, sp: spPotion, rest: autoRest });
+    return campBridge({ action: 'auto-lines', hp: runThresholds?.hpPotion ?? hpPotion,
+      sp: runThresholds?.spPotion ?? spPotion, rest: autoRest });
   }
   let repairProbeAt = 0;
   let repairProbeValue = null;
@@ -1665,6 +1833,8 @@ function mountNightCampHelper() {
     }
     mapSelect.value = available.includes(selected) ? selected :
       available.includes('Pumpkin Patch') ? 'Pumpkin Patch' : available[0] || '';
+    // แมพหลักเปลี่ยน -> แมพสำรองต้องตัดแมพนั้นออกและล้างค่าที่ซ้ำให้
+    fillBossEscapeMaps(bossEscapeMapSelect.value);
     renderMapSearch();
   }
 
@@ -1697,7 +1867,7 @@ function mountNightCampHelper() {
 
   function updateFarmSpotLabel() {
     const spot = savedFarmSpot(mapSelect.value);
-    if (toggleFarmSpotButton) toggleFarmSpotButton.textContent = spot ? '🗑️ ลบหมุด' : '📌 ปักหมุด';
+    if (toggleFarmSpotButton) toggleFarmSpotButton.textContent = spot ? 'ลบหมุด' : 'ปักหมุด';
     if (farmSpotLabel) farmSpotLabel.hidden = !spot;
     if (farmSpotLabel) farmSpotLabel.textContent = spot ? 'จุดที่บันทึก · ' + mapLabel(spot.zone || spot.name) : '';
   }
@@ -1727,6 +1897,31 @@ function mountNightCampHelper() {
 
   // แมพสำรองที่ปลอดภัย: มี EXP เหมาะกับเลเวล (fit) และค่า EXP เป็นบวก ไม่ใช่ดัน
   // ดันแยกด้วยโครง path: ดันมีชั้นย่อยที่ต้องเลือกต่อ ใช้เฉพาะแมพตื้นที่วาร์ปตรงได้
+  // ข้อความในช่องเลือกแมพ: ชื่อแมพ + เลเวล + EXP + ความเหมาะสม (ชุดเดียวกับรายการแมพหลัก)
+  // มีเฉพาะตอนแคตตาล็อกตรงเลเวลปัจจุบันเท่านั้น ไม่งั้นตัดส่วนที่ไม่มีออก ไม่แต่งเลขเอง
+  function bossEscapeOptionLabel(entry) {
+    const hasStats = catalogLevel !== null && catalogLevel === farmCharacterLevel();
+    const parts = [entry.level, hasStats && Number.isFinite(entry.exp) ? 'EXP ' + entry.exp + '%' : '',
+      hasStats && Object.hasOwn(mapFitStates, entry.fit) ? mapFitStates[entry.fit].text : '']
+      .filter(Boolean);
+    return mapLabel(entry.name) + (parts.length ? ' · ' + parts.join(' · ') : '');
+  }
+  function fillBossEscapeMaps(choice) {
+    // แมพหลักที่เลือกอยู่จะไม่โผล่ในแมพสำรอง (หนีบอสไปแมพเดียวกันไม่มีประโยชน์)
+    const mainMap = mapSelect.value;
+    const candidates = [...maps.values()].filter(entry => bossEscapeCandidate(entry) && entry.name !== mainMap);
+    // แมพที่เหมาะกับเลเวลมาก่อน แล้ว EXP มากไปน้อย · ไม่มีข้อมูลให้เรียงตามชื่อไว้ก่อน
+    const fitRank = entry => entry.fit === 'fit' ? 0 : 1;
+    candidates.sort((a, b) => fitRank(a) - fitRank(b) ||
+      (Number.isFinite(b.exp) ? b.exp : -1) - (Number.isFinite(a.exp) ? a.exp : -1) ||
+      String(a.name).localeCompare(String(b.name)));
+    bossEscapeMapSelect.innerHTML = '<option value="">— ยังไม่เลือกแมพสำรอง —</option>' +
+      candidates.map(entry => `<option value="${entry.name}">${bossEscapeOptionLabel(entry)}</option>`).join('');
+    bossEscapeMapSelect.value = choice && candidates.some(entry => entry.name === choice) ? choice : '';
+    const picked = maps.get(bossEscapeMapSelect.value);
+    bossEscapeSuitability.textContent = picked ? bossEscapeOptionLabel(picked) : '';
+    bossEscapeSuitability.hidden = !picked;
+  }
   function bossEscapeCandidate(entry) {
     if (!entry || !entry.path?.length || !entry.group) return false;
     if (entry.name === 'Forest Camp' || /camp/i.test(entry.path.at(-1) || '')) return false;
@@ -1836,6 +2031,7 @@ function mountNightCampHelper() {
       result.addEventListener('click', () => {
         if (mapSelect.disabled || !maps.has(name) || isHiddenFarmMap(maps.get(name))) return;
         mapSelect.value = name;
+        fillBossEscapeMaps(bossEscapeMapSelect.value);
         setMapMenu(false);
         saveSettings();
         mapPicker.focus();
@@ -2018,7 +2214,7 @@ function mountNightCampHelper() {
     } catch {
       // Keep the current tab's history when storage is unavailable.
     }
-    if (historyDialog.open && !historyLootView.hidden) renderFarmLoot();
+    if (!historyPanel.hidden && !historyLootView.hidden) renderFarmLoot();
   }
 
   function recordFarmEvent(message) {
@@ -2037,7 +2233,7 @@ function mountNightCampHelper() {
     } catch {
       // Console may be unavailable; the Helper keeps running.
     }
-    if (historyDialog.open && !historyActivityView.hidden) renderFarmHistory();
+    if (!historyPanel.hidden && !historyActivityView.hidden) renderFarmHistory();
   }
 
   // นับสรุปรายวันแบบ telemetry: อ่าน HUD จริงเป็นช่วง แล้วสะสม delta ของ EXP/เหรียญ/มอน
@@ -2088,7 +2284,7 @@ function mountNightCampHelper() {
     const killMatch = (message || '').match(/ฆ่า\s*([\d,]+)\s*(?:ตัว|มอน)/);
     if (killMatch) entry.kills = Math.max(entry.kills, Number(killMatch[1].replaceAll(',', '')) || 0);
     saveFarmDaily();
-    if (historyDialog.open && historySummaryView && !historySummaryView.hidden) renderFarmSummary();
+    if (!historyPanel.hidden && historySummaryView && !historySummaryView.hidden) renderFarmSummary();
   }
   setInterval(() => { try { tickFarmDaily(''); } catch {} }, 5000);
 
@@ -2107,6 +2303,8 @@ function mountNightCampHelper() {
   const farmPhaseWarnMs = 240000;
   const farmPhaseRestartMs = 300000;
   const farmWatchRecoverSignal = Symbol('farm-watch-recover');
+  // ตัวจำกัดเวลาต่อรอบ (กันบัญชี): ถึงขีดแล้วหยุดทั้งรอบ ห้ามเริ่มใหม่อัตโนมัติและห้ามใช้ทางกู้ของ watchdog
+  // หน่วยเป็นนาทีในช่องเลือก ค่า 0 = ปิดตัวจำกัด (รันไม่จำกัดเหมือนเดิม)
   // ชื่อหน้าต่างจริงในเกมเท่านั้น: แท็บ Brew/Repair อยู่ในหน้าต่าง craft ไม่ใช่หน้าต่างแยก
   const farmWatchBlockingWindows = ['shop', 'shopbag', 'store', 'bulk', 'bag', 'equip',
     'craft', 'life', 'map', 'chan', 'premstop', 'news', 'auto', 'status'];
@@ -2305,6 +2503,7 @@ function mountNightCampHelper() {
   }
   setInterval(() => { try { farmWatchTick(); } catch {} }, 5000);
 
+
   async function playStopVoice() {
     try {
       if (!stopVoice) stopVoice = new Audio((typeof chrome !== 'undefined' && chrome.runtime && typeof chrome.runtime.getURL === 'function') ? chrome.runtime.getURL('farm-stopped-th.wav') : 'farm-stopped-th.wav');
@@ -2392,7 +2591,9 @@ function mountNightCampHelper() {
     try { payload = JSON.parse(event.detail); } catch { payload = null; }
     if (!payload || payload.source !== 'main' || typeof payload.map !== 'string') return;
     bossEscapeMap = payload.map;
-    if (bossEscapeToggle.checked && bossEscapeMapSelect.value !== bossEscapeMap) bossEscapeMapSelect.value = bossEscapeMap;
+    if (bossEscapeToggle.checked && bossEscapeMapSelect.value !== bossEscapeMap) {
+      bossEscapeMapSelect.value = bossEscapeMap !== mapSelect.value && maps.has(bossEscapeMap) ? bossEscapeMap : '';
+    }
   });
   // ขอค่าปัจจุบันจาก main ตอนเปิดจอ (จอเปิดใหม่จะไม่พลาดค่าที่ตั้งไว้จากจอออื่น)
   try { console.log('__NIGHTCAMP_HELPER_BOSS_ESCAPE_GET__'); } catch {}
@@ -2678,11 +2879,7 @@ function mountNightCampHelper() {
       for (const entry of found.values()) maps.set(entry.name, entry);
       catalogLoaded = true;
       catalogLevel = characterLevel;
-      const escapeChoice = bossEscapeMapSelect.value;
-      bossEscapeMapSelect.innerHTML = '<option value="">— ยังไม่เลือกแมพสำรอง —</option>' +
-        [...maps.values()].filter(entry => bossEscapeCandidate(entry))
-          .map(entry => `<option value="${entry.name}">${entry.name}</option>`).join('');
-      bossEscapeMapSelect.value = escapeChoice && maps.has(escapeChoice) ? escapeChoice : '';
+      fillBossEscapeMaps(bossEscapeMapSelect.value);
       fillMapPicker(namesById.get(selectedId) || selected);
       saveSettings();
       say('พบแผนที่ฟาร์ม ' + maps.size + ' แห่ง');
@@ -3460,7 +3657,7 @@ function mountNightCampHelper() {
     throw new GameWaitTimeout(timeout);
   }
 
-  function useTravelPotion(signal, threshold = travelHealAt) {
+  function useTravelPotion(signal, threshold = activeTravelHealAt()) {
     if (autoOn()) return false;
     const hp = healthRatio({ hudOnly: true });
     if (!(hp > 0 && hp <= threshold)) return false;
@@ -4408,7 +4605,7 @@ function mountNightCampHelper() {
     // ตามที่ติ๊กไว้ทุกครั้ง ไม่รอให้กระเป๋าหนักถึงเกณฑ์
     // ช่วงขายก่อนซื้อยาไม่ให้ข้อผิดพลาดของขั้นเสริมหยุดรอบซื้อทั้งหมด
     const clearHeavyBag = async () => {
-      if (sellMaterialsToo && (weight() ?? 0) >= sellAt) {
+      if (sellMaterialsToo && (weight() ?? 0) >= activeSellAt()) {
         try { await depositMaterials(signal, runStep, onTravelPoll); } catch (error) {
           if (!forPurchase || signal.aborted) throw error;
           say('ฝากวัสดุไม่สำเร็จ · ข้ามไปขั้นต่อไป (' + (error?.message || error) + ')');
@@ -4462,8 +4659,8 @@ function mountNightCampHelper() {
     }, 30000, 'ยังยืนยันไม่ได้ว่าน้ำหนักลดหลังขาย');
     await clearHeavyBag();
     if (!forPurchase) await dismissSaleWindows(signal);
-    if (!forPurchase && (weight() ?? 0) >= sellAt) {
-      throw new Error(`ขายแล้วแต่น้ำหนักยังถึง ${Math.round(sellAt * 100)}% กรุณาฝากของในคลัง`);
+    if (!forPurchase && (weight() ?? 0) >= activeSellAt()) {
+      throw new Error(`ขายแล้วแต่น้ำหนักยังถึง ${Math.round(activeSellAt() * 100)}% กรุณาฝากของในคลัง`);
     }
     return clearHeavyBag;
   }
@@ -4535,7 +4732,7 @@ function mountNightCampHelper() {
       try {
         await waitFor(signal, () => hudAuto() && currentZone() && weight() !== null,
           3500, 'เกมยังเปลี่ยนพื้นที่อยู่ เปิด AUTO ไม่ได้', 100);
-        if (atForestCampNow() || weight() >= sellAt || weightPrompt()) return;
+        if (atForestCampNow() || weight() >= activeSellAt() || weightPrompt()) return;
         if (spot && !atSavedFarmSpot(spot)) return;
         await dismissFarmMap(signal);
         if (!autoOn()) await startFarming(signal, undefined, spot);
@@ -4690,7 +4887,7 @@ function mountNightCampHelper() {
       ? current.repair.minDur : null;
     if (percent === null) percent = domDurabilityPercent();
     if (percent === null) percent = textDurabilityPercent();
-    repairProbeValue = percent !== null && percent <= repairAt;
+    repairProbeValue = percent !== null && percent <= activeRepairAt();
     return repairProbeValue;
   }
 
@@ -5091,7 +5288,7 @@ function mountNightCampHelper() {
   }
 
   async function restockAtCamp(signal, request, potionShortage, runStep) {
-    const { potions } = request;
+    const potions = jitteredPotionOrder(request.potions);
     if (autoOn()) {
       startedAuto = true;
       press(signal, hudAuto(), 'หยุด AUTO เพื่อเติมยาไม่ได้');
@@ -5100,6 +5297,7 @@ function mountNightCampHelper() {
 
     dismissFarmReport(signal);
     say('กำลังวาร์ปกลับค่ายกลางป่าเพื่อไปจุดคราฟยา');
+    await jitterPause(signal, 3000, 8000);
     await warpToForestCamp(signal, { runStep });
     await withBrewWindow(signal, potions[0], async () => {
       let nextBrewAt = performance.now() + brewPauseMs;
@@ -5107,6 +5305,7 @@ function mountNightCampHelper() {
         for (let round = 0; round < potion.times; round++) {
           const remaining = [{ ...potion, times: potion.times - round }, ...potions.slice(index + 1)];
           const label = `กำลังเติม${farmPotions[potion.index]} ${potion.size} · ครั้งที่ ${round + 1}/${potion.times}`;
+          await jitterPause(signal, 600, 1600);
           await exchangePotion(signal, potion, remaining, nextBrewAt, label);
           nextBrewAt = performance.now() + brewPauseMs;
         }
@@ -5339,6 +5538,7 @@ function mountNightCampHelper() {
     let current = state;
     for (const potion of order) {
       let remaining = potion.quantity;
+      await jitterPause(signal, 800, 2000);
       while (remaining > 0) {
         const before = current.shop.potions.find(q => q.id === potion.key);
         const beforeHave = before ? before.have : 0;
@@ -5382,7 +5582,7 @@ function mountNightCampHelper() {
         if (!confirmed) throw new Error('เกมยังไม่ยืนยันยอดซื้อยา · ตรวจตะกร้าและกระเป๋า');
         current = campState() || current;
         remaining -= chunk;
-        await new Promise(resolve => setTimeout(resolve, 300));
+        if (remaining > 0) await jitterPause(signal, 800, 2000);
       }
     }
     const low = order.find(potion => {
@@ -5390,7 +5590,7 @@ function mountNightCampHelper() {
       return !q || q.have <= potion.threshold;
     });
     if (low) return `ซื้อแล้วแต่${farmPotions[low.index]} ${low.size} ยังไม่เกินเกณฑ์ · หยุดที่ค่าย`;
-    if ((weight() ?? 0) >= sellAt) return `ซื้อยาแล้ว · กระเป๋าถึง ${Math.round(sellAt * 100)}% กรุณาจัดการของ`;
+    if ((weight() ?? 0) >= activeSellAt()) return `ซื้อยาแล้ว · กระเป๋าถึง ${Math.round(activeSellAt() * 100)}% กรุณาจัดการของ`;
     say('ซื้อยาแล้ว');
     return undefined;
   }
@@ -5400,8 +5600,10 @@ function mountNightCampHelper() {
     if (potions.some(potion => potion.quantity > shopQuantityLimit)) {
       throw new Error('ร้านรับจำนวนซื้อได้ไม่เกิน ' + shopQuantityLimit + ' ขวดต่อชนิด · ตรวจการตั้งค่าเติมยา');
     }
+    potions = jitteredPotionOrder(potions);
     dismissFarmReport(signal);
     say('กำลังวาร์ปกลับค่าย 20 เหรียญเพื่อซื้อยา');
+    await jitterPause(signal, 3000, 8000);
     // หยุด AUTO ก่อนเปิดแผนที่วาร์ป · เดิมวาร์ปก่อนแล้วหยุด AUTO
     // ระหว่างวาร์ป AUTO ยังเดินต่อและอาจกดปุ่มผิดจังหวะ (log 22:31)
     await stopAutoBefore(signal, runStep, 'เกมยังไม่หยุด AUTO ก่อนซื้อยา');
@@ -5438,18 +5640,18 @@ function mountNightCampHelper() {
       });
       let result = await buyPotionsViaCampBridge(signal, order, runStep);
       // ซื้อเพิ่มแล้วยังหนักเกินและติ๊กขาย/ฝากไว้: ล้างซ้ำก่อนยอมหยุด (bridge คืนข้อความหยุดเองเมื่อหนักเกิน)
-      const heavyAfterBuy = (weight() ?? 0) >= sellAt;
+      const heavyAfterBuy = (weight() ?? 0) >= activeSellAt();
       const stoppedHeavy = typeof result === 'string' && /กระเป๋าถึง/.test(result);
       if (clearHeavyBag && heavyAfterBuy && (stoppedHeavy || !result) &&
           (sellEquipToggle.checked || depositEquipToggle.checked)) {
         say('ซื้อยาแล้วยังหนักเกิน · กำลังลองล้างกระเป๋าอีกครั้ง');
         await clearHeavyBag().catch(() => {});
-        if (stoppedHeavy && (weight() ?? 0) < sellAt) result = undefined;
+        if (stoppedHeavy && (weight() ?? 0) < activeSellAt()) result = undefined;
       }
       await dismissSaleWindows(signal);
-      if (stoppedHeavy && (weight() ?? 0) >= sellAt) return result;
-      if (!result && (weight() ?? 0) >= sellAt) {
-        return `ซื้อยาแล้ว · กระเป๋าถึง ${Math.round(sellAt * 100)}% กรุณาจัดการของ`;
+      if (stoppedHeavy && (weight() ?? 0) >= activeSellAt()) return result;
+      if (!result && (weight() ?? 0) >= activeSellAt()) {
+        return `ซื้อยาแล้ว · กระเป๋าถึง ${Math.round(activeSellAt() * 100)}% กรุณาจัดการของ`;
       }
       return result;
     }
@@ -5478,17 +5680,21 @@ function mountNightCampHelper() {
       throw new Error(`เหรียญไม่พอซื้อยา · มี ${coins} ต้องใช้ ${totalCost}`);
     }
 
-    if (!prepared) await fillPotionCart(signal, order);
+    if (!prepared) {
+      await jitterPause(signal, 800, 2000);
+      await fillPotionCart(signal, order);
+    }
+    await jitterPause(signal, 800, 2000);
     await confirmPotionOrder(signal, order, totalCost, runStep);
 
     await dismissSaleWindows(signal);
     // ซื้อเพิ่มแล้วยังหนักเกินและติ๊กขาย/ฝากไว้: ล้างซ้ำก่อนยอมหยุด (เส้นทาง DOM)
-    if (clearHeavyBag && (weight() ?? 0) >= sellAt &&
+    if (clearHeavyBag && (weight() ?? 0) >= activeSellAt() &&
         (sellEquipToggle.checked || depositEquipToggle.checked)) {
       say('ซื้อยาแล้วยังหนักเกิน · กำลังลองล้างกระเป๋าอีกครั้ง');
       await clearHeavyBag().catch(() => {});
     }
-    if ((weight() ?? 0) >= sellAt) return `ซื้อยาแล้ว · กระเป๋าถึง ${Math.round(sellAt * 100)}% กรุณาจัดการของ`;
+    if ((weight() ?? 0) >= activeSellAt()) return `ซื้อยาแล้ว · กระเป๋าถึง ${Math.round(activeSellAt() * 100)}% กรุณาจัดการของ`;
     const low = potions.find(potion => (potionStock(potion) ?? -1) <= potion.threshold);
     if (low) return `ซื้อแล้วแต่${farmPotions[low.index]} ${low.size} ยังไม่เกินเกณฑ์ · หยุดที่ค่าย`;
     say('ซื้อยาแล้ว');
@@ -5546,7 +5752,7 @@ function mountNightCampHelper() {
     const checkFarmNeeds = () => {
       const health = healthRatio({ hudOnly: true });
       if (health === 0) throw new CharacterDown('ตัวละครล้ม');
-      if (lowWarpEnabled && autoOn() && health !== null && health > 0 && health <= lowWarpAt &&
+      if (lowWarpEnabled && autoOn() && health !== null && health > 0 && health <= activeLowWarpAt() &&
           performance.now() >= nextLowWarpAt) {
         throw new LowHpWarp();
       }
@@ -5565,7 +5771,7 @@ function mountNightCampHelper() {
           if (boss && boss.map === hereId) throw new BossEscapeNeeded(boss);
         }
       }
-      salePending ||= sellToggle.checked && ((weight() ?? 0) >= sellAt || Boolean(weightPrompt()));
+      salePending ||= sellToggle.checked && ((weight() ?? 0) >= activeSellAt() || Boolean(weightPrompt()));
       const shortage = potionShortage();
       if (restockEnabled) {
         const checkBeforeSale = !buyingPotions && salePending && !restockedForSale;
@@ -5633,8 +5839,8 @@ function mountNightCampHelper() {
         await runStep(() => waitFor(signal, () => hudAuto() && weight() !== null, 3500,
           'กรุณาเข้าเล่นด้วยตัวละครและใช้หน้าจอเกมแบบเดิม'));
         checkFarmNeeds();
-        if (salePending || weight() >= sellAt || weightPrompt()) {
-          if (!sellToggle.checked) throw new Error(`กระเป๋าถึง ${Math.round(sellAt * 100)}% ระบบรอให้คุณจัดการของ`);
+        if (salePending || weight() >= activeSellAt() || weightPrompt()) {
+          if (!sellToggle.checked) throw new Error(`กระเป๋าถึง ${Math.round(activeSellAt() * 100)}% ระบบรอให้คุณจัดการของ`);
           await sellMaterials(signal, runStep, { warpBeforeSale: true, onTravelPoll: healBeforeAuto });
           salePending = restockedForSale = false;
           recheckShopOnReturn = true;
@@ -5685,7 +5891,7 @@ function mountNightCampHelper() {
             const before = healthRatio({ hudOnly: true });
             say(`HP ${before === null ? 'ต่ำ' : Math.round(before * 100) + '%'} · วาร์ปกลับค่ายก่อนตาย`);
             await runStep(() => warpToForestCamp(signal, { runStep }));
-            const healTarget = Math.min(0.9, lowWarpAt + 0.2);
+            const healTarget = Math.min(0.9, activeLowWarpAt() + 0.2);
             for (let attempt = 0; attempt < 12 && !signal.aborted; attempt++) {
               const hp = healthRatio({ hudOnly: true });
               if (hp !== null && hp > healTarget) break;
@@ -5768,7 +5974,7 @@ function mountNightCampHelper() {
           retryRepair = false;
           try {
             // ขายของที่ค้างอยู่ก่อนในทริปเดียวกัน จะได้ไม่ต้องวาร์ปกลับค่ายสองรอบ
-            if (sellToggle.checked && (salePending || (weight() ?? 0) >= sellAt)) {
+            if (sellToggle.checked && (salePending || (weight() ?? 0) >= activeSellAt())) {
               await sellMaterials(signal, runStep, { warpBeforeSale: true, onTravelPoll: healBeforeAuto });
               salePending = restockedForSale = false;
               recheckShopOnReturn = true;
@@ -5798,7 +6004,7 @@ function mountNightCampHelper() {
       dismissFarmReport(signal);
       checkFarmNeeds();
       closeArrivalMap();
-      if ((weight() ?? 0) >= sellAt || weightPrompt()) {
+      if ((weight() ?? 0) >= activeSellAt() || weightPrompt()) {
         if (autoOn()) press(signal, hudAuto(), 'หยุด AUTO ไม่ได้');
         startedAuto = false;
         return;
@@ -6282,8 +6488,8 @@ function mountNightCampHelper() {
     const initialWeight = weight();
     if (initialWeight === null || !hudAuto()) throw new Error('กรุณาเข้าเล่นด้วยตัวละครก่อน');
     if (autoOn()) throw new Error('ปิด AUTO ของเกมก่อนเริ่มขุดแร่');
-    if (initialWeight >= sellAt || weightPrompt()) {
-      if (!sellToggle.checked) return `กระเป๋าถึง ${Math.round(sellAt * 100)}% · เก็บวัสดุไว้แล้ว`;
+    if (initialWeight >= activeSellAt() || weightPrompt()) {
+      if (!sellToggle.checked) return `กระเป๋าถึง ${Math.round(activeSellAt() * 100)}% · เก็บวัสดุไว้แล้ว`;
       await sellMaterials(signal);
       if (mineMapSelect.value === 'here') {
         return 'ขายวัสดุแล้ว · เลือกจุดขุดจากเมนูเพื่อเดินทางกลับ';
@@ -6361,7 +6567,7 @@ function mountNightCampHelper() {
           : 'สำรวจแล้วไม่พบสายแร่ที่ขุดได้';
         return unrecorded ? message + ' · ยังไม่ได้จำรูปอีก ' + unrecorded + ' ชนิด' : message;
       }
-      if (!sellToggle.checked) return `กระเป๋าถึง ${Math.round(sellAt * 100)}% · เก็บวัสดุไว้แล้ว`;
+      if (!sellToggle.checked) return `กระเป๋าถึง ${Math.round(activeSellAt() * 100)}% · เก็บวัสดุไว้แล้ว`;
       await sellMaterials(signal);
       if (destination === 'here') return 'ขายวัสดุแล้ว · เลือกจุดขุดจากเมนูเพื่อเดินทางกลับ';
       visitedChannels.clear();
@@ -6410,6 +6616,8 @@ function mountNightCampHelper() {
     runStartedAt = performance.now();
     farmRun = farmDestination ? { action, destination: farmDestination } : null;
     document.documentElement.classList.remove('nightcamp-helper-off');
+    // สุ่มเกณฑ์ % ของรอบนี้ ±5 จุดเปอร์เซ็นต์จากค่าที่ตั้งไว้ (UI ไม่เปลี่ยน)
+    rollRunThresholds();
     if (trackingFarm) say('เริ่มฟาร์ม · ' + farmDestination);
     applyAutoPotionLines();
     reportHelperState('running', farmDestination || modeSelect.value);
@@ -6440,6 +6648,7 @@ function mountNightCampHelper() {
       failed = !signal.aborted;
       outcome = signal.aborted ? 'หยุดแล้ว' : error?.message || 'เกิดข้อผิดพลาดระหว่างทำงาน';
     } finally {
+      runThresholds = null;
       trackingFarm = false;
       say(licenseStop?.message || outcome);
       const changingToShop = signal.reason === switchToShop;
@@ -6592,7 +6801,7 @@ function mountNightCampHelper() {
         sellMaterials: sellMaterialsToo,
         sellEquip, sellEquipGrades,
         depositEquip,
-        sellAt: Math.round(sellAt * 100) + '%',
+        sellAt: Math.round(activeSellAt() * 100) + '%',
       },
     }));
     void startHelper(async signal => {

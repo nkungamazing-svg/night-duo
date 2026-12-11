@@ -25,6 +25,6 @@ test('map search controls are shielded for all key phases', () => {
 });
 
 test('dialogs are shielded for all key phases', () => {
-  assert.match(source, /shieldKeyboard\(restockDialog\);/);
-  assert.match(source, /shieldKeyboard\(historyDialog\);/);
+  // exactly one call: a duplicate only re-adds the same listeners
+  assert.equal((source.match(/shieldKeyboard\(restockDialog\);/g) || []).length, 1);
 });

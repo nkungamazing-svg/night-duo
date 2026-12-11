@@ -83,7 +83,7 @@ test('every dm notification goes through the latest-message cleanup', () => {
 test('test ticks are written to slots.log when the shop test button is pressed', () => {
   assert.match(farm, /sellMaterials: sellMaterialsToo,/);
   assert.match(farm, /sellEquipGrades,/);
-  assert.match(farm, /sellAt: Math\.round\(sellAt \* 100\) \+ '%'/);
+  assert.match(farm, /sellAt: Math\.round\(activeSellAt\(\) \* 100\) \+ '%'/);
   assert.match(main, /__NIGHTCAMP_HELPER_TEST_/);
   assert.match(main, /appendLog\('slots\.log', parts\.join\(' '\)\)/);
   assert.match(main, /ticks=\[/);

@@ -2643,6 +2643,7 @@ function applySlotBounds(slot) {
 
   if (shouldShow) {
     try {
+      // จอเกมเต็มพื้นที่เสมอ: แผง MR.Camp ทับจอเฉย ๆ ไม่หด WebContentsView
       slot.view.setBounds({
         x: rect.x,
         y: rect.y,
@@ -6399,6 +6400,7 @@ function registerIpc() {
   });
   ipcMain.on('bot:panel-toggle', (_event, index) => toggleBotPanel(Number(index)));
   ipcMain.on('bot:panel-close', (_event, index) => closeBotPanel(Number(index)));
+
 
   ipcMain.on('layout:update', (_event, rects) => {
     const slotRectsInput = Array.isArray(rects) ? rects : rects && rects.slots;

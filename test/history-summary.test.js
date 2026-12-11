@@ -32,8 +32,8 @@ test('history dialog has a 7-day summary view like the reference', () => {
   assert.match(source, /exp \+ 100 - farmDailyExpStart/);
 });
 
-test('7-day summary table fits the dialog without clipped headers (photo regression)', () => {
-  assert.match(source, /width: min\(560px, calc\(100vw - 24px\)\)/);
+test('7-day summary table fits the panel without clipped headers (photo regression)', () => {
+  assert.match(source, /\[data-history-summary-view\] \{ overflow-x:auto; \}/);
   assert.match(source, /\.farm-summary-table thead th \{ white-space: normal/);
   assert.match(source, /\.farm-summary-table th:nth-child\(4\)/);
   assert.match(source, /ไม่มีข้อมูล/);
@@ -44,7 +44,7 @@ test('7-day summary table fits the dialog without clipped headers (photo regress
 test('settings rows with selects stay on one line and fill the grid (settings photo)', () => {
   assert.match(source, /cb-with-select/);
   assert.match(source, /\.cb-row\.cb-with-select \{ flex-wrap: nowrap/);
-  assert.match(source, /\.cb-row\.cb-with-select > select/);
+  assert.match(source, /\.cb-row > select \{ flex:none; margin-left:auto/);
   assert.match(source, /cb-filler/);
   assert.match(source, /<span>วาร์ปเลือดน้อย<\/span>/);
   assert.doesNotMatch(source, /วาร์ปกลับเมื่อเลือดน้อย/);

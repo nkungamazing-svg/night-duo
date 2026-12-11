@@ -66,6 +66,27 @@ surfaces; never use color alone to convey state (pair with icon/label).
 - Version numbers always come from `app.getVersion()` — never hardcode them.
 - Telemetry wording must say "อ่านอย่างเดียว" and that it is auto-enabled for Rich Presence.
 
+## MR.Camp helper panel (injected into the game page)
+The helper runs inside the game's own page, so it cannot read the theme variables set on
+the app window. It keeps a fixed copy of the palette below, scoped to `.settings`.
+
+| Token | Value | Use |
+|---|---|---|
+| `--dash-bg` | `#080a0f` | Panel background, input fields |
+| `--dash-panel` | `#10141c` | Top bar, bottom tabs |
+| `--dash-panel-2` | `#141926` | Rows, secondary buttons |
+| `--dash-line` / `--dash-line-soft` | `#1f2637` / `#171d29` | 1px borders |
+| `--dash-ink` / `--dash-muted` / `--dash-faint` | `#e9edf7` / `#8b95ab` / `#77839b` | Text steps (6.1:1 / 6.1:1 / 5.2:1) |
+| `--dash-gold` | `#ffd184` | Primary action, active tab, checked box, focus ring |
+| `--dash-green` / `--dash-red` | `#3ddc97` / `#ff5d73` | Run state, double-boss warning only |
+
+Panel-specific rules:
+- Structure: status top bar, scrolling content, fixed bottom tabs. One border per box.
+- Radii: 9px rows and cards, 8px inputs and icon buttons, 16px dialogs, 10px panel.
+- Type: 13px body, 12px labels and status, 14px panel title, `line-height` 1.5.
+- Hit targets: 34px tabs, 42px primary action, 32px rows, 28px chrome buttons.
+- Motion 140ms for hover, 240ms for the fold and unfold.
+
 ## Do not
 - Add violet/lavender gradients outside the violet preset.
 - Hardcode gold or amber hex values in new components.

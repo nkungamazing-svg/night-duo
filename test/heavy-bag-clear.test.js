@@ -27,13 +27,13 @@ test('sell materials exposes a shared clear pass and tolerates optional step fai
   assert.match(source, /return clearHeavyBag;/);
   // deposit materials stays gated by weight AND the sell-materials toggle;
   // equipment steps run on their own toggles every trip
-  assert.match(clearSrc, /if \(sellMaterialsToo && \(weight\(\) \?\? 0\) >= sellAt\) \{[\s\S]{0,120}depositMaterials\(signal, runStep, onTravelPoll\)/);
+  assert.match(clearSrc, /if \(sellMaterialsToo && \(weight\(\) \?\? 0\) >= activeSellAt\(\)\) \{[\s\S]{0,120}depositMaterials\(signal, runStep, onTravelPoll\)/);
   assert.match(clearSrc, /if \(sellEquipToggle\.checked\) \{[\s\S]{0,160}sellEquipment\(signal, runStep, onTravelPoll\)/);
   assert.match(clearSrc, /if \(depositEquipToggle\.checked\) \{[\s\S]{0,160}depositEquipment\(signal, runStep, onTravelPoll\)/);
   assert.doesNotMatch(clearSrc, /sellEquipToggle\.checked && \(weight/);
   assert.doesNotMatch(clearSrc, /depositEquipToggle\.checked && \(weight/);
   // the plain (non-purchase) sale path must still fail loudly when still heavy
-  assert.match(source, /if \(!forPurchase && \(weight\(\) \?\? 0\) >= sellAt\)/);
+  assert.match(source, /if \(!forPurchase && \(weight\(\) \?\? 0\) >= activeSellAt\(\)\)/);
 });
 
 test('equipment-only buy trip never sells or deposits materials', () => {
@@ -83,8 +83,8 @@ test('buying potions retries the clear pass when still heavy after purchase', ()
   // so the retry must accept that string as "heavy" — a falsy check would never fire
   assert.match(source, /const stoppedHeavy = typeof result === 'string' && \/กระเป๋าถึง\/\.test\(result\)/);
   assert.match(source, /\(stoppedHeavy \|\| !result\)/);
-  assert.match(source, /if \(stoppedHeavy && \(weight\(\) \?\? 0\) < sellAt\) result = undefined/);
-  assert.match(source, /if \(stoppedHeavy && \(weight\(\) \?\? 0\) >= sellAt\) return result/);
+  assert.match(source, /if \(stoppedHeavy && \(weight\(\) \?\? 0\) < activeSellAt\(\)\) result = undefined/);
+  assert.match(source, /if \(stoppedHeavy && \(weight\(\) \?\? 0\) >= activeSellAt\(\)\) return result/);
 });
 
 test('safe settings stay editable while running, dangerous ones stay locked', () => {
@@ -107,7 +107,7 @@ test('safe settings stay editable while running, dangerous ones stay locked', ()
   assert.match(source, /salePending \|\|= sellToggle\.checked/);
   assert.match(source, /if \(sellToggle\.checked && \(salePending/);
   // ขุดแร่: เลิกตรึง 70% ใช้ค่า % ที่ตั้งไว้
-  assert.match(source, /if \(initialWeight >= sellAt \|\| weightPrompt\(\)\)/);
+  assert.match(source, /if \(initialWeight >= activeSellAt\(\) \|\| weightPrompt\(\)\)/);
 });
 
 test('live percent handlers update the variable the loop reads', () => {

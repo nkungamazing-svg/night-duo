@@ -290,7 +290,7 @@ test('sell equipment runs after selling materials on every camp trip when enable
   const clearAt = source.indexOf('const clearHeavyBag = async () =>');
   assert.ok(clearAt >= 0, 'expected shared clearHeavyBag in sellMaterials');
   const clearSrc = source.slice(clearAt, clearAt + 1800);
-  assert.match(clearSrc, /if \(sellMaterialsToo && \(weight\(\) \?\? 0\) >= sellAt\)[\s\S]{0,120}depositMaterials\(signal, runStep, onTravelPoll\)/);
+  assert.match(clearSrc, /if \(sellMaterialsToo && \(weight\(\) \?\? 0\) >= activeSellAt\(\)\)[\s\S]{0,120}depositMaterials\(signal, runStep, onTravelPoll\)/);
   assert.match(clearSrc, /if \(sellEquipToggle\.checked\) \{[\s\S]{0,160}sellEquipment\(signal, runStep, onTravelPoll\)/);
   assert.match(clearSrc, /if \(depositEquipToggle\.checked\) \{[\s\S]{0,160}depositEquipment\(signal, runStep, onTravelPoll\)/);
   assert.doesNotMatch(clearSrc, /sellEquipToggle\.checked && \(weight/);
