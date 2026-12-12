@@ -3,6 +3,9 @@
 /* Written authorization from the rights holder is required to modify, bypass licensing, or redistribute this software. See LICENSE.txt. */
 // ข้อมูลล้วน/ตัวช่วยไม่มีสถานะ (ขั้น 1) — โหลดก่อน farm.js ใน bundle เดียวกัน
 
+function mountNightCampHelper() {
+  'use strict';
+
 const preferencesKey = 'nightcamp-farm-helper-settings-v1';
 const farmAreasKey = 'nightcamp-farm-areas-v1';
 const farmHistoryKey = 'nightcamp-farm-helper-history-v1';
