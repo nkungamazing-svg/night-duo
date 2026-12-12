@@ -91,7 +91,6 @@ async function runHelper(controller, action, farmDestination) {
     summary.title = 'MR.Camp — คลิกเพื่อเปิด · ลากเพื่อย้าย';
     reportHelperState('stopped', outcome || 'จบงาน', {
       userStopped, noDiscordNotify: noDiscordNotify || signal.reason === farmWatchRecoverSignal });
-    title.textContent = 'MR.Camp';
     startButton.textContent = 'เริ่ม';
     startButton.classList.remove('is-stop');
     modeSelect.disabled = miningMaterials.disabled = oreSelect.disabled = mineMapSelect.disabled =

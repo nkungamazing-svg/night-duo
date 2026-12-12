@@ -94,7 +94,49 @@ test('each step shows only its heading first and expands one at a time', () => {
   assert.match(source, /const refreshCampNumbers = \(\) => \{/);
   assert.match(source, /refreshCampNumbers\(\);/);
   assert.match(source, /content:attr\(data-camp-num\)/);
+  // วงกลมเลขไม่โดนลูกศรบัง: วงกลมชั้น 3 สูงกว่าลูกศรวิ่งชั้น 1 และสว่างเมื่อลูกศรผ่านด้วย keyframes 3.2s เดียวกัน
+  assert.match(source, /\.camp-flow-arrow \{[^}]*z-index:1;/);
+  assert.match(source, /\.camp-step::before \{[^}]*z-index:3;[^}]*animation:campNumGlow 3\.2s ease-in-out var\(--camp-glow-delay, 0s\) infinite paused;/);
+  assert.match(source, /@keyframes campNumGlow \{/);
+  assert.match(source, /0% \{ border-color:var\(--dash-gold\); background:#2a2113; color:var\(--dash-gold\); box-shadow:0 0 7px 1px #ffd18466; text-shadow:0 0 5px #ffd18488; \}/);
+  assert.match(source, /8% \{ border-color:var\(--dash-line\); background:var\(--dash-panel\); color:var\(--dash-faint\); box-shadow:none; text-shadow:none; \}/);
+  assert.match(source, /Math\.max\(0, Math\.min\(1, bt\)\) \* 0\.82 \* 3\.2 - 3\.2/);
+  assert.match(source, /\.camp-step\.is-open::before \{ animation:none; \}/);
+  assert.doesNotMatch(source, /\.camp-step--locked\)::before \{ animation:none/);
+  assert.match(source, /const frac = lineH > 0 \? Math\.max\(0, Math\.min\(1, \(stepRel - startMid\) \/ lineH\)\) : 0;/);
+  assert.match(source, /details:has\(> summary\.is-running\) \.settings \.camp-step::before,[\s\S]*?details:has\(\.camp-step\.dragging\) \.settings \.camp-step::before \{ animation-play-state:running; \}/);
+  assert.doesNotMatch(source, /--camp-step-top/);  assert.match(source, /--camp-glow-delay/);
+  assert.match(source, /animation:campNumGlow 3\.2s ease-in-out var\(--camp-glow-delay, 0s\) infinite paused;/);
+  // เส้นแนวตั้งจาก "กลับค่าย" ผ่าน 1–5 ไปจบที่ขอบบน "กลับไปฟาร์ม" + เส้นทองประวิ่งลง + หัวลูกศรวิ่งลงเส้น (ลูกเล่นทิศทาง)
+  assert.match(source, /\.camp-flow::before \{[^}]*left:9px; top:var\(--camp-line-top, 29px\); width:2px;\s*height:var\(--camp-line-h, 0px\); background:#54452a;/);
+  assert.match(source, /\.camp-flow::after \{[^}]*background-image:linear-gradient\(to bottom, var\(--dash-gold\) 0 7px, transparent 7px 14px\);[^}]*animation:campDashFlow 1\.1s linear infinite;/);
+  assert.match(source, /@keyframes campDashFlow \{ from \{ background-position:0 -14px; \} to \{ background-position:0 0; \} \}/);
+  assert.match(source, /\.camp-flow-arrow \{[^}]*border-top:9px solid var\(--dash-gold\);[^}]*animation:campArrowRun 3\.2s ease-in-out infinite;/);
+  assert.match(source, /@keyframes campArrowRun \{/);
+  assert.doesNotMatch(source, /--camp-flow-p/);
+  assert.match(source, /82% \{ transform:translateY\(calc\(var\(--camp-line-top, 29px\) \+ var\(--camp-line-h, 0px\) - 9px\)\); opacity:1; \}/);
+  assert.doesNotMatch(source, /--camp-run/);
+  assert.match(source, /0% \{ transform:translateY\(var\(--camp-line-top, 29px\)\); opacity:1; \}/);
+  assert.match(source, /flow\.style\.setProperty\('--camp-line-top', Math\.round\(startMid\) \+ 'px'\);/);
+  assert.match(source, /\.camp-endpoint:not\(\.camp-endpoint--start\)::before \{[^}]*position:absolute; left:-20px; top:-9px;[^}]*border-top:9px solid var\(--dash-gold\);/);
   assert.match(source, /\.camp-flow::before/);
+  assert.match(source, /<span class="camp-flow-arrow" data-camp-flow-arrow aria-hidden="true"><\/span>/);
+  assert.match(source, /const refreshCampLine = \(\) => \{/);
+  assert.match(source, /flow\.style\.setProperty\('--camp-line-h', lineH \+ 'px'\);/);
+  // ลูกเล่นเส้นวิ่งแม้ระบบลดการเคลื่อนไหว: ไม่ซ่อนลูกศร/ไม่หยุดเส้นประ-แสงวงกลม และกฎทั่วหน้า 365 ต้องยกเว้น 3 ตัวนี้
+  assert.doesNotMatch(source, /\.camp-flow-arrow \{ display:none; \}/);
+  assert.match(source, /\.settings \.camp-flow-arrow \{ animation-duration:3\.2s !important; animation-iteration-count:infinite !important; \}/);
+  assert.match(source, /\.settings \.camp-flow::after \{ animation-duration:1\.1s !important; animation-iteration-count:infinite !important; \}/);
+  assert.match(source, /\.settings \.camp-step::before \{ animation-duration:3\.2s !important; animation-iteration-count:infinite !important; \}/);
+  // ลูกเล่นวิ่งเฉพาะสถานะ: ว่าง = หยุดนิ่ง (เส้นประ paused ลูกศรซ่อน วง paused) ทำงานจริง/ทดสอบ (summary.is-running) หรือกำลังลาก (.dragging) จึงวิ่ง
+  assert.match(source, /\.camp-flow::after \{[^}]*animation:campDashFlow 1\.1s linear infinite; animation-play-state:paused; \}/);
+  assert.match(source, /\.camp-flow-arrow \{[^}]*display:none;/);
+  assert.match(source, /\.camp-step::before \{[^}]*animation:campNumGlow 3\.2s ease-in-out var\(--camp-glow-delay, 0s\) infinite paused;/);
+  assert.match(source, /details:has\(> summary\.is-running\) \.settings \.camp-flow::after,[\s\S]*?details:has\(\.camp-step\.dragging\) \.settings \.camp-flow::after \{ animation-play-state:running; \}/);
+  assert.match(source, /details:has\(> summary\.is-running\) \.settings \.camp-flow-arrow,[\s\S]*?details:has\(\.camp-step\.dragging\) \.settings \.camp-flow-arrow \{ display:block; \}/);
+  // แสงรอบวงเฉพาะจังหวะสว่างสูงสุด
+  assert.match(source, /0% \{[^}]*box-shadow:0 0 7px 1px #ffd18466; text-shadow:0 0 5px #ffd18488; \}/);
+  assert.match(source, /8% \{[^}]*box-shadow:none; text-shadow:none; \}/);
   assert.doesNotMatch(source, /\.camp-steps \.camp-step--locked \{ display:none/);
   assert.match(source, /\.camp-steps \{ display:grid; gap:8px;/);
   assert.doesNotMatch(source, /\.camp-steps \{[^}]*border-left:2px solid/);

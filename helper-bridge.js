@@ -58,9 +58,14 @@ const MAIN_FILES = ['farm-spot-page.js', 'farm-loot-page.js', 'farm-build-page.j
 const MIME = {
   png: 'image/png',
   wav: 'audio/wav',
+  webp: 'image/webp',
   html: 'text/html; charset=utf-8',
   css: 'text/css; charset=utf-8'
 };
+// รูปมอนสเตอร์ของแถบสถานะ MR.Camp: อ่านจาก telemetry/assets/m ผ่านทางเข้าเดียว monsters/<id>.webp เท่านั้น
+// (ไม่เปิด telemetry/assets ทั้งโฟลเดอร์ และไม่แตะ root หลักของ helper/)
+const MONSTER_DIR = path.join(__dirname, 'telemetry', 'assets', 'm');
+const MONSTER_NAME = /^monsters\/([a-z0-9_]+)\.webp$/;
 
 const registeredSessions = new WeakSet();
 const attachedContents = new WeakSet();
@@ -89,9 +94,10 @@ function handler(request) {
   } catch {
     return new Response('Bad request', { status: 400 });
   }
-  const file = path.join(assetsRoot, name);
+  const monster = MONSTER_NAME.exec(name);
+  const file = monster ? path.join(MONSTER_DIR, monster[1] + '.webp') : path.join(assetsRoot, name);
   const type = MIME[path.extname(name).slice(1).toLowerCase()];
-  if (!name || !type || !file.startsWith(assetsRoot + path.sep)) {
+  if (!name || !type || (!monster && !file.startsWith(assetsRoot + path.sep))) {
     return new Response('Not found', { status: 404 });
   }
   try {

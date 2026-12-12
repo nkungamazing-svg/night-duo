@@ -82,3 +82,43 @@ test('dashboard keeps a slim desktop size and focus visible', () => {
   // checked rows highlight so the active state reads at a glance
   assert.match(source, /:has\(> input\[type="checkbox"\]:checked\)/);
 });
+
+test('more-toggle groups: hidden by default, boss group auto-opens when boss escape is on', () => {
+  const toggles = source.match(/data-more-toggle aria-expanded="false"/g) || [];
+  assert.equal(toggles.length, 2, 'two more-toggle buttons (boss group + potion extras)');
+  // group body hidden until .is-open on the opt-group
+  assert.match(source, /\.settings \.more-body \{ display:none; \}/);
+  assert.match(source, /\.settings \.opt-group\.is-open \.more-body \{ display:grid;/);
+  // generic wiring: click toggles is-open, aria-expanded and the caret, then repositions
+  assert.match(source, /root\.querySelectorAll\('\[data-more-toggle\]'\);?[\s\S]{0,400}?classList\.toggle\('is-open'\)/);
+  assert.match(source, /toggle\.setAttribute\('aria-expanded', String\(open\)\);/);
+  assert.match(source, /const group = toggle\.closest\('\.opt-group'\);/);
+  assert.match(source, /positionPanel\(\);/);
+  // ทิปอยู่ข้างนอกกลุ่มที่ซ่อน เห็นตลอดเหนือปุ่มเริ่ม: ป้ายกลุ่มเหลือแค่หนีบอส
+  assert.match(source, /เพิ่มเติม · หนีบอส<\/span>/);
+  assert.doesNotMatch(source, /เพิ่มเติม · หนีบอสและทิป/);
+  const tipAt = source.indexOf('data-main-tip');
+  const moreBodyCloseAt = source.indexOf('</div>', source.indexOf('data-opt-group-more'));
+  const startAt = source.indexOf('data-start>');
+  assert.ok(tipAt > moreBodyCloseAt, 'tip must sit after the collapsed boss group');
+  assert.ok(startAt > tipAt, 'tip must sit above the start button');
+  // ทิปไม่อยู่ใน more-body: ช่วงจากเปิดกลุ่มถึงทิปต้องปิด more-body และ opt-group ก่อน
+  const between = source.slice(source.indexOf('data-opt-group-more'), tipAt);
+  assert.ok(between.includes('</div>\n      </div>'), 'tip must be outside the more-body/opt-group wrappers');
+  // the start button never sits inside a hidden more-body
+  // the start button sits outside any more-body (main-start bar comes after the tip)
+  assert.ok(source.indexOf('data-start>') > source.indexOf('data-main-tip'), 'start button must not be inside a more-body');
+  // boss group is found by its original data attr (no extra id), inside shadow root via root
+  assert.doesNotMatch(source, /nightcamp-boss-group/);
+  assert.match(source, /root\.querySelector\('\[data-opt-group-more\]'\)/);
+  assert.equal((source.match(/data-opt-group-more/g) || []).length, 2, 'one markup group + one lookup in openBossGroup');
+  // auto-open on init when the saved preference enables boss escape
+  assert.match(source, /const openBossGroup = \(\) => \{[\s\S]{0,300}?classList\.add\('is-open'\);[\s\S]{0,300}?setAttribute\('aria-expanded', 'true'\);/);
+  assert.match(source, /if \(bossEscapeEnabled\) openBossGroup\(\);/);
+  // auto-open when the user ticks boss escape on
+  assert.match(source, /bossEscapeToggle\.addEventListener\('change'[\s\S]{0,600}?if \(bossEscapeToggle\.checked\) openBossGroup\(\);/);
+  // วงกลมปุ่มกางต้องจัดเครื่องหมาย +/− ตรงกลางทั้งแนวตั้งและแนวนอน
+  assert.match(source, /\.more-toggle \.more-caret \{[^}]*display:inline-flex; align-items:center; justify-content:center;/);
+  // opt-group boxes exist for main/settings areas and do not change data-* wiring
+  assert.equal((source.match(/class="opt-group"/g) || []).length >= 4, true);
+});

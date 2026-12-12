@@ -48,6 +48,17 @@ test('installer does not bundle shared secret files', () => {
   assert.equal(files.includes('lib/**/*'), true);
 });
 
+test('installer bundles monster images for the MR.Camp status bar', () => {
+  const pkg = JSON.parse(read('package.json'));
+  // รูปมอนในแถบสถานะอ่านจาก telemetry/assets/m/<id>.webp ผ่าน nightcamp://assets/monsters/...
+  // ไฟล์ต้องอยู่ใน build.files ไม่งั้นตัวติดตั้งจะไม่มีรูปให้แถบสถานะ (ข้อความเดิมยังอยู่ แต่รูปจะไม่โชว์)
+  assert.equal(pkg.build.files.includes('telemetry/**/*'), true);
+  const dir = path.join(root, 'telemetry', 'assets', 'm');
+  const images = fs.readdirSync(dir).filter((name) => name.endsWith('.webp'));
+  assert.ok(images.length > 0, 'telemetry/assets/m must contain monster images');
+  assert.ok(images.every((name) => /^[a-z0-9_]+\.webp$/.test(name)), 'monster image names must match the bridge pattern');
+});
+
 test('installer bundles the Task Manager preload', () => {
   const pkg = JSON.parse(read('package.json'));
   assert.equal(pkg.build.files.includes('process-window-preload.js'), true);

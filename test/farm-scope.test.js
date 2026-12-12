@@ -48,7 +48,7 @@ function makeEl(tag) {
     appendChild(c) { el.children.push(c); return c; },
     append(...cs) { for (const c of cs) el.children.push(c); },
     cloneNode: () => makeEl('div'), replaceChildren(...cs) { el.children = cs; }, replaceWith() {},
-    querySelector: () => makeEl('div'), querySelectorAll: () => [],
+    querySelector: (sel) => sel === '[data-status-text-value]' ? null : makeEl('div'), querySelectorAll: () => [],
     getBoundingClientRect: () => ({ left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }),
     getClientRects: () => [{}], setAttribute() {}, getAttribute: () => null, removeAttribute() {},
     focus() {}, blur() {}, click() {}, showModal() {}, close() {}, closest: () => null, contains: () => false,

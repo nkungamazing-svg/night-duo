@@ -953,7 +953,11 @@ async function sellMaterials(signal, runStep = runOnce, { forPurchase = false, w
 }
 
 function domDurabilityPercent() {
-  const percents = [...document.querySelectorAll('[data-durone]')].map(button => {
+  // อ่านเฉพาะปุ่มในหน้าต่าง craft ที่เปิดอยู่: ปิดหน้าต่างแล้วปุ่มเก่าค้างในเอกสารกับค่าจากรอบก่อน (เช่น 87% หลังซ่อมแล้ว)
+  const panel = craftWindow();
+  if (!panel) return null;
+  const buttons = [...panel.querySelectorAll('[data-durone]')];
+  const percents = buttons.map(button => {
     if (!button.getClientRects().length || getComputedStyle(button).visibility !== 'visible') return null;
     const row = button.parentElement;
     const percent = [...(row?.querySelectorAll('b') || [])]
@@ -967,7 +971,9 @@ function domDurabilityPercent() {
 // ความทนต่ำสุดจากข้อความในหน้าต่างซ่อม (เช่น "อาวุธ ทน 15%")
 function textDurabilityPercent() {
   const durability = /(?:Weapon durability|อาวุธ[\s\t]*ทน(?:ทาน)?|ความทนทาน(?:ของ)?อาวุธ|ทนทาน(?:ของ)?อาวุธ)\s*[:：]?\s*(\d{1,3})\s*%/i;
-  for (const button of document.querySelectorAll('button')) {
+  const panel = craftWindow();
+  if (!panel) return null; // สแกนเฉพาะหน้าต่าง craft ที่เปิดอยู่ ไม่กวาดปุ่มทั้งเอกสาร
+  for (const button of panel.querySelectorAll('button')) {
     // Thai build labels the button "ซ่อม" / "ซ่อมทั้งหมด".
     if (!ThaiPatterns.repairLabel.test(button.innerText.trim()) ||
         !button.getClientRects().length || getComputedStyle(button).visibility !== 'visible') continue;
@@ -1063,10 +1069,12 @@ async function repairViaCampBridge(signal, runStep) {
   const repaired = () => {
     const state = campState();
     if (!state || !state.repair) return false;
+    // เช็กปุ่มหน้าซ่อมก่อน: หลังซ่อมสำเร็จปุ่มขึ้น "ไม่มีของที่ต้องซ่อม" แม้ bridge ยังส่งยอดค้างเก่าหรือค่าความทนจากปุ่มเก่ายังค้าง
+    if (nothingToRepair(repairAll()) === true) return true;
     if (state.repair.quote && state.repair.quote.n === 0) return true;
     const after = repairableDurability();
     if (beforeDur !== null && after !== null && after > beforeDur) return true;
-    return nothingToRepair(repairAll()) === true;
+    return false;
   };
   let lastError = null;
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -1099,7 +1107,7 @@ async function repairAtCampFromShop(signal, runStep) {
   try {
     bridgeRepaired = await repairViaCampBridge(signal, runStep);
   } catch (error) {
-    if (signal.aborted || !(error instanceof GameWaitTimeout)) throw error;
+    if (signal.aborted) throw error; // verifyGameAction แปลงหมดเวลา (confirmationOnly) เป็น Error ธรรมดา ต้องรับแล้วตกไปหน้า Repair
     say(error.message + ' · ลองซ่อมผ่านหน้า Repair');
   }
   if (bridgeRepaired) {
@@ -1158,7 +1166,7 @@ async function repairAtCamp(signal, runStep) {
   try {
     bridgeRepaired = await repairViaCampBridge(signal, runStep);
   } catch (error) {
-    if (signal.aborted || !(error instanceof GameWaitTimeout)) throw error;
+    if (signal.aborted) throw error; // verifyGameAction แปลงหมดเวลา (confirmationOnly) เป็น Error ธรรมดา ต้องรับแล้วตกไปหน้า Repair
     // คำสั่งซ่อมตรงยืนยันผลไม่ได้: ลองทางหน้า Repair ก่อน ไม่หยุดบอททั้งรอบ
     say(error.message + ' · ลองซ่อมผ่านหน้า Repair');
   }

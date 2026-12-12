@@ -115,6 +115,16 @@
           }
           response = found.length ? found : null;
         }
+      } else if (request.action === 'target') {
+        // เป้าที่กำลังตีอยู่ตอนนี้: ชื่อจาก HUD [data-f=afs] จับคู่กับมอนมีชีวิต/ตายในสแน็ปช็อตเพื่อเอา type (รหัสไฟล์รูป)
+        const snap = nc?.OnlineWorld?.snap;
+        const hud = document.querySelector('#sq [data-f="afs"]');
+        const hudName = hud ? String(hud.innerText || hud.textContent || '').replace(/\s+/g, ' ').trim().replace(/^ตี\s*[·:]\s*/, '') : '';
+        if (hudName && snap && Array.isArray(snap.monsters)) {
+          const hit = snap.monsters.find(m => m && !m.dummy &&
+            (m.name === hudName || nc?.MONSTERS?.[m.type]?.name === hudName));
+          if (hit && typeof hit.type === 'string') response = { type: hit.type };
+        }
       } else if (game?.world && !game.warping && !game.hold && typeof game.mapId === 'string') {
         const player = game.player;
         if (player && player.dead <= 0 && Number.isFinite(player.x) && Number.isFinite(player.y)) {
