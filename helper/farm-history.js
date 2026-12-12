@@ -207,12 +207,16 @@ const farmDailyCoins = () => {
   const el = readNumber(visible('#sq [data-f="coins"]')?.textContent.trim());
   return el !== null && el !== undefined ? el : shopCoins();
 };
-// แถบบนสุด MR.Camp: รูปจากหน้าต่างโปรไฟล์ [data-sq="profile"] [data-f="face"] img (data: URL ในเกม)
-// แคชไว้เมื่อเห็นโปรไฟล์ ถ้ายังไม่เห็นแถบจะไม่มีรูป — ไม่เปิดโปรไฟล์เอง · อ่านผิดพลาดต้องไม่ล้มโปรแกรม
+// แถบบนสุด MR.Camp: รูปตัวละครเป็น <canvas data-f="face"> บน HUD (#sq) ไม่ใช่ <img>
+// แปลง canvas เป็น data URL ครั้งแรกที่เห็นแล้วแคชไว้ กันแปลงซ้ำทุกวินาที · canvas อ่านไม่ได้ แถบจะไม่มีรูปแต่ข้อความอื่นอยู่ครบ
 let cachedFarmFaceSrc = '';
 const farmHeadFace = faceEl => {
-  const img = faceEl?.querySelector?.('img');
-  return typeof img?.src === 'string' && img.src.startsWith('data:image/') ? img.src : '';
+  const canvas = faceEl?.tagName === 'CANVAS' ? faceEl : faceEl?.querySelector?.('canvas');
+  if (!canvas || !canvas.width || !canvas.height) return '';
+  try {
+    const url = canvas.toDataURL('image/png');
+    return typeof url === 'string' && url.startsWith('data:image/') ? url : '';
+  } catch { return ''; }
 };
 const syncFarmHeadMeta = () => {
   const metaEl = root.querySelector('[data-head-meta]');
@@ -222,18 +226,19 @@ const syncFarmHeadMeta = () => {
   let job = '';
   let level = farmCharacterLevel();
   try {
-    const profile = visible('[data-sq="profile"]');
-    if (profile) {
-      const seenFace = farmHeadFace(profile.querySelector('[data-f="face"]'));
-      if (seenFace) cachedFarmFaceSrc = seenFace;
-      name = (profile.querySelector('[data-f="name"]')?.textContent || '').trim();
-      job = (profile.querySelector('[data-f="job"]')?.textContent || profile.querySelector('[data-f="cls"]')?.textContent || profile.querySelector('[data-f="class"]')?.textContent || '').trim();
-      if (!job) {
-        const jobNode = profile.querySelector('[data-f="jobLv"], [data-f="joblv"], [data-f="jlv"]');
-        const jobLv = Number((jobNode?.textContent || '').match(/\d+/)?.[0]) || null;
-        if (jobLv !== null) job = 'Job ' + jobLv;
+    const hud = visible('#sq');
+    if (hud) {
+      if (!cachedFarmFaceSrc) {
+        const seenFace = farmHeadFace(visible('[data-f="face"]', hud));
+        if (seenFace) cachedFarmFaceSrc = seenFace;
       }
-      if (level === null) level = Number((profile.querySelector('[data-f="lv"]')?.textContent || '').match(/\d+/)?.[0]) || null;
+      name = (hud.querySelector('[data-f="name"]')?.textContent || '').trim();
+      job = (hud.querySelector('[data-f="job"]')?.textContent || '').trim();
+      if (!job) {
+        const hudJobLv = (hud.querySelector('[data-f="lvs"]')?.textContent || '').match(/Job\s*Lv\.?\s*(\d+)/i)?.[1];
+        if (hudJobLv !== undefined) job = 'Job Lv ' + hudJobLv;
+      }
+      if (level === null) level = Number((hud.querySelector('[data-f="lv"]')?.textContent || '').match(/\d+/)?.[0]) || null;
     }
   } catch {}
   if (!name) {

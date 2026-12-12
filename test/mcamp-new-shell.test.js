@@ -116,12 +116,16 @@ test('dashboard: status is a readable box, header buttons read as buttons', () =
   assert.match(source, /const brandIconEl = root\.querySelector\('\[data-head-brand-icon\]'\)/);
   assert.match(source, /if \(brandIconEl\) brandIconEl\.hidden = hasHeadData;/);
   assert.match(source, /<small data-head-meta hidden>/);
-  assert.match(source, /visible\('\[data-sq="profile"\]'\)/);
-  assert.match(source, /querySelector\('\[data-f="face"\]'\)/);
-  assert.match(source, /img\.src\.startsWith\('data:image\/'\)/);
+  assert.doesNotMatch(source, /data-sq="profile"/, 'head strip must not wait for the profile window; HUD shows name/job/face always');
+  assert.doesNotMatch(source, /data-f="cls"|data-f="class"|data-f="jobLv"|data-f="joblv"|data-f="jlv"/, 'unseen job selectors are guesses and must stay out');
+  assert.match(source, /querySelector\('\[data-f="name"\]'\)/);
+  assert.match(source, /querySelector\('\[data-f="lv"\]'\)/);
+  // รูปตัวละครจริงเป็น <canvas data-f="face"> บน HUD (#sq) จึงต้องแปลง canvas เป็น data URL ครั้งเดียวแล้วแคช ไม่ใช่รอ <img>
+  assert.match(source, /canvas\.toDataURL\('image\/png'\)/);
+  assert.match(source, /const hud = visible\('#sq'\);\s*if \(hud\) \{\s*if \(!cachedFarmFaceSrc\) \{\s*const seenFace = farmHeadFace\(visible\('\[data-f="face"\]', hud\)\)/);
+  assert.match(source, /hud\.querySelector\('\[data-f="job"\]'\)/);
+  assert.doesNotMatch(source, /\.querySelector\?\.\('img'\)/, 'head face must not look for an <img> inside the game face element');
   assert.match(source, /let cachedFarmFaceSrc = '';/);
-  assert.match(source, /profile\.querySelector\('\[data-f="name"\]'\)/);
-  assert.match(source, /profile\.querySelector\('\[data-f="lv"\]'\)/);
   assert.match(source, /const level = farmCharacterLevel\(\);/);
   assert.match(source, /const coins = farmDailyCoins\(\);/);
   assert.match(source, /const load = weight\(\);/);
@@ -141,7 +145,6 @@ test('dashboard: status is a readable box, header buttons read as buttons', () =
   assert.match(source, /metaEl\.querySelector\('\[data-head-name\]'\)/);
   assert.match(source, /metaEl\.querySelector\('\[data-head-level\]'\)/);
   assert.match(source, /metaEl\.querySelector\('\[data-head-job\]'\)/);
-  assert.match(source, /profile\.querySelector\('\[data-f="job"\]'\)/);
   assert.match(source, /metaEl\.querySelector\('\[data-head-coins\]'\)/);
   assert.match(source, /metaEl\.querySelector\('\[data-head-load\]'\)/);
   assert.match(source, /delete metaEl\.dataset\.coinsNear; delete metaEl\.dataset\.coinsAt; delete metaEl\.dataset\.loadNear; delete metaEl\.dataset\.loadAt;/);
