@@ -63,4 +63,6 @@ test('every app HTML page declares a Content-Security-Policy', () => {
 test('helper bundle loads Thai patterns before farm.js', () => {
   const bridge = read('helper-bridge.js');
   assert.ok(bridge.indexOf("'thai-patterns.js'") < bridge.indexOf("'farm.js'"));
+  assert.ok(bridge.indexOf("'farm-data.js'") < bridge.indexOf("'farm-maps.js'"));
+  assert.ok(bridge.indexOf("'farm-maps.js'") < bridge.indexOf("'farm.js'"));
 });
