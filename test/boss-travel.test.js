@@ -75,8 +75,35 @@ test('multi-map boss (e.g. Silas, 8 maps): explicit picked map wins over BOSSES.
 });
 
 test('boss detail page: multi-map boss opens a map picker instead of warping to first map only', () => {
-  assert.match(panel, /detailMaps\.length > 1/);
-  assert.match(panel, /showBossMapPicker\(/);
+  // Both the detail page and the race row share one picker path now.
+  assert.match(panel, /showBossMapPickerFromDetail\(\{ mon: '', area: '', areaName: '', mapName: '', name \}, state\.bossDetailId\)/);
+  assert.match(panel, /function showBossMapPickerFromDetail\(pending, bossId\)/);
+  assert.match(panel, /maps\.length <= 1/);
+});
+
+test('boss race row: multi-map boss map button enables the button and opens the shared picker (Silas, 8 maps)', () => {
+  assert.match(panel, /data-boss-boss="\$\{esc\(art\.id \|\| ''\)\}"/);
+  assert.match(panel, /btn\.dataset\.bossBoss/);
+  assert.match(panel, /showBossMapPickerFromDetail\(\{ mon, area, areaName, mapName: '', name \}, bossId\)/);
+  // A known multi-map boss with no area/map id from the race feed must stay clickable.
+  assert.match(panel, /const canMap = Boolean\(b\.mapId \|\| b\.key \|\| b\.area \|\| b\.mapName\)/);
+  assert.match(panel, /\(canOpen && \(BOSS_DETAIL_BY_ID\.get\(art\.id\)\?\.maps\?\.length \|\| 0\) > 1\)/);
+  assert.equal(panel.match(/showBossMapPickerFromDetail\(/g).length, 3, 'one definition + two call sites');
+});
+
+test('boss names with a trailing Lv suffix resolve to the boss', async () => {
+  const { bossArtOf, isKnownBoss } = await import('../telemetry/lib/boss-art.js');
+  const { BOSS_DETAIL_BY_ID } = await import('../telemetry/lib/boss-details.js');
+  assert.equal(bossArtOf('ซิลาส จอมเวทสปอร์ Lv 48')?.id, 'silas');
+  assert.equal(bossArtOf('Silas, the Spore Mage Lv 48')?.id, 'silas');
+  assert.equal(bossArtOf('SILAS, THE SPORE MAGE LV.48')?.id, 'silas');
+  assert.equal(bossArtOf('Bat King Lv 22')?.id, 'bat_king');
+  assert.equal(bossArtOf('Glowshroom King Lv 14')?.id, 'mushking');
+  assert.equal(bossArtOf('Scorpion King Lv 20')?.id, 'scorpion_king');
+  assert.equal(isKnownBoss('ซิลาส จอมเวทสปอร์ Lv 48'), true);
+  assert.equal(BOSS_DETAIL_BY_ID.get('silas')?.maps?.length, 8);
+  assert.equal(bossArtOf('Lv 48'), null);
+  assert.equal(isKnownBoss('Lv 48'), false);
 });
 
 test('sleeping slot with MR.Camp enabled receives boss travel without waking', () => {

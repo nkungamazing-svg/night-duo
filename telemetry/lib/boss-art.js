@@ -79,9 +79,9 @@ const FORM_ALIAS = {
 const normName = (value) =>
   String(value || '')
     .toLowerCase()
-    .replace(/s*lv.?s*d+.*$/, '')
+    .replace(/\s*lv\.?\s*\d+.*$/, '')
     .replace(/[·•]/g, ' ')
-    .replace(/s+/g, ' ')
+    .replace(/\s+/g, ' ')
     .trim();
 
 const BY_NAME = new Map();

@@ -2279,17 +2279,7 @@ function bindBossDetail(container) {
       const mapName = btn.dataset.bossDetailMap || '';
       const name = btn.dataset.bossDetailName || '';
       if (!mapName) return;
-      // บอสเกิดหลายแมพ (เช่น ซิลาส 8 แมพ): ให้ผู้ใช้เลือกแมพจากรายชื่อบอสก่อน
-      // ไม่งั้นปุ่มจะวาปไปแมพแรกเสมอโดยไม่มีทางเลือก
-      const detail = BOSS_DETAIL_BY_ID.get(state.bossDetailId);
-      const detailMaps = (detail && Array.isArray(detail.maps)) ? detail.maps : [];
-      if (detailMaps.length > 1) {
-        showBossMapPicker(
-          { mon: '', area: '', areaName: '', mapName: '', name },
-          detailMaps.map((n) => ({ id: n, name: n }))
-        );
-        return;
-      }
+      if (showBossMapPickerFromDetail({ mon: '', area: '', areaName: '', mapName: '', name }, state.bossDetailId)) return;
       // Boss detail only knows map names; ask the game to resolve the area.
       requestBossAreaMaps({ mon: '', area: '', areaName: '', mapName, name });
     });
@@ -2359,6 +2349,13 @@ function onBossMapPickerKey(event) {
     event.preventDefault();
     closeBossMapPicker();
   }
+}
+function showBossMapPickerFromDetail(pending, bossId) {
+  const detail = bossId ? BOSS_DETAIL_BY_ID.get(bossId) : null;
+  const maps = detail && Array.isArray(detail.maps) ? detail.maps : [];
+  if (maps.length <= 1) return false;
+  showBossMapPicker(pending, maps.map((n) => ({ id: n, name: n })));
+  return true;
 }
 function showBossMapPicker(pending, maps) {
   closeBossMapPicker();
@@ -2476,7 +2473,9 @@ function bindBossRaceControls(container) {
       const areaName = btn.dataset.bossAreaName || '';
       const mapName = btn.dataset.bossMapname || '';
       const name = btn.dataset.bossName || '';
-      if (!mapId && !mon && !area && !areaName && !mapName) return;
+      const bossId = btn.dataset.bossBoss || '';
+      if (!mapId && !mon && !area && !areaName && !mapName && !bossId) return;
+      if (showBossMapPickerFromDetail({ mon, area, areaName, mapName: '', name }, bossId)) return;
       // Bosses that only know their area have no single target. Ask the game for
       // that area's maps and let the player choose which one to warp to.
       if (!mapId && (area || areaName || mapName)) {
@@ -2551,6 +2550,7 @@ function bossRaceCard(race, tabs = '') {
       const where = b.mapName || b.mapId || (b.area ? `ย่าน ${b.areaName || b.area}` : '');
       const isNext = it === nextItem;
       const canOpen = BOSS_DETAIL_BY_ID.has(art.id);
+      const canMap = Boolean(b.mapId || b.key || b.area || b.mapName) || (canOpen && (BOSS_DETAIL_BY_ID.get(art.id)?.maps?.length || 0) > 1);
       const relic = relicOf(art.id, art.el);
       return `<div class="boss-race-row has-boss-drop${live ? ' live' : ''}${isNext ? ' next' : ''}${canOpen ? ' is-link' : ''}" style="--bd:${relic.border};--bdglow:${relic.glow}"${canOpen ? ` data-boss-open="${esc(art.id)}" role="button" tabindex="0" title="ดูข้อมูลบอส"` : ''}>
         <span class="boss-race-artwrap">${bossArtImg(art, 'boss-race-art')}${relicBadge(relic)}</span>
@@ -2568,7 +2568,7 @@ function bossRaceCard(race, tabs = '') {
           </div>
                 </div>
         <div class="boss-race-timer">
-          <button type="button" class="boss-race-map-btn${(!b.mapId && !b.key && !b.area && !b.mapName) ? ' is-disabled' : ''}" data-boss-map="${esc(b.mapId || '')}" data-boss-mon="${esc(b.key || '')}" data-boss-area="${esc(b.area || '')}" data-boss-area-name="${esc(b.areaName || '')}" data-boss-mapname="${esc(b.mapName || '')}" data-boss-name="${esc(b.name || '')}" title="เปิดแผนที่ของบอสนี้ในจอเกม" aria-label="เปิดแผนที่ในเกม"${(!b.mapId && !b.key && !b.area && !b.mapName) ? ' disabled' : ''}><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l-6 3V6l6-3 6 3 6-3v15l-6 3-6-3z" /><path d="M9 3v15M15 6v15" /></svg></button>
+          <button type="button" class="boss-race-map-btn${!canMap ? ' is-disabled' : ''}" data-boss-map="${esc(b.mapId || '')}" data-boss-boss="${esc(art.id || '')}" data-boss-mon="${esc(b.key || '')}" data-boss-area="${esc(b.area || '')}" data-boss-area-name="${esc(b.areaName || '')}" data-boss-mapname="${esc(b.mapName || '')}" data-boss-name="${esc(b.name || '')}" title="เปิดแผนที่ของบอสนี้ในจอเกม" aria-label="เปิดแผนที่ในเกม"${!canMap ? ' disabled' : ''}><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l-6 3V6l6-3 6 3 6-3v15l-6 3-6-3z" /><path d="M9 3v15M15 6v15" /></svg></button>
           <div class="boss-race-clock${live ? ' live' : ''}" data-countdown="${due}">${bossCountdown(due - now)}</div>
           <div class="boss-race-clock-label">${live ? 'เหลือ' : 'อีก'}</div>
         </div>

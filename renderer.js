@@ -359,7 +359,10 @@ function renderWorkspaceTabs() {
   }
   // แท็บเครื่องมือแสดงตาม state.tools (renderer-owned) เท่านั้น
   // เพื่อไม่ให้ main ส่ง workspace:state ที่ค้าง (stale) ทำให้แท็บกลับมาหลังกด ×
-  const anyToolOpen = Object.values(state.tools).some(Boolean);
+  // แท็บเครื่องมือต้องอยู่ตราบใดที่เครื่องมือยังเปิดอยู่จริง (opened) ไม่ใช่แค่กำลังแสดง (visible)
+  // ซ่อนด้วยปุ่มย่อหน้าต่างต้องไม่ทำให้แท็บหาย เพราะผู้ใช้กลับมาเปิดจากแท็บนั้นได้
+  const anyToolOpen = Object.values(state.tools).some(Boolean)
+    || (Array.isArray(state.openTools) && state.openTools.some((name) => TOOL_KEYS.includes(name)));
   if (anyToolOpen) {
     tabs.push({ id: 'tools', label: '⚙ เครื่องมือ', closable: true, sleeping: false });
   }
@@ -1277,7 +1280,7 @@ function setToolOpen(name, open, focus = true) {
   // ซ่อนเครื่องมือสุดท้าย = ต้องกลับไปโชว์จอเกม ไม่ให้เหลือจอว่าง
   if (!open && !Object.values(state.tools).some(Boolean)) {
     state.workspace = 'games';
-    state.selectedTool = null;
+    // ซ่อนเฉย ๆ ห้ามล้าง selectedTool: แท็บเครื่องมือยังอยู่ ผู้ใช้กดแท็บกลับมาเปิดเครื่องมือเดิมได้
     if (els.slotsRoot) els.slotsRoot.hidden = false;
     if (els.toolHost) els.toolHost.hidden = true;
     bridge.activateWorkspace('games');
