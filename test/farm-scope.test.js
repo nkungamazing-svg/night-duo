@@ -20,7 +20,7 @@ const vm = require('node:vm');
 
 const FILES = ['license-gate.js', 'mining-catalog.js', 'mining-vision.js', 'mining-spots.js', 'mining.js',
   'thai-patterns.js', 'farm-data.js', 'farm-maps.js', 'farm-shop.js', 'farm-potions.js',
-  'farm-loop.js', 'farm-quest.js', 'farm-mining-mode.js', 'farm.js'];
+  'farm-loop.js', 'farm-quest.js', 'farm-mining-mode.js', 'farm-history.js', 'farm-travel.js', 'farm-run.js', 'farm.js'];
 
 function bundleWithProbe() {
   let body = FILES.map(name => `// ---- ${name} ----\n` +

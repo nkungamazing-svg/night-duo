@@ -69,5 +69,8 @@ test('helper bundle loads Thai patterns before farm.js', () => {
   assert.ok(bridge.indexOf("'farm-potions.js'") < bridge.indexOf("'farm-loop.js'"));
   assert.ok(bridge.indexOf("'farm-loop.js'") < bridge.indexOf("'farm-quest.js'"));
   assert.ok(bridge.indexOf("'farm-quest.js'") < bridge.indexOf("'farm-mining-mode.js'"));
-  assert.ok(bridge.indexOf("'farm-mining-mode.js'") < bridge.indexOf("'farm.js'"));
+  assert.ok(bridge.indexOf("'farm-mining-mode.js'") < bridge.indexOf("'farm-history.js'"));
+  assert.ok(bridge.indexOf("'farm-history.js'") < bridge.indexOf("'farm-travel.js'"));
+  assert.ok(bridge.indexOf("'farm-travel.js'") < bridge.indexOf("'farm-run.js'"));
+  assert.ok(bridge.indexOf("'farm-run.js'") < bridge.indexOf("'farm.js'"));
 });

@@ -46,6 +46,9 @@ const ISOLATED_FILES = [
   'farm-loop.js',
   'farm-quest.js',
   'farm-mining-mode.js',
+  'farm-history.js',
+  'farm-travel.js',
+  'farm-run.js',
   'farm.js'
 ];
 
