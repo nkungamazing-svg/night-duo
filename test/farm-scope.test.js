@@ -1,7 +1,7 @@
 'use strict';
 
-// Scope regression for the farm.js split (steps 1-5):
-// the extracted files (farm-data.js .. farm-mining-mode.js) are defined at
+// Scope regression for the farm.js split (steps 1-6):
+// the extracted files (farm-data.js .. farm-run.js) are defined at
 // bundle top level, OUTSIDE mountNightCampHelper(), in bridge order before
 // farm.js. Their functions reference panel locals declared inside the mount
 // (travelHealToggle, maps, say, activeSellAt, ...). This test runs the real
@@ -29,7 +29,11 @@ function bundleWithProbe() {
   assert.ok(retAt >= 0, 'mount return marker not found');
   const probe = '\n  globalThis.__scopeProbe = { travelHealPoll, activeSellAt, activeLowWarpAt, activeRepairAt, ' +
     'say, rollRunThresholds, depositEmptyOnTab, questEvent, gameUsesThai, mapArea, readNumber, ' +
-    'farm, sellMaterials, farmUntilHeavy, restockSettings, purchaseSettings };\n';
+    'farm, sellMaterials, farmUntilHeavy, restockSettings, purchaseSettings, ' +
+    'weight, renderFarmHistory, farmDailyEntry, renderFarmSummary, farmWatchTick, tickFarmDaily, ' +
+    'checkAlive, loadMaps, refreshMapCatalog, requestBossTravel, travel, startFarming, ' +
+    'waitForPostReviveWarp, warpToForestCamp, startHelper, runHelper, scheduleFarmRestart, testBlocked, dismissStuckWindowsForTest, ' +
+    'statusEl: status };\n';
   return body.slice(0, retAt) + probe + body.slice(retAt);
 }
 
@@ -72,7 +76,7 @@ function runBundle() {
     console, performance, Promise, Math, JSON, Object, Array, Map, Set, Symbol, Error, TypeError, RangeError,
     Number, String, Boolean, RegExp, Date,
     setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {},
-    document: documentStub,
+    document: documentStub, AbortController,
     localStorage: {
       getItem: k => (storage.has(k) ? storage.get(k) : null),
       setItem: (k, v) => storage.set(k, String(v)), removeItem: k => storage.delete(k),
@@ -104,7 +108,7 @@ function runBundle() {
   return { sandbox, body };
 }
 
-test('bundle mounts and extracted functions see panel locals (scope step 1-5)', () => {
+test('bundle mounts and extracted functions see panel locals (scope step 1-6)', () => {
   const { sandbox, body } = runBundle();
   const probe = sandbox.__scopeProbe;
   assert.ok(probe, 'mountNightCampHelper() must run to completion and expose the probe');
@@ -140,10 +144,45 @@ test('bundle mounts and extracted functions see panel locals (scope step 1-5)', 
   assert.equal(typeof probe.sellMaterials, 'function');
   assert.equal(typeof probe.farmUntilHeavy, 'function');
   assert.equal(typeof probe.say, 'function');
+  probe.say('ทดสอบ scope');
+  assert.equal(probe.statusEl.textContent, 'ทดสอบ scope');
+  assert.equal(probe.statusEl.dataset.statusState, 'ready');
 
   // panel state created inside the mount is visible to extracted farm-loop code
   assert.equal(probe.restockSettings.length, 2);
   assert.equal(probe.purchaseSettings.length, 2);
+});
+
+test('step 6 entry points run against the stub DOM without ReferenceError (steps 1-6)', async () => {
+  const { sandbox } = runBundle();
+  const probe = sandbox.__scopeProbe;
+  assert.ok(probe, 'probe exposed');
+  // farm-history.js: readers over the empty game DOM (panel locals: historyList etc.)
+  assert.equal(probe.weight(), null);
+  assert.equal(probe.farmDailyEntry('2099-01-01').day, '2099-01-01');
+  probe.renderFarmHistory();
+  probe.renderFarmSummary();
+  probe.tickFarmDaily('ทดสอบ scope');
+  probe.farmWatchTick();
+  // farm-travel.js guards
+  probe.checkAlive();
+  probe.refreshMapCatalog();
+  assert.equal(probe.requestBossTravel(null), undefined);
+  assert.equal(probe.requestBossTravel({ source: 'not-telemetry' }), undefined);
+  // loadMaps proceeds past its guard, then the aborted signal stops it in waitFor.
+  await probe.loadMaps({ aborted: true });
+  await assert.rejects(() => probe.waitForPostReviveWarp({ aborted: true }, 0), /หยุดแล้ว/);
+  await assert.rejects(() => probe.warpToForestCamp({ aborted: true }), /หยุดแล้ว|aborted|หยุด/);
+  await assert.rejects(() => probe.travel({ aborted: true }, '', null, null, null));
+  await assert.rejects(() => probe.startFarming({ aborted: true }, null, null));
+  // farm-run.js: entry points that are safe/idle on the stub
+  probe.testBlocked();
+  probe.scheduleFarmRestart({ failed: false, aborted: true, stoppedByHelper: false, userStopped: true });
+  // runHelper with an idle action: exercises startButton/loadButton/modeSelect/mapSelect
+  // disables + say + finally-block resets (all panel locals) without driving the game.
+  const ctrl = new AbortController();
+  await probe.runHelper(ctrl, async () => 'จบงานจำลอง');
+  await probe.dismissStuckWindowsForTest({ aborted: true });
 });
 
 test('mount wrapper opens in farm-data.js and closes in farm.js (bundle structure)', () => {
