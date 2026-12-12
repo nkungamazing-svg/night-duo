@@ -3444,7 +3444,14 @@ function mountNightCampHelper() {
     const ready = () => performance.now() >= readyAt && farmSpotGame('warp-ready') !== false;
     if (ready()) return;
     say('ฟื้นแล้ว · กำลังรอเกมพร้อมวาร์ป');
-    await waitFor(signal, ready, 6000, 'เกมยังไม่พร้อมวาร์ปหลังฟื้นตัวละคร', 100, false, onPoll);
+    try {
+      await waitFor(signal, ready, 6000, 'เกมยังไม่พร้อมวาร์ปหลังฟื้นตัวละคร', 100, false, onPoll);
+    } catch (error) {
+      // รอครบแล้วยังไม่ขึ้นพร้อมวาร์ป: ถ้าตัวละครไม่ตายและอยู่ที่ค่าย/จุดเกิดแล้ว ให้เดินหน้าต่อ
+      // การเปิดแผนที่และกดวาร์ปขั้นต่อไปเช็กปุ่มจริงอีกชั้นอยู่แล้ว ไม่ติดอยู่หน้าขั้นรอนี้
+      const alive = !(returnToCamp()) && healthRatio({ hudOnly: true }) !== 0;
+      if (!(error instanceof GameWaitTimeout) || !alive || !atForestCampNow()) throw error;
+    }
   }
 
   async function confirmFarmWarp(signal, destination, departure, arrived, spot, onPoll, afterRevive, watching) {

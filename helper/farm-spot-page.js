@@ -83,14 +83,11 @@
         warpWatch?.close();
         warpWatch = undefined;
       } else if (request.action === 'warp-ready') {
-        const online = nc?.OnlineWorld;
-        if (nc?.Online?.enabled && online) {
-          const snapshot = online.snap;
-          response = Boolean(online.ready && (!nc.Online.status || nc.Online.status === 'online') &&
-            game?.world && !game.warping && !game.hold &&
-            game.player?.dead <= 0 && snapshot?.mapId === game.mapId &&
-            !(snapshot.self?.dead > 0) && snapshot.self?.hp > 0);
-        }
+        // พร้อมวาร์ปเมื่อเกมไม่กำลังวาร์ป/ไม่ล็อก และตัวละครไม่ตาย · ไม่ผูก OnlineWorld.ready
+        // ธง ready ของโลกออนไลน์ค้างเป็นเท็จได้แม้ตัวละครฟื้นและยืนในค่ายแล้ว ทำให้รอบค้างที่ขั้นรอ
+        // เกมปฏิเสธวาร์ปเองอยู่แล้ว (watchWarp) ถ้าส่งเร็วเกิน จึงกันแค่สภาพที่วาร์ปไม่ได้จริงที่นี่
+        response = Boolean(game?.world && !game.warping && !game.hold &&
+          game.player?.dead <= 0 && Number.isFinite(game.player?.x) && Number.isFinite(game.player?.y));
       } else if (request.action === 'boss') {
         // รายชื่อมอนที่มีชีวิตในแมพนี้ + ธงบอสแบบเดียวกับ telemetry/main-hook.js
         // บอสตัวจริงต้องไม่ใช่ระดับถึก/แชมป์ และต้องเป็นบอสตามธงเกมหรือมีธงชนิดบอส
