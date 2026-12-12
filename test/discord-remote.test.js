@@ -5,10 +5,13 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+// อ่านไฟล์ฟาร์มตามลำดับ bridge (รวมทุกไฟล์ที่เกี่ยวงานฟาร์ม) ให้ข้อความตรงกับที่รันจริงในเกม
+const readFarmSource = () => ['thai-patterns.js', 'farm-data.js', 'farm.js']
+  .map(name => fs.readFileSync(path.join(__dirname, '..', 'helper', name), 'utf8')).join('\n');
 
 const root = path.join(__dirname, '..');
 const main = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
-const farm = fs.readFileSync(path.join(root, 'helper', 'farm.js'), 'utf8');
+const farm = readFarmSource();
 
 test('gateway asks for direct message content so DM text commands can arrive', () => {
   assert.match(main, /intents:\s*4608,/);

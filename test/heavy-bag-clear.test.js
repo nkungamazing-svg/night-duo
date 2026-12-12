@@ -4,8 +4,11 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+// อ่านไฟล์ฟาร์มตามลำดับ bridge (รวมทุกไฟล์ที่เกี่ยวงานฟาร์ม) ให้ข้อความตรงกับที่รันจริงในเกม
+const readFarmSource = () => ['thai-patterns.js', 'farm-data.js', 'farm.js']
+  .map(name => fs.readFileSync(path.join(__dirname, '..', 'helper', name), 'utf8')).join('\n');
 
-const source = fs.readFileSync(path.join(__dirname, '..', 'helper', 'farm.js'), 'utf8');
+const source = readFarmSource();
 
 test('sell before buying still clears equipment when material sale is zero', () => {
   // log 17:20: bag heavy with equipment only, material sale was 0 -> old code

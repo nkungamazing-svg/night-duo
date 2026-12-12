@@ -16,22 +16,7 @@ try {
 function mountNightCampHelper() {
   'use strict';
 
-  const farmDailyKey = 'nightcamp-farm-helper-daily-v1';
-  const farmDailyLimit = 30;
-  const gameUsesThai = () => /^th\b/i.test(document.documentElement.lang || '') ||
-    /[\u0E00-\u0E7F]/.test(visible('#sq [data-f="zone"]')?.textContent || '');
-  const mapLabel = name => gameUsesThai() ? (thaiMapNames[name] || name) : name;
-  const subzoneParent = value => farmSubzones.get(value) || farmSubzones.get(canonicalMapName(value));
-  const mapFitStates = {
-    fit: { text: 'เหมาะกับเลเวล', pattern: ThaiPatterns.mapFit.fit },
-    hard: { text: 'ยังยาก', pattern: ThaiPatterns.mapFit.hard },
-    easy: { text: 'ง่ายไป EXP น้อย', pattern: ThaiPatterns.mapFit.easy }
-  };
   const learnedFarmAreas = readFarmAreas();
-  const forestCampZone = ThaiPatterns.forestCampZone;
-  const farmRestartLimit = 3;
-  const postReviveWarpSettleMs = 1500;
-  const helperWarpCooldownMs = 1550; // The game ignores another warp within 1,500 ms.
   // สุ่ม ±5 ให้จังหวะและเกณฑ์ไม่ซ้ำเป๊ะทุกครั้ง (หน้าตั้งค่ายังโชว์ค่าที่ผู้ใช้ตั้งเสมอ)
   // shift(value, amount, min, max) = value + จำนวนเต็มสุ่มใน -amount..+amount แล้วจำกัดใน [min, max]
   // หน่วยตามค่าที่ตั้ง: เกณฑ์ % ใช้ 0.05, คะแนนซ่อมและจำนวนขวดใช้ 5
@@ -68,8 +53,6 @@ function mountNightCampHelper() {
   const activeTravelHealAt = () => runThresholds ? runThresholds.travelHealAt : travelHealAt;
   const activeLowWarpAt = () => runThresholds ? runThresholds.lowWarpAt : lowWarpAt;
   const runOnce = action => action();
-  const switchToShop = Symbol('switch to shop');
-  const licenseLocked = Symbol('license locked');
   let run;
   let runDone;
   let licenseStop;
@@ -156,28 +139,10 @@ function mountNightCampHelper() {
       quantity: Number.isSafeInteger(saved?.quantity) && saved.quantity > 0 ? saved.quantity : 100
     };
   });
-  const ratioPref = (value, fallback, min = 0, max = 1) => {
-    const number = Number(value);
-    if (!Number.isFinite(number)) return fallback;
-    return Math.min(max, Math.max(min, Math.round(number * 100) / 100));
-  };
-  // เพดาน 85%: สุ่ม ±5% สูงสุดถึง 90% ถึง 90% เกมบังคับหยุด AUTO อยู่แล้ว ต้องกลับค่ายก่อน
-  const sellAtOptions = [0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85]
-    .map(value => `<option value="${value}">${Math.round(value * 100)}%</option>`).join('');
   let sellAt = ratioPref(preferences.sellAt, 0.85, 0.4, 0.85);
   // เกณฑ์เงินสด: ถึงเกณฑ์นี้แล้วฝากวัสดุแทนขาย กันตายเสียเงินสด 1% ของเงินทั้งหมด
   // 0 = ปิด (ขายตามเดิมทุกครั้ง) · อ่านผิด/อ่านไม่ได้ = ขายตามเดิม ไม่เดา
-  const coinPref = value => {
-    const n = Number(value);
-    return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
-  };
   let sellCoinLimit = coinPref(preferences.sellCoinLimit);
-  // ลำดับขั้นกลับค่ายที่ลากสลับได้ · ขายวัสดุล็อกเป็นขั้นแรกเสมอ (ต้องเปิดร้านและอ่านยอดเงินก่อน) ไม่อยู่ในรายการนี้
-  const campStepIds = ['sellEquip', 'depositEquip', 'depositMaterials', 'repair'];
-  const campStepOrder = (saved) => {
-    const valid = (Array.isArray(saved) ? saved : []).filter(id => campStepIds.includes(id));
-    return [...new Set([...valid, ...campStepIds])];
-  };
   let campOrder = campStepOrder(preferences.campOrder);
   let repairAt = [10, 20, 30, 50].includes(Number(preferences.repairAt)) ? Number(preferences.repairAt) : 20;
   let travelHealAt = ratioPref(preferences.travelHealAt, 0.5, 0.3, 0.7);
@@ -2026,11 +1991,6 @@ function mountNightCampHelper() {
     knownSpotsLabel.textContent = count ? `จำจุดแร่แล้ว ${count} จุด · ${mapLabel(zone)}` : 'ยังไม่มีจุดแร่ที่จำไว้';
   }
 
-  function visible(selector, scope = document) {
-    return [...scope.querySelectorAll(selector)].find(element =>
-      element.getClientRects().length && getComputedStyle(element).visibility === 'visible');
-  }
-
   function gameButton(pattern, scope = document, { includeDisabled = false } = {}) {
     return [...scope.querySelectorAll('button')].find(button =>
       (includeDisabled || !button.disabled) && button.getClientRects().length &&
@@ -2734,7 +2694,6 @@ function mountNightCampHelper() {
     }
   }
   setInterval(() => { try { farmWatchTick(); } catch {} }, 5000);
-
 
   async function playStopVoice() {
     try {
@@ -7505,8 +7464,6 @@ function mountNightCampHelper() {
     });
   }
 
-
-
   // ปิดหน้าต่างที่ค้างของจอนี้: ใช้ฟังก์ชันปิดเดิมของแต่ละหน้า ไม่รวมหน้าร้าน/คลัง (มีปุ่มแยก)
   async function dismissStuckWindowsForTest(signal) {
     const closed = [];
@@ -7631,8 +7588,3 @@ function mountNightCampHelper() {
     recording?.abort(licenseLocked);
   };
 }
-
-
-
-
-

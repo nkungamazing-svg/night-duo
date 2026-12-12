@@ -9,8 +9,12 @@ const vm = require('node:vm');
 const root = path.join(__dirname, '..');
 const spotSource = fs.readFileSync(path.join(root, 'helper', 'farm-spot-page.js'), 'utf8')
   .replace(/\r\n/g, '\n');
-const farmSource = fs.readFileSync(path.join(root, 'helper', 'farm.js'), 'utf8')
+// อ่านไฟล์ฟาร์มตามลำดับ bridge (รวมทุกไฟล์ที่เกี่ยวงานฟาร์ม) ให้ข้อความตรงกับที่รันจริงในเกม
+const readFarmSource = () => ['thai-patterns.js', 'farm-data.js', 'farm.js']
+  .map(name => fs.readFileSync(path.join(__dirname, '..', 'helper', name), 'utf8')).join('\n')
   .replace(/\r\n/g, '\n');
+
+const farmSource = readFarmSource();
 
 // Run the real spot page and ask warp-ready directly.
 function warpReady(game, extraNc = {}) {

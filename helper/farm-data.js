@@ -86,3 +86,51 @@ const travelHealAtOptions = [0.3, 0.4, 0.5, 0.6, 0.7]
   .map(value => `<option value="${value}">${value * 100}%</option>`).join('');
 const lowWarpAtOptions = [0.1, 0.15, 0.2, 0.25, 0.3, 0.4]
   .map(value => `<option value="${value}">${value * 100}%</option>`).join('');
+function visible(selector, scope = document) {
+  return [...scope.querySelectorAll(selector)].find(element =>
+    element.getClientRects().length && getComputedStyle(element).visibility === 'visible');
+}
+
+const gameUsesThai = () => /^th\b/i.test(document.documentElement.lang || '') ||
+  /[\u0E00-\u0E7F]/.test(visible('#sq [data-f="zone"]')?.textContent || '');
+const mapLabel = name => gameUsesThai() ? (thaiMapNames[name] || name) : name;
+const subzoneParent = value => farmSubzones.get(value) || farmSubzones.get(canonicalMapName(value));
+const mapFitStates = {
+  fit: { text: 'เหมาะกับเลเวล', pattern: ThaiPatterns.mapFit.fit },
+  hard: { text: 'ยังยาก', pattern: ThaiPatterns.mapFit.hard },
+  easy: { text: 'ง่ายไป EXP น้อย', pattern: ThaiPatterns.mapFit.easy }
+};
+
+const forestCampZone = ThaiPatterns.forestCampZone;
+
+const farmDailyKey = 'nightcamp-farm-helper-daily-v1';
+const farmDailyLimit = 30;
+
+const farmRestartLimit = 3;
+const postReviveWarpSettleMs = 1500;
+const helperWarpCooldownMs = 1550; // The game ignores another warp within 1,500 ms.
+
+const switchToShop = Symbol('switch to shop');
+const licenseLocked = Symbol('license locked');
+
+const ratioPref = (value, fallback, min = 0, max = 1) => {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(number * 100) / 100));
+};
+
+// เพดาน 85%: สุ่ม ±5% สูงสุดถึง 90% ถึง 90% เกมบังคับหยุด AUTO อยู่แล้ว ต้องกลับค่ายก่อน
+const sellAtOptions = [0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85]
+  .map(value => `<option value="${value}">${Math.round(value * 100)}%</option>`).join('');
+
+const coinPref = value => {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
+};
+
+// ลำดับขั้นกลับค่ายที่ลากสลับได้ · ขายวัสดุล็อกเป็นขั้นแรกเสมอ (ต้องเปิดร้านและอ่านยอดเงินก่อน) ไม่อยู่ในรายการนี้
+const campStepIds = ['sellEquip', 'depositEquip', 'depositMaterials', 'repair'];
+const campStepOrder = (saved) => {
+  const valid = (Array.isArray(saved) ? saved : []).filter(id => campStepIds.includes(id));
+  return [...new Set([...valid, ...campStepIds])];
+};

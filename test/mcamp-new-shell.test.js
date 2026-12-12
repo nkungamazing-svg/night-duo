@@ -5,8 +5,12 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const source = fs.readFileSync(path.join(__dirname, '..', 'helper', 'farm.js'), 'utf8')
+// อ่านไฟล์ฟาร์มตามลำดับ bridge (รวมทุกไฟล์ที่เกี่ยวงานฟาร์ม) ให้ข้อความตรงกับที่รันจริงในเกม
+const readFarmSource = () => ['thai-patterns.js', 'farm-data.js', 'farm.js']
+  .map(name => fs.readFileSync(path.join(__dirname, '..', 'helper', name), 'utf8')).join('\n')
   .replace(/\r\n/g, '\n');
+
+const source = readFarmSource();
 
 test('dashboard: tabs under the header, scrolling content, status pinned last', () => {
   // tokens are defined once in the dashboard block; values live in DESIGN.md
