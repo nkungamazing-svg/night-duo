@@ -22,13 +22,22 @@ test('boss escape toggle and spare map live on the main tab, not settings', () =
   assert.match(main, /data-boss-escape-map/);
   assert.match(main, /หนีบอสไปแมพสำรอง/);
   assert.match(main, /แมพสำรองหนีบอส/);
-  // the group sits right under the Start button on the main tab
-  assert.ok(main.indexOf('data-start') < main.indexOf('boss-escape-group'),
-    'boss group must follow the start button');
+  // ปุ่มเริ่มปักล่างสุดเหนือแถบเมนู กลุ่มหนีบอสอยู่ในการ์ดเลื่อนหน้าหลักเหนือทิป
+  assert.ok(main.indexOf('boss-escape-group') < main.indexOf('data-main-tip'),
+    'boss group must sit above the tip on main');
   assert.doesNotMatch(settings, /data-boss-escape/);
   // controls are still wired exactly once (one checkbox + one select in markup)
   assert.equal((source.match(/<select data-boss-escape-map/g) || []).length, 1);
   assert.equal((source.match(/<input type="checkbox" data-boss-escape>/g) || []).length, 1);
+  // แถวแมพสำรองโผล่เฉพาะตอนติ๊กหนีบอสไว้
+  assert.match(source, /data-boss-escape-map-row hidden/);
+  assert.match(source, /const syncBossEscapeMapRow = \(\) => \{/);
+  assert.match(source, /bossEscapeMapRow\.hidden = !bossEscapeToggle\.checked/);
+  assert.match(source, /bossEscapeToggle\.addEventListener\('change'[\s\S]{0,120}?syncBossEscapeMapRow\(\);/);
+  // เริ่มใหม่เมื่อหยุดอยู่หน้าหลักคนละครึ่งกับวาร์ปไปแมพฟาร์ม ไม่ค้างในหน้าตั้งค่า
+  assert.match(main, /<input type="checkbox" data-auto-restart> เริ่มใหม่เมื่อหยุด/);
+  assert.doesNotMatch(settings, /data-auto-restart/);
+  assert.match(main, /class="cb-grid">\s*<label class="cb-row" title="ใช้เหรียญตามราคาที่เกมแสดง/);
 });
 
 test('mode select shares the โหมดการทำงาน heading row on main', () => {
@@ -64,7 +73,7 @@ test('ไปร้าน moved to settings, half a row with ตั้งค่�
 });
 
 test('dashboard keeps a slim desktop size and focus visible', () => {
-  assert.match(source, /\.hero-start \{/);
+  assert.match(source, /\.main-start \{ order:20;/);
   // dashboard layer: tabs 34px, start 42px, rows/buttons 32px, one status in the top bar
   assert.match(source, /\/\* --- แดชบอร์ดควบคุมงาน MR\.Camp/);
   assert.match(source, /\.tabs button \{ width:auto; min-height:34px/);

@@ -35,7 +35,10 @@ test('main farm map is excluded from spare-map candidates', () => {
   // rebuild spare list whenever the main picker changes value
   assert.equal((source.match(/fillBossEscapeMaps\(bossEscapeMapSelect\.value\)/g) || []).length, 4);
   // a boss-escape map pushed from main is ignored when it equals this slot's main map
-  assert.match(source, /bossEscapeMap !== mapSelect\.value && maps\.has\(bossEscapeMap\) \? bossEscapeMap : ''/);
+  assert.match(source, /if \(!bossEscapeMapSelect\.value && bossEscapeToggle\.checked\) \{/);
+  // ช่องเลือกเป็นหลัก: ค่ากลางจาก main เป็นแค่ค่าตกช่องว่าง และไม่มีการส่งค่าตอนเปิดจอไปทับค่ากลาง
+  assert.match(source, /const readBossEscapeMap = \(\) => bossEscapeMapSelect\.value \|\| bossEscapeMap;/);
+  assert.doesNotMatch(source, /if \(bossEscapeMapSelect\.value\) writeBossEscapeMap\(bossEscapeMapSelect\.value\);/);
 });
 
 test('picked spare map shows a suitability hint under the select', () => {
@@ -45,9 +48,9 @@ test('picked spare map shows a suitability hint under the select', () => {
   assert.match(source, /bossEscapeSuitability\.hidden = !picked;/);
 });
 
-test('dashboard: status lives only in the top bar, old shell layers are gone', () => {
-  assert.equal((source.match(/<p role="status" data-status-text>/g) || []).length, 1);
-  assert.match(source, /\.settings header \[data-status-text\] \{/);
+test('dashboard: status lives only in the bottom bar, old shell layers are gone', () => {
+  assert.equal((source.match(/<p role="status" data-status-text data-status-state=/g) || []).length, 1);
+  assert.match(source, /\.settings > \[data-status-text\] \{/);
   assert.doesNotMatch(source, /header::after \{ content:'พร้อมฟาร์ม'/);
   assert.doesNotMatch(source, /shell ใหม่ทั้งแผง/);
   assert.doesNotMatch(source, /เพรียวแน่นแบบเดสก์ท็อป/);

@@ -7,6 +7,7 @@ const path = require('node:path');
 
 const farm = fs.readFileSync(path.join(__dirname, '..', 'helper', 'farm.js'), 'utf8');
 const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+const panel = fs.readFileSync(path.join(__dirname, '..', 'telemetry', 'panel.js'), 'utf8');
 
 test('main sends the resolved boss map to MR.Camp on slots with MR.Camp enabled', () => {
   assert.match(main, /nightcamp-helper:boss-travel/);
@@ -64,4 +65,25 @@ test('boss travel stops AUTO before traveling and turns AUTO on after arrival', 
   assert.match(farm, /if \(!autoOn\(\)\) \{[\s\S]{0,120}await runStep\(\(\) => startFarming\(controller\.signal, null, null\)\);/);
   assert.match(farm, /map id ตรงแมพบอส · ถึง/);
   assert.match(farm, /liveAfter\.map !== bossMapId/);
+});
+
+test('multi-map boss (e.g. Silas, 8 maps): explicit picked map wins over BOSSES.maps list', () => {
+  // main.js: เกณฑ์เดิมบังคับ resolved มีตัวเดียว -> บอสหลายแมพถูกทิ้ง (map='') MR.Camp ไม่วาป
+  assert.match(main, /const explicitMap = asMap\(initialMap\);/);
+  assert.match(main, /const map = explicitMap \|\| \(resolved\.length === 1 \? resolved\[0\] : ''\);/);
+});
+
+test('boss detail page: multi-map boss opens a map picker instead of warping to first map only', () => {
+  assert.match(panel, /detailMaps\.length > 1/);
+  assert.match(panel, /showBossMapPicker\(/);
+});
+
+test('sleeping slot with MR.Camp enabled receives boss travel without waking', () => {
+  // ต้องการ: จอหลับทำงานต่อแบบหลับ (เครื่องเบา บังคับ 2 จอ หลับจอนึง) ห้ามปลุกจอ
+  // เดิม: เงื่อนไข slot.sleeping ตัดจอหลับทิ้ง คำสั่งวาปหายทั้งที่ MR.Camp เปิดไว้
+  assert.match(main, /if \(!found \|\| typeof found !== 'object' \|\| !found\.map \|\| !slot\.helperEnabled\) return;/);
+  assert.doesNotMatch(main, /!found\.map \|\| !slot\.helperEnabled \|\| slot\.sleeping/);
+  assert.doesNotMatch(main, /if \(slot\.sleeping && slot\.helperEnabled\) setSlotSleep\(slot, false\);/);
+  assert.doesNotMatch(main, /if \(targetSlot\.sleeping\) setSlotSleep\(targetSlot, false\);/);
+  assert.doesNotMatch(main, /for \(const s of targets\) if \(s\.sleeping && s\.helperEnabled\) setSlotSleep\(s, false\);/);
 });

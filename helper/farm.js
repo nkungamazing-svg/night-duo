@@ -229,7 +229,8 @@ function mountNightCampHelper() {
     const value = Number((index * 0.05).toFixed(2));
     return `<option value="${value}">${value ? Math.round(value * 100) + '%' : 'ไม่ใช้'}</option>`;
   }).join('');
-  const sellAtOptions = [0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9]
+  // เพดาน 85%: สุ่ม ±5% สูงสุดถึง 90% ถึง 90% เกมบังคับหยุด AUTO อยู่แล้ว ต้องกลับค่ายก่อน
+  const sellAtOptions = [0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85]
     .map(value => `<option value="${value}">${Math.round(value * 100)}%</option>`).join('');
   const repairAtOptions = [10, 20, 30, 50]
     .map(value => `<option value="${value}">${value}%</option>`).join('');
@@ -237,7 +238,21 @@ function mountNightCampHelper() {
     .map(value => `<option value="${value}">${value * 100}%</option>`).join('');
   const lowWarpAtOptions = [0.1, 0.15, 0.2, 0.25, 0.3, 0.4]
     .map(value => `<option value="${value}">${value * 100}%</option>`).join('');
-  let sellAt = ratioPref(preferences.sellAt, 0.65, 0.4, 0.9);
+  let sellAt = ratioPref(preferences.sellAt, 0.85, 0.4, 0.85);
+  // เกณฑ์เงินสด: ถึงเกณฑ์นี้แล้วฝากวัสดุแทนขาย กันตายเสียเงินสด 1% ของเงินทั้งหมด
+  // 0 = ปิด (ขายตามเดิมทุกครั้ง) · อ่านผิด/อ่านไม่ได้ = ขายตามเดิม ไม่เดา
+  const coinPref = value => {
+    const n = Number(value);
+    return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
+  };
+  let sellCoinLimit = coinPref(preferences.sellCoinLimit);
+  // ลำดับขั้นกลับค่ายที่ลากสลับได้ · ขายวัสดุล็อกเป็นขั้นแรกเสมอ (ต้องเปิดร้านและอ่านยอดเงินก่อน) ไม่อยู่ในรายการนี้
+  const campStepIds = ['sellEquip', 'depositEquip', 'depositMaterials', 'repair'];
+  const campStepOrder = (saved) => {
+    const valid = (Array.isArray(saved) ? saved : []).filter(id => campStepIds.includes(id));
+    return [...new Set([...valid, ...campStepIds])];
+  };
+  let campOrder = campStepOrder(preferences.campOrder);
   let repairAt = [10, 20, 30, 50].includes(Number(preferences.repairAt)) ? Number(preferences.repairAt) : 20;
   let travelHealAt = ratioPref(preferences.travelHealAt, 0.5, 0.3, 0.7);
   let lowWarpEnabled = preferences.lowWarp === true;
@@ -480,31 +495,36 @@ function mountNightCampHelper() {
         display:flex !important; flex-direction:column; gap:0; padding:0; overflow:hidden !important;
         background:var(--dash-bg); border:1px solid var(--dash-line); border-radius:10px;
         box-shadow:0 16px 40px rgba(0,0,0,.55); font-size:13px; line-height:1.5; }
-      .settings header { order:-1; flex:none; display:grid; grid-template-columns:1fr auto;
-        grid-template-areas:"head actions" "status status"; align-items:center; gap:6px 8px;
+      .settings header { order:-2; flex:none; display:flex; align-items:center; gap:6px 8px;
         margin:0; padding:11px 12px 12px; border:0; border-bottom:1px solid var(--dash-line);
         border-radius:0; background:var(--dash-panel); box-shadow:none; }
-      .settings header .head-left { grid-area:head; display:flex; align-items:baseline; gap:8px; min-width:0; }
+      .settings header .head-left { display:flex; align-items:baseline; gap:8px; min-width:0; margin-right:auto; }
       .settings header .head-left > span { font-size:14px; font-weight:700; letter-spacing:.2px; color:var(--dash-ink); white-space:nowrap; }
       .settings header .head-left > span::before { content:''; display:inline-block; width:6px; height:6px; margin-right:6px;
         border-radius:50%; background:var(--dash-green); vertical-align:1px; }
       .settings header [data-helper-phrase] { display:none; }
-      .settings header [data-status-text] { grid-area:status; min-width:0; margin:0; padding:8px 10px 8px 26px;
+      .settings > [data-status-text] { order:40; flex:none; min-width:0; margin:8px 12px 10px; padding:8px 10px 8px 26px;
         border:1px solid var(--dash-line); border-radius:8px; background:var(--dash-panel-2); color:var(--dash-ink); font-size:13px; font-weight:600; line-height:1.5;
         white-space:normal; overflow-wrap:anywhere; position:relative; min-height:32px; box-shadow: inset 0 1px 3px rgba(0,0,0,.25); }
-      .settings header [data-status-text]::before { content:''; position:absolute; left:12px; top:14px; width:7px; height:7px;
-        border-radius:50%; background:var(--dash-gold); }
-      .settings .head-actions { grid-area:actions; display:flex; gap:6px; flex:none; }
+      .settings > [data-status-text]::before { content:''; position:absolute; left:12px; top:14px; width:7px; height:7px;
+        border-radius:50%; background:var(--dash-green); }
+      .settings > [data-status-text][data-status-state="running"]::before { background:var(--dash-gold); }
+      /* สีข้อความตามสถานะจริง: ready พร้อม · running กำลังทำ · done เสร็จ · error พัง · warn เตือน · stopped/skipped หยุด/ข้าม */
+      .settings > [data-status-text][data-status-state="running"] { color:var(--dash-gold); border-color:#54452a; }
+      .settings > [data-status-text][data-status-state="done"] { color:var(--dash-green); border-color:#2a6b4d; }
+      .settings > [data-status-text][data-status-state="error"] { color:var(--dash-red); border-color:#6e2a36; }
+      .settings > [data-status-text][data-status-state="warn"] { color:#ffab5e; border-color:#6e4a2a; }
+      .settings > [data-status-text][data-status-state="stopped"] { color:var(--dash-muted); }
+      .settings > [data-status-text][data-status-state="skipped"] { color:var(--dash-faint); }
+      .settings .head-actions { display:flex; gap:6px; flex:none; }
       .settings .head-actions .min-btn { width:auto; min-width:30px; min-height:30px; padding:0; border-radius:8px;
         font-size:14px; font-weight:700; background:#1b2230; border:1px solid #39445c; color:var(--dash-ink); box-shadow:0 1px 3px rgba(0,0,0,.35); }
       .settings .head-actions .min-btn:hover { background:#232c3d; border-color:#55627e; color:#fff; }
-      .settings .head-actions .min-btn.hdr-start { background:#163326; border-color:#357a58; color:#8ff0c4; font-weight:700; }
-      .settings .head-actions .min-btn.hdr-start:hover { background:#16332680; border-color:var(--dash-green); color:#c8ffe4; }
       .settings .main-tip { margin: 14px 0 0; padding: 9px 10px; border: 1px solid var(--dash-line); border-radius: var(--dash-radius);
         background: var(--dash-panel-2); color: var(--dash-muted); font-size: 12px; line-height: 1.55; }
       .settings .main-tip strong { color: var(--dash-gold); font-weight: 700; }
-      .settings .tabs { position:static; order:30; display:grid; grid-template-columns:repeat(4,1fr); gap:0; flex:none;
-        margin:0; padding:0 6px; border:0; border-top:1px solid var(--dash-line); border-radius:0;
+      .settings .tabs { position:static; order:-1; display:grid; grid-template-columns:repeat(4,1fr); gap:0; flex:none;
+        margin:0; padding:0 6px; border:0; border-bottom:1px solid var(--dash-line); border-radius:0;
         background:var(--dash-panel); box-shadow:none; }
       .settings .tabs button { width:auto; min-height:34px; margin:0; padding:4px 2px; border:0; border-radius:0;
         background:transparent; color:var(--dash-muted); font-size:13px; font-weight:600;
@@ -541,8 +561,11 @@ function mountNightCampHelper() {
         background:var(--dash-gold); border-color:var(--dash-gold); color:#1a1206; letter-spacing:.1px;
         box-shadow:0 1px 0 rgba(255,255,255,.18) inset, 0 6px 16px rgba(0,0,0,.32); }
       .settings button[data-start]:hover { background:#ffdfa0; border-color:#ffdfa0; }
+      .settings button[data-start].is-stop { background:var(--dash-red); border-color:var(--dash-red); color:#fff5f5; }
+      .settings button[data-start].is-stop:hover { background:#ff7286; border-color:#ff7286; }
       .settings button[data-start]:disabled { background:#1a1d24; border-color:#262b36; color:#6b7385; }
-      .settings .hero-start { padding:0; margin:0 0 6px; border:0; border-radius:0; background:transparent; }
+      .settings .main-start { order:20; flex:none; padding:8px 12px 10px; border-top:1px solid var(--dash-line); background:var(--dash-panel); }
+      .settings .main-start button[data-start] { width:100%; }
       .settings .shop-restock-row { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:6px; margin-top:6px; }
       .settings .shop-restock-row button { min-height:32px; }
       .settings .mode-head { display:flex; align-items:center; gap:8px; }
@@ -574,6 +597,64 @@ function mountNightCampHelper() {
       .settings .cb-row.grp-sell-equip { border-color:#33304f; background:var(--dash-panel-2); }
       .settings .cb-row.grp-potion:hover, .settings .cb-row.grp-shop:hover,
       .settings .cb-row.grp-sell-equip:hover { background:#1a212d; }
+      .settings .camp-flow { position:relative; display:grid; gap:8px; margin-top:6px; padding-left:24px; }
+      .settings .camp-flow::before { content:""; position:absolute; left:9px; top:8px; bottom:8px; width:2px;
+        background:var(--dash-line); border-radius:2px; }
+      .settings .camp-endpoint { padding:8px 10px; border:1px solid #54452a; border-radius:var(--dash-radius);
+        background:#181d26; color:var(--dash-gold); font-size:13px; font-weight:700; }
+      .settings .camp-endpoint-head { display:flex; align-items:center; gap:8px; }
+      .settings .camp-endpoint [data-camp-reset], .settings .camp-endpoint [data-camp-test] { width:auto; padding:2px 8px; min-height:24px;
+        font-size:11.5px; font-weight:600; background:transparent; border:1px solid #54452a; color:var(--dash-gold); }
+      .settings .camp-endpoint:not(.camp-endpoint--start) { display:flex; align-items:center; }
+      .settings .camp-endpoint [data-camp-test] { margin-left:auto; }
+      .settings .camp-endpoint [data-camp-start-caret] { margin-left:auto; flex:none; width:34px; height:34px; padding:0; border-radius:50%;
+        border:1px solid #54452a; background:transparent; color:var(--dash-gold); font-size:16px; font-weight:700; line-height:1; cursor:pointer;
+        display:flex; align-items:center; justify-content:center; }
+      .settings .camp-endpoint [data-camp-reset]:hover, .settings .camp-endpoint [data-camp-test]:hover,
+      .settings .camp-endpoint [data-camp-start-caret]:hover { background:#1b2230; border-color:var(--dash-gold); }
+      .settings .camp-start-body { display:none; margin-top:8px; }
+      .settings .camp-endpoint.is-open .camp-start-body { display:block; }
+      .settings .camp-start-list { margin:0; padding-left:18px; color:var(--dash-muted); font-size:12px; font-weight:400; line-height:1.55; }
+      .settings .camp-steps { display:grid; gap:8px; }
+      .settings .camp-step { position:relative; padding:8px 10px; border:1px solid var(--dash-line-soft); border-radius:var(--dash-radius);
+        background:var(--dash-panel-2); }
+      .settings .camp-step::before { content:attr(data-camp-num); position:absolute; left:-24px; top:8px;
+        width:20px; height:20px; border-radius:50%; border:1px solid var(--dash-line); z-index:1;
+        background:var(--dash-panel); color:var(--dash-faint); font-size:11px; font-weight:700;
+        display:flex; align-items:center; justify-content:center; }
+      .settings .camp-step.is-open { border-color:#54452a; }
+      .settings .camp-step.is-open::before { border-color:#54452a; color:var(--dash-gold); }
+      .settings .camp-step:not(.camp-step--locked) { cursor:grab; }
+      .settings .camp-step:not(.camp-step--locked):active { cursor:grabbing; }
+      .settings .camp-step--locked { cursor:default; border-color:#54452a; }
+      .settings .camp-step.dragging { border-color:#ffbe5c; box-shadow:0 0 0 2px #ffbe5c88, 0 3px 10px #0008; opacity:.85; }
+      .settings .camp-step-head { display:flex; align-items:center; gap:8px; width:100%; margin:0; padding:0;
+        color:var(--dash-ink); font-size:13px; font-weight:700; text-align:left; user-select:none; }
+      .settings .camp-step:not(.camp-step--locked) .camp-step-head:hover { color:var(--dash-gold); }
+      .settings .camp-step-head .camp-step-caret { margin-left:auto; flex:none; width:34px; height:34px; padding:0; border-radius:50%;
+        border:1px solid var(--dash-line); background:var(--dash-panel); color:var(--dash-gold); font-size:16px; font-weight:700;
+        display:flex; align-items:center; justify-content:center; line-height:1; cursor:pointer; }
+      .settings .camp-step-head .camp-step-caret:hover { border-color:var(--dash-gold); }
+      .settings .camp-step-head .camp-step-state { color:var(--dash-muted); font-size:11px; font-weight:400; }
+      .settings .camp-path { margin-top:10px; padding:8px 10px; border:1px solid var(--dash-line-soft);
+        border-radius:var(--dash-radius); background:var(--dash-panel-2); }
+      .settings .camp-path-label { display:block; color:var(--dash-faint); font-size:11px; margin-bottom:6px; }
+      .settings .camp-path-chips { display:flex; flex-wrap:wrap; gap:4px; align-items:center; }
+      .settings .camp-path-chip { padding:2px 8px; border-radius:999px; border:1px solid var(--dash-line);
+        background:var(--dash-panel); color:var(--dash-muted); font-size:12px; }
+      .settings .camp-path-chip.is-first { border-color:#54452a; background:#181d26; color:var(--dash-gold); font-weight:700; }
+      .settings .camp-path-chip.is-open { border-color:var(--dash-gold); color:var(--dash-gold); }
+      .settings .camp-path-chip.is-done { border-color:#2a6b4d; background:#0f241a; color:var(--dash-green); }
+      .settings .camp-path-chip.is-running { border-color:var(--dash-gold); background:#ffd184; color:#1a1206; font-weight:700; }
+      .settings .camp-path-chip.is-skipped { border-color:var(--dash-line); background:transparent; color:var(--dash-faint); text-decoration:line-through; }
+      .settings .camp-path-arrow { color:var(--dash-faint); font-size:11px; }
+      .settings .camp-step-body { display:none; margin-top:6px; }
+      .settings .camp-step.is-open .camp-step-body { display:block; }
+      .settings .camp-step-body .camp-step-detail { display:grid; gap:4px; margin-top:4px; }
+      .settings .camp-step-body .camp-step-detail .cb-row { margin-top:0; }
+      .settings .camp-step-main, .settings .camp-step-note { display:flex; align-items:center; gap:4px 8px; flex-wrap:wrap;
+        min-height:28px; font-size:13px; }
+      .settings .camp-step-note { color:var(--dash-muted); }
       .settings input[type="checkbox"] { flex:none; width:18px; height:18px; margin:0 2px 0 0;
         accent-color:var(--dash-gold); cursor:pointer; }
       .settings .cb-row.is-important { border-color:#54452a; background:#181d26; color:var(--dash-ink); }
@@ -626,7 +707,7 @@ function mountNightCampHelper() {
       </summary>
       <button type="button" class="dock-tab" data-dock-tab title="พับ MR.Camp" aria-label="พับ MR.Camp"></button>
       <div class="settings">
-      <header><div class="head-left"><span>MR.Camp</span> <small data-helper-phrase>${pickHelperPhrase()}</small></div><p role="status" data-status-text>พร้อม</p><div class="head-actions"><button type="button" class="min-btn hdr-start" data-header-start title="เริ่ม/หยุดการทำงาน" aria-label="เริ่มหรือหยุดการทำงาน"></button><button type="button" class="min-btn" data-panel-side title="ย้ายแผงไปด้านขวา" aria-label="ย้ายแผงไปด้านขวา">⇥</button><button type="button" class="min-btn" data-minimize title="ย่อแผง" aria-label="ย่อแผง">−</button></div></header>
+      <header><div class="head-left"><span>MR.Camp</span> <small data-helper-phrase>${pickHelperPhrase()}</small></div><div class="head-actions"><button type="button" class="min-btn" data-panel-side title="ย้ายแผงไปด้านขวา" aria-label="ย้ายแผงไปด้านขวา">⇥</button><button type="button" class="min-btn" data-minimize title="ย่อแผง" aria-label="ย่อแผง">−</button></div></header>
       <div class="tabs" role="tablist" aria-label="เมนู MR.Camp">
         <button type="button" class="is-active" data-helper-tab="main" role="tab" aria-selected="true">หลัก</button>
         <button type="button" data-helper-tab="settings" role="tab" aria-selected="false">ตั้งค่า</button>
@@ -646,10 +727,10 @@ function mountNightCampHelper() {
         <button type="button" data-map-picker aria-expanded="false" aria-controls="nightcamp-map-picker" class="map-picker-btn">แมพ</button>
         <button type="button" data-toggle-farm-spot class="save-spot-btn">ปักหมุด</button>
       </div>
-      <div class="hero-start">
-        <button type="button" data-start>▶ เริ่มฟาร์ม</button>
+      <div class="cb-grid">
+        <label class="cb-row" title="ใช้เหรียญตามราคาที่เกมแสดง ถ้าวาร์ปไม่ได้จะเดิน"><input type="checkbox" data-farm-warp> วาร์ปไปแมพฟาร์มเมื่อทำได้</label>
+        <label class="cb-row is-important" title="ถ้าบอทหยุดเองจากข้อผิดพลาด จะเริ่มฟาร์มใหม่อัตโนมัติ สูงสุด 3 ครั้ง"><input type="checkbox" data-auto-restart> เริ่มใหม่เมื่อหยุด</label>
       </div>
-      <label class="cb-row" title="ใช้เหรียญตามราคาที่เกมแสดง ถ้าวาร์ปไม่ได้จะเดิน"><input type="checkbox" data-farm-warp> วาร์ปไปแมพฟาร์มเมื่อทำได้</label>
       <select aria-label="แผนที่ฟาร์ม" hidden></select>
       <small data-farm-spot-label hidden></small>
       <div id="nightcamp-map-picker" class="map-picker-menu" data-map-menu hidden>
@@ -675,15 +756,17 @@ function mountNightCampHelper() {
 
       <div class="boss-escape-group">
         <label class="cb-row boss-escape-toggle" title="เจอบอสเกิดตอนฟาร์ม: หยุด AUTO แล้ววาร์ปไปแมพสำรองที่เลือกไว้ในแชนแนลเดิม ฟาร์มต่อที่นั่น บอสหมดเวลาแล้วกลับจุดเดิม ไม่จอดค่าย"><input type="checkbox" data-boss-escape> <span>หนีบอสไปแมพสำรอง</span></label>
-        <label class="boss-escape-map" title="แมพสำรองตอนหนีบอส ต้องวาร์ปได้และไม่เป็นดัน เลือกจากแมพที่เหมาะกับเลเวล EXP ขึ้น เหมาะสมกับเวลา ใช้แมพเดียวกันทุกจอ (เก็บในไฟล์กลางของโปรแกรม)"><span>แมพสำรองหนีบอส</span> <select data-boss-escape-map aria-describedby="nightcamp-boss-suitability" aria-label="แมพสำรองหนีบอส"></select></label>
+        <label class="boss-escape-map" data-boss-escape-map-row hidden title="แมพสำรองตอนหนีบอส ต้องวาร์ปได้และไม่เป็นดัน เลือกจากแมพที่เหมาะกับเลเวล EXP ขึ้น เหมาะสมกับเวลา ใช้แมพเดียวกันทุกจอ (เก็บในไฟล์กลางของโปรแกรม)"><span>แมพสำรองหนีบอส</span> <select data-boss-escape-map aria-describedby="nightcamp-boss-suitability" aria-label="แมพสำรองหนีบอส"></select></label>
         <small class="boss-escape-suitability" id="nightcamp-boss-suitability" data-boss-suitability hidden></small>
       </div>
-      <p class="main-tip" data-main-tip><strong>💡 ทิป:</strong> โปรแกรมสุ่มเกณฑ์ทุกอย่างนิดหน่อยในแต่ละรอบ (เช่น ขาย 65% อาจเริ่มที่ 60–70%) เพื่อให้จังหวะไม่ซ้ำเดิม ค่าที่ตั้งไว้ไม่เปลี่ยนครับ</p>
+      <p class="main-tip" data-main-tip><strong>💡 ทิป:</strong> โปรแกรมสุ่มเกณฑ์ทุกอย่างนิดหน่อยในแต่ละรอบ (เช่น ขาย 85% อาจเริ่มที่ 80–90%) เพื่อให้จังหวะไม่ซ้ำเดิม ค่าที่ตั้งไว้ไม่เปลี่ยนครับ</p>
       </div>
+      <div class="main-start">
+        <button type="button" data-start>▶ เริ่มฟาร์ม</button>
+      </div>
+      <p role="status" data-status-text data-status-state="ready">พร้อม</p>
       <div class="tab-panel" data-helper-panel="settings" hidden>
       <section data-farm-settings>
-        <span class="section-title">การทำงาน</span>
-          <label class="cb-row is-important" title="ถ้าบอทหยุดเองจากข้อผิดพลาด จะเริ่มฟาร์มใหม่อัตโนมัติ สูงสุด 3 ครั้ง"><input type="checkbox" data-auto-restart> เริ่มใหม่เมื่อหยุด</label>
         <span class="section-title">ยา & การพัก</span>
           <div class="potion-row">
             <label>ยาแดง <select data-hp-potion>${ratioOptions(1)}</select></label>
@@ -706,15 +789,68 @@ function mountNightCampHelper() {
           </div>
 
         <span class="section-title">ขาย & ซ่อม</span>
-          <div class="cb-grid">
-            <label class="cb-row cb-with-select grp-shop"><input type="checkbox" data-sell> <span>ขายวัสดุเมื่อกระเป๋าถึง</span> <select data-sell-at>${sellAtOptions}</select></label>
-            <label class="cb-row cb-with-select grp-shop"><input type="checkbox" data-auto-repair> <span>ซ่อมเมื่ออาวุธเหลือ</span> <select data-repair-at>${repairAtOptions}</select></label>
-          </div>
-          <label class="cb-row cb-long-deposit grp-shop" title="ทุกครั้งที่กลับค่ายไปขายของหรือซื้อยา ตอนอยู่ร้านลุงโกโก้และติ๊กช่องนี้ไว้ จะฝากอุปกรณ์ในกระเป๋า (ไม่รวมที่สวมอยู่) เข้าคลัง ไม่รอให้กระเป๋าหนักถึงเกณฑ์"><input type="checkbox" data-deposit-equip> <span>ฝากอุปกรณ์ไม่ได้สวมทุกครั้งที่กลับค่าย</span></label>
-          <label class="cb-row grp-sell-equip" title="ทุกครั้งที่กลับค่ายไปขายของหรือซื้อยา ตอนอยู่ร้านลุงโกโก้และติ๊กช่องนี้ไว้ จะขายอุปกรณ์ตามเกรดที่ติ๊ก ไม่รอให้กระเป๋าหนักถึงเกณฑ์"><input type="checkbox" data-sell-equip> ขายอุปกรณ์ทุกครั้งที่กลับค่าย <span data-sell-equip-grades></span></label>
-          <div class="cb-grid">
-            <label class="cb-row grp-sell-equip" title="เปิดปุ่มเก็บชิ้นดีสุดของแต่ละอย่างในจอขายหลายชิ้น"><input type="checkbox" data-sell-equip-keepbest checked> เก็บชิ้นดีสุดของแต่ละอย่าง</label>
-            <label class="cb-row grp-sell-equip" title="เปิดปุ่มรวมชิ้นที่ตีบวกแล้วในจอขายหลายชิ้น"><input type="checkbox" data-sell-equip-enhanced> รวมชิ้นที่ตีบวกแล้ว</label>
+          <p class="tab-hint">ลากทั้งแถบของขั้นเพื่อสลับลำดับ · กดปุ่ม + / − ด้านขวาเพื่อเปิดค่าข้างใน (ทีละขั้น) · ขั้นขายวัสดุล็อกไว้ ย้ายไม่ได้</p>
+          <div class="camp-flow" data-camp-flow>
+            <div class="camp-endpoint camp-endpoint--start" aria-label="จุดเริ่ม">
+              <div class="camp-endpoint-head"><span>กลับค่าย</span><button type="button" data-camp-start-caret aria-expanded="false" title="ดูเหตุที่ทำให้กลับค่าย" aria-label="ดูเหตุที่ทำให้กลับค่าย">+</button><button type="button" data-camp-reset title="เรียงขั้นกลับค่ายเป็นลำดับแรก ขายวัสดุ → ขายอุปกรณ์ → ฝากอุปกรณ์ → ฝากวัสดุ → ซ่อม">ค่าเริ่มต้น</button></div>
+              <div class="camp-start-body"><ul class="camp-start-list">
+                <li>กระเป๋าหนักถึงเกณฑ์ขาย <b data-camp-start-sellat></b></li>
+                <li>ยาหมดหรือยาใกล้หมด</li>
+                <li>เลือดต่ำตอนเปิดวาร์ปหนีตาย <b data-camp-start-lowwarpat></b></li>
+                <li>ความทนต่ำ ต้องซ่อม <b data-camp-start-repairat></b></li>
+                <li>เติมยาแบบคราฟ ต้องไปจุดคราฟ</li>
+                <li>เควสสั่งให้วาร์ปไปค่าย</li>
+                <li>ตัวละครล้ม ใช้ปุ่มกลับค่ายของเกม</li>
+                <li>กดปุ่มไปร้าน หรือปุ่มทดสอบเอง</li>
+              </ul></div>
+            </div>
+            <div class="camp-step camp-step--locked" data-camp-fixed="sellMaterials" data-camp-num="1">
+              <div class="camp-step-head" title="ล็อกไว้ ย้ายลำดับไม่ได้">
+                <span class="camp-step-title">ขายวัสดุ</span><span class="camp-step-state">ล็อกขั้นแรก</span><button type="button" class="camp-step-caret" data-camp-caret aria-expanded="false" title="เปิด/ปิดรายละเอียด" aria-label="เปิดรายละเอียด ขายวัสดุ">+</button>
+              </div>
+              <div class="camp-step-body">
+                <span class="camp-step-note">ล็อกไว้เป็นขั้นแรก ย้ายลำดับไม่ได้ · ต้องเปิดร้านลุงโกโก้และอ่านยอดเงินก่อน จึงจะขายหรือฝากวัสดุแทนขายได้</span>
+                <label class="camp-step-main" title="ขายวัสดุเมื่อกระเป๋าถึงเกณฑ์ที่ตั้งไว้"><input type="checkbox" data-sell> <span>ขายวัสดุเมื่อกระเป๋าถึง</span> <select data-sell-at>${sellAtOptions}</select></label>
+                <label class="cb-row cb-with-select grp-shop" title="เงินสดในตัวถึงเกณฑ์นี้แล้วจะฝากวัสดุแทนขาย เพราะตายแล้วเสียเงินสด 1% ของเงินทั้งหมด · 0 หรือว่าง = ปิด ขายตามเดิม"><span>ฝากแทนขายเมื่อเงินสดถึง</span> <input type="number" data-sell-coin-limit min="0" step="1000" inputmode="numeric" placeholder="0 = ปิด"> <span>เหรียญ</span></label>
+              </div>
+            </div>
+            <div class="camp-steps" data-camp-steps>
+              <div class="camp-step" data-camp-step="sellEquip" draggable="true">
+                <div class="camp-step-head" title="ลากทั้งแถบเพื่อสลับลำดับ"><span class="camp-step-title">ขายอุปกรณ์</span><button type="button" class="camp-step-caret" data-camp-caret aria-expanded="false" title="เปิด/ปิดรายละเอียด" aria-label="เปิดรายละเอียด ขายอุปกรณ์">+</button></div>
+                <div class="camp-step-body">
+                  <label class="camp-step-main" title="ทุกครั้งที่กลับค่ายไปขายของหรือซื้อยา ตอนอยู่ร้านลุงโกโก้และติ๊กช่องนี้ไว้ จะขายอุปกรณ์ตามเกรดที่ติ๊ก ไม่รอให้กระเป๋าหนักถึงเกณฑ์"><input type="checkbox" data-sell-equip> ขายอุปกรณ์ทุกครั้งที่กลับค่าย</label>
+                  <div class="camp-step-detail">
+                    <span data-sell-equip-grades></span>
+                    <label class="cb-row grp-sell-equip" title="เปิดปุ่มเก็บชิ้นดีสุดของแต่ละอย่างในจอขายหลายชิ้น"><input type="checkbox" data-sell-equip-keepbest checked> เก็บชิ้นดีสุดของแต่ละอย่าง</label>
+                    <label class="cb-row grp-sell-equip" title="เปิดปุ่มรวมชิ้นที่ตีบวกแล้วในจอขายหลายชิ้น"><input type="checkbox" data-sell-equip-enhanced> รวมชิ้นที่ตีบวกแล้ว</label>
+                  </div>
+                </div>
+              </div>
+              <div class="camp-step" data-camp-step="depositEquip" draggable="true">
+                <div class="camp-step-head" title="ลากทั้งแถบเพื่อสลับลำดับ"><span class="camp-step-title">ฝากอุปกรณ์</span><button type="button" class="camp-step-caret" data-camp-caret aria-expanded="false" title="เปิด/ปิดรายละเอียด" aria-label="เปิดรายละเอียด ฝากอุปกรณ์">+</button></div>
+                <div class="camp-step-body">
+                  <label class="camp-step-main" title="ทุกครั้งที่กลับค่ายไปขายของหรือซื้อยา ตอนอยู่ร้านลุงโกโก้และติ๊กช่องนี้ไว้ จะฝากอุปกรณ์ในกระเป๋า (ไม่รวมที่สวมอยู่) เข้าคลัง ไม่รอให้กระเป๋าหนักถึงเกณฑ์"><input type="checkbox" data-deposit-equip> ฝากอุปกรณ์ไม่ได้สวมทุกครั้งที่กลับค่าย</label>
+                </div>
+              </div>
+              <div class="camp-step" data-camp-step="depositMaterials" draggable="true">
+                <div class="camp-step-head" title="ลากทั้งแถบเพื่อสลับลำดับ"><span class="camp-step-title">ฝากวัสดุ</span><button type="button" class="camp-step-caret" data-camp-caret aria-expanded="false" title="เปิด/ปิดรายละเอียด" aria-label="เปิดรายละเอียด ฝากวัสดุ">+</button></div>
+                <div class="camp-step-body">
+                  <label class="camp-step-main" title="ติ๊กไว้แล้ว ตอนอยู่ร้านลุงโกโก้จะฝากวัสดุเมื่อยังหนักถึงเกณฑ์ขาย หรือเงินสดถึงเกณฑ์ฝากแทนขาย · ไม่ติ๊กจะไม่ฝากวัสดุเลย"><input type="checkbox" data-deposit-materials> ฝากวัสดุเมื่อยังหนักถึงเกณฑ์</label>
+                </div>
+              </div>
+              <div class="camp-step" data-camp-step="repair" draggable="true">
+                <div class="camp-step-head" title="ลากทั้งแถบเพื่อสลับลำดับ"><span class="camp-step-title">ซ่อม</span><button type="button" class="camp-step-caret" data-camp-caret aria-expanded="false" title="เปิด/ปิดรายละเอียด" aria-label="เปิดรายละเอียด ซ่อม">+</button></div>
+                <div class="camp-step-body">
+                  <label class="camp-step-main" title="ซ่อมเมื่อความทนของอาวุธเหลือถึงเปอร์เซ็นต์ที่ตั้งไว้"><input type="checkbox" data-auto-repair> ซ่อมเมื่ออาวุธเหลือ <select data-repair-at>${repairAtOptions}</select></label>
+                  <label class="camp-step-main" title="ติ๊กแล้วทุกครั้งที่กลับค่ายจะเดินไปซ่อมทันที ไม่รอความทนต่ำกว่าที่ตั้งไว้ · ไม่มีอะไรต้องซ่อมจะข้ามเอง"><input type="checkbox" data-repair-every> ซ่อมทุกครั้งที่กลับค่าย</label>
+                </div>
+              </div>
+            </div>
+            <div class="camp-endpoint" aria-label="จุดจบ"><span>กลับไปฟาร์ม</span><button type="button" data-camp-test title="ลองรันงานกลับค่ายตามลำดับที่ลากเรียงไว้: ขายวัสดุขั้นแรก แล้วขั้นที่เหลือตามลำดับจิ๊กซอ">ทดสอบ</button></div>
+            <div class="camp-path" data-camp-path>
+              <span class="camp-path-label">เส้นทางปัจจุบัน</span>
+              <span class="camp-path-chips" data-camp-path-chips></span>
+            </div>
           </div>
       </section>
       <section data-mine-settings hidden>
@@ -936,6 +1072,7 @@ function mountNightCampHelper() {
   const autoRestToggle = root.querySelector('[data-auto-rest]');
   const sellToggle = root.querySelector('[data-sell]');
   const depositEquipToggle = root.querySelector('[data-deposit-equip]');
+  const depositMaterialsToggle = root.querySelector('[data-deposit-materials]');
   const sellEquipToggle = root.querySelector('[data-sell-equip]');
   const sellEquipKeepBestToggle = root.querySelector('[data-sell-equip-keepbest]');
   const sellEquipEnhancedToggle = root.querySelector('[data-sell-equip-enhanced]');
@@ -953,13 +1090,136 @@ function mountNightCampHelper() {
   });
   const sellEquipGradeInputs = [...sellEquipGrades];
   const sellAtSelect = root.querySelector('[data-sell-at]');
+  const sellCoinLimitInput = root.querySelector('[data-sell-coin-limit]');
+  const campStepsBox = root.querySelector('[data-camp-steps]');
+  const campStepEls = campStepsBox
+    ? [...campStepsBox.querySelectorAll('[data-camp-step]')]
+    : [];
+  const campAllStepEls = () => [...root.querySelectorAll('[data-camp-fixed], [data-camp-step]')];
+  const campPathChips = root.querySelector('[data-camp-path-chips]');
+  // ชิปเส้นทาง + บล็อกขั้น: สถานะงานจริง (is-running กำลังทำ · is-done เสร็จ · is-skipped ข้ามเพราะไม่มีของ/ไม่ลด)
+  let campRunState = {};
+  const setCampRunStep = id => {
+    for (const key of Object.keys(campRunState)) {
+      if (campRunState[key] === 'running' && key !== id) delete campRunState[key];
+    }
+    if (id) campRunState[id] = 'running';
+    refreshCampPath();
+  };
+  const doneCampRunStep = id => {
+    if (campRunState[id] === 'running') campRunState[id] = 'done';
+    refreshCampPath();
+  };
+  const skippedCampRunStep = id => {
+    if (campRunState[id] === 'running') campRunState[id] = 'skipped';
+    refreshCampPath();
+  };
+  const clearCampRunPath = () => { campRunState = {}; refreshCampPath(); };
+  const refreshCampNumbers = () => {
+    const all = campAllStepEls();
+    all.forEach((el, index) => { el.dataset.campNum = String(index + 1); });
+    refreshCampPath();
+  };
+  const refreshCampPath = () => {
+    if (!campPathChips) return;
+    const all = campAllStepEls();
+    const names = all.map(el => {
+      const id = el.dataset.campFixed || el.dataset.campStep || '';
+      const run = id ? campRunState[id] : '';
+      return { el, id, run,
+        name: el.querySelector('.camp-step-title')?.textContent.trim() || id };
+    });
+    // reuse chip elements (don't wipeChild -> status class stays) · ลำดับงานจริง = campOrder + ล็อกแรก
+    const byId = new Map([...campPathChips.querySelectorAll('[data-camp-chip]')]
+      .map(chip => [chip.dataset.campChip, chip]));
+    const frag = document.createDocumentFragment();
+    names.forEach(({ el, id, run, name }, index) => {
+      if (index > 0) {
+        const arrow = document.createElement('span');
+        arrow.className = 'camp-path-arrow';
+        arrow.textContent = '→';
+        frag.append(arrow);
+      }
+      let chip = byId.get(id);
+      if (!chip) {
+        chip = document.createElement('span');
+        chip.dataset.campChip = id;
+      }
+      chip.className = 'camp-path-chip' +
+        (index === 0 ? ' is-first' : '') +
+        (el.classList.contains('is-open') ? ' is-open' : '') +
+        (run === 'running' ? ' is-running' : run === 'done' ? ' is-done' : run === 'skipped' ? ' is-skipped' : '');
+      chip.textContent = name;
+      frag.append(chip);
+    });
+    campPathChips.replaceChildren(frag);
+  };
+  const setCampStepOpen = (stepEl, open) => {
+    stepEl.classList.toggle('is-open', open);
+    const caret = stepEl.querySelector('[data-camp-caret]');
+    if (caret) {
+      caret.setAttribute('aria-expanded', String(open));
+      caret.textContent = open ? '−' : '+';
+    }
+  };
+  // เปิดได้ทีละขั้น: กดปุ่ม + / − ของขั้นนั้นกางขั้นนั้นและปิดขั้นอื่นทั้งหมด (กดหัวข้อไม่เปิด ใช้ลากสลับลำดับ)
+  for (const el of campAllStepEls()) {
+    el.querySelector('[data-camp-caret]')?.addEventListener('click', () => {
+      const willOpen = !el.classList.contains('is-open');
+      for (const other of campAllStepEls()) setCampStepOpen(other, false);
+      if (willOpen) setCampStepOpen(el, true);
+      refreshCampPath();
+    });
+  }
+  const applyCampOrder = () => {
+    if (!campStepsBox) return;
+    const byId = new Map(campStepEls.map(el => [el.dataset.campStep, el]));
+    for (const id of campOrder) {
+      const el = byId.get(id);
+      if (el) campStepsBox.append(el);
+    }
+    refreshCampNumbers();
+  };
+  applyCampOrder();
+  // ตัวเลขในรายการกลับค่าย = ค่าที่ผู้เล่นตั้ง (ไม่รวมการสุ่ม ±5% ตอนเริ่มรอบ)
+  const campStartNumbers = {
+    sellat: root.querySelector('[data-camp-start-sellat]'),
+    repairat: root.querySelector('[data-camp-start-repairat]'),
+    lowwarpat: root.querySelector('[data-camp-start-lowwarpat]'),
+  };
+  const refreshCampStartNumbers = () => {
+    if (campStartNumbers.sellat) campStartNumbers.sellat.textContent = Math.round(sellAt * 100) + '%';
+    if (campStartNumbers.repairat) campStartNumbers.repairat.textContent = repairAt + '%';
+    if (campStartNumbers.lowwarpat) campStartNumbers.lowwarpat.textContent =
+      Math.round(lowWarpAt * 100) + '% ' + (lowWarpEnabled ? '(เปิด)' : '(ปิด)');
+  };
+  refreshCampStartNumbers();
+  const campStart = root.querySelector('.camp-endpoint--start');
+  const campStartCaret = campStart?.querySelector('[data-camp-start-caret]');
+  campStartCaret?.addEventListener('click', () => {
+    const open = campStart.classList.toggle('is-open');
+    campStartCaret.setAttribute('aria-expanded', String(open));
+    campStartCaret.textContent = open ? '−' : '+';
+  });
+  root.querySelector('[data-camp-reset]')?.addEventListener('click', () => {
+    campOrder = campStepOrder(campStepIds);
+    applyCampOrder();
+    saveSettings();
+  });
   const autoRepairToggle = root.querySelector('[data-auto-repair]');
+  const repairEveryToggle = root.querySelector('[data-repair-every]');
   const repairAtSelect = root.querySelector('[data-repair-at]');
   const travelHealToggle = root.querySelector('[data-travel-heal]');
   const travelHealAtSelect = root.querySelector('[data-travel-heal-at]');
   const lowWarpToggle = root.querySelector('[data-low-warp]');
   const bossEscapeToggle = root.querySelector('[data-boss-escape]');
+  const bossEscapeMapRow = root.querySelector('[data-boss-escape-map-row]');
+  const syncBossEscapeMapRow = () => {
+    if (bossEscapeMapRow) bossEscapeMapRow.hidden = !bossEscapeToggle.checked;
+  };
   const bossEscapeMapSelect = root.querySelector('[data-boss-escape-map]');
+  // ค่ากลางจาก main: ใช้เฉพาะตอนช่องเลือกของจอนั้นว่าง (ประกาศตรงนี้เพราะ fillBossEscapeMaps เรียกตั้งแต่เปิดจอ)
+  let bossEscapeMap = '';
   const bossEscapeSuitability = root.querySelector('[data-boss-suitability]');
   const lowWarpAtSelect = root.querySelector('[data-low-warp-at]');
   const autoRestartToggle = root.querySelector('[data-auto-restart]');
@@ -979,25 +1239,11 @@ function mountNightCampHelper() {
     ['size', 'threshold', 'quantity'].map(name => [name,
       root.querySelector(`[data-purchase-potion="${index}"] [name="${name}"]`)])));
   const startButton = root.querySelector('[data-start]');
-  const headerStartButton = root.querySelector('[data-header-start]');
-  if (headerStartButton) {
-    headerStartButton.addEventListener('click', () => { if (startButton) startButton.click(); });
-    const syncHeaderStart = () => {
-      if (!startButton) return;
-      headerStartButton.disabled = startButton.disabled;
-      headerStartButton.textContent = startButton.textContent === 'หยุด' ? '■' : '▶';
-      headerStartButton.title = startButton.textContent === 'หยุด' ? 'หยุดการทำงาน' : 'เริ่มการทำงาน';
-    };
-    syncHeaderStart();
-    if (typeof MutationObserver !== 'undefined') {
-      const mo = new MutationObserver(syncHeaderStart);
-      mo.observe(startButton, { attributes: true, childList: true, subtree: true, characterData: true });
-    }
-  }
   const testRepairButton = root.querySelector('[data-test-repair]');
   const testSellButton = root.querySelector('[data-test-sell]');
   const testDepositEquipButton = root.querySelector('[data-test-deposit-equip]');
   const testSellEquipButton = root.querySelector('[data-test-sell-equip]');
+  const testCampFlowButton = root.querySelector('[data-camp-test]');
   const testWarpButton = root.querySelector('[data-test-warp]');
   const testRestockButton = root.querySelector('[data-test-restock]');
   const testMineButton = root.querySelector('[data-test-mine]');
@@ -1061,6 +1307,8 @@ function mountNightCampHelper() {
   autoRestToggle.checked = autoRest;
   sellToggle.checked = preferences.sell === true;
   depositEquipToggle.checked = preferences.depositEquip === true;
+  // เก่า: ไม่มีค่า = ฝากวัสดุเมื่อหนักถึงเกณฑ์เหมือนเดิม ไม่ตัดทริปที่เคยพึ่งการฝากวัสดุ
+  depositMaterialsToggle.checked = preferences.depositMaterials !== false;
   sellEquipToggle.checked = preferences.sellEquip === true;
   // ค่าเริ่มต้น: เก็บชิ้นดีสุดเปิด, รวมชิ้นตีบวกปิด (พฤติกรรมเดิมก่อนมีช่องนี้)
   sellEquipKeepBestToggle.checked = preferences.sellEquipKeepBest !== false;
@@ -1071,7 +1319,9 @@ function mountNightCampHelper() {
       : box.dataset.sellEquipGrade === '1';
   }
   sellAtSelect.value = String(sellAt);
+  if (sellCoinLimitInput) sellCoinLimitInput.value = sellCoinLimit ? String(sellCoinLimit) : '';
   autoRepairToggle.checked = preferences.autoRepair === true;
+  if (repairEveryToggle) repairEveryToggle.checked = preferences.repairEvery === true;
   repairAtSelect.value = String(repairAt);
   travelHealToggle.checked = preferences.travelHeal === true;
   travelHealAtSelect.value = String(travelHealAt);
@@ -1080,6 +1330,7 @@ function mountNightCampHelper() {
   const bossEscapeEnabled = preferences.bossEscape === true;
   const bossEscapeMapName = typeof preferences.bossEscapeMap === 'string' ? preferences.bossEscapeMap : '';
   bossEscapeToggle.checked = bossEscapeEnabled;
+  syncBossEscapeMapRow();
   fillBossEscapeMaps(bossEscapeMapName);
   lowWarpAtSelect.disabled = !lowWarpEnabled;
   autoRestartToggle.checked = preferences.autoRestart === true;
@@ -1100,14 +1351,14 @@ function mountNightCampHelper() {
         stopVoice: stopVoiceToggle.checked, noDiscordNotify,
         farmSpots: [...farmSpots.values()],
         hiddenFarmMaps: [...hiddenFarmMaps],
-        sell: sellToggle.checked, depositEquip: depositEquipToggle.checked,
+        sell: sellToggle.checked, depositEquip: depositEquipToggle.checked, depositMaterials: depositMaterialsToggle.checked,
         sellEquip: sellEquipToggle.checked,
         sellEquipGrades: sellEquipGradeInputs.filter(box => box.checked).map(box => Number(box.dataset.sellEquipGrade)),
         sellEquipKeepBest: sellEquipKeepBestToggle.checked,
         sellEquipEnhanced: sellEquipEnhancedToggle.checked,
-        autoRepair: autoRepairToggle.checked,
+        autoRepair: autoRepairToggle.checked, repairEvery: !!(repairEveryToggle && repairEveryToggle.checked),
         travelHeal: travelHealToggle.checked, autoRestart: autoRestartToggle.checked,
-        sellAt, repairAt, travelHealAt, lowWarp: lowWarpEnabled, lowWarpAt,
+        sellAt, sellCoinLimit, campOrder, repairAt, travelHealAt, lowWarp: lowWarpEnabled, lowWarpAt,
         bossEscape: bossEscapeToggle.checked, bossEscapeMap: bossEscapeMapSelect.value,
         hpPotion, spPotion, autoRest,
         restockEnabled, restockMethod, restockSettings, purchaseSettings, minimumPotionsBeforeSale,
@@ -1244,15 +1495,52 @@ function mountNightCampHelper() {
   });
   sellToggle.addEventListener('change', saveSettings);
   depositEquipToggle.addEventListener('change', saveSettings);
+  depositMaterialsToggle.addEventListener('change', saveSettings);
   sellEquipToggle.addEventListener('change', saveSettings);
+  // ลากสลับลำดับได้ทั้งแถบหัวข้อของขั้น · ปุ่ม + / − และช่องตั้งค่าข้างในห้ามลาก (กันชนกับเปิด/ปิดและตั้งค่า)
+  let draggedCampStep = null;
+  for (const el of campStepEls) {
+    el.addEventListener('pointerdown', event => {
+      el.draggable = !event.target.closest('input, select, textarea, label, button');
+    });
+    el.addEventListener('dragstart', event => {
+      draggedCampStep = el;
+      el.classList.add('dragging');
+      if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
+    });
+    el.addEventListener('dragend', () => {
+      draggedCampStep = null;
+      el.classList.remove('dragging');
+      campOrder = campStepOrder(
+        [...campStepsBox.querySelectorAll('[data-camp-step]')].map(node => node.dataset.campStep));
+      refreshCampNumbers();
+      saveSettings();
+    });
+    el.addEventListener('dragover', event => {
+      if (!draggedCampStep || draggedCampStep === el) return;
+      event.preventDefault();
+      const rect = el.getBoundingClientRect();
+      const after = (event.clientY || 0) > rect.top + rect.height / 2;
+      if (after) el.after(draggedCampStep);
+      else el.before(draggedCampStep);
+    });
+  }
   for (const box of sellEquipGradeInputs) box.addEventListener('change', saveSettings);
   sellAtSelect.addEventListener('change', () => {
-    sellAt = ratioPref(sellAtSelect.value, sellAt, 0.4, 0.9);
+    sellAt = ratioPref(sellAtSelect.value, sellAt, 0.4, 0.85);
+    refreshCampStartNumbers();
+    saveSettings();
+  });
+  sellCoinLimitInput?.addEventListener('change', () => {
+    sellCoinLimit = coinPref(sellCoinLimitInput.value);
+    sellCoinLimitInput.value = sellCoinLimit ? String(sellCoinLimit) : '';
     saveSettings();
   });
   autoRepairToggle.addEventListener('change', saveSettings);
+  repairEveryToggle?.addEventListener('change', saveSettings);
   repairAtSelect.addEventListener('change', () => {
     repairAt = Number(repairAtSelect.value) || repairAt;
+    refreshCampStartNumbers();
     saveSettings();
   });
   travelHealToggle.addEventListener('change', saveSettings);
@@ -1263,14 +1551,19 @@ function mountNightCampHelper() {
   lowWarpToggle.addEventListener('change', () => {
     lowWarpEnabled = lowWarpToggle.checked;
     lowWarpAtSelect.disabled = !lowWarpEnabled;
+    refreshCampStartNumbers();
     saveSettings();
   });
   lowWarpAtSelect.addEventListener('change', () => {
     lowWarpAt = ratioPref(lowWarpAtSelect.value, lowWarpAt, 0.1, 0.4);
+    refreshCampStartNumbers();
     saveSettings();
   });
   autoRestartToggle.addEventListener('change', saveSettings);
-  bossEscapeToggle.addEventListener('change', saveSettings);
+  bossEscapeToggle.addEventListener('change', () => {
+    syncBossEscapeMapRow();
+    saveSettings();
+  });
   bossEscapeMapSelect.addEventListener('change', () => {
     fillBossEscapeMaps(bossEscapeMapSelect.value);
     writeBossEscapeMap(bossEscapeMapSelect.value);
@@ -1793,7 +2086,11 @@ function mountNightCampHelper() {
     return forestCampZone.test(currentZone() || '');
   }
   const autoOn = () => {
-    const label = hudAuto()?.querySelector('[data-f="afon"]');
+    const button = hudAuto();
+    if (!button) return false;
+    // UI ใหม่: ปุ่ม AUTO ติดคลาส on ตอนเปิดอยู่ · UI เดิมดูป้าย ON ใน [data-f="afon"]
+    if (button.classList.contains('on')) return true;
+    const label = button.querySelector('[data-f="afon"]');
     return Boolean(label && !label.hidden && label.getClientRects().length);
   };
 
@@ -1918,6 +2215,7 @@ function mountNightCampHelper() {
     bossEscapeMapSelect.innerHTML = '<option value="">— ยังไม่เลือกแมพสำรอง —</option>' +
       candidates.map(entry => `<option value="${entry.name}">${bossEscapeOptionLabel(entry)}</option>`).join('');
     bossEscapeMapSelect.value = choice && candidates.some(entry => entry.name === choice) ? choice : '';
+    if (!bossEscapeMapSelect.value) bossEscapeMap = '';
     const picked = maps.get(bossEscapeMapSelect.value);
     bossEscapeSuitability.textContent = picked ? bossEscapeOptionLabel(picked) : '';
     bossEscapeSuitability.hidden = !picked;
@@ -2287,6 +2585,14 @@ function mountNightCampHelper() {
     if (!historyPanel.hidden && historySummaryView && !historySummaryView.hidden) renderFarmSummary();
   }
   setInterval(() => { try { tickFarmDaily(''); } catch {} }, 5000);
+  // ข้อความ "กำลังฟาร์มที่ ..." ต้องโชว์ตัวที่กำลังตีตัวล่าสุดทุกวินาที
+  // เขียนเฉพาะในป้ายสถานะ ไม่ผ่าน say() จะได้ไม่ดันล็อก/ประวัติและไม่นับเป็นความคืบหน้า watchdog
+  setInterval(() => {
+    if (!/^กำลังฟาร์มที่\s/.test(status.textContent || '')) return;
+    const base = status.textContent.replace(/ · ตี\s*[·:].*$/, '');
+    const target = farmTargetText();
+    status.textContent = target ? base + ' · ' + target : base;
+  }, 1000);
 
   // Watchdog เต็ม: จับอาการนิ่งเงียบที่ไม่มีข้อความผิดพลาด (โปรแกรมเดิมกู้เฉพาะขั้นที่พังให้เห็น)
   // ฝั่งฟาร์ม (AUTO เปิด ไม่มีหน้าต่างงาน): 90 วิ เตือน+ถ่ายภาพ · 180 วิ ปิด AUTO ให้เกมเปิดฟาร์มใหม่
@@ -2541,8 +2847,33 @@ function mountNightCampHelper() {
     } catch {}
   }
 
+  // ชื่อตัวที่เกมกำลังตีอยู่ เห็นสดจาก HUD: [data-f="afs"] ขึ้นแบบ "ตี · แมงมุมใยเรือง" และเปลี่ยนเรื่อย ๆ
+  const farmTargetText = () => {
+    const text = (visible('#sq [data-f="afs"]')?.innerText || '').replace(/\s+/g, ' ').trim();
+    return /^ตี\s*[·:]\s*.+/.test(text) ? text : '';
+  };
+  // ต่อท้ายเฉพาะข้อความ "กำลังฟาร์มที่ ..." · ข้อความอื่นไม่แตะ
+  const withFarmTarget = message => {
+    const text = String(message || '');
+    if (!/^กำลังฟาร์มที่\s/.test(text) || / · ตี\s*[·:]/.test(text)) return text;
+    const target = farmTargetText();
+    return target ? text + ' · ' + target : text;
+  };
+
   function say(message) {
-    status.textContent = message;
+    // สีสถานะจับจากข้อความตั้งต้น ไม่รวมชื่อตัวที่ต่อท้ายไป
+    const text = String(message || '');
+    status.textContent = withFarmTarget(text);
+    message = status.textContent;
+    status.dataset.statusState =
+      /ข้ามไปขั้นต่อไป|ข้ามไปขั้นถัดไป/.test(text) ? 'skipped' :
+      // แดงเฉพาะข้อความที่รอบหยุดจริงหรือล้มเหลวแบบจบรอบ · คำกว้างแบบ วาร์ปไม่ได้/เดินต่อ ไม่แดง
+      /หยุดรอตรวจด้วยตัวเอง|หยุดที่ค่าย|ลองใหม่ครบ|ทดสอบ.*ไม่สำเร็จ|คัดลอกไม่สำเร็จ|สั่งซ่อมไม่สำเร็จ|ไปหาบอสไม่สำเร็จ|เกมหยุด AUTO · .*กำลังรอลองใหม่/.test(text) ? 'error' :
+      text === 'หยุดแล้ว' || /กดหยุดฟาร์ม|หยุดฟาร์มเพื่อไปร้าน/.test(text) ? 'stopped' :
+      /สำเร็จ|เสร็จ|ครบแล้ว|เข้าคลังครบ|ฟื้นแล้ว/.test(text) ? 'done' :
+      /เลือดต่ำ|ยาใกล้หมด|จะหมด|ใกล้หมด/.test(text) ? 'warn' :
+      run || /กำลัง|เริ่ม|เดินไป|วาร์ป|ขาย|ฝาก|ซ่อม|ซื้อ/.test(text) ? 'running' :
+      /พร้อม/.test(text) ? 'ready' : 'ready';
     const stamped = `${new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })} · ${message}`;
     if (testStatus) testStatus.textContent = stamped;
     testLogEntries.push({ at: Date.now(), message: String(message || '') });
@@ -2579,8 +2910,9 @@ function mountNightCampHelper() {
   // แมพสำรองหนีบอสมาจาก main ไฟล์เดียว: ทุกจอรับค่าเดียวกัน จึงวาร์ปไปแมพเดียวกันในแชนแนลเดิม
   // แต่ละจอแยก persist:slotN localStorage ในจอจึงใช้แชร์ข้ามจอไม่ได้
   // ส่งกลับ main ด้วย console.log แบบเดียวกับช่อง __NIGHTCAMP_HELPER_* อื่น ๆ
-  let bossEscapeMap = '';
-  const readBossEscapeMap = () => bossEscapeMap;
+  // ค่าในช่องเลือกบนหน้าจอนี้คือค่าที่ผู้ใช้เห็นและเลือกไว้จริง ใช้เป็นหลัก
+  // ค่าจาก main เป็นค่ากลางข้ามจอเท่านั้น: ถ้าช่องนี้ว่าง ให้ใช้ค่ากลางแทน
+  const readBossEscapeMap = () => bossEscapeMapSelect.value || bossEscapeMap;
   const writeBossEscapeMap = name => {
     bossEscapeMap = typeof name === 'string' ? name : '';
     try { console.log('__NIGHTCAMP_HELPER_BOSS_ESCAPE_SET__' + JSON.stringify({ map: bossEscapeMap })); } catch {}
@@ -2591,7 +2923,8 @@ function mountNightCampHelper() {
     try { payload = JSON.parse(event.detail); } catch { payload = null; }
     if (!payload || payload.source !== 'main' || typeof payload.map !== 'string') return;
     bossEscapeMap = payload.map;
-    if (bossEscapeToggle.checked && bossEscapeMapSelect.value !== bossEscapeMap) {
+    // ช่องว่างเท่านั้นถึงเติมค่ากลางลงช่อง ห้ามทับค่าที่จอนี้เลือกไว้
+    if (!bossEscapeMapSelect.value && bossEscapeToggle.checked) {
       bossEscapeMapSelect.value = bossEscapeMap !== mapSelect.value && maps.has(bossEscapeMap) ? bossEscapeMap : '';
     }
   });
@@ -2737,7 +3070,8 @@ function mountNightCampHelper() {
 
   async function openWindow(signal, action, getWindow, onPoll) {
     if (getWindow()) return getWindow();
-    const selector = `#sq button[data-a="${action}"]`;
+    // UI ใหม่: ตัวเปิดแผนที่ M เป็น div ใส่ canvas ไม่ใช่ button แล้ว
+    const selector = `#sq button[data-a="${action}"], #sq [data-a="${action}"]`;
     if (!visible(selector)) {
       press(signal, visible('#sq button[data-a="menu"]'), 'ไม่พบเมนูเกม กรุณาเข้าเล่นก่อน');
     }
@@ -2766,7 +3100,8 @@ function mountNightCampHelper() {
     return waitFor(signal, () => {
       if (mapWindow() !== map) throw new Error('แผนที่ถูกปิด');
       const info = map.querySelector('[data-f="info"]');
-      const heading = info?.querySelector(':scope > :first-child > .th') || info?.querySelector('.th');
+      const card = map.querySelector('[data-f="card"]');
+      const heading = card?.querySelector('.th') || info?.querySelector(':scope > :first-child > .th') || info?.querySelector('.th');
       if (!heading) return null;
       // เกมไทยอาจห่อชื่อแผนที่ด้วย <b>/<span>; อ่าน textContent ทั้งก้อนแทน text node ตรง ๆ
       const name = mapLabelName((heading.textContent || '').trim());
@@ -2779,7 +3114,9 @@ function mountNightCampHelper() {
   }
 
   function readFarmMapStats(map) {
-    const tags = [...map.querySelectorAll('[data-f="info"] > :first-child .tag')]
+    // UI ใหม่: ป้าย Lv/EXP อยู่ในการ์ด [data-f="card"] นอก [data-f="info"] เดิม
+    const tagRoot = map.querySelector('[data-f="card"]') || map.querySelector('[data-f="info"]');
+    const tags = [...(tagRoot || map).querySelectorAll('.tag')]
       .map(tag => tag.textContent.trim());
     const range = tags.map(label => label.match(ThaiPatterns.mapLevel)?.[1]).find(Boolean);
     const percent = tags.map(label => label.match(ThaiPatterns.mapExp)?.[1]).find(Boolean);
@@ -3160,12 +3497,12 @@ function mountNightCampHelper() {
   }
 
   // ตัวหมายบนหมุดแมพ: เกมบอกตรง ๆ ว่าแมพนั้น "เคยมาแล้ว · วาร์ปได้"
-  // อยู่บน <i class="mw-seen" data-nat-title="เคยมาแล้ว · วาร์ปได้"> ในปุ่มหมุดของแมพนั้น
+  // UI เดิมอยู่บน <i class="mw-seen" data-nat-title=...> UI ใหม่ย้ายไป title= ตรง ๆ
   function warpablePinIds(map) {
     const ids = new Set();
     const scope = map && map.querySelectorAll ? map : document;
-    for (const mark of scope.querySelectorAll('i.mw-seen[data-nat-title]')) {
-      const title = mark.getAttribute('data-nat-title') || '';
+    for (const mark of scope.querySelectorAll('i.mw-seen')) {
+      const title = mark.getAttribute('data-nat-title') || mark.getAttribute('title') || '';
       if (!title.includes('เคยมาแล้ว') || !title.includes('วาร์ปได้')) continue;
       const pin = mark.closest('button[data-map]');
       const id = pin?.dataset.map;
@@ -4019,44 +4356,92 @@ function mountNightCampHelper() {
   const depositPrimary = () => storageButtons().find(button =>
     !button.disabled && depositLabel.test(button.innerText.trim()) &&
     !depositConfirmLabel.test(button.innerText)) || null;
+  const storeTabForStorage = kind => {
+    const store = visible('#sq [data-sq="store"]');
+    if (!store) return null;
+    const label = kind === 'อุปกรณ์' ? depositEquipTabLabel : depositTabLabel;
+    return [...store.querySelectorAll('button, [data-tab]')].find(button =>
+      button.getClientRects().length && getComputedStyle(button).visibility === 'visible' &&
+      label.test(button.innerText.trim())) || null;
+  };
+  const activeStoreTab = kind => {
+    const tab = storeTabForStorage(kind);
+    return tab && tab.classList.contains('on') ? tab : null;
+  };
+  // ปุ่มฝากทั้งหมดปิดอยู่ = แท็บนี้ไม่มีของให้ฝาก เกมปิดปุ่มไว้เอง (log 12:48)
+  // เช็กเฉพาะในแท็บที่กำลังฝากขึ้น on จริงเท่านั้น ปุ่มปิดอีกแท็บห้ามตัดสินว่าแท็บนี้ว่าง
+  const depositEmptyOnTab = kind => {
+    if (!activeStoreTab(kind)) return null;
+    const store = visible('#sq [data-sq="store"]');
+    return [...store.querySelectorAll('button')].find(button =>
+      button.getClientRects().length && getComputedStyle(button).visibility === 'visible' &&
+      button.disabled && button.getAttribute('aria-disabled') !== 'true' &&
+      depositLabel.test(button.innerText.trim()) &&
+      !depositConfirmLabel.test(button.innerText)) || null;
+  };
   const depositConfirm = () => storageButtons().find(button =>
     !button.disabled && depositConfirmLabel.test(button.innerText.trim())) || null;
   const depositTab = () => storageButtons().find(button =>
     depositTabLabel.test(button.innerText.trim())) || null;
   const depositEquipTab = () => storageButtons().find(button =>
     depositEquipTabLabel.test(button.innerText.trim())) || null;
-  // แท็บว่างจริงไหม: หน้าต่างคลังมีข้อความบอกว่าไม่มีของ หรือปุ่มฝากทั้งหมดไม่มี/ถูกปิด
-  // เช็กจากหน้าต่างคลัง/store หรือร้านเท่านั้น ห้ามอ่านทั้ง #sq เพราะปุ่มฝากของอีกแท็บ
-  // และข้อความอื่นบนจอจะทำให้อ่านผิดว่าแท็บนี้ว่างทั้งที่มีของให้ฝาก
-  const storageEmptyOnTab = () => {
+  // แท็บว่างจริงไหม: เช็กเฉพาะแท็บที่กำลังฝาก ห้ามตัดสินจากปุ่มของอีกแท็บ
+  // ฝากอุปกรณ์แต่ติดอยู่แท็บวัสดุ ปุ่มฝากวัสดุยังกดได้ -> เดิมตีว่าว่างแล้วข้ามเงียบ ไม่เคยฝากอุปกรณ์
+  // ข้อความว่างเฉพาะของแท็บนั้นเท่านั้น (ไม่มีอุปกรณ์ / ไม่มีวัสดุ) จึงข้ามเงียบได้
+  const storageEmptyOnTab = kind => {
     const root = visible('#sq [data-sq="store"]') || shopWindow();
     if (!root) return false;
-    const buttons = [...root.querySelectorAll('button, [data-tab]')].filter(button =>
-      button.getClientRects().length && getComputedStyle(button).visibility === 'visible');
     const text = (root.innerText || root.textContent || '');
-    if (/ไม่มีของ|ไม่มีวัสดุ|ไม่มีอุปกรณ์|คลังว่าง|ยังไม่มีของ|nothing (?:in|to deposit)|empty/i.test(text)) return true;
-    const primary = buttons.find(button =>
-      !button.disabled && depositLabel.test(button.innerText.trim()) &&
-      !depositConfirmLabel.test(button.innerText));
-    return !primary;
+    if (kind === 'อุปกรณ์' && /ไม่มีอุปกรณ์|no equipment/i.test(text)) return true;
+    if (kind === 'วัสดุ' && /ไม่มีวัสดุ|no materials/i.test(text)) return true;
+    return false;
   };
 
-  async function openStorageWindow(signal, onPoll) {
+  async function openStorageWindow(signal, onPoll, kind = 'วัสดุ') {
     // log 20:32: หน้าขายอุปกรณ์ bulk/bag/equip ค้างทับอยู่ ปุ่มฝากในคลังโดนบังจนหาไม่เจอ
     // ปิดหน้าค้างก่อนเสมอ แล้วค่อยหาคลัง/ปุ่มฝากต่อ
     if (equipSaleWindowKeys.some(gameWindow)) await dismissEquipSaleWindows(signal);
+    // หลังขายอุปกรณ์ bulk/bag/equip ปิดแล้ว แต่ร้าน/คลังอาจถูกปิดตามไปด้วย
+    // (log 12:32: store เปิดอยู่ตอน dump ขายอุปกรณ์ แต่ขั้นฝากวัสดุต่อมาหาปุ่มฝากไม่เจอ)
+    // ฝากวัสดุ = store ต้องอยู่แท็บวัสดุ ฝากอุปกรณ์ = store ต้องอยู่แท็บอุปกรณ์
+    // ต้องรอจนแท็บเป้าหมายขึ้น on จริงเท่านั้นจึงคืน true เหมือน depositOnTab
+    // ห้ามคืน true จากปุ่มฝากใด ๆ บนจอ ไม่งั้นขั้นถัดไปเช็กแท็บผิด/หาปุ่มไม่เจอแล้วหยุดรอบ
+    const store = visible('#sq [data-sq="store"]');
+    if (activeStoreTab(kind)) return true;
+    // ร้านเปิดแต่คลังยังไม่เปิด: เปิดร้านก่อนผ่าน openUncleCocoShop (openWindow B + เดินถึงร้าน)
+    const shop = shopWindow();
+    if (shop && !store) {
+      await openUncleCocoShop(signal, true, onPoll);
+      if (activeStoreTab(kind)) return true;
+    }
+    // คลังเปิดอยู่แต่ผิดแท็บ หรือยังไม่ active: กดแท็บเป้าหมายแล้วรอ on จริง
+    const targetTab = storeTabForStorage(kind);
+    if (targetTab) {
+      press(signal, targetTab, 'เปิดแท็บ' + kind + 'ในคลังไม่ได้');
+      try {
+        await waitFor(signal, () => activeStoreTab(kind), 4000,
+          'เปิดแท็บ' + kind + 'ในคลังไม่ได้ · แท็บยังไม่ active', 100, false, onPoll);
+        return true;
+      } catch (error) {
+        if (!(error instanceof GameWaitTimeout) || signal.aborted) throw error;
+        return false;
+      }
+    }
     // หน้าต่างคลังเปิดมาพร้อมร้านลุงโกโก้ ไม่ต้องกดเพิ่ม
-    if (depositPrimary()) return true;
+    // ปุ่มฝากของอีกแท็บกดได้อยู่ก็ไม่รับเป็นสำเร็จ ต้องแท็บเป้าหมาย active เท่านั้น
+    // (log 12:32: คลังอยู่แท็บอุปกรณ์ ปุ่มฝากวัสดุเห็นได้จากแท็บนั้นแต่ห้ามฝากผิดแท็บ)
+    if (depositPrimary() && activeStoreTab(kind)) return true;
     // เปิดแท็บฝากของในหน้าต่างร้าน ถ้าเกมแยกแท็บไว้
     const tab = [...document.querySelectorAll('#sq [data-tab]')].find(element =>
       element.getClientRects().length && (element.dataset.tab === 'store' ||
         /ฝาก|คลัง|Storage|Stash/i.test(element.innerText || '')));
     if (tab && !tab.classList.contains('on')) press(signal, tab, 'เปิดแท็บฝากของไม่ได้');
-    if (depositPrimary()) return true;
+    if (depositPrimary() && activeStoreTab(kind)) return true;
     // หาปุ่มเปิดคลังในเกม (ปุ่มข้อความ ไม่อิงคำสั้น ๆ ที่ชนกับ HUD)
     const open = gameButton(/^(?:ฝากวัสดุทั้งหมด|เปิดคลัง|คลังของ|Storage|Stash|Warehouse)/i,
       visible('#sq') || document);
     if (open) press(signal, open, 'เปิดหน้าต่างคลังไม่ได้');
+    if (depositEmptyOnTab(kind)) return true;
     try {
       await waitFor(signal, depositPrimary, 3500, 'ไม่พบปุ่มฝากวัสดุทั้งหมด', 150, false, onPoll);
       return true;
@@ -4087,22 +4472,27 @@ function mountNightCampHelper() {
   }
 
   async function depositOnTab(signal, runStep, onPoll, { findTab, kind, errorPrefix }) {
-    if (!await runStep(() => openStorageWindow(signal, onPoll))) {
+    if (!await runStep(() => openStorageWindow(signal, onPoll, kind))) {
       throw new Error('ไม่พบหน้าต่างคลัง · กรุณาเปิดคลังของเกมก่อน');
     }
     // หาแท็บหลังหน้าต่างเปิดแล้วเท่านั้น กันหาแท็บจากหน้าต่างที่ยังปิดอยู่ไม่ได้
-    const tab = findTab();
-    if (tab && !tab.classList.contains('on')) {
-      press(signal, tab, errorPrefix + 'ไม่ได้');
-      await new Promise(resolve => setTimeout(resolve, 250));
+    // ต้องรอจนแท็บเป้าหมายขึ้น on จริงเท่านั้นจึงฝากต่อ: หาแท็บไม่เจอหรือสลับแท็บไม่ทัน
+    // ห้ามฝากบนแท็บเดิม (อาจเป็นอีกชนิดแล้วกดฝากผิดคลัง) ให้โยน error แทน
+    const targetTab = findTab();
+    if (!targetTab?.classList.contains('on')) {
+      press(signal, targetTab, errorPrefix + 'ไม่ได้');
+      await runStep(() => waitFor(signal, () => findTab()?.classList.contains('on') && findTab(), 4000,
+        errorPrefix + 'ไม่ได้ · แท็บยังไม่ active', 100, false, onPoll));
     }
     // อ่านน้ำหนักก่อนเช็กแท็บว่าง: น้ำหนักเปลี่ยนระหว่างรอแท็บได้ ห้ามใช้ค่าก่อนหน้าเทียบหลังฝาก
     const before = weight();
     // ไม่มีของในแท็บนี้ให้ฝาก: เกมนิ่ง ไม่มีอะไรจะฝาก ข้ามเงียบ ๆ ไม่กดปุ่มฝาก
     // กันทริปทุกครั้งที่กลับค่ายไม่หยุดรอบแค่เพราะไม่มีอุปกรณ์ให้ฝาก
-    if (storageEmptyOnTab()) return 'empty';
+    // ปุ่มฝากปิดอยู่ก็แปลว่าไม่มีของเหมือนกัน (log 12:48: ปุ่ม disabled ไม่มีอะไรให้ฝาก)
+    if (storageEmptyOnTab(kind) || depositEmptyOnTab(kind)) return 'empty';
     say('กำลังฝาก' + kind + 'ทั้งหมดเข้าคลัง');
     for (let attempt = 0; attempt < 3; attempt++) {
+      if (depositEmptyOnTab(kind)) return 'empty';
       const primary = await runStep(() => waitFor(signal, depositPrimary, 4000,
         'ไม่พบปุ่มฝากทั้งหมดในคลัง', 120, false, onPoll));
       press(signal, primary, 'กดฝาก' + kind + 'ทั้งหมดไม่ได้');
@@ -4116,18 +4506,32 @@ function mountNightCampHelper() {
         continue;
       }
       press(signal, confirm, 'กดยืนยันการฝาก' + kind + 'ไม่ได้');
+      // กดยืนยันแล้วน้ำหนักต้องลดภายใน 3 วินาที: ไม่ลด = เกมไม่รับรอบนี้ ให้ข้ามไปขั้นถัดไปทันที
+      // ห้ามรอ 90 วินาทีแล้วลองซ้ำจนรอบหยุดค้าง · น้ำหนักลดแล้วค่อยรอยืนยันนิ่งสั้น ๆ ว่าไม่มีของค้าง
+      const dropped = await waitFor(signal, () => {
+        const load = weight();
+        return before !== null && load !== null && load < before;
+      }, 3000, 'น้ำหนักหลังฝากยังไม่ลด', 100, false, onPoll)
+        .catch(error => {
+          if (!(error instanceof GameWaitTimeout) || signal.aborted) throw error;
+          return false;
+        });
+      if (!dropped) {
+        say('ฝาก' + kind + 'แล้วน้ำหนักไม่ลดภายใน 3 วินาที · ข้ามไปขั้นต่อไป');
+        return 'skipped';
+      }
       try {
         await verifyGameAction(signal, runStep, depositSettleRead(before),
-          90000, 'น้ำหนักหลังฝากยังไม่นิ่ง', 250, { onPoll, protectFromDeath: false });
+          8000, 'น้ำหนักหลังฝากยังไม่นิ่ง', 250, { onPoll, protectFromDeath: false });
         say('ฝาก' + kind + 'เข้าคลังครบ ยืนยันน้ำหนักนิ่งแล้ว');
         return;
       } catch (error) {
         if (!(error instanceof GameWaitTimeout) || signal.aborted) throw error;
+        // ลดแล้วแต่ยังไม่นิ่งใน 8 วินาที: ถือว่าฝากสำเร็จไปแล้ว อย่ากดซ้ำให้เสียเวลา
+        say('ฝาก' + kind + 'เข้าคลังแล้ว · น้ำหนักยังไม่นิ่งสนิท ไปขั้นต่อไป');
+        return;
       }
     }
-    const after = weight();
-    if (before !== null && after !== null && after < before) return;
-    throw new Error('ฝาก' + kind + 'เข้าคลังไม่สำเร็จ · น้ำหนักยังไม่ลด');
   }
 
   async function depositMaterials(signal, runStep = runOnce, onPoll) {
@@ -4570,7 +4974,17 @@ function mountNightCampHelper() {
     });
   }
 
+  let nextTravelPotionAt = 0;
+  const travelHealPoll = signal => () => {
+    if (travelHealToggle.checked && performance.now() >= nextTravelPotionAt &&
+        (walkingToDestination || !forestCampZone.test(currentZone() || '')) && useTravelPotion(signal)) {
+      nextTravelPotionAt = performance.now() + 1000;
+    }
+  };
+
   async function sellMaterials(signal, runStep = runOnce, { forPurchase = false, warpBeforeSale = false, onTravelPoll, sellMaterialsToo = true } = {}) {
+    clearCampRunPath();
+    if (sellMaterialsToo) setCampRunStep('sellMaterials');
     say('กำลังไปหาลุงโกโก้');
     dismissFarmReport(signal);
     if (warpBeforeSale) {
@@ -4601,43 +5015,66 @@ function mountNightCampHelper() {
         }, 150000, 'ยังขายวัสดุไม่ได้ที่ร้านลุงโกโก้', 400))
       : null;
     const amount = sale ? saleAmount(sale) : 0;
-    // ทุกครั้งที่กลับค่าย (ซื้อยา/ขายของ): ฝากวัสดุถ้าน้ำหนักถึงเกณฑ์ แล้วขาย/ฝากอุปกรณ์
-    // ตามที่ติ๊กไว้ทุกครั้ง ไม่รอให้กระเป๋าหนักถึงเกณฑ์
-    // ช่วงขายก่อนซื้อยาไม่ให้ข้อผิดพลาดของขั้นเสริมหยุดรอบซื้อทั้งหมด
-    const clearHeavyBag = async () => {
-      if (sellMaterialsToo && (weight() ?? 0) >= activeSellAt()) {
-        try { await depositMaterials(signal, runStep, onTravelPoll); } catch (error) {
-          if (!forPurchase || signal.aborted) throw error;
-          say('ฝากวัสดุไม่สำเร็จ · ข้ามไปขั้นต่อไป (' + (error?.message || error) + ')');
-        }
+    // ขั้นที่เหลือเดินตามลำดับจิ๊กซอ (campOrder) หลังขั้นขายวัสดุที่ล็อกเป็นขั้นแรกของฟังก์ชันอยู่แล้ว
+    // ขั้นเสริมพลาดได้เฉพาะตอนซื้อยา (!forPurchase ต้องโยนต่อ)
+    const clearStep = async (label, action, id) => {
+      setCampRunStep(id);
+      try {
+        const outcome = await action();
+        // ฝากไม่มีของ ('empty') และฝากแล้วน้ำหนักไม่ลด ('skipped') = ข้าม ไม่ใช่เสร็จสมบูรณ์
+        if (outcome === 'empty' || outcome === 'skipped') skippedCampRunStep(id);
+        else doneCampRunStep(id);
+      } catch (error) {
+        if (campRunState[id] === 'running') delete campRunState[id];
+        refreshCampPath();
+        if (!forPurchase || signal.aborted) throw error;
+        say(label + 'ไม่สำเร็จ · ข้ามไปขั้นต่อไป (' + (error?.message || error) + ')');
       }
-      if (sellEquipToggle.checked) {
-        try { await sellEquipment(signal, runStep, onTravelPoll); } catch (error) {
-          if (!forPurchase || signal.aborted) throw error;
-          say('ขายอุปกรณ์ไม่สำเร็จ · ข้ามไปขั้นต่อไป (' + (error?.message || error) + ')');
-        }
-      }
-      if (depositEquipToggle.checked) {
-        try {
-          await depositEquipment(signal, runStep, onTravelPoll);
-        } catch (error) {
-          if (!forPurchase || signal.aborted) throw error;
-          say('ฝากอุปกรณ์ไม่สำเร็จ · ข้ามไปขั้นต่อไป (' + (error?.message || error) + ')');
+    };
+    const clearHeavyBag = async ({ forceDepositMaterials = false } = {}) => {
+      if (forceDepositMaterials) clearCampRunPath();
+      for (const id of campOrder) {
+        if (id === 'sellEquip' && sellEquipToggle.checked) {
+          await clearStep('ขายอุปกรณ์', () => sellEquipment(signal, runStep, onTravelPoll), 'sellEquip');
+        } else if (id === 'depositEquip' && depositEquipToggle.checked) {
+          await clearStep('ฝากอุปกรณ์', () => depositEquipment(signal, runStep, onTravelPoll), 'depositEquip');
+        } else if (id === 'depositMaterials' && depositMaterialsToggle.checked &&
+          (forceDepositMaterials || (weight() ?? 0) >= activeSellAt())) {
+          await clearStep('ฝากวัสดุ', () => depositMaterials(signal, runStep, onTravelPoll), 'depositMaterials');
+        } else if (id === 'repair' && autoRepairToggle.checked &&
+          ((repairEveryToggle && repairEveryToggle.checked) || weaponRepairWarning())) {
+          await clearStep('ซ่อม', () => repairAtCampFromShop(signal, runStep), 'repair');
         }
       }
     };
     // ขายก่อนซื้อยาแม้ยอดขายวัสดุเป็น 0: กระเป๋าอาจหนักด้วยอุปกรณ์ล้วน ต้องล้างต่อด้วยขายอุปกรณ์/ฝากอุปกรณ์ ไม่งั้นซื้อยาเสร็จแล้วหนักเกินจนบอทหยุดเอง
     if (!sellMaterialsToo) {
       await clearHeavyBag();
+      clearCampRunPath();
       return clearHeavyBag;
     }
     if (amount === 0) {
       say('ไม่มีวัสดุขาย · ข้ามไปขั้นต่อไป');
+      doneCampRunStep('sellMaterials');
       await clearHeavyBag();
+      clearCampRunPath();
+      return clearHeavyBag;
+    }
+    // เงินสดถึงเกณฑ์ที่ตั้งไว้: ฝากวัสดุแทนขาย (ตายเสียเงินสด 1% ของเงินทั้งหมด)
+    // เกณฑ์ 0 = ปิด · อ่านเงินสดไม่ได้ = ขายตามเดิม ไม่เดาว่าถึงเกณฑ์
+    const cashNow = shopCoins();
+    if (sellCoinLimit > 0 && cashNow !== null && cashNow >= sellCoinLimit) {
+      say('เงินสด ' + cashNow.toLocaleString() + ' เหรียญถึงเกณฑ์ ' + sellCoinLimit.toLocaleString() + ' · ฝากวัสดุแทนขาย กันตายเสีย 1%');
+      doneCampRunStep('sellMaterials');
+      await clearHeavyBag({ forceDepositMaterials: true });
+      clearCampRunPath();
+      if (!forPurchase && (weight() ?? 0) >= activeSellAt()) {
+        throw new Error(`ฝากแล้วแต่น้ำหนักยังถึง ${Math.round(activeSellAt() * 100)}% กรุณาจัดการของ`);
+      }
       return clearHeavyBag;
     }
     const before = weight();
-    const coinsBefore = forPurchase ? shopCoins() : null;
+    const coinsBefore = cashNow;
     if (forPurchase && coinsBefore === null) throw new Error('อ่านยอดเหรียญก่อนขายวัสดุไม่ได้');
     say('กำลังขายวัสดุทั้งหมด ' + amount + ' เหรียญ');
     press(signal, sale, 'เปิดยืนยันการขายไม่ได้');
@@ -4657,7 +5094,9 @@ function mountNightCampHelper() {
       const coinsIncreased = !forPurchase || (shopCoins() ?? 0) > coinsBefore;
       return weightDecreased || (buttonDisabled && coinsIncreased);
     }, 30000, 'ยังยืนยันไม่ได้ว่าน้ำหนักลดหลังขาย');
+    doneCampRunStep('sellMaterials');
     await clearHeavyBag();
+    clearCampRunPath();
     if (!forPurchase) await dismissSaleWindows(signal);
     if (!forPurchase && (weight() ?? 0) >= activeSellAt()) {
       throw new Error(`ขายแล้วแต่น้ำหนักยังถึง ${Math.round(activeSellAt() * 100)}% กรุณาฝากของในคลัง`);
@@ -4667,6 +5106,30 @@ function mountNightCampHelper() {
 
   async function startFarming(signal, assistBeforeAuto, spot) {
     const waitForAuto = (read, timeout, error) => waitFor(signal, read, timeout, error, 100, false, assistBeforeAuto);
+    // UI ใหม่: ปุ่ม AUTO บน HUD (data-a="autoT") กดแล้ว AUTO เปิดตรง ๆ ได้
+    // สถานะเปิด = มีคลาส on + ป้าย [data-f="afon"] ไม่ hidden (ปิด = ไม่มี on + hidden)
+    // ลองทางนี้ก่อนสำหรับฟาร์มทั้งแมพ ถ้าเกมเปิดแผง Auto Farm แทนหรือยังไม่ติด ให้ไหลลงทางแผงเดิมด้านล่าง
+    // จุดปักหมุดไม่ใช้ทางนี้ เพราะต้องตั้งรัศมี near และล็อกจุดในแผงก่อน
+    if (!spot) {
+      applyAutoPotionLines();
+      const hud = !autoOn() && hudAuto();
+      if (hud) {
+        press(signal, hud, 'กดปุ่ม AUTO บนหน้าจอไม่ได้');
+        try {
+          await waitForAuto(autoOn, 2500, 'เกมไม่ได้เริ่ม AUTO หลังจากกดปุ่ม AUTO');
+          startedAuto = true;
+          trackingFarm = true;
+          farmDailyLastTickAt = Date.now();
+          farmDailyCoinsStart = farmDailyCoins();
+          farmDailyExpStart = farmDailyExpPercent();
+          if (autoWindow()) closeWindow(signal, 'auto');
+          return;
+        } catch (error) {
+          if (signal.aborted) throw error;
+          // กด HUD แล้วไม่ติดหรือเกมเปิดแผงแทน: ไปทางแผงเดิมต่อด้านล่าง
+        }
+      }
+    }
     const panel = await openWindow(signal, 'auto', autoWindow, assistBeforeAuto);
     applyAutoPotionLines();
     if (panel.querySelector('[data-f="cols"]') && !visible('[data-f="cols"]', panel)) {
@@ -4739,12 +5202,12 @@ function mountNightCampHelper() {
       } catch (error) {
         if (signal.aborted) return;
         if (!autoOn()) {
-          say('หยุด Helper แล้ว · ' + error.message);
+          say('หยุด MR.Camp แล้ว · ' + error.message);
           return;
         }
       }
     }
-    say('หยุด Helper แล้ว · AUTO ของเกมยังทำงาน');
+    say('หยุด MR.Camp แล้ว · AUTO ของเกมยังทำงาน');
   }
 
   async function escapeToCamp(signal, shortage, revive) {
@@ -4984,6 +5447,59 @@ function mountNightCampHelper() {
     resetRepairProbe();
     say('ซ่อมอุปกรณ์แล้ว');
     return true;
+  }
+
+  // ซ่อมตอนอยู่ที่ร้านแล้ว (ใช้ในจิ๊กซอ): ไม่วาร์ป ไม่หยุด AUTO ซ้ำ · ใช้หัวใจซ่อมเดิม
+  async function repairAtCampFromShop(signal, runStep) {
+    checkAlive();
+    await stopAutoBefore(signal, runStep, 'เกมยังไม่หยุด AUTO ก่อนซ่อม');
+    dismissFarmReport(signal);
+    let bridgeRepaired = false;
+    try {
+      bridgeRepaired = await repairViaCampBridge(signal, runStep);
+    } catch (error) {
+      if (signal.aborted || !(error instanceof GameWaitTimeout)) throw error;
+      say(error.message + ' · ลองซ่อมผ่านหน้า Repair');
+    }
+    if (bridgeRepaired) {
+      await runStep(() => dismissRepairWindow(signal));
+      return;
+    }
+    // ซ่อมทุกครั้ง: คำสั่งตรงยังไม่ได้ยืนยันว่าซ่อมแล้ว อาจไม่มีอะไรต้องซ่อม ให้เปิดหน้า Repair เช็กต่อด้านล่าง
+    let button = await runStep(async () => {
+      const panel = await openCrafting(signal);
+      if (!repairAll()) {
+        const repairTab = () => craftControl('button[data-cgo="repair"]');
+        const pages = visible('button[data-crail="1"]', panel);
+        if (!repairTab() && pages) press(signal, pages, 'เปิดเมนู Crafting ไม่ได้');
+        const tab = await waitFor(signal, repairTab, 2500, 'ไม่พบแท็บ Repair', 100);
+        press(signal, tab, 'เปิดแท็บ Repair ไม่ได้');
+      }
+      return waitFor(signal, repairAll, 2500, 'เกมยังไม่แสดงรายการซ่อม', 100);
+    });
+    const walk = walkToSmith();
+    if (walk && !nothingToRepair(button)) {
+      say('กำลังเดินไปหาช่างตีเหล็ก (Papa Muri)');
+      press(signal, walk, 'กดเดินไปหาช่างตีเหล็กไม่ได้');
+      walkingToDestination = true;
+      button = await runStep(() => waitFor(signal, () => !walkToSmith() && repairAll(), 25000,
+        'ยังเดินไปไม่ถึงช่างตีเหล็ก', 150));
+      walkingToDestination = false;
+    }
+    if (nothingToRepair(button)) say('ไม่มีอะไรต้องซ่อม · ข้ามไปขั้นต่อไป');
+    if (!nothingToRepair(button)) {
+      const numbers = button.innerText.match(/\d[\d,]*/g) || [];
+      if (numbers.length < 2 || !Number(numbers[0])) throw new Error('อ่านจำนวนอุปกรณ์หรือราคาซ่อมไม่ได้');
+      const price = Number(numbers.at(-1).replaceAll(',', ''));
+      if (button.disabled || button.getAttribute('aria-disabled') === 'true') {
+        throw new Error('กดซ่อมไม่ได้ · ราคาที่เกมแสดง ' + price + ' เหรียญ');
+      }
+      say('กำลังซ่อม ' + numbers[0] + ' ชิ้น · ' + price + ' เหรียญ');
+      press(signal, button, 'กด Repair all ไม่ได้');
+      await verifyGameAction(signal, runStep, () => nothingToRepair(repairAll()), 7000,
+        'ยังยืนยันว่าซ่อมครบไม่ได้ · ตรวจหน้า Repair', 150);
+    }
+    await runStep(() => dismissRepairWindow(signal));
   }
 
   async function repairAtCamp(signal, runStep) {
@@ -5616,7 +6132,7 @@ function mountNightCampHelper() {
       let clearHeavyBag = null;
       // ติ๊กขายอุปกรณ์/ฝากอุปกรณ์ไว้: ทุกทริปซื้อยาต้องขายของที่ร้านก่อน
       // ต่อให้ไม่ได้ติ๊กขายวัสดุไว้ ก็ต้องแวะร้านเพื่อให้ขาย/ฝากอุปกรณ์ได้ทุกครั้ง
-      const shopTrip = sellToggle.checked || sellEquipToggle.checked || depositEquipToggle.checked;
+      const shopTrip = sellToggle.checked || sellEquipToggle.checked || depositEquipToggle.checked || depositMaterialsToggle.checked;
       if (shopTrip) {
         say('กำลังเดินไปร้านลุงโกโก้เพื่อขายของก่อนซื้อยา');
         await runStep(() => openUncleCocoShop(signal));
@@ -5666,7 +6182,7 @@ function mountNightCampHelper() {
       return { ...potion, key, price };
     });
     let clearHeavyBag = null;
-    const shopTrip = sellToggle.checked || sellEquipToggle.checked || depositEquipToggle.checked;
+    const shopTrip = sellToggle.checked || sellEquipToggle.checked || depositEquipToggle.checked || depositMaterialsToggle.checked;
     if (shopTrip) {
       cartAlreadyPrepared(order);
       clearHeavyBag = await sellMaterials(signal, runStep, { forPurchase: true, sellMaterialsToo: sellToggle.checked });
@@ -5727,7 +6243,6 @@ function mountNightCampHelper() {
     let restockedForSale = false;
     let recheckShopOnReturn = false;
     let reopenAutoPanel = false;
-    let nextTravelPotionAt = 0;
     let nextLowWarpAt = 0;
     let bossEscapeState = null; // { spare, bossMap, bossId, since }
     let nextBossEscapeAt = 0; // เวลาเย็นตัวหลังหนีไม่สำเร็จ กันวนวาร์ปหนีซ้ำตอนบอสยังอยู่ในสแน็ปช็อต
@@ -5792,12 +6307,7 @@ function mountNightCampHelper() {
         throw new RepairRequested();
       }
     };
-    const healBeforeAuto = () => {
-      if (travelHealToggle.checked && performance.now() >= nextTravelPotionAt &&
-          (walkingToDestination || !forestCampZone.test(currentZone() || '')) && useTravelPotion(signal)) {
-        nextTravelPotionAt = performance.now() + 1000;
-      }
-    };
+    const healBeforeAuto = travelHealPoll(signal);
     const assistBeforeAuto = () => {
       checkFarmNeeds();
       healBeforeAuto();
@@ -5805,14 +6315,27 @@ function mountNightCampHelper() {
 
     async function ensureFarmAuto(arrivalZone, onPoll = assistBeforeAuto) {
       checkFarmNeeds();
-      const zone = currentZone();
-      // map id จริงจากเกมตรงกับปลายทาง = ถึงแล้ว เปิด AUTO ได้เลย แม้ชื่อโซนยังไม่ตรง
+      // วาร์ป UI ใหม่เพิ่งเปลี่ยน: ชื่อโซนในหัว HUD ยังเป็นโซนเก่าชั่วคราว และ map id จริง
+      // อาจยังมาไม่ทันจังหวะแรกที่เช็กหลัง travel จบ ถ้าตีว่า "ยังไม่ถึง" ทันทีจะคืน false
+      // เงียบ ๆ แล้วลูปหลัก continue -> วนวาร์ป/เดินทางใหม่ ไม่เปิดหน้าต่าง AUTO เลย
+      // ให้รอ map id ตรงปลายทางสูงสุด 8 วินาทีก่อนตัดสิน (ยกเว้นมีจุดปักหมุด ซึ่งตรวจแยกอยู่แล้ว)
       const targetMapId = maps.get(destination)?.path?.at(-1);
-      const liveMapId = farmSpotGame('read')?.map;
-      const arrivedByMapId = typeof liveMapId === 'string' && liveMapId && targetMapId
-        ? liveMapId === targetMapId : null;
-      if (arrivedByMapId === false) return false;
-      if (arrivedByMapId !== true && !spot && zone && zone !== arrivalZone && !atDestination(destination)) return false;
+      const readArrivedByMapId = () => {
+        const liveMapId = farmSpotGame('read')?.map;
+        if (!targetMapId || typeof liveMapId !== 'string' || !liveMapId) return null;
+        return liveMapId === targetMapId;
+      };
+      if (!spot && readArrivedByMapId() !== true && targetMapId) {
+        try {
+          await runStep(() => waitFor(signal, () => readArrivedByMapId() === true, 8000,
+            'ยังยืนยันแมพปลายทางไม่ได้', 200, false, onPoll), { confirmationOnly: true });
+        } catch {
+          // ไม่ตรงหรืออ่านไม่ได้เลย ให้โซนเดิมตัดสินต่อตามโค้ดด้านล่าง ไม่เงียบข้าม AUTO
+        }
+      }
+      const zone = currentZone();
+      if (readArrivedByMapId() === false) return false;
+      if (readArrivedByMapId() !== true && !spot && zone && zone !== arrivalZone && !atDestination(destination)) return false;
 
       if (autoOn() || reopenAutoPanel) {
         closeWindow(signal, 'auto');
@@ -6628,6 +7151,7 @@ function mountNightCampHelper() {
   async function runHelper(controller, action, farmDestination) {
     startButton.blur();
     startButton.textContent = 'หยุด';
+    startButton.classList.add('is-stop');
     loadButton.disabled = true;
     modeSelect.disabled = miningMaterials.disabled = oreSelect.disabled = mineMapSelect.disabled =
       warpToggle.disabled = hopToggle.disabled = recordButton.disabled = true;
@@ -6691,10 +7215,12 @@ function mountNightCampHelper() {
         userStopped, noDiscordNotify: noDiscordNotify || signal.reason === farmWatchRecoverSignal });
       title.textContent = 'MR.Camp';
       startButton.textContent = 'เริ่ม';
+      startButton.classList.remove('is-stop');
       modeSelect.disabled = miningMaterials.disabled = oreSelect.disabled = mineMapSelect.disabled =
         warpToggle.disabled = hopToggle.disabled = recordButton.disabled = false;
       loadButton.disabled = startButton.disabled = mapPicker.disabled = mapSelect.disabled = mapSearch.disabled = mapSort.disabled = false;
-      farmWarpToggle.disabled = sellToggle.disabled = depositEquipToggle.disabled = sellEquipToggle.disabled = autoRepairToggle.disabled = travelHealToggle.disabled = false;
+      farmWarpToggle.disabled = sellToggle.disabled = depositEquipToggle.disabled = depositMaterialsToggle.disabled = sellEquipToggle.disabled = autoRepairToggle.disabled = travelHealToggle.disabled = false;
+      if (repairEveryToggle) repairEveryToggle.disabled = false;
       sellAtSelect.disabled = repairAtSelect.disabled = travelHealAtSelect.disabled = hpPotionSelect.disabled =
         bossEscapeToggle.disabled = bossEscapeMapSelect.disabled = false;
         spPotionSelect.disabled = autoRestToggle.disabled = lowWarpToggle.disabled = false;
@@ -6823,6 +7349,23 @@ function mountNightCampHelper() {
       say('ทดสอบกลับร้านไม่สำเร็จ');
     });
   });
+
+  if (testCampFlowButton) {
+    testCampFlowButton.addEventListener('click', () => {
+      if (!nightCampLicense.allowed() || run || scanning || recording) return testBlocked();
+      console.log('__NIGHTCAMP_HELPER_TEST_START__' + JSON.stringify({ at: Date.now(), action: 'campFlow' }));
+      void startHelper(async signal => {
+        const runStep = farmStepRunner(signal);
+        // ทางเดียวกับงานจริงทุกจุด: stop AUTO + วาร์ป + เปิดร้านอยู่ใน sellMaterials โดยส่ง onTravelPoll เดียวกัน
+        await sellMaterials(signal, runStep, { warpBeforeSale: true, onTravelPoll: travelHealPoll(signal), sellMaterialsToo: sellToggle.checked });
+        console.log('__NIGHTCAMP_HELPER_TEST_DONE__' + JSON.stringify({ at: Date.now(), action: 'campFlow', result: 'ok' }));
+        return 'ทดสอบลำดับกลับค่ายเสร็จ';
+      }).catch(err => {
+        console.log('__NIGHTCAMP_HELPER_TEST_ERROR__' + JSON.stringify({ at: Date.now(), action: 'campFlow', error: String(err && err.message || err) }));
+        say('ทดสอบลำดับกลับค่ายไม่สำเร็จ');
+      });
+    });
+  }
 
   if (testDepositEquipButton) {
     testDepositEquipButton.addEventListener('click', () => {

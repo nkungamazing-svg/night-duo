@@ -70,14 +70,14 @@ test('rolled thresholds stay within ±5 points of the user values', () => {
   }
   // edges clamp to the same ranges the settings allow
   const edge = baseSandbox({
-    sellAt: 0.9, repairAt: 100, travelHealAt: 0.7, lowWarpAt: 0.1,
+    sellAt: 0.85, repairAt: 100, travelHealAt: 0.7, lowWarpAt: 0.1,
     hpPotion: 1, spPotion: 0,
   });
   loadHelpers(edge);
   for (let i = 0; i < 500; i++) {
     edge.__roll();
     const t = edge.runThresholds;
-    assert.ok(t.sellAt <= 0.9 && t.sellAt >= 0.85, 'sellAt edge ' + t.sellAt);
+    assert.ok(t.sellAt <= 0.9 && t.sellAt >= 0.8, 'sellAt edge ' + t.sellAt);
     assert.ok(t.repairAt <= 100 && t.repairAt >= 95, 'repairAt edge ' + t.repairAt);
     assert.ok(t.lowWarpAt >= 0.1 && t.lowWarpAt <= 0.15, 'lowWarpAt edge ' + t.lowWarpAt);
     assert.ok(t.hpPotion >= 0.95 && t.hpPotion <= 1, 'hpPotion edge ' + t.hpPotion);
@@ -114,8 +114,18 @@ test('thresholds roll once per run and clear afterwards, saved values untouched'
   assert.doesNotMatch(source, /jitteredPotionThreshold/);
   // UI + saved settings still show/write the user values
   assert.match(source, /sellAtSelect\.value = String\(sellAt\);/);
-  assert.match(source, /sellAt = ratioPref\(sellAtSelect\.value, sellAt, 0\.4, 0\.9\);/);
+  assert.match(source, /sellAt = ratioPref\(sellAtSelect\.value, sellAt, 0\.4, 0\.85\);/);
   assert.doesNotMatch(source, /sellAtSelect\.value = String\(activeSellAt/);
+});
+
+test('default sell weight threshold is 85% and never above (game stops AUTO at 90%)', () => {
+  // ที่ 90% เกมบังคับหยุด AUTO: เพดานตั้งไว้ 85% สุ่ม +5% สูงสุด 90% พอดีจึงกลับค่ายทัน
+  assert.match(source, /let sellAt = ratioPref\(preferences\.sellAt, 0\.85, 0\.4, 0\.85\);/);
+  assert.match(source, /sellAt = ratioPref\(sellAtSelect\.value, sellAt, 0\.4, 0\.85\);/);
+  assert.match(source, /\[0\.4, 0\.45, 0\.5, 0\.55, 0\.6, 0\.65, 0\.7, 0\.75, 0\.8, 0\.85\]/);
+  assert.doesNotMatch(source, /sellAtOptions[^\n]*0\.9/);
+  // ค่าสุ่มตอนเริ่มรอบยังตันที่ 0.9: 85% + 5% = 90% ไม่เกินกว่านั้น
+  assert.match(source, /sellAt: shift\(sellAt, 0\.05, 0\.4, 0\.9\),/);
 });
 
 test('buy and brew trips randomize before acting and pause between buys', () => {

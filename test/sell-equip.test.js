@@ -287,12 +287,15 @@ test('sell equipment grades default to grade 1 and persist', () => {
 
 test('sell equipment runs after selling materials on every camp trip when enabled, before depositing', () => {
   // clearHeavyBag: deposit materials (weight-gated) -> sell equipment (toggle only, every trip) -> deposit equipment (toggle only)
-  const clearAt = source.indexOf('const clearHeavyBag = async () =>');
+  const clearAt = source.indexOf('const clearHeavyBag = async ({ forceDepositMaterials = false } = {}) =>');
   assert.ok(clearAt >= 0, 'expected shared clearHeavyBag in sellMaterials');
   const clearSrc = source.slice(clearAt, clearAt + 1800);
-  assert.match(clearSrc, /if \(sellMaterialsToo && \(weight\(\) \?\? 0\) >= activeSellAt\(\)\)[\s\S]{0,120}depositMaterials\(signal, runStep, onTravelPoll\)/);
-  assert.match(clearSrc, /if \(sellEquipToggle\.checked\) \{[\s\S]{0,160}sellEquipment\(signal, runStep, onTravelPoll\)/);
-  assert.match(clearSrc, /if \(depositEquipToggle\.checked\) \{[\s\S]{0,160}depositEquipment\(signal, runStep, onTravelPoll\)/);
+  assert.match(clearSrc, /id === 'depositMaterials' && depositMaterialsToggle\.checked &&\s*\(forceDepositMaterials \|\| \(weight\(\) \?\? 0\) >= activeSellAt\(\)\)/);
+  assert.match(clearSrc, /depositMaterials\(signal, runStep, onTravelPoll\)/);
+  assert.match(clearSrc, /id === 'sellEquip' && sellEquipToggle\.checked/);
+  assert.match(clearSrc, /sellEquipment\(signal, runStep, onTravelPoll\)/);
+  assert.match(clearSrc, /id === 'depositEquip' && depositEquipToggle\.checked/);
+  assert.match(clearSrc, /depositEquipment\(signal, runStep, onTravelPoll\)/);
   assert.doesNotMatch(clearSrc, /sellEquipToggle\.checked && \(weight/);
   assert.doesNotMatch(clearSrc, /depositEquipToggle\.checked && \(weight/);
   assert.ok(clearSrc.indexOf('sellEquipment') < clearSrc.indexOf('depositEquipment'), 'sell equipment must run before deposit equipment');
@@ -353,7 +356,7 @@ test('dismiss I is primary while bag is open, cross is fallback only once (log 2
 });
 
 test('stale sale windows are cleared before deposit and before buying (log 20:32)', () => {
-  assert.match(source, /async function openStorageWindow\(signal, onPoll\) \{\s*\/\/[^\n]*\n\s*\/\/[^\n]*\n\s*if \(equipSaleWindowKeys\.some\(gameWindow\)\) await dismissEquipSaleWindows\(signal\);/);
+  assert.match(source, /async function openStorageWindow\(signal, onPoll, kind = 'วัสดุ'\) \{[\s\S]{0,220}?if \(equipSaleWindowKeys\.some\(gameWindow\)\) await dismissEquipSaleWindows\(signal\);/);
   assert.match(source, /หน้าขายอุปกรณ์ค้างอยู่จะบังหน้าร้าน\/ตะกร้า/);
   assert.match(source, /if \(equipSaleWindowKeys\.some\(gameWindow\)\) await dismissEquipSaleWindows\(signal\);\s*const bridgeReady = campState\(\);/);
 });

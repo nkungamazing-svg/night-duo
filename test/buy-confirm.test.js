@@ -79,10 +79,10 @@ test('buy potions stops AUTO before warp to camp (log 22:31)', () => {
 });
 
 test('heavy bag clear still runs before and after buying', () => {
-  assert.match(source, /const clearHeavyBag = async \(\) => \{/);
+  assert.match(source, /const clearHeavyBag = async \(\{ forceDepositMaterials = false \} = \{\}\) => \{/);
   assert.match(source, /ซื้อยาแล้วยังหนักเกิน · กำลังลองล้างกระเป๋าอีกครั้ง/);
   // amount-0 path uses the shared clear pass; trip runs when either equipment toggle is on
   assert.match(source, /if \(amount === 0\) \{[\s\S]{0,120}await clearHeavyBag\(\);/);
   assert.doesNotMatch(source, /if \(forPurchase && !sellMaterialsToo\)/);
-  assert.match(source, /let clearHeavyBag = null;\s*const shopTrip = sellToggle.checked \|\| sellEquipToggle\.checked \|\| depositEquipToggle\.checked;/);
+  assert.match(source, /let clearHeavyBag = null;\s*const shopTrip = sellToggle\.checked \|\| sellEquipToggle\.checked \|\| depositEquipToggle\.checked \|\| depositMaterialsToggle\.checked;/);
 });

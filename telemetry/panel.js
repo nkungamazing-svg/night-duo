@@ -2279,6 +2279,17 @@ function bindBossDetail(container) {
       const mapName = btn.dataset.bossDetailMap || '';
       const name = btn.dataset.bossDetailName || '';
       if (!mapName) return;
+      // บอสเกิดหลายแมพ (เช่น ซิลาส 8 แมพ): ให้ผู้ใช้เลือกแมพจากรายชื่อบอสก่อน
+      // ไม่งั้นปุ่มจะวาปไปแมพแรกเสมอโดยไม่มีทางเลือก
+      const detail = BOSS_DETAIL_BY_ID.get(state.bossDetailId);
+      const detailMaps = (detail && Array.isArray(detail.maps)) ? detail.maps : [];
+      if (detailMaps.length > 1) {
+        showBossMapPicker(
+          { mon: '', area: '', areaName: '', mapName: '', name },
+          detailMaps.map((n) => ({ id: n, name: n }))
+        );
+        return;
+      }
       // Boss detail only knows map names; ask the game to resolve the area.
       requestBossAreaMaps({ mon: '', area: '', areaName: '', mapName, name });
     });

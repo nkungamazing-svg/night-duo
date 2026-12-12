@@ -1490,8 +1490,9 @@ function saveBossEscapeMapName(name) {
 function broadcastBossEscapeMap() {
   const payload = JSON.stringify({ source: 'main', map: bossEscapeMapName });
   const dispatch = `try { document.dispatchEvent(new CustomEvent('nightcamp-helper:boss-escape-map', { detail: ${JSON.stringify(payload)} })); } catch (e) {}`;
+  // จอหลับรับคำสั่งนี้ได้เลย ถ้า wc ยังอยู่ (executeJavaScript ไม่ต้องปลุกจอ)
   for (const targetSlot of slots) {
-    if (!targetSlot || !targetSlot.wc || targetSlot.wc.isDestroyed() || targetSlot.sleeping || !targetSlot.helperEnabled) continue;
+    if (!targetSlot || !targetSlot.wc || targetSlot.wc.isDestroyed() || !targetSlot.helperEnabled) continue;
     Promise.resolve(targetSlot.wc.executeJavaScript(dispatch, true)).catch(() => {});
   }
 }
@@ -6289,8 +6290,11 @@ function registerIpc() {
           const k = asMap(raw);
           if (k && !resolved.includes(k)) resolved.push(k);
         }
-        // แผนที่เกิดต้องชัดเจน: ถ้าข้อมูลบอกหลายแผนที่หรือมีแต่ย่าน ห้ามเดาแผนที่แรก
-        const map = resolved.length === 1 ? resolved[0] : '';
+        // แผนที่ที่ผู้ใช้กดเลือกเอง (จากตัวเลือกแมพ หรือ spawnMap เดี่ยวจากรายการแข่ง)
+        // ต้องชนะเสมอ: บอสหลายแมพ (เช่น ซิลาส มี 8 แมพ) จะมี B.maps หลายตัว
+        // ถ้าบังคับให้ resolved มีตัวเดียว จะทิ้งตัวเลือกของผู้ใช้ไปเลยและวาปไม่ไปไหน
+        const explicitMap = asMap(initialMap);
+        const map = explicitMap || (resolved.length === 1 ? resolved[0] : '');
         let region = '';
         if (!map) {
           const found = [];
@@ -6338,7 +6342,7 @@ function registerIpc() {
           if (!Number.isInteger(bossTabIndex)) return;
           targets.forEach((slot, i) => {
             const found = results[i];
-            if (!found || typeof found !== 'object' || !found.map || !slot.helperEnabled || slot.sleeping) return;
+            if (!found || typeof found !== 'object' || !found.map || !slot.helperEnabled) return;
             const payload = JSON.stringify({
               source: 'telemetry',
               tabId: bossTabIndex,
