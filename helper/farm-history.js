@@ -207,8 +207,8 @@ const farmDailyCoins = () => {
   const el = readNumber(visible('#sq [data-f="coins"]')?.textContent.trim());
   return el !== null && el !== undefined ? el : shopCoins();
 };
-// แถบบนสุด MR.Camp: รูปตัวละครเป็น <canvas data-f="face"> บน HUD (#sq) ไม่ใช่ <img>
-// แปลง canvas เป็น data URL ครั้งแรกที่เห็นแล้วแคชไว้ กันแปลงซ้ำทุกวินาที · canvas อ่านไม่ได้ แถบจะไม่มีรูปแต่ข้อความอื่นอยู่ครบ
+// แถบบนสุด MR.Camp: กล่องมุมซ้ายบนของ HUD (#sq) มีรูปตัวละครเป็น <canvas data-f="face"> ไม่ใช่ <img>
+// หา canvas จากตัวที่โผล่จริงใน #sq ก่อน แล้วจึงแคชเป็น data URL กันแปลงซ้ำทุกวินาที · canvas อ่านไม่ได้ แถบจะไม่มีรูปแต่ข้อความอื่นอยู่ครบ
 let cachedFarmFaceSrc = '';
 const farmHeadFace = faceEl => {
   const canvas = faceEl?.tagName === 'CANVAS' ? faceEl : faceEl?.querySelector?.('canvas');
@@ -223,7 +223,7 @@ const syncFarmHeadMeta = () => {
   if (!metaEl) return;
   const faceEl = root.querySelector('[data-head-face]');
   let name = '';
-  let job = '';
+  let jobLevel = null;
   let level = farmCharacterLevel();
   try {
     const hud = visible('#sq');
@@ -233,13 +233,12 @@ const syncFarmHeadMeta = () => {
         if (seenFace) cachedFarmFaceSrc = seenFace;
       }
       name = (hud.querySelector('[data-f="name"]')?.textContent || '').trim();
-      job = (hud.querySelector('[data-f="job"]')?.textContent || '').trim();
-      if (!job) {
-        const hudJobLv = (hud.querySelector('[data-f="lvs"]')?.textContent || '').match(/Job\s*Lv\.?\s*(\d+)/i)?.[1];
-        if (hudJobLv !== undefined) job = 'Job Lv ' + hudJobLv;
-      }
       if (level === null) level = Number((hud.querySelector('[data-f="lv"]')?.textContent || '').match(/\d+/)?.[0]) || null;
     }
+  } catch {}
+  try {
+    const hudJobLv = (visible('#sq [data-f="lvs"]')?.textContent || '').match(/Job\s*Lv\.?\s*(\d+)/i)?.[1];
+    jobLevel = hudJobLv !== undefined ? Number(hudJobLv) : null;
   } catch {}
   if (!name) {
     try { name = (visible('#sq [data-f="who"]')?.textContent || '').replace(/EXP.*$/i, '').trim(); } catch {}
@@ -254,8 +253,9 @@ const syncFarmHeadMeta = () => {
   if (nameEl) { nameEl.textContent = name; nameEl.hidden = !name; }
   const levelEl = metaEl.querySelector('[data-head-level]');
   if (levelEl) { levelEl.textContent = hasLevel ? 'Lv.' + level : ''; levelEl.hidden = !hasLevel; }
+  const hasJobLevel = jobLevel !== null && jobLevel !== undefined;
   const jobEl = metaEl.querySelector('[data-head-job]');
-  if (jobEl) { jobEl.textContent = job; jobEl.hidden = !job; }
+  if (jobEl) { jobEl.textContent = hasJobLevel ? 'JLv.' + jobLevel : ''; jobEl.hidden = !hasJobLevel; }
   const coinsEl = metaEl.querySelector('[data-head-coins]');
   if (coinsEl) { coinsEl.textContent = hasCoins ? Math.round(coins).toLocaleString('en-US') : ''; coinsEl.hidden = !hasCoins; }
   const loadEl = metaEl.querySelector('[data-head-load]');
@@ -278,7 +278,7 @@ const syncFarmHeadMeta = () => {
   const weightImg = metaEl.querySelector('[data-head-weight]');
   if (weightImg && !hasLoad) weightImg.hidden = true;
   else if (weightImg && weightImg.complete && weightImg.naturalWidth > 0) weightImg.hidden = false;
-  const hasHeadData = Boolean(name || hasLevel || job || hasCoins || hasLoad);
+  const hasHeadData = Boolean(name || hasLevel || hasJobLevel || hasCoins || hasLoad);
   metaEl.hidden = !hasHeadData;
   const titleEl = root.querySelector('[data-head-title]');
   if (titleEl) titleEl.hidden = hasHeadData;

@@ -123,13 +123,17 @@ test('dashboard: status is a readable box, header buttons read as buttons', () =
   // รูปตัวละครจริงเป็น <canvas data-f="face"> บน HUD (#sq) จึงต้องแปลง canvas เป็น data URL ครั้งเดียวแล้วแคช ไม่ใช่รอ <img>
   assert.match(source, /canvas\.toDataURL\('image\/png'\)/);
   assert.match(source, /const hud = visible\('#sq'\);\s*if \(hud\) \{\s*if \(!cachedFarmFaceSrc\) \{\s*const seenFace = farmHeadFace\(visible\('\[data-f="face"\]', hud\)\)/);
-  assert.match(source, /hud\.querySelector\('\[data-f="job"\]'\)/);
+  assert.match(source, /const hudJobLv = \(visible\('#sq \[data-f="lvs"\]'\)/);
+  assert.doesNotMatch(source, /visible\('\[data-f="lvs"\]', hud\)/, 'job level must read the visible [data-f="lvs"] directly, not through the whole #sq gate');
+  assert.match(source, /Job\\s\*Lv/);
+  assert.match(source, /'JLv\.' \+ jobLevel/, 'head shows job level from [data-f="lvs"] as JLv.<n>, not the job name from [data-f="job"]');
+  assert.doesNotMatch(source, /visible\('\[data-f="job"\]', hud\)/, 'job name must not be shown in the head strip');
   assert.doesNotMatch(source, /\.querySelector\?\.\('img'\)/, 'head face must not look for an <img> inside the game face element');
   assert.match(source, /let cachedFarmFaceSrc = '';/);
   assert.match(source, /const level = farmCharacterLevel\(\);/);
   assert.match(source, /const coins = farmDailyCoins\(\);/);
   assert.match(source, /const load = weight\(\);/);
-  assert.match(source, /const hasHeadData = Boolean\(name \|\| hasLevel \|\| job \|\| hasCoins \|\| hasLoad\);/);
+  assert.match(source, /const hasHeadData = Boolean\(name \|\| hasLevel \|\| hasJobLevel \|\| hasCoins \|\| hasLoad\);/);
   assert.match(source, /titleEl\.hidden = hasHeadData;/);
   // ไอคอนเงิน/น้ำหนักแทนข้อความยาว: span แยกค่า + img 15px (โหลดพลาดลบตัวเอง ข้อความ/ค่าอื่นยังอยู่)
   assert.match(source, /<span data-head-name><\/span><span data-head-level><\/span><span data-head-job><\/span>/);
@@ -159,7 +163,7 @@ test('dashboard: status is a readable box, header buttons read as buttons', () =
   assert.match(source, /\.settings header \[data-head-meta\]\[data-load-at\] \[data-head-load\]/);
   assert.match(source, /metaEl\.querySelector\('\[data-head-coin\]'\)/);
   assert.match(source, /metaEl\.querySelector\('\[data-head-weight\]'\)/);
-  assert.match(source, /const hasHeadData = Boolean\(name \|\| hasLevel \|\| job \|\| hasCoins \|\| hasLoad\);\s*metaEl\.hidden = !hasHeadData;/);
+  assert.match(source, /const hasHeadData = Boolean\(name \|\| hasLevel \|\| hasJobLevel \|\| hasCoins \|\| hasLoad\);\s*metaEl\.hidden = !hasHeadData;/);
   assert.doesNotMatch(source, /metaEl\.textContent = parts\.join/);
   assert.doesNotMatch(source, /parts\.push\('💰/);
   assert.doesNotMatch(source, /parts\.push\('น้ำหนัก/);
