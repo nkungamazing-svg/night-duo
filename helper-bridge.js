@@ -41,6 +41,8 @@ const ISOLATED_FILES = [
   'thai-patterns.js',
   'farm-data.js',
   'farm-maps.js',
+  'farm-shop.js',
+  'farm-potions.js',
   'farm.js'
 ];
 

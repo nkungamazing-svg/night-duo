@@ -8,7 +8,7 @@ const path = require('node:path');
 const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
 const preloadSrc = fs.readFileSync(path.join(__dirname, '..', 'telemetry', 'game-preload.js'), 'utf8');
 // อ่านไฟล์ฟาร์มตามลำดับ bridge (รวมทุกไฟล์ที่เกี่ยวงานฟาร์ม) ให้ข้อความตรงกับที่รันจริงในเกม
-const readFarmSource = () => ['thai-patterns.js', 'farm-data.js', 'farm-maps.js', 'farm.js']
+const readFarmSource = () => ['thai-patterns.js', 'farm-data.js', 'farm-maps.js', 'farm-shop.js', 'farm-potions.js', 'farm.js']
   .map(name => fs.readFileSync(path.join(__dirname, '..', 'helper', name), 'utf8')).join('\n')
   .replace(/\r\n/g, '\n');
 

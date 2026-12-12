@@ -64,5 +64,7 @@ test('helper bundle loads Thai patterns before farm.js', () => {
   const bridge = read('helper-bridge.js');
   assert.ok(bridge.indexOf("'thai-patterns.js'") < bridge.indexOf("'farm.js'"));
   assert.ok(bridge.indexOf("'farm-data.js'") < bridge.indexOf("'farm-maps.js'"));
-  assert.ok(bridge.indexOf("'farm-maps.js'") < bridge.indexOf("'farm.js'"));
+  assert.ok(bridge.indexOf("'farm-maps.js'") < bridge.indexOf("'farm-shop.js'"));
+  assert.ok(bridge.indexOf("'farm-shop.js'") < bridge.indexOf("'farm-potions.js'"));
+  assert.ok(bridge.indexOf("'farm-potions.js'") < bridge.indexOf("'farm.js'"));
 });
