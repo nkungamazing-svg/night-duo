@@ -448,10 +448,7 @@ async function ensureCocoForBuy(signal, runStep) {
   if (state && state.shop && state.shop.canStock) return true;
   const walked = campBridge({ action: 'walk-shop' });
   if (walked && walked.ok) {
-    await runStep(() => waitFor(signal, () => {
-      const current = campState();
-      return current && current.shop && current.shop.canStock;
-    }, 60000, 'ยังเดินไปถึงร้านลุงโกโก้ไม่ได้', 300));
+    await walkToCocoViaCamp(signal, runStep);
     return true;
   }
   // ไม่มี Travel ในเวอร์ชันเกม: ใช้ปุ่มเดินไปหาลุงโกโก้เดิม

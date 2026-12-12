@@ -95,3 +95,22 @@ test('phase watchdog covers non-farming steps with a longer threshold than real 
   assert.match(farm, /}, 150000, 'ยังขายวัสดุไม่ได้ที่ร้านลุงโกโก้'/);
   assert.match(farm, /180000, 'เดินกลับค่ายไม่สำเร็จ'/);
 });
+
+test('step runner recovery has a hard cap and retry messages do not count as progress', () => {
+  // ตัวรันขั้นงาน: ลองปกติครบแล้วกู้ต่อได้อีก farmRecoveryLimit ครั้ง แล้วโยนข้อผิดพลาดเดิมจบ
+  // (เดิมกู้ต่อวน 30 วิไม่จบ: retry เพิ่มเรื่อย ๆ ไม่มีเงื่อนไขหยุด)
+  assert.match(farm, /const farmRecoveryLimit = 3;/);
+  assert.match(farm, /retry >= farmRetryLimit \+ farmRecoveryLimit/);
+  assert.match(farm, /ลองใหม่ครบ \$\{farmRetryLimit \+ farmRecoveryLimit\} ครั้งแล้ว/);
+  // พฤติกรรมปกติไม่เปลี่ยน: ลองปกติยังรอ 10 วิสูงสุด farmRetryLimit ครั้ง และยืนยันการขายยังจบเร็วกว่า
+  assert.match(farm, /const farmRetryDelayMs = 10000;/);
+  assert.match(farm, /const farmRetryLimit = 3;/);
+  assert.match(farm, /if \(recovering && confirmationOnly\) \{\s*throw new Error\(error\.message/);
+  // ข้อความลองใหม่/รอกู้ของตัวรันไม่นับเป็นความคืบหน้าของ phase watchdog อีก
+  // (เดิม say() ทุกข้อความดัน farmSayCount ตัววนลองใหม่เลยรีเซ็ตเวลา watchdog ทุก 10/30 วิ)
+  assert.match(farm, /farmSayCount\+\+/);
+  assert.match(farm, /ลองใหม่/);
+  assert.match(farm, /รอกู้การทำงานต่อ/);
+  assert.match(farm, /test\(text\)/);
+  assert.doesNotMatch(farm, /^\s*farmSayCount\+\+;\s*$/m);
+});

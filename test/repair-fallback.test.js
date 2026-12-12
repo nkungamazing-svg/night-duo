@@ -22,7 +22,10 @@ test('repair fallback: bridge timeout falls through to the Repair page and press
   assert.equal(guards.length, 2, 'both repair catches must accept the converted plain Error');
 
   // กฎเดิมที่ทำให้ตกหล่นต้องไม่กลับมาในสองจุดนี้
-  assert.doesNotMatch(repairRegion, /if \(signal\.aborted \|\| !\(error instanceof GameWaitTimeout\)\) throw error;/);
+  // เฉพาะ catch รอบ repairViaCampBridge เท่านั้น: จุดรอเดินในหน้า Repair
+  // ใช้ guard เดียวกันเพื่อดัก GameWaitTimeout แล้วกดปุ่มพาเดินซ้ำได้
+  const bridgeCatch = /bridgeRepaired = await repairViaCampBridge\(signal, runStep\);\s*\} catch \(error\) \{\s*if \(signal\.aborted \|\| !\(error instanceof GameWaitTimeout\)\) throw error;/;
+  assert.doesNotMatch(repairRegion, bridgeCatch);
   assert.match(source, /ลองซ่อมผ่านหน้า Repair/);
 
   // ตกไปหน้า Repair แล้วต้องไปถึงการกดปุ่มซ่อมจริงในทั้งสองฟังก์ชัน

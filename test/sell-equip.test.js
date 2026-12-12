@@ -369,6 +369,33 @@ test('filter pane search widens to document and data-ap host (log 20:32)', () =>
   assert.match(pane, /el\.closest\('\.ap-pane'\) \|\| el\.parentElement/);
 });
 
+// รอบจริง 20:28:38: หน้าขาย bulk เปิดอยู่จริง (ปุ่มเกรด gb:bulk:* อยู่ใน dump)
+// แต่ขึ้น ไม่พบแผงตัวกรองการขาย · ข้ามการตั้งระดับขาย
+// สาเหตุที่โค้ดตรวจได้: equipDebugDump เดิมdumpเฉพาะปุ่ม (button/[data-a]/...)
+// แผง .ap-pane และตัวเลือก data-ap เป็น span ไม่ใช่ปุ่ม จึงมองไม่เห็นใน dump
+// และไม่มี HTML จริงของแผงอยู่ในโปรเจกต์เลย selector .ap-pane/data-ap ที่ใช้อยู่
+// จึงยังยืนยันว่าเป็น selector จริงไม่ได้
+// แก้เฉพาะจุดหาไม่เจอ: dump โครง .ap-pane และ [data-ap] ทุกตัวตอน sell-filter-not-found
+// ไม่แตะพฤติกรรมขายอื่น (ลำดับขาย/เกรด/เก็บดีสุด/ปุ่มขายเหมือนเดิม)
+test('sell-filter-not-found dumps the real filter pane structure (log 20:28:38)', () => {
+  const dumpAt = source.indexOf('sell-filter-not-found');
+  assert.ok(dumpAt > 0);
+  // จุด dump ต้องอ่าน .ap-pane และ [data-ap] จาก document จริง
+  assert.match(source, /querySelectorAll\('\.ap-pane'\)/);
+  assert.match(source, /querySelectorAll\('\[data-ap\]'\)/);
+  assert.match(source, /\[filter-pane\]/);
+  assert.match(source, /\[filter-option\]/);
+  assert.match(source, /\[bulk-text\]/);
+  // dump ต้องอยู่หลังเงื่อนไข stage นี้เท่านั้น ไม่ใช่ทุกครั้งที่ dump
+  const stageAt = source.indexOf("stage === 'sell-filter-not-found'");
+  assert.ok(stageAt > 0 && stageAt < source.indexOf("[filter-pane]"));
+  // พฤติกรรมขายอื่นไม่เปลี่ยน: ลำดับตั้งตัวกรองก่อนเช็กปุ่มขายยังอยู่
+  const sellAt = source.indexOf('4.5) ตั้งตัวกรองการขาย');
+  const applyAt = source.indexOf('await equipApplySellFilter(signal, grades);');
+  const resultAt = source.indexOf("equipNoMatchButton() || equipSellButton()");
+  assert.ok(sellAt >= 0 && applyAt > sellAt && resultAt > applyAt);
+});
+
 test('stale sale windows from the last round are cleared at sellEquipment entry', () => {
   const fnAt = source.indexOf('async function sellEquipment(signal');
   assert.ok(fnAt > 0);

@@ -662,7 +662,10 @@ function say(message) {
   if (testLogEntries.length > 50) testLogEntries.shift();
   renderTestLog();
   if (autoOn()) trackingFarm = true;
-  farmSayCount++;
+  // ข้อความลองใหม่ของตัวรันขั้นงาน (ลองใหม่ N/3 และรอกู้การทำงานต่อ) ไม่ใช่ความคืบหน้า:
+  // ถ้านับ ตัววนลองใหม่จะรีเซ็ตเวลา phase watchdog ทุก 10/30 วิ ไม่มีวันโดนจับที่ 300 วิ
+  // ข้อความอื่นทุกข้อความยังนับเหมือนเดิม
+  if (!/· (?:ลองใหม่ \d+\/\d+|รอกู้การทำงานต่อ) ใน \d+ วินาที/.test(text)) farmSayCount++;
   tickFarmDaily(message);
   if (/ฆ่า\s*[\d,]+\s*(?:ตัว|มอน)|ตาย|เสียชีวิต|ล้ม/.test(message || '')) farmWatchProgress();
   if (/เกมหยุด AUTO · /.test(message || '')) farmWatchReset();

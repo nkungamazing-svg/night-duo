@@ -29,6 +29,9 @@ async function waitFor(signal, read, timeoutMs, error, intervalMs = 250, recover
 function farmStepRunner(signal) {
   if (!autoRestartToggle.checked) return runOnce;
   return async function runStep(action, { allowDefeated = false, confirmationOnly = false } = {}) {
+    // เพดานจบจริง: ลองปกติ farmRetryLimit ครั้ง (รอ 10 วิ) แล้วกู้ต่อ (รอ 30 วิ) ได้อีก farmRecoveryLimit ครั้ง
+    // ครบเพดานแล้วโยนข้อผิดพลาดเดิมจบ ไม่วนรอ 30 วิไม่จบเหมือนเดิม
+    // confirmationOnly (ยืนยันการขาย/ฝาก/ซ่อมผ่าน verifyGameAction) ยังจบที่ลองปกติครบตามเดิม ไม่เปลี่ยนพฤติกรรม
     for (let retry = 0; ; retry++) {
       try {
         return await action();
@@ -37,6 +40,9 @@ function farmStepRunner(signal) {
         const recovering = retry >= farmRetryLimit;
         if (recovering && confirmationOnly) {
           throw new Error(error.message + ` · ลองใหม่ครบ ${farmRetryLimit} ครั้งแล้ว`);
+        }
+        if (retry >= farmRetryLimit + farmRecoveryLimit) {
+          throw new Error(error.message + ` · ลองใหม่ครบ ${farmRetryLimit + farmRecoveryLimit} ครั้งแล้ว`);
         }
         const delay = recovering ? farmRecoveryDelayMs : farmRetryDelayMs;
         const retryMessage = recovering ? 'รอกู้การทำงานต่อ' : `ลองใหม่ ${retry + 1}/${farmRetryLimit}`;

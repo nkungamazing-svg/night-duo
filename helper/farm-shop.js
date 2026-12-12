@@ -155,6 +155,25 @@ async function openUncleCocoShop(signal, selectSell = false, onTravelPoll) {
   }
 }
 
+// เดินไปร้านลุงโกโก้ผ่าน bridge: คำสั่งเดินออกครั้งเดียวก่อนรอบแรก (ผู้เรียกสั่งแล้ว)
+// รอบลองใหม่ต้องสั่งเดินซ้ำก่อนรอ ไม่งั้นเดินสะดุดกลางทางแล้วรอเปล่าจนครบ 60 วิวนซ้ำ (log 20:46-20:58)
+async function walkToCocoViaCamp(signal, runStep) {
+  let retryWalk = false;
+  await runStep(async () => {
+    const current = campState();
+    if (current && current.shop && current.shop.canStock) return true;
+    if (retryWalk) {
+      const again = campBridge({ action: 'walk-shop' });
+      if (!again || !again.ok) throw new GameWaitTimeout('ยังเดินไปถึงร้านลุงโกโก้ไม่ได้');
+    }
+    retryWalk = true;
+    return waitFor(signal, () => {
+      const state = campState();
+      return state && state.shop && state.shop.canStock;
+    }, 60000, 'ยังเดินไปถึงร้านลุงโกโก้ไม่ได้', 300);
+  });
+}
+
 async function returnToShop(signal) {
   try {
     checkAlive();
@@ -175,11 +194,7 @@ async function returnToShop(signal) {
     if (walked && walked.ok && walked.walking) {
       directWalk = true;
       say('กำลังเดินไปร้านลุงโกโก้');
-      const runStep = farmStepRunner(signal);
-      await runStep(() => waitFor(signal, () => {
-        const current = campState();
-        return current && current.shop && current.shop.canStock;
-      }, 60000, 'ยังเดินไปถึงร้านลุงโกโก้ไม่ได้', 300));
+      await walkToCocoViaCamp(signal, farmStepRunner(signal));
     }
   }
   if (!directWalk) say('กำลังเดินไปร้านลุงโกโก้');
@@ -645,6 +660,26 @@ function equipDebugDump(stage) {
         lines.push(`[${bagKey}-hidden-button] "${normalize(el).slice(0, 80)}" class=${(el.className || '').toString().slice(0, 60)}`);
       }
     }
+    if (stage === 'sell-filter-not-found') {
+      // หาแผงตัวกรองไม่เจอทั้งที่หน้าขาย bulk เปิดอยู่ (log 20:28:38)
+      // dump ปุ่มอย่างเดียวไม่เห็นแผง .ap-pane / ตัวเลือก data-ap เพราะเป็น span ไม่ใช่ปุ่ม
+      // เพิ่ม dump โครงแผงและตัวเลือกทุกตัวที่เห็นจริง เพื่อหา selector จริงในรอบหน้า
+      // จำกัดจำนวนเหมือนส่วนอื่นของ dump: เดิมวนทุกตัวไม่จำกัด ทะลุเพดานรวม 120 บรรทัดของ dump
+      for (const pane of [...document.querySelectorAll('.ap-pane')].slice(0, 10)) {
+        const style = getComputedStyle(pane);
+        lines.push(`[filter-pane] class=${(pane.className || '').toString().slice(0, 80)} ` +
+          `display=${style.display} visibility=${style.visibility} size=${Math.round(pane.getBoundingClientRect().width)}x${Math.round(pane.getBoundingClientRect().height)} ` +
+          `sq=${pane.closest('[data-sq]')?.dataset.sq || '-'} text="${normalize(pane).slice(0, 120)}"`);
+      }
+      for (const el of [...document.querySelectorAll('[data-ap]')].slice(0, 40)) {
+        const style = getComputedStyle(el);
+        lines.push(`[filter-option] data-ap=${el.dataset.ap || '-'} data-ap-v=${el.dataset.apV || '-'} ` +
+          `class=${(el.className || '').toString().slice(0, 60)} display=${style.display} ` +
+          `visibility=${style.visibility} text="${normalize(el).slice(0, 80)}"`);
+      }
+      const bulk = visible('#sq [data-sq="bulk"]');
+      if (bulk) lines.push(`[bulk-text] "${normalize(bulk).slice(0, 300)}"`);
+    }
     const header = 'DEBUG equip ' + stage + ' windows=[' + [...new Set(windows)].join(',') + '] visibleButtons=' + buttons.length;
     const entries = [header, ...lines.map(line => 'DEBUG button ' + line)];
     equipDebugEntries.push(...entries.map(message => ({ at: Date.now(), message })));
@@ -1040,6 +1075,10 @@ const dismissRepairWindow = signal => dismissCraftingWindow({
 
 // ซ่อมผ่านคำสั่งของเกมโดยตรง: เดินไปหาป๋าหมูหริ่งเอง แล้วกดซ่อมทั้งหมด
 // เร็วกว่าเปิดหน้า Crafting และไม่ต้องพึ่ง data-durfix ที่อาจเปลี่ยน
+// รูปจริง 20:31: หน้าซ่อมเปิดค้างอยู่แล้ว ของต้องซ่อม 1 ชิ้น (คทาเบ้าหลอม 74%)
+// แต่ bridge ยังบอกว่าไม่ใกล้โรงตีเหล็ก รอเดิน 45 วินาทีแล้วลองใหม่วน 3/3 ไม่จบ
+// เดิม await runStep(waitFor...) ไม่ดัก GameWaitTimeout จึงไม่เคยตกไปหน้า Repair
+// แก้: ถ้าเดินไม่ถึงในเวลาที่ให้ ให้คืน false ทันที แล้วให้หน้าซ่อมเป็นทางต่อเหมือนเดิม
 async function repairViaCampBridge(signal, runStep) {
   let current = campState();
   if (!current || current.mapId !== 'camp' || !current.repair || !current.repair.api) return false;
@@ -1047,10 +1086,17 @@ async function repairViaCampBridge(signal, runStep) {
   if (!action || action.unsupported) return false;
   if (action.ok && action.walking) {
     say('กำลังเดินไปหาป๋าหมูหริ่ง');
-    await runStep(() => waitFor(signal, () => {
-      const state = campState();
-      return state && state.repair && state.repair.near && state;
-    }, 45000, 'ยังเดินไปถึงโรงตีเหล็กไม่ได้', 300));
+    // รอครั้งเดียวจบ ไม่ใช้ runStep: ตัวลองใหม่วนทำรอบกู้ไม่จบ (เห็นจริง 20:32-20:34)
+    // เดินไม่ถึงใน 45 วิ คืน false ให้ไปหน้า Repair ต่อทันที
+    try {
+      await waitFor(signal, () => {
+        const state = campState();
+        return state && state.repair && state.repair.near && state;
+      }, 45000, 'ยังเดินไปถึงโรงตีเหล็กไม่ได้', 300);
+    } catch (error) {
+      if (signal.aborted || !(error instanceof GameWaitTimeout)) throw error;
+      return false;
+    }
     action = campBridge({ action: 'repair' });
   }
   if (!action || action.unsupported || !action.ok) {
@@ -1098,6 +1144,37 @@ async function repairViaCampBridge(signal, runStep) {
   return true;
 }
 
+// เดินไปหาป๋าหมูหริ่งจากหน้า Repair: รวมตรรกะสองจุดเดิม (repairAtCampFromShop + repairAtCamp) ไว้ที่เดียว
+// HTML จริง: ปุ่ม data-durwalk="1" พาเดินไปหาป๋าหมูหริ่ง มีเฉพาะตอนยังเดินไม่ถึง เดินถึงแล้วปุ่มหาย
+// พฤติกรรมเดิมทุกข้อ: ไม่มีปุ่มหรือไม่มีอะไรต้องซ่อม -> คืนปุ่มเดิมทันที · เห็นปุ่ม -> กดแล้วรอ 25 วินาที
+// ครบเวลาแล้วยังเห็นปุ่ม -> กดปุ่มเดิมอีกครั้งแล้วรอต่อ 25 วินาที · ถ้ายังไม่ถึงโยนข้อความเดิมจบ ห้ามวนไม่จบ
+// สำคัญ: ห้ามส่งการรอเดินผ่าน runStep ตรง ๆ เพราะตัวรันลองใหม่วนไม่มีจบ (ขึ้น รอกู้การทำงานต่อ)
+// รอบจริง 20:32-20:34: ข้อความ รอกู้การทำงานต่อ วน 3 รอบแล้วผู้ใช้ต้องกดหยุดเอง
+// แก้: รอเดินโดยตรง ไม่ส่งผ่านตัวรันลองใหม่วน ให้ timeout ของการรอเองจบ แล้วกดปุ่มซ้ำตามตรรกะด้านล่างนี้
+async function walkToSmithAndWait(signal, button) {
+  const walk = walkToSmith();
+  if (!walk || nothingToRepair(button)) return button;
+  say('กำลังเดินไปหาช่างตีเหล็ก (Papa Muri)');
+  press(signal, walk, 'กดเดินไปหาช่างตีเหล็กไม่ได้');
+  walkingToDestination = true;
+  try {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await waitFor(signal, () => !walkToSmith() && repairAll(), 25000,
+          'ยังเดินไปไม่ถึงช่างตีเหล็ก', 150);
+      } catch (error) {
+        if (signal.aborted || !(error instanceof GameWaitTimeout) || attempt >= 1) throw error;
+        const again = walkToSmith();
+        if (!again) throw error;
+        say('ยังเดินไม่ถึงป๋าหมูหริ่ง · กดปุ่มพาเดินอีกครั้ง');
+        press(signal, again, 'กดเดินไปหาช่างตีเหล็กไม่ได้');
+      }
+    }
+  } finally {
+    walkingToDestination = false;
+  }
+}
+
 // ซ่อมตอนอยู่ที่ร้านแล้ว (ใช้ในจิ๊กซอ): ไม่วาร์ป ไม่หยุด AUTO ซ้ำ · ใช้หัวใจซ่อมเดิม
 async function repairAtCampFromShop(signal, runStep) {
   checkAlive();
@@ -1126,15 +1203,7 @@ async function repairAtCampFromShop(signal, runStep) {
     }
     return waitFor(signal, repairAll, 2500, 'เกมยังไม่แสดงรายการซ่อม', 100);
   });
-  const walk = walkToSmith();
-  if (walk && !nothingToRepair(button)) {
-    say('กำลังเดินไปหาช่างตีเหล็ก (Papa Muri)');
-    press(signal, walk, 'กดเดินไปหาช่างตีเหล็กไม่ได้');
-    walkingToDestination = true;
-    button = await runStep(() => waitFor(signal, () => !walkToSmith() && repairAll(), 25000,
-      'ยังเดินไปไม่ถึงช่างตีเหล็ก', 150));
-    walkingToDestination = false;
-  }
+  button = await walkToSmithAndWait(signal, button);
   if (nothingToRepair(button)) say('ไม่มีอะไรต้องซ่อม · ข้ามไปขั้นต่อไป');
   if (!nothingToRepair(button)) {
     const numbers = button.innerText.match(/\d[\d,]*/g) || [];
@@ -1186,15 +1255,7 @@ async function repairAtCamp(signal, runStep) {
     }
     return waitFor(signal, repairAll, 2500, 'เกมยังไม่แสดงรายการซ่อม', 100);
   });
-  const walk = walkToSmith();
-  if (walk && !nothingToRepair(button)) {
-    say('กำลังเดินไปหาช่างตีเหล็ก (Papa Muri)');
-    press(signal, walk, 'กดเดินไปหาช่างตีเหล็กไม่ได้');
-    walkingToDestination = true;
-    button = await runStep(() => waitFor(signal, () => !walkToSmith() && repairAll(), 25000,
-      'ยังเดินไปไม่ถึงช่างตีเหล็ก', 150));
-    walkingToDestination = false;
-  }
+  button = await walkToSmithAndWait(signal, button);
 
   if (!nothingToRepair(button)) {
     const numbers = button.innerText.match(/\d[\d,]*/g) || [];

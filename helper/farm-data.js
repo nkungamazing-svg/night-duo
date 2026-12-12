@@ -71,6 +71,8 @@ const brewConfirmTimeoutMs = 65000;
 const farmRetryDelayMs = 10000;
 const farmRetryLimit = 3;
 const farmRecoveryDelayMs = 30000;
+// จำนวนรอบกู้ต่อ (รอ 30 วิ) หลังลองปกติครบ farmRetryLimit ครั้ง: ครบแล้วตัวรันโยนข้อผิดพลาดจบ ไม่วนไม่จบ
+const farmRecoveryLimit = 3;
 const farmRestartDelayMs = 30000;
 const farmRestartResetMs = 10 * 60 * 1000;
 
