@@ -150,6 +150,8 @@
   const logo = (typeof chrome !== 'undefined' && chrome.runtime && typeof chrome.runtime.getURL === 'function')
     ? chrome.runtime.getURL('nightcamp-logo.png')
     : 'nightcamp-logo.png';
+  const testIconUrl = name => (typeof chrome !== 'undefined' && chrome.runtime && typeof chrome.runtime.getURL === 'function')
+    ? chrome.runtime.getURL(name) : name;
   const root = panel.attachShadow({ mode: 'open' });
   root.innerHTML = `
     <style>
@@ -307,6 +309,7 @@
         text-align: left; display: flex; align-items: center; gap: 4px; border-radius: 6px;
         transition: background .15s ease, border-color .15s ease, transform .1s ease, box-shadow .15s ease; }
       .test-actions button:hover { background: #263a56; border-color: #5a7aa6; transform: translateY(-1px); box-shadow: 0 2px 6px rgba(0,0,0,0.2); }
+      .test-actions .test-btn-icon { flex: none; width: 18px; height: 18px; object-fit: contain; border-radius: 3px; background: #000; }
       .test-log { list-style: none; margin: 4px 0 6px; padding: 0; max-height: 100px; overflow-y: auto;
         border: 1px solid #2d3f5a; border-radius: 6px; background: #0a1420; padding: 4px 6px; font-size: 11px; }
       .test-log li { padding: 2px 0; border-bottom: 1px dashed #1f2f4a; color: #a9c6e5; }
@@ -362,7 +365,11 @@
       summary { cursor: grab; }
       summary::before { content: '⋮⋮'; position: absolute; top: 2px; left: 50%; transform: translateX(-50%);
         font-size: 8px; color: #6b7a90; letter-spacing: -1px; pointer-events: none; opacity: 0.6; }
-          @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; } }
+          @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+            /* ยกเว้นลูกเล่นเส้นกลับค่าย: ลูกศรวิ่ง เส้นประวิ่ง แสงวงกลมเลข ต้องเคลื่อนไหวในเกมแม้ระบบเปิดลดการเคลื่อนไหว */
+            .settings .camp-flow-arrow { animation-duration:3.2s !important; animation-iteration-count:infinite !important; }
+            .settings .camp-flow::after { animation-duration:1.1s !important; animation-iteration-count:infinite !important; }
+            .settings .camp-step::before { animation-duration:3.2s !important; animation-iteration-count:infinite !important; } }
       /* --- แดชบอร์ดควบคุมงาน MR.Camp — โทเคนตาม DESIGN.md (โหมด Operate)
          บล็อกนี้อยู่ท้ายสุดและชนะกฎ .settings ด้านบนทั้งหมด: แก้ .settings ให้แก้ที่นี่
          ห้ามเพิ่มกฎ .settings เปล่า ๆ หลังบล็อกนี้ (ยกเว้นกฎ :host(.dock-apart) ด้านล่าง) --- */
@@ -375,17 +382,32 @@
       .settings header { order:-2; flex:none; display:flex; align-items:center; gap:6px 8px;
         margin:0; padding:11px 12px 12px; border:0; border-bottom:1px solid var(--dash-line);
         border-radius:0; background:var(--dash-panel); box-shadow:none; }
-      .settings header .head-left { display:flex; align-items:baseline; gap:8px; min-width:0; margin-right:auto; }
-      .settings header .head-left > span { font-size:14px; font-weight:700; letter-spacing:.2px; color:var(--dash-ink); white-space:nowrap; }
-      .settings header .head-left > span::before { content:''; display:inline-block; width:6px; height:6px; margin-right:6px;
-        border-radius:50%; background:var(--dash-green); vertical-align:1px; }
+      .settings header .head-left { display:flex; align-items:center; gap:8px; min-width:0; margin-right:auto; }
+      .settings header .head-face { width:26px; height:26px; flex:none; border-radius:0; object-fit:cover; border:1px solid var(--dash-line); background:var(--dash-panel-2); }
+      .settings header .head-left .head-title { font-weight:700; color:var(--dash-gold); white-space:nowrap; }
+      .settings header .head-brand-icon { width:26px; height:26px; flex:none; border-radius:6px; object-fit:cover; border:1px solid var(--dash-line); background:var(--dash-panel-2); }
+      .settings header .head-brand-icon[hidden] { display:none; }
+      .settings header [data-head-meta] { font-size:12px; color:var(--dash-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:flex; align-items:center; gap:6px; margin-left:2px; }
+      .settings header [data-head-meta][hidden] { display:none; }
+      .settings header .head-coin[hidden], .settings header .head-weight[hidden] { display:none; }
+      .settings header [data-head-name] { font-weight:600; color:var(--dash-ink); }
+      .settings header [data-head-coins], .settings header [data-head-load] { transition:color .45s ease; }
+      .settings header [data-head-meta][data-coins-near] [data-head-coins] { color:#ffab5e; font-weight:700; }
+      .settings header [data-head-meta][data-coins-at] [data-head-coins] { color:var(--dash-gold); font-weight:700; }
+      .settings header [data-head-meta][data-load-near] [data-head-load] { color:#ffab5e; font-weight:700; }
+      .settings header [data-head-meta][data-load-at] [data-head-load] { color:var(--dash-red); font-weight:700; }
+      .settings header .head-coin, .settings header .head-weight { width:15px; height:15px; flex:none; object-fit:contain; vertical-align:-2px; border-radius:3px; background:#000; }
+      .settings [data-setting-coin] { width:15px; height:15px; flex:none; object-fit:contain; border-radius:3px; background:#000; }
       .settings header [data-helper-phrase] { display:none; }
       .settings > [data-status-text] { order:40; flex:none; min-width:0; margin:8px 12px 10px; padding:8px 10px 8px 26px;
         border:1px solid var(--dash-line); border-radius:8px; background:var(--dash-panel-2); color:var(--dash-ink); font-size:13px; font-weight:600; line-height:1.5;
-        white-space:normal; overflow-wrap:anywhere; position:relative; min-height:32px; box-shadow: inset 0 1px 3px rgba(0,0,0,.25); }
+        white-space:normal; overflow-wrap:anywhere; position:relative; min-height:32px; box-shadow: inset 0 1px 3px rgba(0,0,0,.25);
+        display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
       .settings > [data-status-text]::before { content:''; position:absolute; left:12px; top:14px; width:7px; height:7px;
         border-radius:50%; background:var(--dash-green); }
       .settings > [data-status-text][data-status-state="running"]::before { background:var(--dash-gold); }
+      /* รูปมอนในแถบสถานะ: 18px อยู่หน้าข้อความ ซ่อนจนโหลดสำเร็จ · ไม่มีรูปไม่กระทบข้อความ */
+      .settings > [data-status-text] [data-status-monster-img] { width:18px; height:18px; border-radius:4px; object-fit:contain; vertical-align:-4px; margin-right:5px; background:transparent; }
       /* สีข้อความตามสถานะจริง: ready พร้อม · running กำลังทำ · done เสร็จ · error พัง · warn เตือน · stopped/skipped หยุด/ข้าม */
       .settings > [data-status-text][data-status-state="running"] { color:var(--dash-gold); border-color:#54452a; }
       .settings > [data-status-text][data-status-state="done"] { color:var(--dash-green); border-color:#2a6b4d; }
@@ -474,9 +496,36 @@
       .settings .cb-row.grp-sell-equip { border-color:#33304f; background:var(--dash-panel-2); }
       .settings .cb-row.grp-potion:hover, .settings .cb-row.grp-shop:hover,
       .settings .cb-row.grp-sell-equip:hover { background:#1a212d; }
-      .settings .camp-flow { position:relative; display:grid; gap:8px; margin-top:6px; padding-left:24px; }
-      .settings .camp-flow::before { content:""; position:absolute; left:9px; top:8px; bottom:8px; width:2px;
-        background:var(--dash-line); border-radius:2px; }
+      .settings .camp-flow { position:relative; display:grid; gap:8px; margin-top:6px; padding-left:24px;
+        --camp-line-top:29px; --camp-line-h:0px; }
+      /* เส้นเส้นทางกลับค่าย: เส้นพื้นฐาน #54452a โชว์รางเต็มจาก "กลับค่าย" ลงจบที่ขอบบน "กลับไปฟาร์ม" (ไม่ลากผ่านกล่องเส้นทาง) */
+      .settings .camp-flow::before { content:""; position:absolute; left:9px; top:var(--camp-line-top, 29px); width:2px;
+        height:var(--camp-line-h, 0px); background:#54452a; border-radius:2px; }
+      /* ลูกเล่นเส้นวิ่ง: เส้นทองประวิ่งลงตามทิศงานจริง กลับค่าย → ขั้น 1–5 → กลับไปฟาร์ม (วิ่งเฉพาะตอนทำงานจริง/ทดสอบ/กำลังลาก) */
+      .settings .camp-flow::after { content:""; position:absolute; left:9px; top:var(--camp-line-top, 29px); width:2px;
+        height:var(--camp-line-h, 0px); border-radius:2px; pointer-events:none;
+        background-image:linear-gradient(to bottom, var(--dash-gold) 0 7px, transparent 7px 14px);
+        background-size:2px 14px; background-repeat:repeat; animation:campDashFlow 1.1s linear infinite; animation-play-state:paused; }
+      @keyframes campDashFlow { from { background-position:0 -14px; } to { background-position:0 0; } }
+      /* หัวลูกศรตัววิ่ง: สามเหลี่ยมทองเดินทางลงเส้นตามจังหวะ แล้ววนกลับขึ้นบน (ระยะจริงจาก JS ใน --camp-line-h) */
+      .settings .camp-flow-arrow { position:absolute; left:4px; top:0; z-index:1; width:0; height:0; display:none;
+        border-left:6px solid transparent; border-right:6px solid transparent;
+        border-top:9px solid var(--dash-gold); pointer-events:none;
+        transform:translateY(var(--camp-line-top, 29px));
+        animation:campArrowRun 3.2s ease-in-out infinite; }
+      /* keyframes ใช้ transform ต่อเนื่อง: ต้นทางคือ --camp-line-top และปลายทางบวก --camp-line-h ลบ 9px (ความสูงหัวลูกศร) ที่ JS วัดจากกล่องจริง ไม่ใช้ตัวแปรก้าว */
+      @keyframes campArrowRun {
+        0% { transform:translateY(var(--camp-line-top, 29px)); opacity:1; }
+        82% { transform:translateY(calc(var(--camp-line-top, 29px) + var(--camp-line-h, 0px) - 9px)); opacity:1; }
+        92% { transform:translateY(calc(var(--camp-line-top, 29px) + var(--camp-line-h, 0px) - 9px)); opacity:0; }
+        93% { transform:translateY(var(--camp-line-top, 29px)); opacity:0; }
+        100% { transform:translateY(var(--camp-line-top, 29px)); opacity:1; } }
+      /* หัวลูกศรประจำที่ชี้ลงเข้ากล่องจุดจบ "กลับไปฟาร์ม" (เส้นผ่าน กลับค่าย → 1–5 → จุดจบ) */
+      .settings .camp-endpoint:not(.camp-endpoint--start) { position:relative; }
+      .settings .camp-endpoint:not(.camp-endpoint--start)::before { content:""; position:absolute; left:-20px; top:-9px;
+        width:0; height:0; border-left:6px solid transparent; border-right:6px solid transparent;
+        border-top:9px solid var(--dash-gold); }
+      /* ลูกเล่นเส้นกลับค่ายวิ่งแม้ระบบลดการเคลื่อนไหว (ยกเว้นที่กฎบรรทัด ~365 ด้านบน) — ไม่ซ่อนลูกศร/ไม่หยุดเส้นประ/แสงวงกลม */
       .settings .camp-endpoint { padding:8px 10px; border:1px solid #54452a; border-radius:var(--dash-radius);
         background:#181d26; color:var(--dash-gold); font-size:13px; font-weight:700; }
       .settings .camp-endpoint-head { display:flex; align-items:center; gap:8px; }
@@ -496,10 +545,25 @@
       .settings .camp-step { position:relative; padding:8px 10px; border:1px solid var(--dash-line-soft); border-radius:var(--dash-radius);
         background:var(--dash-panel-2); }
       .settings .camp-step::before { content:attr(data-camp-num); position:absolute; left:-24px; top:8px;
-        width:20px; height:20px; border-radius:50%; border:1px solid var(--dash-line); z-index:1;
+        width:20px; height:20px; border-radius:50%; border:1px solid var(--dash-line); z-index:3;
         background:var(--dash-panel); color:var(--dash-faint); font-size:11px; font-weight:700;
-        display:flex; align-items:center; justify-content:center; }
+        display:flex; align-items:center; justify-content:center;
+        animation:campNumGlow 3.2s ease-in-out var(--camp-glow-delay, 0s) infinite paused; }
+      /* สว่างเฉพาะ 0% = จังหวะหัวลูกศรแตะศูนย์กลางวงพอดี (delay ติดลบใน JS เลื่อนเฟรมนี้ไปเวลาแตะจริง) นอกนั้นมืด */
+      @keyframes campNumGlow {
+        0% { border-color:var(--dash-gold); background:#2a2113; color:var(--dash-gold); box-shadow:0 0 7px 1px #ffd18466; text-shadow:0 0 5px #ffd18488; }
+        8% { border-color:var(--dash-line); background:var(--dash-panel); color:var(--dash-faint); box-shadow:none; text-shadow:none; }
+        92% { border-color:var(--dash-line); background:var(--dash-panel); color:var(--dash-faint); box-shadow:none; text-shadow:none; }
+        100% { border-color:var(--dash-gold); background:#2a2113; color:var(--dash-gold); box-shadow:0 0 7px 1px #ffd18466; text-shadow:0 0 5px #ffd18488; } }
+      /* ลูกเล่นเส้นวิ่งเฉพาะตอนทำงานจริง/ทดสอบ (summary.is-running ตามสถานะเส้นทาง) หรือกำลังลากขั้นอยู่เท่านั้น — ว่างอยู่/หยุดแล้ว = หยุดนิ่ง */
+      details:has(> summary.is-running) .settings .camp-flow::after,
+      details:has(.camp-step.dragging) .settings .camp-flow::after { animation-play-state:running; }
+      details:has(> summary.is-running) .settings .camp-flow-arrow,
+      details:has(.camp-step.dragging) .settings .camp-flow-arrow { display:block; }
+      details:has(> summary.is-running) .settings .camp-step::before,
+      details:has(.camp-step.dragging) .settings .camp-step::before { animation-play-state:running; }
       .settings .camp-step.is-open { border-color:#54452a; }
+      .settings .camp-step.is-open::before { animation:none; }
       .settings .camp-step.is-open::before { border-color:#54452a; color:var(--dash-gold); }
       .settings .camp-step:not(.camp-step--locked) { cursor:grab; }
       .settings .camp-step:not(.camp-step--locked):active { cursor:grabbing; }
@@ -524,7 +588,7 @@
       .settings .camp-path-chip.is-done { border-color:#2a6b4d; background:#0f241a; color:var(--dash-green); }
       .settings .camp-path-chip.is-running { border-color:var(--dash-gold); background:#ffd184; color:#1a1206; font-weight:700; }
       .settings .camp-path-chip.is-skipped { border-color:var(--dash-line); background:transparent; color:var(--dash-faint); text-decoration:line-through; }
-      .settings .camp-path-arrow { color:var(--dash-faint); font-size:11px; }
+      .settings .camp-path-arrow { color:var(--dash-gold); font-size:12px; font-weight:700; }
       .settings .camp-step-body { display:none; margin-top:6px; }
       .settings .camp-step.is-open .camp-step-body { display:block; }
       .settings .camp-step-body .camp-step-detail { display:grid; gap:4px; margin-top:4px; }
@@ -538,6 +602,21 @@
       .settings .cb-row.is-important:hover { border-color:#6b5a34; background:#1a202a; }
       .settings .map-picker-btn, .settings .save-spot-btn { background:var(--dash-panel-2); border:1px solid var(--dash-line); color:var(--dash-ink); }
       .settings .map-picker-btn:hover, .settings .save-spot-btn:hover { background:#1b2230; border-color:#2f3a4e; }
+
+      /* --- จัดกลุ่มตัวเลือก + ซ่อนค่าที่ใช้น้อยไว้หลังปุ่มกาง (ไม่เปลี่ยน data-* เดิม) --- */
+      .settings .opt-group { display:grid; gap:6px; margin:8px 0 0; padding:10px; border:1px solid var(--dash-line-soft);
+        border-radius:var(--dash-radius); background:var(--dash-panel); }
+      .settings .opt-group > .section-title { margin-top:0; }
+      .settings .cb-grid, .settings .check-grid { margin-top:0; }
+      .settings .more-toggle { display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%;
+        min-height:34px; margin:2px 0 0; padding:7px 10px; border:1px dashed var(--dash-line); border-radius:var(--dash-radius);
+        background:transparent; color:var(--dash-muted); font-size:12.5px; font-weight:600; cursor:pointer; }
+      .settings .more-toggle:hover { color:var(--dash-ink); border-color:var(--dash-gold); background:var(--dash-panel-2); }
+      .settings .more-toggle .more-caret { flex:none; display:inline-flex; align-items:center; justify-content:center;
+        width:22px; height:22px; box-sizing:border-box; border-radius:50%; border:1px solid var(--dash-line);
+        color:var(--dash-gold); font-weight:700; line-height:1; }
+      .settings .more-body { display:none; }
+      .settings .opt-group.is-open .more-body { display:grid; gap:6px; }
       /* --- แยกจอแบบในรูป: ไม่มีปุ่มไอคอนลอย แผงชิดบน-ล่างเต็มจอ เกมหดไปข้างที่ไม่มีแผง ---
          summary (ไอคอนลอย) ถูกซ่อนในโหมดนี้ และแผง settings สูงเต็ม 100vh ชิดขอบ 0px ทั้งบนและล่าง
          โหมดครึ่งจอ: แผงทับเกมเฉย ๆ ไม่แตะ panelLeft/panelTop ที่บันทึกไว้ --- */
@@ -584,7 +663,7 @@
       </summary>
       <button type="button" class="dock-tab" data-dock-tab title="พับ MR.Camp" aria-label="พับ MR.Camp"></button>
       <div class="settings">
-      <header><div class="head-left"><span>MR.Camp</span> <small data-helper-phrase>${pickHelperPhrase()}</small></div><div class="head-actions"><button type="button" class="min-btn" data-panel-side title="ย้ายแผงไปด้านขวา" aria-label="ย้ายแผงไปด้านขวา">⇥</button><button type="button" class="min-btn" data-minimize title="ย่อแผง" aria-label="ย่อแผง">−</button></div></header>
+      <header><div class="head-left"><img data-head-face class="head-face" alt="" width="26" height="26" hidden><img data-head-brand-icon class="head-brand-icon" src="${logo}" alt="" width="26" height="26" draggable="false" onerror="this.remove()"><span class="head-title" data-head-title>MR.Camp</span><small data-head-meta hidden><span data-head-name></span><span data-head-level></span><span data-head-job></span><img data-head-coin class="head-coin" src="${testIconUrl('head-coin.webp')}" width="15" height="15" alt="" hidden onload="this.hidden=false" onerror="this.remove()"><span data-head-coins></span><img data-head-weight class="head-weight" src="${testIconUrl('head-weight.png')}" width="15" height="15" alt="" hidden onload="this.hidden=false" onerror="this.remove()"><span data-head-load></span></small><small data-helper-phrase>${pickHelperPhrase()}</small></div><div class="head-actions"><button type="button" class="min-btn" data-panel-side title="ย้ายแผงไปด้านขวา" aria-label="ย้ายแผงไปด้านขวา">⇥</button><button type="button" class="min-btn" data-minimize title="ย่อแผง" aria-label="ย่อแผง">−</button></div></header>
       <div class="tabs" role="tablist" aria-label="เมนู MR.Camp">
         <button type="button" class="is-active" data-helper-tab="main" role="tab" aria-selected="true">หลัก</button>
         <button type="button" data-helper-tab="settings" role="tab" aria-selected="false">ตั้งค่า</button>
@@ -592,6 +671,8 @@
         <button type="button" data-helper-tab="history" role="tab" aria-selected="false">ประวัติ</button>
       </div>
       <div class="tab-panel" data-helper-panel="main">
+<div class="opt-group">
+      <span class="section-title">เริ่มฟาร์ม</span>
       <div class="mode-head">
       <span class="section-title">โหมดการทำงาน</span>
         <select aria-label="โหมดการทำงาน" data-mode>
@@ -605,8 +686,9 @@
         <button type="button" data-toggle-farm-spot class="save-spot-btn">ปักหมุด</button>
       </div>
       <div class="cb-grid">
-        <label class="cb-row" title="ใช้เหรียญตามราคาที่เกมแสดง ถ้าวาร์ปไม่ได้จะเดิน"><input type="checkbox" data-farm-warp> วาร์ปไปแมพฟาร์มเมื่อทำได้</label>
+        <label class="cb-row" title="ใช้เหรียญตามราคาที่เกมแสดง ถ้าวาร์ปไม่ได้จะเดิน"><input type="checkbox" data-farm-warp> วาร์ปเมื่อทำได้</label>
         <label class="cb-row is-important" title="ถ้าบอทหยุดเองจากข้อผิดพลาด จะเริ่มฟาร์มใหม่อัตโนมัติ สูงสุด 3 ครั้ง"><input type="checkbox" data-auto-restart> เริ่มใหม่เมื่อหยุด</label>
+      </div>
       </div>
       <select aria-label="แผนที่ฟาร์ม" hidden></select>
       <small data-farm-spot-label hidden></small>
@@ -631,19 +713,25 @@
          </div>
       </div>
 
+      <div class="opt-group" data-opt-group-more>
+        <button type="button" class="more-toggle" data-more-toggle aria-expanded="false"><span>เพิ่มเติม · หนีบอส</span><span class="more-caret" aria-hidden="true">+</span></button>
+        <div class="more-body">
       <div class="boss-escape-group">
         <label class="cb-row boss-escape-toggle" title="เจอบอสเกิดตอนฟาร์ม: หยุด AUTO แล้ววาร์ปไปแมพสำรองที่เลือกไว้ในแชนแนลเดิม ฟาร์มต่อที่นั่น บอสหมดเวลาแล้วกลับจุดเดิม ไม่จอดค่าย"><input type="checkbox" data-boss-escape> <span>หนีบอสไปแมพสำรอง</span></label>
         <label class="boss-escape-map" data-boss-escape-map-row hidden title="แมพสำรองตอนหนีบอส ต้องวาร์ปได้และไม่เป็นดัน เลือกจากแมพที่เหมาะกับเลเวล EXP ขึ้น เหมาะสมกับเวลา ใช้แมพเดียวกันทุกจอ (เก็บในไฟล์กลางของโปรแกรม)"><span>แมพสำรองหนีบอส</span> <select data-boss-escape-map aria-describedby="nightcamp-boss-suitability" aria-label="แมพสำรองหนีบอส"></select></label>
         <small class="boss-escape-suitability" id="nightcamp-boss-suitability" data-boss-suitability hidden></small>
+      </div>
+        </div>
       </div>
       <p class="main-tip" data-main-tip><strong>💡 ทิป:</strong> โปรแกรมสุ่มเกณฑ์ทุกอย่างนิดหน่อยในแต่ละรอบ (เช่น ขาย 85% อาจเริ่มที่ 80–90%) เพื่อให้จังหวะไม่ซ้ำเดิม ค่าที่ตั้งไว้ไม่เปลี่ยนครับ</p>
       </div>
       <div class="main-start">
         <button type="button" data-start>▶ เริ่มฟาร์ม</button>
       </div>
-      <p role="status" data-status-text data-status-state="ready">พร้อม</p>
+      <p role="status" data-status-text data-status-state="ready"><img data-status-monster-img alt="" width="18" height="18" hidden><span data-status-text-value>พร้อม</span></p>
       <div class="tab-panel" data-helper-panel="settings" hidden>
       <section data-farm-settings>
+      <div class="opt-group">
         <span class="section-title">ยา & การพัก</span>
           <div class="potion-row">
             <label>ยาแดง <select data-hp-potion>${ratioOptions(1)}</select></label>
@@ -653,6 +741,8 @@
             <label class="cb-row"><input type="checkbox" data-auto-rest> นั่งพักเมื่อยาหมด</label>
 
           </div>
+          <button type="button" class="more-toggle" data-more-toggle aria-expanded="false"><span>ยาเพิ่มเติม · ระหว่างทางและเติมยา</span><span class="more-caret" aria-hidden="true">+</span></button>
+          <div class="more-body">
           <div class="cb-grid">
             <label class="cb-row cb-with-select grp-potion"><input type="checkbox" data-travel-heal> <span>ยาแดงระหว่างทาง</span> <select data-travel-heal-at>${travelHealAtOptions}</select></label>
             <label class="cb-row cb-with-select grp-potion"><input type="checkbox" data-low-warp> <span>วาร์ปเลือดน้อย</span> <select data-low-warp-at>${lowWarpAtOptions}</select></label>
@@ -664,10 +754,12 @@
             <button type="button" data-go-shop title="วาร์ปกลับค่ายกลางป่า 20 เหรียญ แล้วเดินไปร้านลุงโกโก้">ไปร้าน</button>
             <button type="button" data-restock-edit hidden>ตั้งค่าเติมยา</button>
           </div>
-
+          </div>
+      </div>
+      <div class="opt-group">
         <span class="section-title">ขาย & ซ่อม</span>
           <p class="tab-hint">ลากทั้งแถบของขั้นเพื่อสลับลำดับ · กดปุ่ม + / − ด้านขวาเพื่อเปิดค่าข้างใน (ทีละขั้น) · ขั้นขายวัสดุล็อกไว้ ย้ายไม่ได้</p>
-          <div class="camp-flow" data-camp-flow>
+          <div class="camp-flow" data-camp-flow><span class="camp-flow-arrow" data-camp-flow-arrow aria-hidden="true"></span>
             <div class="camp-endpoint camp-endpoint--start" aria-label="จุดเริ่ม">
               <div class="camp-endpoint-head"><span>กลับค่าย</span><button type="button" data-camp-start-caret aria-expanded="false" title="ดูเหตุที่ทำให้กลับค่าย" aria-label="ดูเหตุที่ทำให้กลับค่าย">+</button><button type="button" data-camp-reset title="เรียงขั้นกลับค่ายเป็นลำดับแรก ขายวัสดุ → ขายอุปกรณ์ → ฝากอุปกรณ์ → ฝากวัสดุ → ซ่อม">ค่าเริ่มต้น</button></div>
               <div class="camp-start-body"><ul class="camp-start-list">
@@ -688,7 +780,7 @@
               <div class="camp-step-body">
                 <span class="camp-step-note">ล็อกไว้เป็นขั้นแรก ย้ายลำดับไม่ได้ · ต้องเปิดร้านลุงโกโก้และอ่านยอดเงินก่อน จึงจะขายหรือฝากวัสดุแทนขายได้</span>
                 <label class="camp-step-main" title="ขายวัสดุเมื่อกระเป๋าถึงเกณฑ์ที่ตั้งไว้"><input type="checkbox" data-sell> <span>ขายวัสดุเมื่อกระเป๋าถึง</span> <select data-sell-at>${sellAtOptions}</select></label>
-                <label class="cb-row cb-with-select grp-shop" title="เงินสดในตัวถึงเกณฑ์นี้แล้วจะฝากวัสดุแทนขาย เพราะตายแล้วเสียเงินสด 1% ของเงินทั้งหมด · 0 หรือว่าง = ปิด ขายตามเดิม"><span>ฝากแทนขายเมื่อเงินสดถึง</span> <input type="number" data-sell-coin-limit min="0" step="1000" inputmode="numeric" placeholder="0 = ปิด"> <span>เหรียญ</span></label>
+                <label class="cb-row cb-with-select grp-shop" title="เงินสดในตัวถึงเกณฑ์นี้แล้วจะฝากวัสดุแทนขาย เพราะตายแล้วเสียเงินสด 1% ของเงินทั้งหมด · 0 หรือว่าง = ปิด ขายตามเดิม"><span>ฝากแทนขายเมื่อเงินสดถึง</span> <input type="number" data-sell-coin-limit min="0" step="1000" inputmode="numeric" placeholder="0 = ปิด"> <img class="head-coin" data-setting-coin src="${testIconUrl('head-coin.webp')}" width="15" height="15" alt="เหรียญ" title="เหรียญ" hidden onload="this.hidden=false" onerror="this.remove()"></label>
               </div>
             </div>
             <div class="camp-steps" data-camp-steps>
@@ -729,8 +821,11 @@
               <span class="camp-path-chips" data-camp-path-chips></span>
             </div>
           </div>
+      </div>
       </section>
       <section data-mine-settings hidden>
+      <div class="opt-group">
+        <span class="section-title">ขุดแร่</span>
         <div class="cb-grid">
           <label>แร่ที่ต้องการขุด <select data-ore></select></label>
           <label>จุดขุด <select data-mine-map></select></label>
@@ -753,9 +848,13 @@
         </label>
         <button type="button" data-record hidden>จำรูปสายแร่</button>
         <small data-known-spots>ยังไม่มีจุดแร่ที่จำไว้</small>
+      </div>
       </section>
       <section data-quest-settings hidden>
+      <div class="opt-group">
+        <span class="section-title">เควส</span>
         <p>ใช้ Quest AUTO ของเกม เมื่อเควสให้แจกแต้มจะรีเซ็ต แล้วลง STR ก่อน AGI</p>
+      </div>
       </section>
       </div>
 
@@ -763,13 +862,13 @@
         <span class="section-title">ทดสอบการทำงาน</span>
         <p class="tab-hint">ทดสอบการทำงานจริง 1 ครั้ง · ใช้เหรียญ/เวลาในเกมตามปกติ</p>
         <div class="test-actions">
-          <button type="button" data-test-sell title="ทดสอบทำตามที่ติ๊กไว้ที่ร้านทันที 1 ครั้ง: ขายวัสดุเมื่อติ๊กขายวัสดุ, ฝากวัสดุเมื่อน้ำหนักถึงเกณฑ์, ขาย/ฝากอุปกรณ์ตามที่ติ๊ก">กลับร้านตามที่ติ๊ก</button>
-          <button type="button" data-test-sell-equip title="ทดสอบขายอุปกรณ์ตามเกรดที่ติ๊กไว้ทันที 1 ครั้ง (ยืนใกล้ร้านลุงโกโก้)">ขายอุปกรณ์</button>
-          <button type="button" data-test-deposit-equip title="ทดสอบฝากอุปกรณ์ที่ไม่ได้สวมเข้าคลังทันที 1 ครั้ง (“ฝากทั้งหมด” ฝากเฉพาะของในกระเป๋า เกมไม่แตะชิ้นที่สวมอยู่)">ฝากอุปกรณ์</button>
-          <button type="button" data-test-repair title="ทดสอบซ่อมอาวุธทันที 1 ครั้ง">ซ่อมอาวุธ</button>
+          <button type="button" data-test-sell title="ทดสอบทำตามที่ติ๊กไว้ที่ร้านทันที 1 ครั้ง: ขายวัสดุเมื่อติ๊กขายวัสดุ, ฝากวัสดุเมื่อน้ำหนักถึงเกณฑ์, ขาย/ฝากอุปกรณ์ตามที่ติ๊ก"><img class="test-btn-icon" src="${testIconUrl('status-shop.png')}" width="18" height="18" alt="" hidden onload="this.hidden=false" onerror="this.remove()">กลับร้านตามที่ติ๊ก</button>
+          <button type="button" data-test-sell-equip title="ทดสอบขายอุปกรณ์ตามเกรดที่ติ๊กไว้ทันที 1 ครั้ง (ยืนใกล้ร้านลุงโกโก้)"><img class="test-btn-icon" src="${testIconUrl('status-shop.png')}" width="18" height="18" alt="" hidden onload="this.hidden=false" onerror="this.remove()">ขายอุปกรณ์</button>
+          <button type="button" data-test-deposit-equip title="ทดสอบฝากอุปกรณ์ที่ไม่ได้สวมเข้าคลังทันที 1 ครั้ง (“ฝากทั้งหมด” ฝากเฉพาะของในกระเป๋า เกมไม่แตะชิ้นที่สวมอยู่)"><img class="test-btn-icon" src="${testIconUrl('status-shop.png')}" width="18" height="18" alt="" hidden onload="this.hidden=false" onerror="this.remove()">ฝากอุปกรณ์</button>
+          <button type="button" data-test-repair title="ทดสอบซ่อมอาวุธทันที 1 ครั้ง"><img class="test-btn-icon" src="${testIconUrl('status-repair.png')}" width="18" height="18" alt="" hidden onload="this.hidden=false" onerror="this.remove()">ซ่อมอาวุธ</button>
           <button type="button" data-test-warp title="ทดสอบวาร์ปไปค่ายกลางป่า 1 ครั้ง">Warp</button>
           <button type="button" data-test-restock title="ทดสอบเติมยาที่ค่าย 1 ครั้ง">Restock</button>
-          <button type="button" data-test-mine title="ทดสอบขุดแร่ 1 รอบ">ขุดแร่</button>
+          <button type="button" data-test-mine title="ทดสอบขุดแร่ 1 รอบ"><img class="test-btn-icon" src="${testIconUrl('status-ore.webp')}" width="18" height="18" alt="" hidden onload="this.hidden=false" onerror="this.remove()">ขุดแร่</button>
           <button type="button" data-test-quest title="ทดสอบ Auto Quest เนื้อเรื่อง">Auto Quest</button>
           <button type="button" data-test-snapshot title="ถ่ายจอของจอนี้ตอนนี้ เก็บไว้ศึกษาในโฟลเดอร์ logs ของโปรแกรม พร้อมจด log">ถ่ายจอ</button>
           <button type="button" data-test-discord title="ส่ง DM ทดสอบด้วยค่าที่บันทึกไว้">Discord</button>
@@ -860,7 +959,6 @@
     if (disclosure.open && helperPhrase) helperPhrase.textContent = pickHelperPhrase();
   });
   const summary = root.querySelector('summary');
-  const title = root.querySelector('header span');
   const minimizeButton = root.querySelector('[data-minimize]');
   const MINIMIZED_KEY = 'nightcamp-helper-minimized-v1';
   let minimized = false;
@@ -996,6 +1094,37 @@
     const all = campAllStepEls();
     all.forEach((el, index) => { el.dataset.campNum = String(index + 1); });
     refreshCampPath();
+    refreshCampLine();
+  };
+  // วัดระยะเส้นจริงจากกลางกล่องเริ่ม "กลับค่าย" ถึงขอบบนกล่องจบ "กลับไปฟาร์ม" ตั้ง --camp-line-h ให้เส้นและลูกศรวิ่งตรงเป๊ะทุกความสูง
+  const refreshCampLine = () => {
+    const flow = root.querySelector('[data-camp-flow]');
+    if (!flow) return;
+    const startEl = flow.querySelector('.camp-endpoint--start');
+    const endEl = flow.querySelector('.camp-endpoint:not(.camp-endpoint--start)');
+    if (!startEl || !endEl) return;
+    if (!startEl.offsetParent && !flow.offsetParent) return;
+    const flowRect = flow.getBoundingClientRect();
+    if (!flowRect.height) return;
+    const startMid = startEl.getBoundingClientRect().top + startEl.offsetHeight / 2 - flowRect.top;
+    const endTop = endEl.getBoundingClientRect().top - flowRect.top;
+    const lineH = Math.max(0, Math.round(endTop - startMid));
+    flow.style.setProperty('--camp-line-top', Math.round(startMid) + 'px');
+    flow.style.setProperty('--camp-line-h', lineH + 'px');
+    for (const step of flow.querySelectorAll('[data-camp-step], [data-camp-fixed]')) {
+      const stepRel = step.getBoundingClientRect().top + 18 - flowRect.top;
+      // ตั้งจังหวะแสงวงกลมให้สว่างเฉพาะตอนหัวลูกศรแตะศูนย์กลางวงนี้พอดี: ลูกศรใช้ ease-in-out (cubic-bezier .42,0,.58,1) 82% ของรอบ ระยะสัดส่วนจึงต้องแปลงกลับเป็นเวลา (หา t ที่ bezier-y = สัดส่วนระยะ) แล้ว delay ติดลบเลื่อนเฟรมสว่าง (0%) ไปเวลานั้น
+      const frac = lineH > 0 ? Math.max(0, Math.min(1, (stepRel - startMid) / lineH)) : 0;
+      let bt = frac;
+      for (let iter = 0; iter < 5; iter++) {
+        const u = 1 - bt;
+        const bx = 3 * u * u * bt * 0.42 + 3 * u * bt * bt * 0.58 + bt * bt * bt;
+        const dbx = 3 * u * u * 0.42 + 6 * u * bt * (0.58 - 0.42) + 3 * bt * bt * (1 - 0.58);
+        bt -= (bx - frac) / (dbx || 0.001);
+      }
+      // delay ต้องเป็น (เวลาแตะ - 3.2s) ไม่ใช่ -เวลาแตะ: เฟรมสว่าง 0% จึงเกิดตรงเวลาที่หัวลูกศรแตะศูนย์กลางวงนี้ แล้ววนซ้ำตรงทุก 3.2s
+      step.style.setProperty('--camp-glow-delay', (Math.max(0, Math.min(1, bt)) * 0.82 * 3.2 - 3.2).toFixed(3) + 's');
+    }
   };
   const refreshCampPath = () => {
     if (!campPathChips) return;
@@ -1046,8 +1175,10 @@
       for (const other of campAllStepEls()) setCampStepOpen(other, false);
       if (willOpen) setCampStepOpen(el, true);
       refreshCampPath();
+      refreshCampLine();
     });
   }
+  setInterval(refreshCampLine, 400);
   const applyCampOrder = () => {
     if (!campStepsBox) return;
     const byId = new Map(campStepEls.map(el => [el.dataset.campStep, el]));
@@ -1207,6 +1338,16 @@
   const bossEscapeEnabled = preferences.bossEscape === true;
   const bossEscapeMapName = typeof preferences.bossEscapeMap === 'string' ? preferences.bossEscapeMap : '';
   bossEscapeToggle.checked = bossEscapeEnabled;
+  // เปิดกลุ่มหนีบอสที่ซ่อนไว้ (ใช้ตอนเริ่มโปรแกรมและตอนติ๊กเปิดหนีบอส)
+  const openBossGroup = () => {
+    const bossGroup = root.querySelector('[data-opt-group-more]');
+    if (!bossGroup) return;
+    bossGroup.classList.add('is-open');
+    bossGroup.querySelector('[data-more-toggle]')?.setAttribute('aria-expanded', 'true');
+    const caret = bossGroup.querySelector('.more-caret');
+    if (caret) caret.textContent = '−';
+  };
+  if (bossEscapeEnabled) openBossGroup();
   syncBossEscapeMapRow();
   fillBossEscapeMaps(bossEscapeMapName);
   lowWarpAtSelect.disabled = !lowWarpEnabled;
@@ -1439,6 +1580,8 @@
   autoRestartToggle.addEventListener('change', saveSettings);
   bossEscapeToggle.addEventListener('change', () => {
     syncBossEscapeMapRow();
+    // เปิดกลุ่ม "เพิ่มเติม" ให้เห็นแถวเลือกแมพสำรองทันที (กลุ่มนี้ซ่อนหนีบอสไว้)
+    if (bossEscapeToggle.checked) openBossGroup();
     saveSettings();
   });
   bossEscapeMapSelect.addEventListener('change', () => {
@@ -1668,6 +1811,18 @@
   };
   for (const button of tabButtons) {
     button.addEventListener('click', () => showHelperTab(button.dataset.helperTab));
+  }
+  // ปุ่ม "เพิ่มเติม" เปิด/ปิดกลุ่มตัวเลือกที่ไม่ใช้บ่อย (data-more-toggle) — ไม่แตะค่าหรือ listener เดิม
+  for (const toggle of root.querySelectorAll('[data-more-toggle]')) {
+    toggle.addEventListener('click', () => {
+      const group = toggle.closest('.opt-group');
+      if (!group) return;
+      const open = group.classList.toggle('is-open');
+      toggle.setAttribute('aria-expanded', String(open));
+      const caret = toggle.querySelector('.more-caret');
+      if (caret) caret.textContent = open ? '−' : '+';
+      positionPanel();
+    });
   }
 
   /* --- ยุบเข้าขอบจอเมื่อพับแผงและไม่ได้ใช้งาน --- */

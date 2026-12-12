@@ -207,6 +207,83 @@ const farmDailyCoins = () => {
   const el = readNumber(visible('#sq [data-f="coins"]')?.textContent.trim());
   return el !== null && el !== undefined ? el : shopCoins();
 };
+// แถบบนสุด MR.Camp: รูปจากหน้าต่างโปรไฟล์ [data-sq="profile"] [data-f="face"] img (data: URL ในเกม)
+// แคชไว้เมื่อเห็นโปรไฟล์ ถ้ายังไม่เห็นแถบจะไม่มีรูป — ไม่เปิดโปรไฟล์เอง · อ่านผิดพลาดต้องไม่ล้มโปรแกรม
+let cachedFarmFaceSrc = '';
+const farmHeadFace = faceEl => {
+  const img = faceEl?.querySelector?.('img');
+  return typeof img?.src === 'string' && img.src.startsWith('data:image/') ? img.src : '';
+};
+const syncFarmHeadMeta = () => {
+  const metaEl = root.querySelector('[data-head-meta]');
+  if (!metaEl) return;
+  const faceEl = root.querySelector('[data-head-face]');
+  let name = '';
+  let job = '';
+  let level = farmCharacterLevel();
+  try {
+    const profile = visible('[data-sq="profile"]');
+    if (profile) {
+      const seenFace = farmHeadFace(profile.querySelector('[data-f="face"]'));
+      if (seenFace) cachedFarmFaceSrc = seenFace;
+      name = (profile.querySelector('[data-f="name"]')?.textContent || '').trim();
+      job = (profile.querySelector('[data-f="job"]')?.textContent || profile.querySelector('[data-f="cls"]')?.textContent || profile.querySelector('[data-f="class"]')?.textContent || '').trim();
+      if (!job) {
+        const jobNode = profile.querySelector('[data-f="jobLv"], [data-f="joblv"], [data-f="jlv"]');
+        const jobLv = Number((jobNode?.textContent || '').match(/\d+/)?.[0]) || null;
+        if (jobLv !== null) job = 'Job ' + jobLv;
+      }
+      if (level === null) level = Number((profile.querySelector('[data-f="lv"]')?.textContent || '').match(/\d+/)?.[0]) || null;
+    }
+  } catch {}
+  if (!name) {
+    try { name = (visible('#sq [data-f="who"]')?.textContent || '').replace(/EXP.*$/i, '').trim(); } catch {}
+  }
+  const coins = farmDailyCoins();
+  const load = weight();
+  // เขียนลง span แยกตัวเท่านั้น ห้ามตั้ง textContent บน metaEl: จะลบ <img> ไอคอนเงิน/น้ำหนักทิ้ง
+  const hasLevel = level !== null && level !== undefined;
+  const hasCoins = coins !== null && coins !== undefined;
+  const hasLoad = load !== null && load !== undefined;
+  const nameEl = metaEl.querySelector('[data-head-name]');
+  if (nameEl) { nameEl.textContent = name; nameEl.hidden = !name; }
+  const levelEl = metaEl.querySelector('[data-head-level]');
+  if (levelEl) { levelEl.textContent = hasLevel ? 'Lv.' + level : ''; levelEl.hidden = !hasLevel; }
+  const jobEl = metaEl.querySelector('[data-head-job]');
+  if (jobEl) { jobEl.textContent = job; jobEl.hidden = !job; }
+  const coinsEl = metaEl.querySelector('[data-head-coins]');
+  if (coinsEl) { coinsEl.textContent = hasCoins ? Math.round(coins).toLocaleString('en-US') : ''; coinsEl.hidden = !hasCoins; }
+  const loadEl = metaEl.querySelector('[data-head-load]');
+  if (loadEl) { loadEl.textContent = hasLoad ? Math.round(load * 100) + '%' : ''; loadEl.hidden = !hasLoad; }
+  // สีใกล้เกณฑ์: เงินเทียบช่องเงินสดถึงเกณฑ์ (sellCoinLimit > 0) · น้ำหนักเทียบเกณฑ์ขายวัสดุ (sellAt ผ่าน activeSellAt)
+  // ช่วงใกล้ = ตั้งแต่ 80% ของเกณฑ์ขึ้นไป แต่ยังไม่ถึงเกณฑ์ · ถึง/เกินเกณฑ์ใช้สีเข้มตามกฎ CSS
+  delete metaEl.dataset.coinsNear; delete metaEl.dataset.coinsAt; delete metaEl.dataset.loadNear; delete metaEl.dataset.loadAt;
+  if (hasCoins && sellCoinLimit > 0 && coins >= sellCoinLimit) metaEl.dataset.coinsAt = '';
+  else if (hasCoins && sellCoinLimit > 0 && coins >= sellCoinLimit * 0.8) metaEl.dataset.coinsNear = '';
+  let headSellAt = null;
+  try { headSellAt = activeSellAt(); } catch {}
+  if (hasLoad && Number.isFinite(headSellAt) && headSellAt > 0) {
+    if (load >= headSellAt) metaEl.dataset.loadAt = '';
+    else if (load >= headSellAt * 0.8) metaEl.dataset.loadNear = '';
+  }
+  // ไอคอนซ่อนเมื่อไม่มีค่านั้น; มีค่ากลับมาและรูปโหลดสำเร็จแล้ว (complete) ค่อยโชว์อีกครั้ง — onload เป็นผู้ปลดซ่อนตอนโหลดครั้งแรก
+  const coinImg = metaEl.querySelector('[data-head-coin]');
+  if (coinImg && !hasCoins) coinImg.hidden = true;
+  else if (coinImg && coinImg.complete && coinImg.naturalWidth > 0) coinImg.hidden = false;
+  const weightImg = metaEl.querySelector('[data-head-weight]');
+  if (weightImg && !hasLoad) weightImg.hidden = true;
+  else if (weightImg && weightImg.complete && weightImg.naturalWidth > 0) weightImg.hidden = false;
+  const hasHeadData = Boolean(name || hasLevel || job || hasCoins || hasLoad);
+  metaEl.hidden = !hasHeadData;
+  const titleEl = root.querySelector('[data-head-title]');
+  if (titleEl) titleEl.hidden = hasHeadData;
+  const brandIconEl = root.querySelector('[data-head-brand-icon]');
+  if (brandIconEl) brandIconEl.hidden = hasHeadData;
+  if (faceEl) {
+    if (cachedFarmFaceSrc && faceEl.getAttribute('src') !== cachedFarmFaceSrc) faceEl.setAttribute('src', cachedFarmFaceSrc);
+    faceEl.hidden = !cachedFarmFaceSrc || !hasHeadData;
+  }
+};
 const farmDailyExpPercent = () => {
   const match = farmDailyHudText().match(/\bEXP\s*([\d.,]+)\s*%/i);
   if (match) return Number(match[1].replace(',', '.'));
@@ -248,10 +325,14 @@ setInterval(() => { try { tickFarmDaily(''); } catch {} }, 5000);
 // ข้อความ "กำลังฟาร์มที่ ..." ต้องโชว์ตัวที่กำลังตีตัวล่าสุดทุกวินาที
 // เขียนเฉพาะในป้ายสถานะ ไม่ผ่าน say() จะได้ไม่ดันล็อก/ประวัติและไม่นับเป็นความคืบหน้า watchdog
 setInterval(() => {
+  try { syncFarmHeadMeta(); } catch {}
   if (!/^กำลังฟาร์มที่\s/.test(status.textContent || '')) return;
-  const base = status.textContent.replace(/ · ตี\s*[·:].*$/, '');
-  const target = farmTargetText();
-  status.textContent = target ? base + ' · ' + target : base;
+  const base = (status.querySelector('[data-status-text-value]')?.textContent ?? status.textContent ?? '').replace(/ · ตี\s*[·:].*$/, '');
+  const target = farmTarget();
+  const valueEl = status.querySelector('[data-status-text-value]');
+  if (valueEl) valueEl.textContent = target.text ? base + ' · ' + target.text : base;
+  else status.textContent = target.text ? base + ' · ' + target.text : base;
+  syncFarmTargetImage(farmStatusImageSrc(status.textContent, target));
 }, 1000);
 
 // Watchdog เต็ม: จับอาการนิ่งเงียบที่ไม่มีข้อความผิดพลาด (โปรแกรมเดิมกู้เฉพาะขั้นที่พังให้เห็น)
@@ -507,22 +588,59 @@ function requestSnapshot(reason, detail) {
 }
 
 // ชื่อตัวที่เกมกำลังตีอยู่ เห็นสดจาก HUD: [data-f="afs"] ขึ้นแบบ "ตี · แมงมุมใยเรือง" และเปลี่ยนเรื่อย ๆ
-const farmTargetText = () => {
+// farmTarget คืน {text, type}: text คือข้อความเดิมทุกตัวอักษร (ตัด 24 ตัวเฉพาะป้ายสถานะ) · type คือรหัสไฟล์รูปมอนจากเกม (อาจว่าง = ไม่มีรูป)
+const farmTarget = () => {
   const text = (visible('#sq [data-f="afs"]')?.innerText || '').replace(/\s+/g, ' ').trim();
-  return /^ตี\s*[·:]\s*.+/.test(text) ? text : '';
+  if (!/^ตี\s*[·:]\s*.+/.test(text)) return { text: '', type: '' };
+  let type = '';
+  try { const t = farmSpotGame('target'); if (t && /^[a-z0-9_]+$/.test(String(t.type || ''))) type = t.type; } catch {}
+  // ตัดเฉพาะป้ายสถานะ: ชื่อมอนยาวเกิน 24 ตัวอักษรตัดท้ายด้วย … (ล็อก/ประวัติใช้ข้อความเต็ม ไม่แตะ say)
+  return { text: text.length > 24 ? text.slice(0, 24).trimEnd() + '…' : text, type };
+};
+// รูปในแถบสถานะ: วาง <img> ไว้หน้าข้อความเสมอแต่ซ่อนจนโหลดสำเร็จ (hidden) — รูปไม่มี/โหลดพลาด ข้อความเดิมยังอ่านรู้เรื่องเหมือนเดิม
+// src ที่ใช้ได้: monsters/<id>.webp (มอนที่กำลังตี) · status-shop.png (ร้านโกโก้/ขาย/ฝาก/ซื้อ) · status-repair.png (ซ่อม)
+// เปลี่ยนรูปเฉพาะตอน src เปลี่ยน กันโหลดซ้ำทุกวินาทีจาก interval ต่อท้ายชื่อมอน
+let farmTargetTypeShown = null;
+const syncFarmTargetImage = src => {
+  const img = status.querySelector('[data-status-monster-img]');
+  if (!img) return;
+  const next = src || '';
+  if (next === farmTargetTypeShown) return;
+  farmTargetTypeShown = next;
+  img.hidden = true;
+  if (!next) { img.removeAttribute('src'); return; }
+  const base = (typeof chrome !== 'undefined' && chrome.runtime && typeof chrome.runtime.getURL === 'function')
+    ? chrome.runtime.getURL(next) : next;
+  img.onload = () => { img.hidden = false; };
+  img.onerror = () => { img.hidden = true; };
+  img.src = base;
+};
+// รูปประจำข้อความสถานะ (ข้อความเดิมไม่เปลี่ยน): เดินไปร้าน/กำลังขาย/กำลังฝาก/กำลังซื้อยา → รูปพ่อค้า · ซ่อม → รูปเครื่องมือ · กำลังตี → รูปมอน
+// ตรวจร้าน/ซ่อมก่อนข้อความตี เพราะข้อความเดินไปร้านอาจมีชื่อเป้าเก่าต่อท้ายอยู่
+// เงื่อนไขแคบเฉพาะข้อความงานจริง (ขึ้นต้นด้วยกำลัง/เดินไปร้าน/หน้าต่างขาย/กำลังวาร์ป…เพื่อ…) ไม่จับข้อความเตือน เช่น “ไม่มีวัสดุขาย”
+const farmStatusImageSrc = (text, target) => {
+  const t = String(text || '');
+  if (/ซ่อม/.test(t)) return 'status-repair.png';
+  if (/^(กำลัง(เดินไปร้าน|วาร์ปกลับค่าย.*เพื่อ|ขาย|ฝาก|ซื้อ)|หน้าต่างขาย|ปิดหน้าจอขาย|เพื่อขาย|ก่อนซื้อยา|ซื้อยาแล้ว|ขายอุปกรณ์แล้ว|ทดสอบกลับร้าน|ทดสอบ(ขาย|ฝาก|ปิดร้าน))/.test(t) || /เดินไปร้านลุงโกโก้|ขายอุปกรณ์แล้ว|ฝาก.*เข้าคลัง/.test(t)) return 'status-shop.png';
+  return / · ตี\s*[·:]/.test(t) && target && target.type ? 'monsters/' + target.type + '.webp' : '';
 };
 // ต่อท้ายเฉพาะข้อความ "กำลังฟาร์มที่ ..." · ข้อความอื่นไม่แตะ
-const withFarmTarget = message => {
+// รับ target ที่เรียกมาจาก say() ครั้งเดียว (text/type จาก farmTarget ชุดเดียวกัน ไม่เรียก farmTarget เอง)
+const withFarmTarget = (message, target) => {
   const text = String(message || '');
   if (!/^กำลังฟาร์มที่\s/.test(text) || / · ตี\s*[·:]/.test(text)) return text;
-  const target = farmTargetText();
-  return target ? text + ' · ' + target : text;
+  return target && target.text ? text + ' · ' + target.text : text;
 };
 
 function say(message) {
   // สีสถานะจับจากข้อความตั้งต้น ไม่รวมชื่อตัวที่ต่อท้ายไป
   const text = String(message || '');
-  status.textContent = withFarmTarget(text);
+  const valueEl = status.querySelector('[data-status-text-value]');
+  const target = farmTarget();
+  const nextText = withFarmTarget(text, target);
+  if (valueEl) valueEl.textContent = nextText;
+  else status.textContent = nextText;
+  syncFarmTargetImage(farmStatusImageSrc(nextText, target));
   message = status.textContent;
   status.dataset.statusState =
     /ข้ามไปขั้นต่อไป|ข้ามไปขั้นถัดไป/.test(text) ? 'skipped' :
@@ -538,7 +656,6 @@ function say(message) {
   testLogEntries.push({ at: Date.now(), message: String(message || '') });
   if (testLogEntries.length > 50) testLogEntries.shift();
   renderTestLog();
-  title.textContent = run ? 'MR.Camp · ทำงานอยู่' : 'MR.Camp';
   if (autoOn()) trackingFarm = true;
   farmSayCount++;
   tickFarmDaily(message);

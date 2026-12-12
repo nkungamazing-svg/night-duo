@@ -2,6 +2,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { readFarmSource } = require('./farm-source.js');
 
 const source = readFarmSource();
@@ -14,7 +16,12 @@ test('dashboard: tabs under the header, scrolling content, status pinned last', 
   assert.doesNotMatch(source, /grid-area:status/);
   // the status row wraps instead of cutting long text
   assert.match(source, /white-space:normal; overflow-wrap:anywhere/);
+  // แถบสถานะไม่ตัดด้วย ellipsis บรรทัดเดียว: จำกัด 2 บรรทัดด้วย line-clamp และจุดสีไม่โดนบีบ
   assert.doesNotMatch(source, /\[data-status-text\] \{[^}]*text-overflow:ellipsis/);
+  assert.match(source, /display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;/);
+  // ชื่อมอนยาวเกินตัดท้ายด้วย … (เฉพาะป้ายสถานะ ไม่แตะ say/ล็อก)
+  assert.doesNotMatch(source, /next\.length > 80/);
+  assert.match(source, /text\.length > 24 \? text\.slice\(0, 24\)\.trimEnd\(\) \+ '…'/);
   assert.match(source, /\.settings \.tabs \{ position:static; order:-1;/);
   assert.match(source, /\.settings > \[data-status-text\] \{ order:40;/);
   assert.match(source, /\.settings \.tab-panel \{ flex:1 1 auto;[^}]*overflow-y:auto;/);
@@ -53,10 +60,35 @@ test('dashboard: status is a readable box, header buttons read as buttons', () =
   assert.match(source, /function runHelper\(controller, action, farmDestination\)/);
   // ข้อความกำลังฟาร์มต่อท้ายด้วยตัวที่เกมตีอยู่จาก [data-f="afs"] (เปลี่ยนเรื่อย ๆ)
   assert.match(source, /visible\('#sq \[data-f="afs"\]'\)\?\.innerText/);
-  assert.match(source, /farmTargetText/);
+  // farmTargetText() เดิมไม่มีผู้เรียกแล้ว (say/interval ใช้ farmTarget() ตรง ๆ) — ห้ามกลับมา
   assert.match(source, /withFarmTarget/);
+  // รูปมอนสเตอร์ในแถบสถานะ: <img> ซ่อนอยู่หน้าข้อความ โหลดสำเร็จจึงโชว์ · รูปไม่มีข้อความยังอยู่ครบ (textContent ไม่แตะรูป)
+  assert.match(source, /<img data-status-monster-img[^>]*hidden>\s*<span data-status-text-value>พร้อม<\/span>/);
+  assert.match(source, /syncFarmTargetImage/);
+  assert.match(source, /img\.hidden = true;/);
+  assert.match(source, /img\.onload = \(\) => \{ img\.hidden = false; \};/);
+  assert.match(source, /img\.onerror = \(\) => \{ img\.hidden = true; \};/);
+  assert.match(source, /chrome\.runtime\.getURL\(next\)/);
+  assert.ok(fs.existsSync(path.join(__dirname, '..', 'helper', 'status-shop.png')), 'status-shop.png must exist for the shop status image');
+  assert.ok(fs.existsSync(path.join(__dirname, '..', 'helper', 'status-repair.png')), 'status-repair.png must exist for the repair status image');
+  assert.ok(fs.existsSync(path.join(__dirname, '..', 'helper', 'status-ore.webp')), 'status-ore.webp must exist for the mine test button icon');
+  assert.match(source, /<span data-status-text-value>พร้อม<\/span>/);
+  assert.match(source, /valueEl\.textContent = nextText;/);
+  // say() เรียก farmTarget() ครั้งเดียวต่อครั้งที่อัปเดต แล้วส่ง target ให้ withFarmTarget ใช้กับ syncFarmTargetImage
+  assert.match(source, /const target = farmTarget\(\);\s*const nextText = withFarmTarget\(text, target\);/);
+  assert.match(source, /syncFarmTargetImage\(farmStatusImageSrc\(nextText, target\)\);/);
+  // รูปประจำข้อความ: ซ่อมมาก่อน ร้าน/ขาย/ฝาก/ซื้อต่อมา กำลังตีใช้รูปมอน
+  assert.match(source, /if \(\/ซ่อม\/\.test\(t\)\) return 'status-repair\.png';/);
+  assert.match(source, /เดินไปร้านลุงโกโก้/);
+  assert.doesNotMatch(source, /\/ร้าน\|ขาย\|ฝาก\|ซื้อยา\|ซื้\//);
+  assert.doesNotMatch(source, /ซ่อม\|กดซ่อม/);
+  assert.match(source, /return \/ · ตี\\s\*\[·:\]\/\.test\(t\) && target && target\.type \? 'monsters\/' \+ target\.type \+ '\.webp' : '';/);
+  const withAt = source.indexOf('const withFarmTarget');
+  const sayAt = source.indexOf('function say(message)');
+  assert.ok(withAt >= 0 && sayAt > withAt, 'withFarmTarget must stay before say()');
+  assert.doesNotMatch(source.slice(withAt, sayAt), /farmTarget\(\)/);
   assert.match(source, /\/\^กำลังฟาร์มที่\\s\//);
-  assert.match(source, /const base = status\.textContent\.replace/);
+  assert.match(source, /const base = \(status\.querySelector\('\[data-status-text-value\]'\)\?\.textContent \?\? status\.textContent/);
   assert.match(source, /if \(!\/\^กำลังฟาร์มที่\\s\/\.test\(status\.textContent/);
   assert.match(source, /setInterval\(\(\) => \{/);
   // ข้าม (skipped) และไม่สำเร็จ (error) ต้องมาก่อนสำเร็จ เพราะข้อความมีคำว่า สำเร็จ อยู่ข้างใน
@@ -75,6 +107,70 @@ test('dashboard: status is a readable box, header buttons read as buttons', () =
   assert.match(source, /\.min-btn \{[^}]*background:#1b2230; border:1px solid #39445c/);
   assert.doesNotMatch(source, /hdr-start/);
   assert.doesNotMatch(source, /data-header-start/);
+  // แถบบนสุด: รูปตัวละคร + ข้อมูลจากเกม (อ่านสด ไม่ hardcode ค่า) — ไม่มีรูป/ค่า หัวแถบยังอยู่
+  assert.match(source, /<img data-head-face class="head-face"[^>]*hidden>/);
+  assert.match(source, /\.settings header \.head-face \{ width:26px; height:26px; flex:none; border-radius:0;/);
+  assert.match(source, /<img data-head-brand-icon class="head-brand-icon" src="\$\{logo\}"[^>]*onerror="this\.remove\(\)"><span class="head-title" data-head-title>MR\.Camp<\/span><small data-head-meta hidden>/);
+  assert.match(source, /\.settings header \.head-brand-icon \{ width:26px; height:26px;/);
+  assert.match(source, /\.settings header \.head-brand-icon\[hidden\] \{ display:none; \}/);
+  assert.match(source, /const brandIconEl = root\.querySelector\('\[data-head-brand-icon\]'\)/);
+  assert.match(source, /if \(brandIconEl\) brandIconEl\.hidden = hasHeadData;/);
+  assert.match(source, /<small data-head-meta hidden>/);
+  assert.match(source, /visible\('\[data-sq="profile"\]'\)/);
+  assert.match(source, /querySelector\('\[data-f="face"\]'\)/);
+  assert.match(source, /img\.src\.startsWith\('data:image\/'\)/);
+  assert.match(source, /let cachedFarmFaceSrc = '';/);
+  assert.match(source, /profile\.querySelector\('\[data-f="name"\]'\)/);
+  assert.match(source, /profile\.querySelector\('\[data-f="lv"\]'\)/);
+  assert.match(source, /const level = farmCharacterLevel\(\);/);
+  assert.match(source, /const coins = farmDailyCoins\(\);/);
+  assert.match(source, /const load = weight\(\);/);
+  assert.match(source, /const hasHeadData = Boolean\(name \|\| hasLevel \|\| job \|\| hasCoins \|\| hasLoad\);/);
+  assert.match(source, /titleEl\.hidden = hasHeadData;/);
+  // ไอคอนเงิน/น้ำหนักแทนข้อความยาว: span แยกค่า + img 15px (โหลดพลาดลบตัวเอง ข้อความ/ค่าอื่นยังอยู่)
+  assert.match(source, /<span data-head-name><\/span><span data-head-level><\/span><span data-head-job><\/span>/);
+  assert.match(source, /<img data-head-coin class="head-coin" src="\$\{testIconUrl\('head-coin\.webp'\)\}"[^>]*onload="this\.hidden=false" onerror="this\.remove\(\)">/);
+  assert.match(source, /<span data-head-coins><\/span><img data-head-weight class="head-weight" src="\$\{testIconUrl\('head-weight\.png'\)\}"[^>]*onload="this\.hidden=false" onerror="this\.remove\(\)"><span data-head-load><\/span>/);
+  assert.match(source, /\.settings header \.head-coin, \.settings header \.head-weight \{ width:15px; height:15px;/);
+  assert.match(source, /\.settings header \[data-head-meta\] \{[^}]*display:flex; align-items:center; gap:6px; margin-left:2px;/);
+  assert.match(source, /\.settings header \[data-head-meta\]\[hidden\] \{ display:none; \}/);
+  assert.match(source, /\.settings header \.head-coin\[hidden\], \.settings header \.head-weight\[hidden\] \{ display:none; \}/);
+  assert.doesNotMatch(source, /metaEl\.style\.display = hasHeadData/);
+  assert.doesNotMatch(source, /coinImgEarly|weightImgEarly/, 'icon hiding during no-data must be the single coin/weight block above, not a second early block');
+  assert.match(source, /\.settings header \[data-head-name\] \{ font-weight:600; color:var\(--dash-ink\); \}/);
+  assert.match(source, /metaEl\.querySelector\('\[data-head-name\]'\)/);
+  assert.match(source, /metaEl\.querySelector\('\[data-head-level\]'\)/);
+  assert.match(source, /metaEl\.querySelector\('\[data-head-job\]'\)/);
+  assert.match(source, /profile\.querySelector\('\[data-f="job"\]'\)/);
+  assert.match(source, /metaEl\.querySelector\('\[data-head-coins\]'\)/);
+  assert.match(source, /metaEl\.querySelector\('\[data-head-load\]'\)/);
+  assert.match(source, /delete metaEl\.dataset\.coinsNear; delete metaEl\.dataset\.coinsAt; delete metaEl\.dataset\.loadNear; delete metaEl\.dataset\.loadAt;/);
+  assert.match(source, /coins >= sellCoinLimit\) metaEl\.dataset\.coinsAt/);
+  assert.match(source, /coins >= sellCoinLimit \* 0\.8\) metaEl\.dataset\.coinsNear/);
+  assert.match(source, /headSellAt = activeSellAt\(\)/);
+  assert.match(source, /load >= headSellAt\) metaEl\.dataset\.loadAt/);
+  assert.match(source, /load >= headSellAt \* 0\.8\) metaEl\.dataset\.loadNear/);
+  assert.match(source, /\.settings header \[data-head-meta\]\[data-coins-near\] \[data-head-coins\]/);
+  assert.match(source, /\.settings header \[data-head-meta\]\[data-coins-at\] \[data-head-coins\]/);
+  assert.match(source, /\.settings header \[data-head-meta\]\[data-load-near\] \[data-head-load\]/);
+  assert.match(source, /\.settings header \[data-head-meta\]\[data-load-at\] \[data-head-load\]/);
+  assert.match(source, /metaEl\.querySelector\('\[data-head-coin\]'\)/);
+  assert.match(source, /metaEl\.querySelector\('\[data-head-weight\]'\)/);
+  assert.match(source, /const hasHeadData = Boolean\(name \|\| hasLevel \|\| job \|\| hasCoins \|\| hasLoad\);\s*metaEl\.hidden = !hasHeadData;/);
+  assert.doesNotMatch(source, /metaEl\.textContent = parts\.join/);
+  assert.doesNotMatch(source, /parts\.push\('💰/);
+  assert.doesNotMatch(source, /parts\.push\('น้ำหนัก/);
+  assert.doesNotMatch(source, /title\.textContent = (?:run \? 'MR\.Camp|')/, 'say()/run cleanup must not overwrite the head meta (icons + Job)');
+  assert.ok(fs.existsSync(path.join(__dirname, '..', 'helper', 'head-coin.webp')));
+  assert.ok(fs.existsSync(path.join(__dirname, '..', 'helper', 'head-weight.png')));
+  // ช่องเงินสดถึงเกณฑ์ในหน้าตั้งค่าใช้ไอคอนเงินแทนคำว่าเหรียญ (alt/title ยังอ่านว่าเหรียญ)
+  assert.match(source, /data-sell-coin-limit[^>]*>\s*<img class="head-coin" data-setting-coin src="\$\{testIconUrl\('head-coin\.webp'\)\}"[^>]*alt="เหรียญ"/);
+  assert.match(source, /\.settings \[data-setting-coin\] \{ width:15px; height:15px;/);
+  assert.doesNotMatch(source, /data-sell-coin-limit[^>]*>\s*<span>เหรียญ<\/span>/);
+  assert.match(source, /faceEl\.hidden = !cachedFarmFaceSrc \|\| !hasHeadData;/);
+  assert.match(source, /function farmCharacterLevel\(\) \{\s*const text = visible\('#sq \[data-f="lvs"\]'\)/);
+  assert.doesNotMatch(source, /const title = root\.querySelector\('\[data-head-meta\]'\)/, 'unused title pointer to head meta must stay removed');
+  assert.match(source, /try \{ syncFarmHeadMeta\(\); \} catch \{\}/);
 });
 
 test('dashboard: top tabs keep the four labels, no emoji tabs', () => {
@@ -103,7 +199,17 @@ test('dashboard: start button is pinned above the status bar, warp toggle above 
   assert.match(source, /startButton\.textContent = 'เริ่ม';\s*startButton\.classList\.remove\('is-stop'\);/);
   // ติ๊กวาร์ปอยู่ก่อนหนีบอสในหน้าหลัก (มีผลตอนเริ่มงาน ต้องเห็นก่อนกดเริ่ม)
   const warpAt = source.indexOf('<input type="checkbox" data-farm-warp>');
+  assert.match(source, /<input type="checkbox" data-farm-warp> วาร์ปเมื่อทำได้<\/label>/);
+  assert.doesNotMatch(source, /วาร์ปไปแมพฟาร์มเมื่อทำได้/);
   assert.ok(warpAt > mainAt && warpAt < bossAt, 'farm warp toggle must sit above boss escape on main');
+});
+
+test('dashboard: test buttons carry their task icons', () => {
+  assert.match(source, /data-test-sell[^>]*><img class="test-btn-icon" src="\$\{testIconUrl\('status-shop\.png'\)\}"/);
+  assert.match(source, /data-test-sell-equip[^>]*><img class="test-btn-icon" src="\$\{testIconUrl\('status-shop\.png'\)\}"/);
+  assert.match(source, /data-test-deposit-equip[^>]*><img class="test-btn-icon" src="\$\{testIconUrl\('status-shop\.png'\)\}"/);
+  assert.match(source, /data-test-repair[^>]*><img class="test-btn-icon" src="\$\{testIconUrl\('status-repair\.png'\)\}"/);
+  assert.match(source, /data-test-mine[^>]*><img class="test-btn-icon" src="\$\{testIconUrl\('status-ore\.webp'\)\}"/);
 });
 
 test('dashboard: plain sections, test grid, no card nesting', () => {
