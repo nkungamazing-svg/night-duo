@@ -19,6 +19,9 @@
     .status::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; background: currentColor; }
     .status.sleep { color: #c4a9ff; }
     .status.loading { color: #ffcb73; }
+    .status.alert { color: #fff7e8; background: #4a2b07; border: 1px solid #ffbe5c; border-radius: 6px; padding: 3px 7px; font-size: 11px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; max-width: 360px; }
+    .status.alert::before { content: "⚠ เตือน: "; width: auto; height: auto; border-radius: 0; background: none; margin-right: 2px; }
+    .bar.alerting { border-color: #ffbe5c; background: linear-gradient(180deg, #3a2a12, #241708); box-shadow: 0 0 0 2px #ffbe5c99, 0 3px 10px #0008; }
     .ram { flex: 0 0 auto; padding: 4px 7px; border: 1px solid #28344a; border-radius: 7px; background: #080c14; font-size: 10px; white-space: nowrap; }
     .actions { display: flex; gap: 4px; flex: 0 0 auto; }
     button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 26px; min-width: 28px; padding: 0 6px; border: 1px solid #2b354b; border-radius: 7px; background: #1b2231; color: #e8edf8; font: inherit; font-size: 11px; cursor: pointer; }
@@ -54,7 +57,9 @@
     .rename { width: 96px; height: 20px; padding: 0 4px; border: 1px solid #ffbe5c; border-radius: 5px; background: #0a0e16; color: #eef2fb; font: inherit; font-size: 11px; outline: none; user-select: text; }
     @media (max-width: 520px) {
       .bar { gap: 4px; padding-right: 3px; padding-left: 3px; }
-      .session, .status { display: none; }
+      .session { display: none; }
+      .status:not(.alert) { display: none; }
+      .status.alert { max-width: 180px; }
       .title { max-width: 62px; }
       .ram { padding: 3px 4px; font-size: 9px; }
       .actions { gap: 2px; }
@@ -262,8 +267,37 @@
     document.querySelectorAll('[data-action]:not([data-action="close"])').forEach((button) => {
       button.addEventListener('click', () => api.action(index, button.dataset.action));
     });
+    let alertText = '';
+    let alertTimer = null;
+    let lastState = null;
+    const paintStatus = () => {
+      const statusEl = document.getElementById('status');
+      bar.classList.toggle('alerting', !!alertText);
+      if (alertText) {
+        statusEl.textContent = alertText;
+        statusEl.className = 'status alert';
+        statusEl.setAttribute('role', 'alert');
+        statusEl.title = `เตือน: ${alertText}`;
+        return;
+      }
+      statusEl.removeAttribute('role');
+      statusEl.title = '';
+      if (!lastState) return;
+      statusEl.textContent = lastState.sleeping ? 'หลับอยู่' : lastState.error ? 'มีปัญหา' : lastState.unresponsive ? 'ตอบสนองช้า' : lastState.loading ? 'กำลังโหลด' : 'ออนไลน์';
+      statusEl.className = `status${lastState.sleeping ? ' sleep' : lastState.loading ? ' loading' : ''}`;
+    };
+    if (api.onAlert) api.onAlert((payload) => {
+      if (!payload) return;
+      const text = [payload.title, payload.body].filter(Boolean).join(' · ').replace(/\s+/g, ' ').trim();
+      if (!text) return;
+      alertText = text;
+      paintStatus();
+      clearTimeout(alertTimer);
+      alertTimer = setTimeout(() => { alertText = ''; paintStatus(); }, 10000);
+    });
     api.onState((state) => {
       if (!state || state.index !== index) return;
+      lastState = state;
       // ระหว่างแก้ชื่ออยู่: ห้ามเขียนทับช่องที่กำลังพิมพ์
       if (!renaming) document.getElementById('title').textContent = state.name || `จอ #${index + 1}`;
 
@@ -271,8 +305,7 @@
       const badge = document.getElementById('badge');
       badge.className = `badge ${state.sleeping ? 'sleep' : state.error ? 'error' : state.loading ? 'loading' : 'online'}`;
       const status = document.getElementById('status');
-      status.textContent = state.sleeping ? 'หลับอยู่' : state.error ? 'มีปัญหา' : state.unresponsive ? 'ตอบสนองช้า' : state.loading ? 'กำลังโหลด' : 'ออนไลน์';
-      status.className = `status${state.sleeping ? ' sleep' : state.loading ? ' loading' : ''}`;
+      paintStatus();
       const ram = document.getElementById('ram');
       const ramOwn = Number(state.ramOwn || 0);
       const ramShared = Number(state.ramShared || 0);

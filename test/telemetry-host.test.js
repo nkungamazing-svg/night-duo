@@ -63,6 +63,33 @@ test('autoStart enables capture and resetSlot re-enables it', async () => {
   assert.equal(host.slotCapture(0), true);
 });
 
+test('boss-only mode warns while full capture stays off', async () => {
+  const alerts = [];
+  const sender = { id: 987700, isDestroyed: () => false, send: (_channel, msg) => alerts.push(msg) };
+  const { sent, slot } = makeSlot(2);
+  host.init({ getSlots: () => [slot], openPopout: () => {}, openLab: () => {}, exportBuild: () => {} });
+  await host.handleCommand(sender, { cmd: 'init', preferTabId: 2 });
+  host.setBossOnly(2, true, ['sb_boss']);
+  await wait(50);
+  assert.equal(host.slotCapture(2), false);
+  assert.deepEqual(sent.at(-1), ['telemetry:bossOnly', true]);
+  assert.equal(host.tabsSnapshot().find((t) => t.tabId === 2)?.bossOnly, true);
+  const now = Date.now();
+  const race = { ok: true, on: true, gapMinutes: [60, 120], roundMinutes: 30, weights: [0.6, 0.25, 0.15], bosses: [{ key: 'sb_boss', name: 'บอสทดสอบ', finalKey: 'sb_boss_final', finalName: 'บอสทดสอบร่างสุดท้าย', next: now + 60000, end: now + 60000, live: false, mapName: 'แมพทดสอบ' }] };
+  host.handleBossOnlyBatch(2, [{ kind: 'bossRace', t: now, data: race }]);
+  await wait(20);
+  assert.equal(alerts.filter((m) => m.type === 'bossOnlyAlert').length, 0);
+  const liveRace = { ...race, bosses: [{ ...race.bosses[0], live: true }] };
+  host.handleBossOnlyBatch(2, [{ kind: 'bossRace', t: now + 1000, data: liveRace }]);
+  const hits = alerts.filter((m) => m.type === 'bossOnlyAlert');
+  assert.equal(hits.length, 1);
+  assert.match(hits[0].title, /บอสเกิด/);
+  host.handleBossOnlyBatch(2, [{ kind: 'bossRace', t: now + 2000, data: liveRace }]);
+  assert.equal(alerts.filter((m) => m.type === 'bossOnlyAlert').length, 1);
+  host.setBossOnly(2, false, []);
+  host.detachPanel(sender);
+});
+
 test('manual capture off is not re-enabled by resetSlot', async () => {
   const { slot } = makeSlot();
   host.init({ getSlots: () => [slot] });
@@ -206,4 +233,233 @@ test('slotSnapshot carries EXP percentages but not DPS or economy data', async (
   }
   host.resetSlot(2);
   host.setNightMode(false);
+});
+
+test('boss-only cold start: setBossOnly ตั้งชุดติดตามและโหลด engine ก่อนสร้าง entry ไม่ throw', async () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'telemetry', 'host.js'), 'utf8');
+  const fn = src.slice(src.indexOf('function setBossOnly('), src.indexOf('function syncBossOnly('));
+  const slotsAt = fn.indexOf('bossOnlySlots.set(index, wanted)');
+  const ensureAt = fn.indexOf('ensureEntry(index)');
+  assert.ok(slotsAt > -1 && ensureAt > slotsAt, 'ต้องตั้ง bossOnlySlots ก่อน ensureEntry');
+  assert.match(fn, /loadEngine\(\)\.then\(\(\) => \{/);
+});
+
+test('boss-only: เพิ่งเกิดใน 2 นาทีตอนเข้าโหมด เตือนทันที ไม่เงียบเพราะเห็นครั้งแรก', async () => {
+  const alerts2 = [];
+  const sender2 = { id: 987701, isDestroyed: () => false, send: (_c, m) => alerts2.push(m) };
+  const { slot: slot2 } = makeSlot(3);
+  host.init({ getSlots: () => [slot2], openPopout: () => {}, openLab: () => {}, exportBuild: () => {} });
+  await host.handleCommand(sender2, { cmd: 'init', preferTabId: 3 });
+  await host.handleCommand(sender2, { cmd: 'setCapture', enabled: false, tabId: 3 });
+  host.setBossOnly(3, true, ['sb_boss']);
+  await wait(50);
+  const now2 = Date.now();
+  const race2 = { ok: true, on: true, gapMinutes: [60, 120], roundMinutes: 30, weights: [0.6, 0.25, 0.15], bosses: [{ key: 'sb_boss', name: 'บอสทดสอบ', finalKey: 'sb_boss_final', finalName: 'บอสทดสอบร่างสุดท้าย', next: now2 - 30000, end: now2 + 60000, live: true, mapName: 'แมพทดสอบ' }] };
+  host.handleBossOnlyBatch(3, [{ kind: 'bossRace', t: now2, data: race2 }]);
+  assert.equal(alerts2.filter((m) => m.type === 'bossOnlyAlert').length, 1);
+  host.setBossOnly(3, false, []);
+  host.detachPanel(sender2);
+});
+
+test('hook: เข้าโหมดบอสอย่างเดียวล้างลายเซ็นตารางบอส ให้ fetch แรกส่งเข้า host เสมอ', () => {
+  const hook = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'telemetry', 'main-hook.js'), 'utf8');
+  const fn = hook.slice(hook.indexOf('function setBossOnlyEnabled'), hook.indexOf('// Control messages'));
+  assert.match(fn, /lastBossRaceSig = '';/);
+  assert.ok(fn.indexOf("lastBossRaceSig = ''") < fn.indexOf('startBossRaceFetch()'));
+});
+
+test('bossonly trace: เส้นทางปิดเทเลเมทรีเขียน bossonly: ลง log callback ทุกขั้น', async () => {
+  const traceLines = [];
+  const sender3 = { id: 987702, isDestroyed: () => false, send: () => {} };
+  const { slot: slot3 } = makeSlot(4);
+  host.init({ getSlots: () => [slot3], log: (_file, message) => traceLines.push(message) });
+  await host.handleCommand(sender3, { cmd: 'init', preferTabId: 4 });
+  await host.handleCommand(sender3, { cmd: 'setCapture', enabled: false, tabId: 4 });
+  host.setBossOnly(4, true, ['sb_boss']);
+  await wait(80);
+  const now3 = Date.now();
+  host.handleBossOnlyBatch(4, [
+    { kind: 'bossTrace', t: now3, text: 'hook bossRace send bosses=1' },
+    { kind: 'bossRace', t: now3, data: { ok: true, on: true, gapMinutes: [60, 120], roundMinutes: 30, weights: [0.6, 0.25, 0.15], bosses: [{ key: 'sb_boss', name: 'บอสทดสอบ', finalKey: 'sb_boss_final', finalName: 'บอสทดสอบร่างสุดท้าย', next: now3 - 30000, end: now3 + 60000, live: true, mapName: 'แมพทดสอบ' }] } },
+  ]);
+  const joined = traceLines.join(String.fromCharCode(10));
+  assert.match(joined, /bossonly: slot5 setBossOnly enabled=true names=sb_boss/);
+  assert.match(joined, /bossonly: slot5 syncBossOnly want=true sent/);
+  assert.match(joined, /bossonly: slot5 hook bossRace send bosses=1/);
+  assert.match(joined, /bossonly: slot5 boss sb_boss .*spawned=true/);
+  assert.match(joined, /bossonly: slot5 boss edge newly=sb_boss/);
+  assert.match(joined, /bossonly: slot5 alert key=sb_boss/);
+  host.setBossOnly(4, false, []);
+  host.detachPanel(sender3);
+});
+
+test('bossonly: host ฟื้นโหมดเองเมื่อ batch บอสมาถึงแต่ bossOnlyActive ยัง false', async () => {
+  const alerts = [];
+  const sender = { id: 987710, isDestroyed: () => false, send: (_ch, msg) => alerts.push(msg) };
+  const { slot } = makeSlot(5);
+  host.init({ getSlots: () => [slot], openPopout: () => {}, openLab: () => {}, exportBuild: () => {} });
+  await host.handleCommand(sender, { cmd: 'init', preferTabId: 5 });
+  host.setBossOnly(5, true, ['sb_boss']);
+  await wait(50);
+  assert.equal(host.tabsSnapshot().find((t) => t.tabId === 5)?.bossOnly, true);
+  // จำลองคำสั่งรอบแรกหลุด: ปิดสถานะโหมดบอสอย่างเดียวกลับ โดยชุดติดตามยังอยู่
+  const entry5 = host._ensureEntry(5);
+  entry5.bossOnlyActive = false;
+  delete entry5.bossOnlyPrev;
+  delete entry5.bossOnlyRace;
+  delete entry5.bossOnlyToast;
+  const now = Date.now();
+  const race = { ok: true, on: true, gapMinutes: [60, 120], roundMinutes: 30, weights: [0.6, 0.25, 0.15], bosses: [{ key: 'sb_boss', name: 'บอสทดสอบ', finalKey: 'sb_boss_final', finalName: 'บอสทดสอบร่างสุดท้าย', next: now + 60000, end: now + 60000, live: false, mapName: 'แมพทดสอบ' }] };
+  host.handleBossOnlyBatch(5, [{ kind: 'bossRace', t: now, data: race }]);
+  assert.equal(host.tabsSnapshot().find((t) => t.tabId === 5)?.bossOnly, true, 'ต้องฟื้นโหมดบอสอย่างเดียวเอง ไม่ทิ้ง batch');
+  host.handleBossOnlyBatch(5, [{ kind: 'bossRace', t: now + 1000, data: { ...race, bosses: [{ ...race.bosses[0], live: true }] } }]);
+  assert.equal(alerts.filter((m) => m.type === 'bossOnlyAlert').length, 1);
+  host.setBossOnly(5, false, []);
+  host.detachPanel(sender);
+});
+
+test('bossonly: ingest รับ batch บอสแม้ entry ยังไม่เกิด (ไม่ทิ้งข้อมูล)', async () => {
+  const alerts = [];
+  const sender = { id: 987711, isDestroyed: () => false, send: (_ch, msg) => alerts.push(msg) };
+  const { slot } = makeSlot(6);
+  host.init({ getSlots: () => [slot], openPopout: () => {}, openLab: () => {}, exportBuild: () => {}, log: () => {} });
+  await host.handleCommand(sender, { cmd: 'init', preferTabId: 6 });
+  host.setBossOnly(6, true, ['sb_boss']);
+  await wait(50);
+  const now = Date.now();
+  const makeRace = (live) => ({ ok: true, on: true, gapMinutes: [60, 120], roundMinutes: 30, weights: [0.6, 0.25, 0.15], bosses: [{ key: 'sb_boss', name: 'บอสทดสอบ', finalKey: 'sb_boss_final', finalName: 'บอสทดสอบร่างสุดท้าย', next: now - 30000, end: now + 60000, live, mapName: 'แมพทดสอบ' }] });
+  host.ingest(6, [{ kind: 'bossRace', t: now, data: makeRace(false) }]);
+  await wait(50);
+  host.ingest(6, [{ kind: 'bossRace', t: now + 1000, data: makeRace(true) }]);
+  await wait(50);
+  const hits = alerts.filter((m) => m.type === 'bossOnlyAlert');
+  assert.equal(hits.length, 1, 'batch แรกที่ entry ยังไม่เกิดต้องถูกเก็บไว้ตรวจขอบ ไม่ทิ้ง');
+  host.setBossOnly(6, false, []);
+  host.detachPanel(sender);
+});
+
+test('bossonly: syncBossOnly ส่งคำสั่งซ้ำทุกครั้ง ไม่กดไว้ว่าเคยส่งแล้ว', async () => {
+  const { sent, slot } = makeSlot(7);
+  host.init({ getSlots: () => [slot], log: () => {} });
+  host.setBossOnly(7, true, ['sb_boss']);
+  await wait(50);
+  const before = sent.filter(([ch]) => ch === 'telemetry:bossOnly').length;
+  assert.ok(before >= 1);
+  host.syncBossOnly(7);
+  host.syncBossOnly(7);
+  const after = sent.filter(([ch]) => ch === 'telemetry:bossOnly').length;
+  assert.equal(after, before + 2, 'syncBossOnly ต้องส่งคำสั่งทุกครั้งที่เรียก');
+  assert.equal(host.tabsSnapshot().find((t) => t.tabId === 7)?.bossOnly, true);
+  host.setBossOnly(7, false, []);
+});
+
+test('bossonly ทำงานหลายจอ: setBossOnly จอเดียวเปิดให้ทุกจอที่มีชุดติดตาม', async () => {
+  const alertsA = [];
+  const alertsB = [];
+  const senderA = { id: 987720, isDestroyed: () => false, send: (_ch, msg) => alertsA.push(msg) };
+  const senderB = { id: 987721, isDestroyed: () => false, send: (_ch, msg) => alertsB.push(msg) };
+  const { sent: sent8, slot: slot8 } = makeSlot(8);
+  const { sent: sent9, slot: slot9 } = makeSlot(9);
+  host.init({ getSlots: () => [slot8, slot9], openPopout: () => {}, openLab: () => {}, exportBuild: () => {}, log: () => {} });
+  await host.handleCommand(senderA, { cmd: 'init', preferTabId: 8 });
+  await host.handleCommand(senderB, { cmd: 'init', preferTabId: 9 });
+  // ตั้งชุดติดตามให้จอ 9 ก่อน (เหมือนแผงส่งรายจอ) แล้วสั่งแค่จอ 8: host ต้องเปิดจอ 9 ให้ด้วย
+  host.setBossOnly(9, true, ['sb_boss']);
+  await wait(60);
+  host.setBossOnly(8, true, ['sb_boss']);
+  await wait(60);
+  const tabs = host.tabsSnapshot();
+  assert.equal(tabs.find((t) => t.tabId === 8)?.bossOnly, true);
+  assert.equal(tabs.find((t) => t.tabId === 9)?.bossOnly, true, 'จอ 9 ต้องเปิดโหมดบอสอย่างเดียวด้วย แม้คำสั่งมาสั่งแค่จอ 8');
+  assert.ok(sent9.some(([ch, v]) => ch === 'telemetry:bossOnly' && v === true));
+  // บอสเกิดที่จอ 9: ต้องเตือนผ่านทุกแผงโดยระบุจอ 9
+  const now = Date.now();
+  const raceFor = (live) => ({ ok: true, on: true, gapMinutes: [60, 120], roundMinutes: 30, weights: [0.6, 0.25, 0.15], bosses: [{ key: 'sb_boss', name: 'บอสทดสอบ', finalKey: 'sb_boss_final', finalName: 'บอสทดสอบร่างสุดท้าย', next: now - 30000, end: now + 60000, live, mapName: 'แมพทดสอบ' }] });
+  host.handleBossOnlyBatch(9, [{ kind: 'bossRace', t: now, data: raceFor(false) }]);
+  host.handleBossOnlyBatch(9, [{ kind: 'bossRace', t: now + 1000, data: raceFor(true) }]);
+  const hits9 = alertsA.concat(alertsB).filter((m) => m.type === 'bossOnlyAlert' && m.tabId === 9);
+  assert.equal(hits9.length, 2, 'ต้องส่งเตือนให้ทุกแผง (2 แผง) โดยระบุ tabId=9');
+  // ปิดชุดติดตามจอ 9 อย่างเดียว: จอ 8 ยังเปิดอยู่
+  host.setBossOnly(9, false, []);
+  await wait(30);
+  assert.equal(host.tabsSnapshot().find((t) => t.tabId === 9)?.bossOnly, false);
+  assert.equal(host.tabsSnapshot().find((t) => t.tabId === 8)?.bossOnly, true, 'ปิดจอ 9 ต้องไม่ปิดจอ 8');
+  host.setBossOnly(8, false, []);
+  host.detachPanel(senderA);
+  host.detachPanel(senderB);
+});
+
+test('bossonly: syncAllBossOnly ส่งตรง ๆ ทุกครั้ง ไม่มีเครื่องหมายกันส่งซ้ำ (เกมโหลดใหม่ไม่ข้าม)', async () => {
+  const { sent, slot } = makeSlot(10);
+  host.init({ getSlots: () => [slot], log: () => {} });
+  host.setBossOnly(10, true, ['sb_boss']);
+  await wait(60);
+  assert.equal(host.tabsSnapshot().find((x) => x.tabId === 10)?.bossOnly, true);
+  const sendsBefore = sent.filter(([ch]) => ch === 'telemetry:bossOnly').length;
+  assert.ok(sendsBefore >= 1);
+  // ไม่มีเครื่องหมายกันส่งซ้ำแล้ว: syncAllBossOnly ต้องส่งตรง ๆ ทุกครั้ง แม้บอกรอบเดิม
+  host.syncAllBossOnly('test-again');
+  await wait(60);
+  const sendsMid = sent.filter(([ch]) => ch === 'telemetry:bossOnly').length;
+  assert.ok(sendsMid > sendsBefore, 'syncAllBossOnly ต้องส่งคำสั่งตรง ๆ ทุกครั้งที่เรียก');
+  host.resetSlot(10);
+  await wait(80);
+  const sendsAfter = sent.filter(([ch]) => ch === 'telemetry:bossOnly').length;
+  assert.ok(sendsAfter > sendsMid, 'หลังเกมโหลดใหม่ต้องส่งคำสั่งบอสอย่างเดียวซ้ำ');
+  host.setBossOnly(10, false, []);
+});
+
+test('bossonly: ตัวจับเวลา host ส่งคำสั่งบอสอย่างเดียวซ้ำเอง และหยุดเมื่อไม่มีชุดติดตาม', async () => {
+  const { sent, slot } = makeSlot(11);
+  host.init({ getSlots: () => [slot], log: () => {} });
+  host.setBossOnly(11, true, ['sb_boss']);
+  await wait(60);
+  const before = sent.filter(([ch]) => ch === 'telemetry:bossOnly').length;
+  assert.ok(before >= 1);
+  await wait(700); // ตัวจับเวลาต้องส่งซ้ำเอง (จังหวะ 500ms) โดยไม่มีใครเรียก sync ซ้ำ
+  const afterTimer = sent.filter(([ch]) => ch === 'telemetry:bossOnly').length;
+  assert.ok(afterTimer > before, 'ตัวจับเวลา host ต้องส่งคำสั่งบอสอย่างเดียวซ้ำเอง');
+  host.setBossOnly(11, false, []);
+  await wait(60);
+  const stoppedAt = sent.filter(([ch]) => ch === 'telemetry:bossOnly').length;
+  await wait(1700); // เกินจังหวะถัดไปเดิม (1500ms): ต้องเงียบแล้วเพราะไม่มีชุดติดตาม
+  const afterStop = sent.filter(([ch]) => ch === 'telemetry:bossOnly').length;
+  assert.equal(afterStop, stoppedAt, 'ไม่มีชุดติดตามแล้วตัวจับเวลาต้องหยุดส่ง');
+});
+
+test('bossonly: ลบชุดครบทุกจอ ปิดโหมด โหลดใหม่ ไม่มีคำสั่งค้าง (รวมตอนเปิดเก็บเต็มอยู่)', async () => {
+  const a = makeSlot(12);
+  const b = makeSlot(13);
+  host.init({ getSlots: () => [a.slot, b.slot], log: () => {} });
+  host.setBossOnly(12, true, ['sb_boss']);
+  host.setBossOnly(13, true, ['sb_boss']);
+  await wait(150);
+  assert.ok(a.sent.some(([ch, v]) => ch === 'telemetry:bossOnly' && v === true));
+  assert.ok(b.sent.some(([ch, v]) => ch === 'telemetry:bossOnly' && v === true));
+  // ลบชุดทุกจอ (ปิดโหมด) แล้วจำลองเกมโหลดใหม่ทุกจอ: ตัวจับเวลาต้องเงียบสนิท
+  host.setBossOnly(12, false, []);
+  host.setBossOnly(13, false, []);
+  await wait(120);
+  const aAt = a.sent.filter(([ch]) => ch === 'telemetry:bossOnly').length;
+  const bAt = b.sent.filter(([ch]) => ch === 'telemetry:bossOnly').length;
+  host.resetSlot(12);
+  host.resetSlot(13);
+  await wait(1700); // เกินจังหวะถี่ 500/1500ms เดิม
+  assert.equal(a.sent.filter(([ch]) => ch === 'telemetry:bossOnly').length, aAt, 'จอที่ลบชุดแล้วโหลดใหม่ต้องไม่ส่งซ้ำ');
+  assert.equal(b.sent.filter(([ch]) => ch === 'telemetry:bossOnly').length, bAt, 'จอที่ลบชุดแล้วโหลดใหม่ต้องไม่ส่งซ้ำ');
+
+  // เคส capture เปิดเต็มอยู่: setBossOnly(false) คืนก่อน syncAll เดิมปล่อยตัวจับเวลาค้างส่ง want=false ให้ทุกจอที่ยังเปิดค้าง
+  const c = makeSlot(14);
+  host.init({ getSlots: () => [c.slot], log: () => {} });
+  host.setBossOnly(14, true, ['sb_boss']);
+  await wait(120);
+  host.setCapture(14, true);
+  await wait(200);
+  assert.equal(host.slotCapture(14), true);
+  host.setBossOnly(14, false, []);
+  await wait(120);
+  const cAt = c.sent.filter(([ch]) => ch === 'telemetry:bossOnly').length;
+  host.resetSlot(14);
+  await wait(1700);
+  assert.equal(c.sent.filter(([ch]) => ch === 'telemetry:bossOnly').length, cAt, 'ลบชุดตอน capture เปิดอยู่แล้วโหลดใหม่ต้องไม่ส่งซ้ำค้าง');
 });

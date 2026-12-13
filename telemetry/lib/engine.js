@@ -481,7 +481,6 @@ export class TelemetryEngine {
     this.lastDeath = null;
     this._recentTaken = [];
     this._prevDead = { self: false, players: new Map() };
-    this._prevDead = { self: false, players: new Map() };
 
     this.castPushCount = 0;
     this.castCancelCount = 0;
@@ -528,6 +527,9 @@ export class TelemetryEngine {
     this._activeBoss = null;
     this.combatLog = [];
     this._dirty = true;
+    this._runesSig = null;
+    this._summaryCache = null;
+    this._summaryCacheKey = '';
   }
 
   setPaused(paused) {
@@ -876,6 +878,10 @@ export class TelemetryEngine {
 
   _syncEquippedRunes(runesMap, t) {
     if (!runesMap || typeof runesMap !== 'object') return;
+    // runes ส่วนใหญ่ไม่เปลี่ยนระหว่างสู้: ถ้าชุด socket เท่าเดิม ให้คงรายการเดิมไว้แทนการเคลียร์/สร้างใหม่ทุก snapshot (250ms/จอ)
+    const sig = Object.keys(runesMap).sort().map((k) => `${k}=${Array.isArray(runesMap[k]) ? runesMap[k].join(',') : ''}`).join(';');
+    if (sig === this._runesSig) return;
+    this._runesSig = sig;
     // Clear previous equipped list on existing skills first so resets/swaps stay accurate
     for (const sk of Object.values(this.skills)) {
       sk.equippedRunes = [];
@@ -2417,6 +2423,11 @@ export class TelemetryEngine {
   }
 
   getSummary(now = this._now(), { includeLog = true } = {}) {
+    // งานสรุปส่วนใหญ่ขึ้นกับเวลาปัจจุบัน (DPS/อัตรา/เวลาบอส) จึงแคชเฉพาะภายในวินาทีเดียวกัน
+    // และเฉพาะเมื่อไม่มีข้อมูลใหม่เข้ามาระหว่างนั้น — กัน panel ticker 500ms + farm ticker 2 วิ + slotStats
+    // คำนวณชุดเดียวกันซ้ำในวินาทีเดียวกัน โดยไม่ลดความสดของแถบเตือน (เตือนใช้ snapshot 250ms ไม่ได้ใช้แคชนี้)
+    const cacheKey = `${Math.floor(now / 1000)}:${includeLog ? 1 : 0}:${this.dpsMode}`;
+    if (!this._dirty && this._summaryCache && this._summaryCacheKey === cacheKey) return this._summaryCache;
     this._pruneEndedBossToasts(now);
     const nowSec = Math.floor(now / 1000);
     const elapsedMs = Math.max(1000, now - this.startedAt);
@@ -2608,7 +2619,7 @@ export class TelemetryEngine {
     const mpMeta = this.meta.maps[this.mapId];
     const lvGap = this.hero && this.mobAvgLv > 0 ? this.mobAvgLv - this.hero.lv : 0;
 
-    return {
+    const summary = {
       tabId: this.tabId,
       paused: this.paused,
       dpsMode: this.dpsMode,
@@ -2806,6 +2817,10 @@ export class TelemetryEngine {
       sources: formatSources(this.srcTotals),
       combatLog: includeLog ? this.combatLog.slice(-150).reverse() : [],
     };
+    this._summaryCache = summary;
+    this._summaryCacheKey = cacheKey;
+    this._dirty = false;
+    return summary;
   }
 
   createRunSnapshot(label = '', now = this._now()) {

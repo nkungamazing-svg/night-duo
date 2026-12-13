@@ -102,6 +102,7 @@ let wikiLookupSeq = 0;
 let wikiNavigateSeq = 0;
 let lastGameLookup = null;
 let panelWindow = null;
+let alertSoundWindow = null;
 let telemetryPopoutWindow = null;
 let processWindow = null;
 let panelLoadChain = Promise.resolve();
@@ -2813,6 +2814,77 @@ function applyCloseAction(action) {
 }
 const notifyLog = new Map();
 
+// เสียงเตือนสร้างในเครื่องด้วย WebAudio (ไม่มีไฟล์เพลง)
+// เล่นผ่านหน้าต่างเล็กของแอปเองที่ซ่อนอยู่ — ไม่แตะหน้าเกมเลย
+// แบบเสียง: message=เดิมสั้นนุ่ม, bell=ดังชัด, double=ซ้ำสองครั้ง, low=ทุ้ม, ripe=สามโทน
+const ALERT_SOUND_PATTERNS = {
+  message: [{ f: 880, d: 0.09, gap: 0.075, vol: 0.18, type: 'sine' }, { f: 659.25, d: 0.09, gap: 0, vol: 0.18, type: 'sine' }],
+  bell: [{ f: 1174.66, d: 0.22, gap: 0, vol: 0.3, type: 'sine' }, { f: 1760, d: 0.14, gap: 0, vol: 0.12, type: 'sine' }],
+  double: [{ f: 880, d: 0.1, gap: 0.16, vol: 0.26, type: 'triangle' }, { f: 880, d: 0.1, gap: 0.22, vol: 0.26, type: 'triangle' }, { f: 1046.5, d: 0.14, gap: 0, vol: 0.26, type: 'triangle' }],
+  low: [{ f: 392, d: 0.16, gap: 0.13, vol: 0.3, type: 'triangle' }, { f: 329.63, d: 0.22, gap: 0, vol: 0.3, type: 'triangle' }],
+  ripe: [{ f: 659.25, d: 0.11, gap: 0.1, vol: 0.24, type: 'sine' }, { f: 880, d: 0.11, gap: 0.1, vol: 0.24, type: 'sine' }, { f: 1318.51, d: 0.2, gap: 0, vol: 0.24, type: 'sine' }],
+};
+function alertSoundScript(style) {
+  const pattern = ALERT_SOUND_PATTERNS[style] || ALERT_SOUND_PATTERNS.message;
+  const notesJson = JSON.stringify(pattern);
+  return '(() => { try {'
+    + 'const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return false;'
+    + 'const ctx = window.__ncAlertCtx || (window.__ncAlertCtx = new AC());'
+    + 'if (ctx.state === "suspended") ctx.resume();'
+    + 'const notes = ' + notesJson + '; let t = ctx.currentTime + 0.01;'
+    + 'for (const n of notes) { const o = ctx.createOscillator(); const g = ctx.createGain();'
+    + 'o.type = n.type || "sine"; o.frequency.setValueAtTime(n.f, t);'
+    + 'g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(n.vol || 0.18, t + 0.015);'
+    + 'g.gain.exponentialRampToValueAtTime(0.0001, t + (n.d || 0.1));'
+    + 'o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + (n.d || 0.1) + 0.02); t += (n.d || 0.1) + (n.gap || 0); }'
+    + 'return true; } catch (e) { return false; } })()';
+}
+// เปิดหน้าต่างเสียงล่วงหน้าไว้ตั้งแต่แอปเริ่ม เพื่อเสียงเตือนแรกไม่ต้องรอโหลด
+function ensureAlertSoundWindow() {
+  if (alertSoundWindow) return alertSoundWindow;
+  const win = new BrowserWindow({
+    show: false, width: 10, height: 10, skipTaskbar: true,
+    webPreferences: {
+      sandbox: true, contextIsolation: true, nodeIntegration: false,
+      autoplayPolicy: 'no-user-gesture-required', backgroundThrottling: false
+    }
+  });
+  alertSoundWindow = win;
+  win.on('closed', () => { if (alertSoundWindow === win) alertSoundWindow = null; });
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent('<html><body></body></html>'));
+  return win;
+}
+function playAlertSound(style) {
+  const soundStyle = ALERT_SOUND_PATTERNS[style] ? style : 'message';
+  try {
+    if (!alertSoundWindow || alertSoundWindow.isDestroyed()) ensureAlertSoundWindow();
+    const win = alertSoundWindow;
+    const play = () => {
+      if (!win || win.isDestroyed() || win !== alertSoundWindow) return;
+      win.webContents.executeJavaScript(alertSoundScript(soundStyle), true).catch(() => {});
+    };
+    if (win.webContents.isLoading()) win.webContents.once('did-finish-load', play);
+    else play();
+  } catch (e) { appendLog('metrics.log', `bossonly: sound STOP failed: ${(e && e.message) || e}`); }
+}
+
+// ข้อความเตือนบนจอเกม: โชว์ในแถบหัวจอของแอปเอง (slot.headerView) ของจอที่เตือน
+// ไม่ฉีด DOM/CSS ลงหน้าเกม — tabId คือเลขจอโดยตรง
+function showAlertOnSlotHeader(tabId, title, body) {
+  try {
+    const index = Number(tabId);
+    if (!Number.isInteger(index) || index < 0 || index >= slots.length) { appendLog('metrics.log', `bossonly: header STOP bad tab=${tabId}`); return; }
+    const slot = slots[index];
+    if (!slot || !slot.headerView || slot.headerView.webContents.isDestroyed()) { appendLog('metrics.log', `bossonly: slot${index + 1} header STOP no headerView`); return; }
+    slot.headerView.webContents.send('slot-header:alert', {
+      title: String(title || 'แจ้งเตือน').slice(0, 120),
+      body: String(body || '').slice(0, 500),
+      at: Date.now()
+    });
+  } catch { /* ignore */ }
+}
+
 function notifyUser(title, body) {
   appendLog('session.log', `notify: ${title} — ${body}`);
   try {
@@ -3341,6 +3413,7 @@ function createMainWindow() {
   });
 
   createSlots();
+  try { ensureAlertSoundWindow(); } catch { /* เสียงจะเปิดเองตอนเตือนครั้งแรก */ }
   startMetricsLoop();
   setTimeout(() => { try { maybeShowWelcome(); } catch { /* ignore */ } }, 1500);
 }
@@ -5964,6 +6037,13 @@ function registerIpc() {
   // --- Night Camp Telemetry (ในแอป): hook ในจอเกม + แผงเทเลเมทรี ---
   telemetryHost.init({
     getSlots: () => slots,
+    onBossOnlyAlert: (tabId, _key, title, body) => {
+      // ไม่มีแผงบอสเปิดอยู่ตอนบอสเกิดขณะปิดเทเลเมทรี: ยิงเสียงสั้น + ข้อความหัวจอตรง ๆ ตามจอที่เตือน
+      // (ผู้ใช้กดติดตามบอสตัวนี้ไว้แล้ว ถือเป็นคำสั่งเตือน; ค่าเริ่มต้นเสียงแบบข้อความเดิม)
+      appendLog('metrics.log', `bossonly: slot${Number(tabId) + 1} fallback alert key=${_key} title=${String(title || '').slice(0, 60)}`);
+      playAlertSound('message');
+      showAlertOnSlotHeader(tabId, title, body);
+    },
     log: (file, message) => appendLog(file, message),
     openPopout: (tabId) => openTelemetryPopout(tabId),
     openLab: () => openTool('lab'),
@@ -6012,6 +6092,10 @@ function registerIpc() {
   ipcMain.on('telemetry:batch', (event, batch) => {
     const slot = telemetryHost.slotForSender(event.sender);
     if (slot) telemetryHost.ingest(slot.index, batch);
+    else if (Array.isArray(batch) && batch.some((m) => m && (m.kind === 'bossRace' || m.kind === 'toast'))) appendLog('metrics.log', `bossonly: batch STOP no slot for sender kinds=${batch.map((m) => (m && m.kind) || '?').join(',')}`);
+  });
+  ipcMain.on('telemetry:bossTrace', (_event, message) => {
+    appendLog('metrics.log', `bossonly: ${String(message || '').slice(0, 300)}`);
   });
   ipcMain.on('lab:data', (event, data) => {
     // รับข้อมูลจาก lab measurement bookmarklet (ผ่าน game-preload)
@@ -6055,17 +6139,33 @@ function registerIpc() {
       toolViews.telemetry?.view?.webContents,
       telemetryPopoutWindow?.webContents
     ].filter((contents) => contents && !contents.isDestroyed());
-    if (!allowed.some((contents) => contents.id === event.sender.id)) return;
+    if (!allowed.some((contents) => contents.id === event.sender.id)) {
+      if (msg && msg.cmd === 'bossTrace') appendLog('metrics.log', `bossonly: panel trace STOP sender not allowed cmd=${msg.cmd}`);
+      return;
+    }
+    if (msg && msg.cmd === 'bossTrace') {
+      appendLog('metrics.log', `bossonly: ${String(msg.message || '').slice(0, 300)}`);
+      return;
+    }
     if (msg && msg.cmd === 'alert') {
       // เตือนจากแผงเทเลเมทรี: กระพริบหน้าต่าง + แจ้งเตือนระบบ + Discord (ถ้าเปิดไว้ในแผง)
       const alertTitle = String(msg.title || 'NightCamp · แจ้งเตือน').slice(0, 120);
       const alertBody = String(msg.body || '').slice(0, 500);
-      if (!alertBody) return;
+      if (!alertBody) { appendLog('metrics.log', 'bossonly: panel alert STOP empty body'); return; }
+      appendLog('metrics.log', `bossonly: panel alert received tab=${msg.tabId} sound=${msg.sound === true} style=${msg.soundStyle || ''} gameText=${msg.gameText === true} title=${alertTitle.slice(0, 60)}`);
       if (msg.flash) {
         try { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.flashFrame(true); } catch { /* ignore */ }
         notifyUser(alertTitle, alertBody);
       }
       if (msg.discord) sendDiscordDM(`**${alertTitle}**\n${alertBody}\n\n${discordRemoteHint()}`).catch(() => {});
+      if (msg.sound) playAlertSound(msg.soundStyle);
+      if (msg.gameText) showAlertOnSlotHeader(msg.tabId, alertTitle, alertBody);
+      return;
+    }
+    if (msg && msg.cmd === 'alertTest') {
+      // ปุ่มทดสอบในหน้าตั้งค่า: เล่นเสียงสั้น + ขึ้นข้อความบนหัวจอให้เห็นทันที
+      if (msg.sound !== false) playAlertSound(msg.soundStyle);
+      if (msg.gameText !== false) showAlertOnSlotHeader(msg.tabId, 'ทดสอบการเตือน', 'เสียงสั้น + ข้อความบนจอเกมทำงานปกติ');
       return;
     }
     if (msg && msg.cmd === 'bossAreaMaps') {

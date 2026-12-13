@@ -11,6 +11,10 @@ window.addEventListener('message', (event) => {
   if (event.source !== window || event.origin !== location.origin) return;
   const data = event.data;
   if (!data || data.__ncTel !== 1 || !Array.isArray(data.batch)) return;
+  try {
+    const kinds = data.batch.filter((m) => m && (m.kind === 'bossRace' || m.kind === 'toast' || m.kind === 'bossTrace')).map((m) => m.kind);
+    if (kinds.length) ipcRenderer.send('telemetry:bossTrace', `preload batch kinds=${kinds.join(',')}`);
+  } catch { /* ignore */ }
   ipcRenderer.send('telemetry:batch', data.batch);
 });
 
@@ -47,6 +51,16 @@ window.addEventListener('keydown', (event) => {
 ipcRenderer.on('telemetry:capture', (_event, enabled) => {
   try {
     window.postMessage({ __ncTelCapture: 1, enabled: Boolean(enabled) }, location.origin);
+  } catch {
+    /* ignore */
+  }
+});
+
+// โหมดบอสอย่างเดียว: ปิดเทเลเมทรีเต็มแต่ยังต้องส่งตารางบอส/ข้อความประกาศเพื่อเตือนบอสที่เลือก
+ipcRenderer.on('telemetry:bossOnly', (_event, enabled) => {
+  try { ipcRenderer.send('telemetry:bossTrace', `preload bossOnly cmd enabled=${Boolean(enabled)}`); } catch { /* ignore */ }
+  try {
+    window.postMessage({ __ncTelBossOnly: 1, enabled: Boolean(enabled) }, location.origin);
   } catch {
     /* ignore */
   }

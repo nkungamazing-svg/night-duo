@@ -9,6 +9,7 @@ import { BOSSES } from './lib/boss-art.js';
 import { bossArtOf } from './lib/boss-art.js';
 import { BOSS_DETAIL_BY_ID } from './lib/boss-details.js';
 import { relicOf, RELICS, RELIC_ORDER } from './lib/boss-relics.js';
+import { bossWatchKey, bossWatchName, bossIsWatched, bossIsSpawned, bossEdgeNewlySpawned } from './lib/boss-watch.js';
 
 const params = new URLSearchParams(location.search);
 const isPopout = params.get('popout') === '1';
@@ -312,11 +313,20 @@ const ALERT_STORE_KEY = 'nc-telemetry-alert-settings';
 const ALERT_DEFAULTS = {
   weightPct: 90, durPct: 20, afkMin: 10, lvGap: 3, potMin: 15,
 };
-const ALERT_KEYS = ['weight', 'dur', 'death', 'party', 'offline', 'afk', 'lvgap', 'hppot', 'sppot', 'thread'];
+const ALERT_KEYS = ['weight', 'dur', 'death', 'party', 'offline', 'afk', 'lvgap', 'hppot', 'sppot', 'bossspawn', 'thread'];
+// เสียงเตือน: ค่าเริ่มต้นคือแบบเดิม (สั้นแบบข้อความ) ส่วนชื่อที่เก็บใช้คีย์สั้น ไม่เปลี่ยนคีย์ localStorage เดิม
+const ALERT_SOUND_STYLES = [
+  { id: 'message', name: 'แบบข้อความสั้น', hint: 'เสียงเดิม สั้น นุ่ม' },
+  { id: 'bell', name: 'กระดิ่งชัด', hint: 'ดังชัด ฟังไกล' },
+  { id: 'double', name: 'ดังซ้ำสองครั้ง', hint: 'เตือนซ้ำ ไม่พลาด' },
+  { id: 'low', name: 'เสียงทุ้ม', hint: 'ทุ้ม ไม่แหลม' },
+  { id: 'ripe', name: 'สามโทนเรียง', hint: 'ขึ้นโทน สังเกตง่าย' },
+];
+const ALERT_SOUND_IDS = new Set(ALERT_SOUND_STYLES.map((s) => s.id));
 const ALERT_LABELS = {
   weight: 'น้ำหนักเกิน', dur: 'ความทนทานต่ำ', death: 'ตัวละครตาย', party: 'หลุดปาร์ตี้',
   offline: 'ออฟไลน์', afk: 'AFK ที่ค่าย', lvgap: 'เลเวลต่างจากมอน',
-  hppot: 'ยา HP เหลือน้อย', sppot: 'ยา SP เหลือน้อย', thread: 'ด้ายเชิดทำงาน',
+  hppot: 'ยา HP เหลือน้อย', sppot: 'ยา SP เหลือน้อย', bossspawn: 'บอสที่เลือกเกิด', thread: 'ด้ายเชิดทำงาน',
 };
 
 const SUMMARY7_STORE_KEY = 'nc.summary7.v1';
@@ -414,6 +424,9 @@ const state = {
   bossMapPickerOpen: null,
   bossMapRequestSeq: 0,
   bossFightStatsCollapsed: true,
+  bossWatch: new Set(),
+  bossWatchNames: {},
+  bossSpawnPrev: new Map(),
   lastBossCount: 0,
   logFilter: 'all',
   runAId: '',
@@ -430,11 +443,12 @@ const state = {
   alertPrev: { tabId: null, mapId: '', party: new Map(), deaths: 0 },
   deathSeen: new Map(),
   partyLeft: null,
-    deathAlert: null,
   labData: null,
 };
 
 // รวมแท็บฟาร์มเข้ากับเศรษฐกิจ: ย้ายการ์ดเดิมทั้งก้อนโดยไม่แตะ id ภายใน
+state.bossWatch = new Set(Array.isArray(state.alertSettings.bossWatch) ? state.alertSettings.bossWatch : []);
+state.bossWatchNames = (state.alertSettings.bossWatchNames && typeof state.alertSettings.bossWatchNames === 'object') ? { ...state.alertSettings.bossWatchNames } : {};
 function mergeFarmIntoEcon() {
   const farmPane = $('tab-farm');
   const econPane = $('tab-econ');
@@ -474,6 +488,9 @@ function loadAlertSettings() {
     return {
             flash: raw.flash !== false,
       discord: raw.discord !== false,
+      sound: raw.sound !== false,
+      soundStyle: ALERT_SOUND_IDS.has(raw.soundStyle) ? raw.soundStyle : 'message',
+      gameText: raw.gameText !== false,
       enabled: raw.enabled && typeof raw.enabled === 'object' ? { ...Object.fromEntries(ALERT_KEYS.map((k) => [k, raw.enabled[k] !== false])) } : Object.fromEntries(ALERT_KEYS.map((k) => [k, true])),
       thresholds: {
         weightPct: Number.isFinite(t.weightPct) ? t.weightPct : ALERT_DEFAULTS.weightPct,
@@ -482,18 +499,35 @@ function loadAlertSettings() {
         lvGap: Number.isFinite(t.lvGap) ? t.lvGap : ALERT_DEFAULTS.lvGap,
         potMin: Number.isFinite(t.potMin) ? t.potMin : ALERT_DEFAULTS.potMin,
       },
+      bossWatch: Array.isArray(raw.bossWatch) ? raw.bossWatch.filter((k) => typeof k === 'string' && k).slice(0, 200) : [],
+      bossWatchNames: (raw.bossWatchNames && typeof raw.bossWatchNames === 'object') ? Object.fromEntries(Object.entries(raw.bossWatchNames).filter(([k, v]) => typeof k === 'string' && k && typeof v === 'string' && v).slice(0, 200)) : {},
     };
   } catch (_) {
-    return { flash: true, discord: true, enabled: Object.fromEntries(ALERT_KEYS.map((k) => [k, true])), thresholds: { ...ALERT_DEFAULTS } };
+    return { flash: true, discord: true, sound: true, soundStyle: 'message', gameText: true, enabled: Object.fromEntries(ALERT_KEYS.map((k) => [k, true])), thresholds: { ...ALERT_DEFAULTS }, bossWatch: [], bossWatchNames: {} };
   }
 }
 function saveAlertSettings() {
-  try { localStorage.setItem(ALERT_STORE_KEY, JSON.stringify(state.alertSettings)); } catch (_) { /* ignore */ }
+  try {
+    if (state.bossWatch) {
+      state.alertSettings.bossWatch = [...state.bossWatch];
+      state.alertSettings.bossWatchNames = { ...(state.bossWatchNames || {}) };
+      for (const k of Object.keys(state.alertSettings.bossWatchNames)) if (!state.bossWatch.has(k)) delete state.alertSettings.bossWatchNames[k];
+    }
+    localStorage.setItem(ALERT_STORE_KEY, JSON.stringify(state.alertSettings));
+  } catch (_) { /* ignore */ }
 }
-function alertBridge(key, title, body, cooldownMs = 5 * 60 * 1000) {
+function bossTraceSend(message) {
+  try { window.telemetryBridge?.send({ cmd: 'bossTrace', message }); } catch (_) {}
+}
+function alertBridge(key, title, body, cooldownMs = 5 * 60 * 1000, targetTabId) {
   const now = Date.now();
-  if (now - (state.alertSentAt.get(key) || 0) < cooldownMs) return;
+  if (now - (state.alertSentAt.get(key) || 0) < cooldownMs) {
+    if (String(key).startsWith('bossspawn:')) bossTraceSend(`panel alertBridge STOP cooldown key=${key} retryInSec=${Math.round((cooldownMs - (now - (state.alertSentAt.get(key) || 0))) / 1000)}`);
+    return;
+  }
   state.alertSentAt.set(key, now);
+  const alertTabId = (targetTabId === undefined || targetTabId === null) ? state.selectedTabId : targetTabId;
+  if (String(key).startsWith('bossspawn:')) bossTraceSend(`panel alertBridge sent key=${key} sound=${state.alertSettings.sound !== false} style=${state.alertSettings.soundStyle || 'message'} gameText=${state.alertSettings.gameText !== false} tab=${alertTabId}`);
   try {
     window.telemetryBridge?.send({
       cmd: 'alert',
@@ -501,7 +535,10 @@ function alertBridge(key, title, body, cooldownMs = 5 * 60 * 1000) {
       body,
       flash: state.alertSettings.flash,
       discord: state.alertSettings.discord,
-      tabId: state.selectedTabId,
+      sound: state.alertSettings.sound !== false,
+      soundStyle: state.alertSettings.soundStyle || 'message',
+      gameText: state.alertSettings.gameText !== false,
+      tabId: alertTabId,
     });
   } catch (_) { /* ignore */ }
 }
@@ -522,6 +559,54 @@ function alertPie(sources) {
   return `<div class="alert-death-pie" style="background:conic-gradient(${stops})" role="img" aria-label="สัดส่วนแหล่งดาเมจที่ทำให้ตาย"></div>
     <div class="alert-death-legend">${rows.map((x, i) => `<span><i style="background:${colors[i % colors.length]}"></i>${monImg(x.mobType)}${esc(x.name)}${x.mobLv ? ` <small class="muted">Lv${x.mobLv}</small>` : ''}${x.element ? ` <small class="muted">${esc(x.element)}</small>` : ''}${x.skill && x.skill !== 'โจมตีปกติ' ? ` · ${esc(x.skill)}` : ''}${x.crits ? ` <small class="muted">${x.crits} crit</small>` : ''} <b>${x.pct.toFixed(0)}%</b><em>${fmtNum(x.dmg)}</em></span>`).join('')}</div>`;
 }
+function bossToastSeenFor(b, artId, toastMap, seenMap) {
+  const toast = [b.finalKey, b.key, artId].map((k) => toastMap[k]).find(Boolean)
+    || Object.values(toastMap).find((v) => v?.text && ((b.finalName && v.text.includes(b.finalName)) || (b.name && v.text.includes(b.name))))
+    || null;
+  const seen = [b.finalKey, b.key, artId].map((k) => seenMap[k]).find(Boolean)
+    || Object.values(seenMap).find((v) => v?.name && (v.name === b.finalName || v.name === b.name))
+    || null;
+  return { toast, seen };
+}
+function syncBossOnlyWatch() {
+  // โหมดบอสอย่างเดียวต้องทำงานทุกจอที่มีชุดติดตาม ไม่ใช่แค่จอที่แผงกำลังเลือกอยู่
+  // ชุดติดตามเป็นชุดเดียวของแอป: ส่ง setBossOnly รายจอให้ทุกจอที่รู้จัก (state.tabs) เสมอ
+  // ส่วนจอที่ยังไม่มีในรายการจอ host จะดูแลต่อจากชุดที่เคยส่งไปแล้ว (syncAllBossOnly ฝั่ง host)
+  // มี summary อยู่หรือไม่ก็ยังส่งได้: ตอนเปิดแอปมาแบบปิดเทเลเมทรีตั้งแต่แรก จะไม่มี summary ของจออื่นเลย
+  try {
+    const bosses = (state.summary?.bossRace || state.summary?.bossRaceLite)?.bosses || [];
+    const names = new Set();
+    for (const b of bosses) {
+      const artId = bossEncounterArt(b).id;
+      if (!bossIsWatched(state.bossWatch, b, artId)) continue;
+      const watchKey = bossWatchKey(b, artId) || b.key || '';
+      if (watchKey) names.add(watchKey);
+    }
+    if (!names.size && state.bossWatch?.size) {
+      for (const k of state.bossWatch) names.add(k);
+    }
+    const sorted = [...names].sort();
+    const allTabs = (state.tabs || []).map((x) => x.tabId).filter((x) => Number.isFinite(x));
+    // ไม่มีรายการจอเลย (เพิ่งเปิดแผง): อย่างน้อยส่งจอที่เลือก/จอแรกให้ host ตั้งชุดไว้ก่อน
+    const targetTabs = allTabs.length ? [...new Set(allTabs)] : (Number.isFinite(state.selectedTabId) ? [state.selectedTabId] : []);
+    if (!targetTabs.length && sorted.length) return;
+    // ขั้น 2: แผงส่ง setBossOnly เฉพาะตอนค่าต่อจอเปลี่ยนเท่านั้น
+    // การส่งคำสั่งซ้ำถึงตัวดักในเกม (เกมโหลดใหม่/คำสั่งแรกหลุด) เป็นหน้าที่ของตัวจับเวลาฝั่ง host
+    if (!state._bossOnlySigBySlot) state._bossOnlySigBySlot = {};
+    for (const tabId of targetTabs) {
+      const tabInfo = (state.tabs || []).find((x) => x.tabId === tabId);
+      const captureOn = tabInfo ? !!tabInfo.enabled : (tabId === state.selectedTabId ? !!state.summary?.enabled : false);
+      const want = !captureOn && names.size > 0;
+      const sig = `${tabId}|${want ? 1 : 0}|${want ? sorted.join(',') : ''}`;
+      const prevSig = state._bossOnlySigBySlot[tabId];
+      if (prevSig === sig) continue;
+      state._bossOnlySigBySlot[tabId] = sig;
+      try { window.telemetryBridge?.send({ cmd: 'bossTrace', message: `panel slotTab=${tabId} syncBossOnly want=${want} changed=${Boolean(prevSig)} captureOn=${captureOn} names=${want ? sorted.join(',') : 'none'} watchSize=${state.bossWatch?.size || 0} bosses=${bosses.length}` }); } catch (_) {}
+      send({ cmd: 'setBossOnly', tabId, enabled: want, names: want ? sorted : [] });
+    }
+  } catch (_) { /* ignore */ }
+}
+
 function renderAlerts(s) {
   const ab = $('alertsBar');
   if (!ab) return;
@@ -541,28 +626,25 @@ function renderAlerts(s) {
 
   // ยอดตายต้องแยกตามแท็บ/ตัวละคร และเตือนเฉพาะการตายที่เพิ่งเกิด
   const deaths = Number(k.deaths) || 0;
+  const alertAt = (ts) => Number(ts) > 0 && now - Number(ts) <= 20000 ? now : 0;
   const heroId = h.id || '';
-  const seen = state.deathSeen.get(state.selectedTabId);
-  if (!seen || seen.id !== heroId) {
-    // เปิดแท็บนี้ครั้งแรก หรือเปลี่ยนตัวละคร: จำยอดเดิม ไม่เตือนย้อนหลัง
-    state.deathSeen.set(state.selectedTabId, { id: heroId, deaths });
-    state.deathAlert = null;
-  } else if (deaths < seen.deaths) {
-    seen.deaths = deaths;
-    state.deathAlert = null;
-  } else if (deaths > seen.deaths) {
-    seen.deaths = deaths;
-    const fresh = Number(s.lastDeath?.atMs) > 0 && now - Number(s.lastDeath.atMs) <= 20000;
-    if (fresh) state.deathAlert = { detectedAt: now, ...s.lastDeath };
+  const seenDeath = state.deathSeen.get(state.selectedTabId);
+  let deathRec;
+  if (!seenDeath || seenDeath.id !== heroId) {
+    deathRec = { id: heroId, deaths, at: alertAt(s.lastDeath?.atMs), dismissedAt: 0 };
+    state.deathSeen.set(state.selectedTabId, deathRec);
+  } else if (deaths !== seenDeath.deaths) {
+    seenDeath.deaths = deaths;
+    seenDeath.at = alertAt(s.lastDeath?.atMs);
+    deathRec = seenDeath;
+  } else {
+    deathRec = seenDeath;
   }
-  state.alertPrev.deaths = deaths;
-  // "ตายอยู่ตอนนี้" ต้องมีทั้งธงตายของเกมและ HP หมด (ธง dead ของเกมค้าง > 0 ได้)
   const hpEmpty = Number(h.maxHp) > 0 && Number(h.hp) <= 0;
-  if (!state.deathAlert && Number(h.dead) > 0 && hpEmpty && s.lastDeath) {
-    state.deathAlert = { detectedAt: now, ...s.lastDeath };
-  }
-  if (state.deathAlert && now - state.deathAlert.detectedAt <= 5 * 60 * 1000) {
-    alerts.push({ key: 'death', cls: 'bad', rich: true, title: 'ตัวละครตาย', discord: state.deathAlert.topName ? `ตายเพราะ ${state.deathAlert.topName}${state.deathAlert.topSkill && state.deathAlert.topSkill !== 'โจมตีปกติ' ? ` (${state.deathAlert.topSkill})` : ''} · ${fmtNum(state.deathAlert.total)} ดาเมจ` : 'ตัวละครตาย (ไม่พบแหล่งดาเมจ)' });
+  if (!deathRec.at && Number(h.dead) > 0 && hpEmpty && s.lastDeath) deathRec.at = now;
+  if (deathRec.at && now - deathRec.at <= 5 * 60 * 1000 && deathRec.at > deathRec.dismissedAt) {
+    const d0 = s.lastDeath || {};
+    alerts.push({ key: 'death', cls: 'bad', rich: true, deathAt: deathRec.at, title: 'ตัวละครตาย', discord: d0.topName ? `ตายเพราะ ${d0.topName}${d0.topSkill && d0.topSkill !== 'โจมตีปกติ' ? ` (${d0.topSkill})` : ''} · ${fmtNum(d0.total)} ดาเมจ` : 'ตัวละครตาย (ไม่พบแหล่งดาเมจ)' });
   }
 
   // ปาร์ตี้หลุด: เทียบรายชื่อสมาชิกเดิมกับปัจจุบันในแมพ/แท็บเดียวกัน
@@ -594,23 +676,52 @@ function renderAlerts(s) {
     alerts.push({ key: 'afk', cls: 'warn', icon: '💤', text: `AFK ที่ ${mapName} ${Math.floor(idleMs / 60000)} นาที (≥${th.afkMin})`, title: 'AFK ที่ค่ายไฟ', discord: `ไม่ต่อสู้ที่ ${mapName} มา ${Math.floor(idleMs / 60000)} นาที` });
   }
 
-  // ข้อมูลประกอบเดิม (แสดงอย่างเดียว — ไม่กระพริบ/ไม่ส่ง Discord)
-  if (Math.abs(Number(s.map?.lvGap) || 0) > th.lvGap && Number(s.map?.mobAvgLv) > 0) {
+  if (Math.abs(Number(s.map?.lvGap) || 0) > th.lvGap) {
     const gap = Number(s.map.lvGap) || 0;
-    alerts.push({ key: 'lvgap', cls: 'warn', text: `⚠ เลเวลต่างจากมอน ${gap > 0 ? '+' : ''}${gap} (เกิน ±3 EXP ลด)` });
+    alerts.push({ key: 'lvgap', cls: 'warn', icon: '⚠', title: 'เลเวลต่างจากมอน', text: `เลเวลต่างจากมอน ${gap > 0 ? '+' : ''}${gap} เกิน ±${th.lvGap}`, discord: `เลเวลต่างจากมอน ${gap} (เกิน ±${th.lvGap})` });
   }
   const ec = s.econ || {};
-    if (ec.hpPotEtaMin != null && ec.hpPotEtaMin < th.potMin) alerts.push({ key: 'hppot', cls: 'bad', text: `🧪 ยา HP เหลือ ~${ec.hpPotEtaMin.toFixed(0)} นาที (<${th.potMin})` });
-  if (ec.spPotEtaMin != null && ec.spPotEtaMin < th.potMin) alerts.push({ key: 'sppot', cls: 'warn', text: `💧 ยา SP เหลือ ~${ec.spPotEtaMin.toFixed(0)} นาที (<${th.potMin})` });
-  if (s.map?.partyThread) alerts.push({ key: 'thread', cls: 'good', text: '🧶 ด้ายเชิดทำงาน (+5% Drop/Regen)' });
+  if (Number.isFinite(Number(ec.hpPotEtaMin)) && ec.hpPotEtaMin != null && ec.hpPotEtaMin < th.potMin) alerts.push({ key: 'hppot', cls: 'bad', icon: '🧪', title: 'ยา HP เหลือน้อย', text: `ยา HP เหลือ ~${ec.hpPotEtaMin.toFixed(0)} นาที (<${th.potMin})`, discord: `ยา HP เหลือ ~${ec.hpPotEtaMin.toFixed(0)} นาที` });
+  if (Number.isFinite(Number(ec.spPotEtaMin)) && ec.spPotEtaMin != null && ec.spPotEtaMin < th.potMin) alerts.push({ key: 'sppot', cls: 'warn', icon: '💧', title: 'ยา SP เหลือน้อย', text: `ยา SP เหลือ ~${ec.spPotEtaMin.toFixed(0)} นาที (<${th.potMin})`, discord: `ยา SP เหลือ ~${ec.spPotEtaMin.toFixed(0)} นาที` });
+  if (s.map?.partyThread) alerts.push({ key: 'thread', cls: 'good', icon: '🧶', title: 'ด้ายทำงาน', text: 'ด้ายเชิดทำงาน (+5% Drop/Regen)', discord: 'ด้ายเชิดทำงาน (+5% Drop/Regen)' });
 
-  const activeKeys = new Set(alerts.map((a) => a.key));
-    const notifyKeys = new Set(ALERT_KEYS.filter((k) => state.alertSettings.enabled?.[k] !== false));
-  for (const a of alerts) {
-    if (notifyKeys.has(a.key) && !state.alertActive.has(a.key)) alertBridge(a.key, a.title || 'แจ้งเตือน NightCamp', `${who}\n${a.discord || a.text || ''}`);
+  // บอสที่ผู้ใช้เลือกติดตาม เตือนครั้งเดียวตอนเกิด: ขอบ ไม่เกิด→เกิด รายตัวบอส
+  // ครั้งแรกที่เห็นบอสเกิดอยู่แล้วให้จำสถานะไว้ ไม่เตือนย้อนหลัง (bossSpawnPrev อยู่ใน state เริ่มต้นเสมอ)
+  const bossAlertEnabled = state.alertSettings.enabled?.bossspawn !== false;
+  if (state.bossWatch?.size) {
+    const race = s.bossRace || s.bossRaceLite || {};
+    const seenMap = race.bossSeen || {};
+    const toastMap = race.bossToast || {};
+    const roundMinutes = Number(race.roundMinutes) || 30;
+    const watchedNow = new Set();
+    for (const b of race.bosses || []) {
+      const artId = bossEncounterArt(b).id;
+      if (!bossIsWatched(state.bossWatch, b, artId)) continue;
+      const watchKey = bossWatchKey(b, artId) || b.key || '';
+      if (!watchKey) continue;
+      watchedNow.add(watchKey);
+      const { toast, seen } = bossToastSeenFor(b, artId, toastMap, seenMap);
+      const spawned = bossIsSpawned(b, toast, seen, now, roundMinutes);
+      // ตัวตรวจขอบร่วมกับ host (lib/boss-watch.js): เตือนเฉพาะเปลี่ยนไม่เกิด -> เกิด
+      // ครั้งแรกที่เห็นว่าเกิดอยู่แล้วไม่เตือนย้อนหลัง (แผงไม่ใส่หน้าต่าง 2 นาทีแบบ host)
+      if (!bossEdgeNewlySpawned(state.bossSpawnPrev, watchKey, spawned, b, now)) continue;
+      if (!bossAlertEnabled) continue;
+      const name = bossWatchName(b);
+      const where = b.mapName || (toast?.mapNames || []).join(', ') || (seen?.alive ? (s.map?.name || '') : '') || 'ยังไม่ทราบแมพ';
+      alerts.push({ key: 'bossspawn', bridgeKey: `bossspawn:${watchKey}`, cls: 'good', icon: '🐉', text: `${name} เกิดแล้ว · ${where}`, title: `บอสเกิด: ${name}`, discord: `${name} เกิดแล้วที่ ${where}` });
+    }
+    // บอสที่เลิกติดตาม/หายจากตาราง: ทิ้งสถานะขอบไว้ กันสถานะค้างโตไม่จบและกันเตือนซ้ำตอนติดตามใหม่
+    for (const k of [...state.bossSpawnPrev.keys()]) if (!watchedNow.has(k)) state.bossSpawnPrev.delete(k);
   }
-  state.alertActive = activeKeys;
+
+  const notifyKeys = new Set(ALERT_KEYS.filter((k) => state.alertSettings.enabled?.[k] !== false));
+  for (const a of alerts) {
+    if (notifyKeys.has(a.key) && !state.alertActive.has(a.bridgeKey || a.key)) alertBridge(a.bridgeKey || a.key, a.title || 'แจ้งเตือน NightCamp', `${who}\n${a.discord || a.text || ''}`);
+  }
+  state.alertActive = new Set(alerts.filter((a) => notifyKeys.has(a.key)).map((a) => a.bridgeKey || a.key));
   updateAlertBadge(alerts.length);
+  const countLabel = $('alertsCountLabel');
+  if (countLabel) countLabel.textContent = `${alerts.length} รายการ`;
 
   if (!alerts.length) {
     ab.classList.add('hidden');
@@ -622,10 +733,11 @@ function renderAlerts(s) {
   $('alertsEmpty')?.classList.add('hidden');
   ab.classList.toggle('is-flashing', !!state.alertSettings.flash && alerts.some((a) => notifyKeys.has(a.key)));
   // ปุ่มกระพริบ/Discord ย้ายไปอยู่ในการตั้งค่าการเตือน เพื่อกดได้แม้ยังไม่มีการเตือน
-  ab.innerHTML = `<div class="alerts-head"><span class="alerts-title">⚠ แจ้งเตือน</span></div>
-    <div class="alerts-list">${alerts.map((a) => {
+  const severityRank = { bad: 0, warn: 1, good: 2 };
+  const orderedAlerts = [...alerts].sort((a, b) => (severityRank[a.cls] ?? 3) - (severityRank[b.cls] ?? 3));
+  ab.innerHTML = `<div class="alerts-list">${orderedAlerts.map((a) => {
       if (a.key === 'death') {
-                const d = state.deathAlert || {};
+                const d = a.deathAt ? (s.lastDeath || {}) : {};
         const top = d.topName || 'ไม่ทราบสาเหตุ';
         const skill = d.topSkill && d.topSkill !== 'โจมตีปกติ' ? ` สกิล ${esc(d.topSkill)}` : '';
         const expl = (d.sources && d.sources.length)
@@ -644,7 +756,14 @@ function renderAlerts(s) {
           <div class="alert-death-body">${alertPie(d.sources)}<div class="alert-death-expl">${expl}</div></div>
         </div>`;
       }
-      return `<span class="badge ${a.cls}">${esc(a.icon || '')} ${esc(a.text)}</span>`;
+      const levelLabel = a.cls === 'bad' ? 'ด่วน' : a.cls === 'warn' ? 'ระวัง' : 'ข่าวดี';
+      return `<div class="alert-row alert-row--${esc(a.cls || 'warn')}">
+        <span class="alert-row-icon" aria-hidden="true">${esc(a.icon || '⚠')}</span>
+        <span class="alert-row-body">
+          <span class="alert-row-level">${esc(levelLabel)} · เตือน</span>
+          <span class="alert-row-text">${esc(a.text)}</span>
+        </span>
+      </div>`;
     }).join('')}</div>`;
 }
 
@@ -658,21 +777,10 @@ const ALERT_INFO = [
   { icon: '⚠', key: 'lvgap', name: 'เลเวลต่างจากมอน', cond: (t) => `> ±${t.lvGap}` },
   { icon: '🧪', key: 'hppot', name: 'ยา HP เหลือน้อย', cond: (t) => `< ${t.potMin} นาที` },
   { icon: '💧', key: 'sppot', name: 'ยา SP เหลือน้อย', cond: (t) => `< ${t.potMin} นาที` },
-  { icon: '🧶', key: 'thread', name: 'ด้ายเชิดทำงาน', cond: () => ' party thread active' },
+  { icon: '🐉', key: 'bossspawn', name: 'บอสที่เลือกเกิด', cond: () => 'เมื่อบอสที่เลือกเกิด' },
+  { icon: '🧶', key: 'thread', name: 'ด้ายเชิดทำงาน', cond: () => 'เมื่อด้ายทำงาน' },
 ];
 
-function renderAlertsInfo() {
-  const el = $('alertsInfoList');
-  if (!el) return;
-  const t = state.alertSettings.thresholds || ALERT_DEFAULTS;
-  el.innerHTML = ALERT_INFO.map((a) => `
-    <div class="alerts-info-row">
-      <span class="alerts-info-icon">${esc(a.icon)}</span>
-      <span class="alerts-info-key">${esc(a.name)}</span>
-      <span class="alerts-info-cond">${esc(a.cond(t))}</span>
-    </div>
-  `).join('');
-}
 
 // Unified threshold mapping: which threshold key each alert type uses
 const ALERT_THRESHOLD_KEY = {
@@ -687,68 +795,113 @@ const THRESHOLD_META = {
   potMin: { label: 'ยาเหลือน้อย (นาที)', min: 5, max: 60, step: 5, unit: 'นาที' },
 };
 
+// ขณะกำลังใช้ select ช่องเลือกเสียง หรือกำลังพิมพ์ช่องเลขในหน้าตั้งค่า ห้ามวาดใหม่ทับ (summary มาทุก 500ms จะลบค่าที่พิมพ์/ยุบรายการที่เปิดอยู่)
+function alertsSettingsEditing() {
+  const el = document.activeElement;
+  if (!el || !el.dataset) return false;
+  return el.dataset.alertSoundStyle !== undefined || el.dataset.alertTh !== undefined;
+}
+
 function renderAlertsSettings() {
+  if (alertsSettingsEditing()) return;
   const el = $('alertsSettingsBody');
   if (!el) return;
   const t = state.alertSettings.thresholds || ALERT_DEFAULTS;
   const enabled = state.alertSettings.enabled || {};
-  // Build a unified row per alert type, combining toggle + threshold inline
-  const rows = ALERT_INFO.map((a) => {
+  const grouped = [
+    { title: 'ต้องหยุดหรือกลับมาดูเดี๋ยวนี้', keys: ['death', 'offline', 'party'] },
+    { title: 'ของใกล้เสียหรือหมด', keys: ['weight', 'dur', 'hppot', 'sppot'] },
+    { title: 'เช็กตัวละครและเวลา', keys: ['afk', 'lvgap', 'thread'] },
+    { title: 'บอส', keys: ['bossspawn'] },
+  ];
+  const byKey = new Map(ALERT_INFO.map((a) => [a.key, a]));
+  const rows = grouped.map((group) => {
+    const items = group.keys.map((k) => byKey.get(k)).filter(Boolean);
+    const rowsForGroup = items.map((a) => {
     const thKey = ALERT_THRESHOLD_KEY[a.key];
     const meta = thKey ? THRESHOLD_META[thKey] : null;
     const thresholdInput = meta
-      ? `<input type="number" class="alert-th-input" min="${meta.min}" max="${meta.max}" step="${meta.step}" value="${t[thKey]}" data-alert-th="${thKey}" title="${esc(meta.label)}">`
+      ? `<input type="number" class="alert-th-input" min="${meta.min}" max="${meta.max}" step="${meta.step}" value="${t[thKey]}" data-alert-th="${thKey}" title="${esc(meta.label)}" aria-label="${esc(meta.label)}">`
       : '';
     const thresholdLabel = meta ? `<span class="alert-th-unit">${esc(meta.unit)}</span>` : '';
     const condText = a.cond(t);
     return `
       <div class="alerts-setting-row alerts-setting-row--unified ${enabled[a.key] === false ? 'is-disabled' : ''}">
-        <span class="alerts-setting-icon">${esc(a.icon)}</span>
-        <label class="alerts-setting-name">${esc(a.name)}</label>
-        <span class="alerts-setting-cond">${esc(condText)}</span>
+        <span class="alerts-setting-icon" aria-hidden="true">${esc(a.icon)}</span>
+        <span class="alerts-setting-main">
+          <label class="alerts-setting-name" for="alertEnable-${esc(a.key)}">${esc(a.name)}</label>
+          <span class="alerts-setting-cond">${esc(condText)}</span>
+        </span>
         <div class="alerts-setting-controls">
           ${thresholdInput}${thresholdLabel}
-          <label class="alert-toggle-switch" title="เปิด/ปิดการเตือน">
-            <input type="checkbox" data-alert-enable="${a.key}" ${enabled[a.key] !== false ? 'checked' : ''}>
+          <label class="alert-toggle-switch" title="เปิด/ปิดการเตือน: ${esc(a.name)}">
+            <input type="checkbox" id="alertEnable-${esc(a.key)}" data-alert-enable="${a.key}" ${enabled[a.key] !== false ? 'checked' : ''} aria-label="เปิดการเตือน ${esc(a.name)}">
             <span class="alert-toggle-knob"></span>
           </label>
         </div>
       </div>
     `;
+    }).join('');
+    return `<section class="alerts-topic-group" aria-label="${esc(group.title)}"><h3 class="alerts-topic-title">${esc(group.title)}</h3>${rowsForGroup}</section>`;
   }).join('');
   const masterRow = (key, icon, name, hint) => `
       <div class="alerts-setting-row alerts-setting-row--unified">
-        <span class="alerts-setting-icon">${esc(icon)}</span>
-        <label class="alerts-setting-name">${esc(name)}</label>
-        <span class="alerts-setting-cond">${esc(hint)}</span>
+        <span class="alerts-setting-icon" aria-hidden="true">${esc(icon)}</span>
+        <span class="alerts-setting-main">
+          <label class="alerts-setting-name" for="alertMaster-${esc(key)}">${esc(name)}</label>
+          <span class="alerts-setting-cond">${esc(hint)}</span>
+        </span>
         <div class="alerts-setting-controls">
           <label class="alert-toggle-switch" title="เปิด/ปิด">
-            <input type="checkbox" data-alert-master="${key}" ${state.alertSettings[key] ? 'checked' : ''}>
+            <input type="checkbox" id="alertMaster-${esc(key)}" data-alert-master="${key}" ${state.alertSettings[key] ? 'checked' : ''} aria-label="เปิดช่องทาง ${esc(name)}">
             <span class="alert-toggle-knob"></span>
           </label>
         </div>
       </div>`;
-  el.innerHTML = `
+  const watchGroup = state.bossWatch?.size ? `
     <div class="alerts-setting-group">
-      <div class="alerts-setting-group-title">ช่องทางแจ้งเตือน</div>
-      ${masterRow('flash', '🔔', 'กระพริบหน้าจอ', 'กระพริบแถบเมื่อมีการเตือน')}
+      <h3 class="alerts-setting-group-title">บอสที่ติดตามอยู่</h3>
+      <div class="boss-watch-chips">${[...state.bossWatch].sort().map((k) => { const label = state.bossWatchNames?.[k] || k; return `<span class="boss-watch-chip">${esc(label)}<button type="button" data-boss-unwatch="${esc(k)}" aria-label="เลิกติดตาม ${esc(label)}">×</button></span>`; }).join('')}</div>
+    </div>` : '';
+  el.innerHTML = `${rows}${watchGroup}`;
+  const channelsEl = $('alertsChannelsBody');
+  if (channelsEl) {
+    channelsEl.innerHTML = `
+    <div class="alerts-setting-group">
+      <h3 class="alerts-setting-group-title">เสียงและข้อความจะไปทางไหน</h3>
+      ${masterRow('flash', '🔔', 'กระพริบและแจ้งเตือนในเครื่อง', 'หน้าต่างกระพริบและมีการแจ้งเตือนจากเครื่อง')}
       ${masterRow('discord', '💬', 'Discord', 'ส่งข้อความเข้า Discord')}
-    </div>
-    <div class="alerts-setting-group">
-      <div class="alerts-setting-group-title">เปิด/ปิด · เกณฑ์ · แต่ละประเภท</div>
-      ${rows}
-    </div>
-  `;
+      ${masterRow('sound', '🔊', 'เสียงเตือน', 'เลือกแบบได้ด้านล่าง')}
+      <div class="alerts-sound-picker ${state.alertSettings.sound === false ? 'is-disabled' : ''}" role="group" aria-label="แบบเสียงเตือน">
+        <label class="alerts-setting-name" for="alertSoundStyle">แบบเสียง</label>
+        <select id="alertSoundStyle" class="alert-sound-select" data-alert-sound-style ${state.alertSettings.sound === false ? 'disabled' : ''} aria-label="แบบเสียงเตือน">
+          ${ALERT_SOUND_STYLES.map((s) => `<option value="${esc(s.id)}" ${(state.alertSettings.soundStyle || 'message') === s.id ? 'selected' : ''}>${esc(s.name)} — ${esc(s.hint)}</option>`).join('')}
+        </select>
+        <button type="button" class="alert-sound-preview" data-alert-sound-preview="1" ${state.alertSettings.sound === false ? 'disabled' : ''}>ฟังเสียงนี้</button>
+      </div>
+      ${masterRow('gameText', '🖥', 'ข้อความบนหัวจอเกม', 'เห็นข้อความตรงหัวจอที่เลือก')}
+      <button type="button" class="alert-test-btn" data-alert-test="1">ทดสอบเสียงและข้อความบนหัวจอ</button>
+    </div>`;
+  }
 }
 
 document.addEventListener('change', (e) => {
   const master = e.target.closest?.('[data-alert-master]');
   if (master) {
     const key = master.dataset.alertMaster;
-    if (key === 'flash' || key === 'discord') {
+    if (key === 'flash' || key === 'discord' || key === 'sound' || key === 'gameText') {
       state.alertSettings[key] = master.checked;
       saveAlertSettings();
+      renderAlertsSettings();
       if (state.summary) renderAlerts(state.summary);
+    }
+    return;
+  }
+  const soundStyle = e.target.closest?.('[data-alert-sound-style]');
+  if (soundStyle) {
+    if (ALERT_SOUND_IDS.has(soundStyle.value)) {
+      state.alertSettings.soundStyle = soundStyle.value;
+      saveAlertSettings();
     }
     return;
   }
@@ -769,14 +922,50 @@ document.addEventListener('change', (e) => {
   if (!state.alertSettings.thresholds) state.alertSettings.thresholds = { ...ALERT_DEFAULTS };
   state.alertSettings.thresholds[key] = val;
   saveAlertSettings();
-  renderAlertsInfo();
   if (state.summary) renderAlerts(state.summary);
 });
 
 document.addEventListener('click', (e) => {
+  const soundPreview = e.target.closest?.('[data-alert-sound-preview]');
+  if (soundPreview) {
+    try {
+      window.telemetryBridge?.send({
+        cmd: 'alertTest',
+        sound: true,
+        soundStyle: state.alertSettings.soundStyle || 'message',
+        gameText: false,
+        previewOnly: true,
+        tabId: state.selectedTabId,
+      });
+    } catch (_) { /* ignore */ }
+    return;
+  }
+  const testBtn = e.target.closest?.('[data-alert-test]');
+  if (testBtn) {
+    try {
+      window.telemetryBridge?.send({
+        cmd: 'alertTest',
+        sound: state.alertSettings.sound !== false,
+        soundStyle: state.alertSettings.soundStyle || 'message',
+        gameText: state.alertSettings.gameText !== false,
+        tabId: state.selectedTabId,
+      });
+    } catch (_) { /* ignore */ }
+    return;
+  }
+  const unwatch = e.target.closest?.('[data-boss-unwatch]');
+  if (unwatch) {
+    state.bossWatch.delete(unwatch.dataset.bossUnwatch);
+    if (state.bossWatchNames) delete state.bossWatchNames[unwatch.dataset.bossUnwatch];
+    saveAlertSettings();
+    syncBossOnlyWatch();
+    renderAlertsSettings();
+    if (state.summary) renderSafely();
+    return;
+  }
   const dismiss = e.target.closest?.('[data-alert-dismiss]');
   if (dismiss) {
-    if (dismiss.dataset.alertDismiss === 'death') state.deathAlert = null;
+    if (dismiss.dataset.alertDismiss === 'death') { const rec = state.deathSeen.get(state.selectedTabId); if (rec) rec.dismissedAt = rec.at || Date.now(); }
     if (state.summary) renderAlerts(state.summary);
   }
 });
@@ -835,8 +1024,21 @@ function connect() {
       if (msg.summary && !state.selectedTabId) state.selectedTabId = msg.summary.tabId;
       if (msg.summary?.enabled) state.captureError = '';
       state.summary = msg.summary;
+      syncBossOnlyWatch();
       refreshOpenBossMapPicker();
       scheduleRender();
+    } else if (msg.type === 'bossOnlyAlert') {
+      const tabId = Number(msg.tabId);
+      const traceBoss = (why) => { try { window.telemetryBridge?.send({ cmd: 'bossTrace', message: `panel bossOnlyAlert ${why} tab=${tabId} selected=${state.selectedTabId} key=${msg.key || ''}` }); } catch (_) {} };
+      if (state.alertSettings.enabled?.bossspawn === false) { traceBoss('STOP bossspawn disabled'); return; }
+      // บอสเกิดคนละจอกับที่กำลังดูอยู่ก็ต้องเตือน: ส่งเสียง/ข้อความหัวจอไปจอที่บอสเกิดนั้นเลย ไม่ทิ้งเพราะดูคนละจอ
+      const alertTabId = Number.isFinite(tabId) ? tabId : state.selectedTabId;
+      traceBoss(alertTabId !== state.selectedTabId ? 'received other tab (alert anyway)' : 'received');
+      const key = typeof msg.key === 'string' && msg.key ? msg.key : 'boss';
+      const title = typeof msg.title === 'string' && msg.title.trim() ? msg.title.trim() : 'บอสเกิด';
+      const body = typeof msg.body === 'string' && msg.body.trim() ? msg.body.trim() : title;
+      const who = alertTabId === state.selectedTabId ? `${state.summary?.hero?.name || 'ตัวละคร'} · ${state.summary?.map?.name || '-'}` : `จอ ${alertTabId + 1}`;
+      alertBridge(`bossspawn:${alertTabId}:${key}`, title, `${who}\n${body}`, undefined, alertTabId);
     } else if (msg.type === 'farm') {
       if (msg.slotId !== null && msg.slotId !== undefined && msg.slotId !== state.selectedTabId) return;
       if (msg.farm) state.farm = msg.farm;
@@ -857,6 +1059,8 @@ function connect() {
     setTimeout(connect, 1000);
   });
   port.postMessage({ cmd: 'init', preferTabId, activeTab: state.activeTab, visible: !document.hidden });
+  // ส่งชุดบอสที่ติดตามค้างไว้ให้ host ทันทีตอนเชื่อมต่อ: ตอนปิดเทเลเมทรีตั้งแต่เริ่มแอปจะไม่มี summary ให้พึ่งรอบแรก
+  syncBossOnlyWatch();
 }
 
 document.addEventListener('visibilitychange', () => {
@@ -1258,7 +1462,6 @@ function render() {
     clearDynamicView();
     if (isEconTab) renderFarm();
     if (state.activeTab === 'lab') renderLab();
-    renderAlertsInfo();
     renderAlertsSettings();
     $('heroTitle').textContent = !state.tabs.length
       ? 'เปิดแท็บ https://play.nightcamp.app/ แล้วกดเช็กแท็บ'
@@ -1291,7 +1494,6 @@ function render() {
   $('stripNet').className = 'strip-val ' + (net >= 0 ? 'green' : 'red');
 
     renderAlerts(s);
-  renderAlertsInfo();
   renderAlertsSettings();
 
   try {
@@ -2290,12 +2492,18 @@ function bindBossDetail(container) {
 let bossTickTimer = 0;
 function tickBossCountdowns() {
   const now = Date.now();
+  let dueSpawn = false;
   document.querySelectorAll('#bossPageContainer [data-countdown]').forEach((el) => {
     const target = Number(el.dataset.countdown) || 0;
     const text = bossCountdown(target - now);
     if (el.textContent !== text) el.textContent = text;
-    el.classList.toggle('done', target > 0 && target - now <= 0);
+    const done = target > 0 && target - now <= 0;
+    if (done && !el.classList.contains('done')) dueSpawn = true;
+    el.classList.toggle('done', done);
   });
+  // ถึงเวลาเกิดพอดี: ให้ renderAlerts ตรวจขอบการเกิดทันที (ไม่ต้องรอ snapshot ถัดไป)
+  // summary ส่งถี่ ~1 วิเมื่อเกมส่ง snapshot แต่เมื่อนิ่งอาจไม่มีรอบใหม่ — ตัวนับเป็นตัวบอกเวลาที่เชื่อถือได้ในจอนี้
+  if (dueSpawn && state.summary) { try { renderAlerts(state.summary); } catch (_) { /* ignore */ } }
 }
 function ensureBossTicker() {
   tickBossCountdowns();
@@ -2504,6 +2712,37 @@ function bindBossRaceControls(container) {
       if (list) list.scrollTop = 0;
     });
   });
+  container.querySelectorAll('[data-boss-watch-btn]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      const watchKey = btn.dataset.bossWatch || '';
+      if (!watchKey) return;
+      const watchName = btn.dataset.bossWatchName || watchKey;
+      if (state.bossWatch.has(watchKey)) state.bossWatch.delete(watchKey);
+      else state.bossWatch.add(watchKey);
+      if (!state.bossWatchNames) state.bossWatchNames = {};
+      if (state.bossWatch.has(watchKey)) state.bossWatchNames[watchKey] = watchName;
+      else delete state.bossWatchNames[watchKey];
+      // เพิ่งเลือกตัวที่เกิดอยู่แล้ว: จำสถานะขอบไว้ ไม่เตือนย้อนหลัง (เตือนรอบหน้าแทน)
+      if (state.bossWatch.has(watchKey) && (state.summary?.bossRace?.bosses?.length || state.summary?.bossRaceLite?.bosses?.length)) {
+        const race = state.summary.bossRace || state.summary.bossRaceLite;
+        const toastMap = race.bossToast || {};
+        const seenMap = race.bossSeen || {};
+        const roundMinutes = Number(race.roundMinutes) || 30;
+        for (const b of race.bosses) {
+          const artId = bossEncounterArt(b).id;
+          if (!bossIsWatched(state.bossWatch, b, artId)) continue;
+          const { toast, seen } = bossToastSeenFor(b, artId, toastMap, seenMap);
+          const bossKey = bossWatchKey(b, artId) || watchKey;
+          state.bossSpawnPrev.set(bossKey, bossIsSpawned(b, toast, seen, Date.now(), roundMinutes));
+        }
+      }
+      saveAlertSettings();
+      syncBossOnlyWatch();
+      renderSafely();
+    });
+  });
   container.querySelectorAll('[data-boss-map]').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -2664,7 +2903,10 @@ function bossRaceCard(race, tabs = '') {
           ${toastLine}
                 </div>
         <div class="boss-race-timer">
+          <span class="boss-race-actions">
+          <button type="button" class="boss-watch-btn${bossIsWatched(state.bossWatch, b, art.id) ? ' is-on' : ''}" data-boss-watch-btn="1" data-boss-watch="${esc(bossWatchKey(b, art.id) || '')}" data-boss-watch-name="${esc(bossWatchName(b))}" title="${bossIsWatched(state.bossWatch, b, art.id) ? 'กำลังติดตามอยู่ — แตะเพื่อเลิกติดตาม' : 'แตะเพื่อติดตาม — เตือนเมื่อบอสตัวนี้เกิด'}" aria-pressed="${bossIsWatched(state.bossWatch, b, art.id) ? 'true' : 'false'}" aria-label="${bossIsWatched(state.bossWatch, b, art.id) ? 'เลิกติดตาม' : 'ติดตาม'} ${esc(bossWatchName(b))}">🔔</button>
           <button type="button" class="boss-race-map-btn${!canMap ? ' is-disabled' : ''}" data-boss-map="${esc(b.mapId || '')}" data-boss-boss="${esc(art.id || '')}" data-boss-mon="${esc(b.key || '')}" data-boss-area="${esc(b.area || '')}" data-boss-area-name="${esc(b.areaName || '')}" data-boss-mapname="${esc(b.mapName || '')}" data-boss-name="${esc(b.name || '')}" title="เปิดแผนที่ของบอสนี้ในจอเกม" aria-label="เปิดแผนที่ในเกม"${!canMap ? ' disabled' : ''}><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l-6 3V6l6-3 6 3 6-3v15l-6 3-6-3z" /><path d="M9 3v15M15 6v15" /></svg></button>
+          </span>
           <div class="boss-race-clock${live ? ' live' : ''}" data-countdown="${due}">${bossCountdown(due - now)}</div>
           <div class="boss-race-clock-label">${live ? 'เหลือ' : 'อีก'}</div>
         </div>
@@ -2729,20 +2971,27 @@ function renderBoss() {
     return;
   }
   if (view === 'race') {
-    const race = s?.bossRace;
+    const race = s?.bossRace || s?.bossRaceLite;
+    // ลายเซ็นต้องครอบทุกค่าที่ bossRaceCard ใช้วาดแถว ไม่งั้นค่าเปลี่ยนแต่ข้ามสร้างรายการ = จอค้างค่าเก่า
+    // รวม: แมพปัจจุบัน (ป้ายอยู่แมพนี้), ชื่อ/เลเวล/แมพของบอส (เผื่อตารางแก้ชื่อ), HP สด (seenHere.hp/maxHp), เวลาข้อความประกาศ
     const sig = [
       state.bossView,
       state.bossRaceFilter,
       state.bossRaceElement,
-      race?.fetchedAt || 0,
+      [...state.bossWatch].sort().join(','),
       race?.on,
       fights.length,
       s?.map?.id || '',
-      ...Object.entries(race?.bossSeen || {}).map(([k, v]) => `${k}:${v.alive}`),
-      ...Object.entries(race?.bossToast || {}).map(([k, v]) => `${k}:${v.at}:${v.text}:${v.dead ? 'dead' : ''}:${v.alive ? 'alive' : ''}`),
-      ...(race?.bosses || []).map((b) => `${b.key}:${b.next}:${b.end}:${b.live}`),
+      race?.currentMapId || '',
+      ...Object.entries(race?.bossSeen || {}).sort(([a], [b]) => a < b ? -1 : 1).map(([k, v]) => `${k}:${v.alive}:${v.hp || 0}:${v.maxHp || 0}:${v.name || ''}`),
+      ...Object.entries(race?.bossToast || {}).sort(([a], [b]) => a < b ? -1 : 1).map(([k, v]) => `${k}:${v.at}:${v.text}:${v.dead ? 'dead' : ''}:${v.alive ? 'alive' : ''}`),
+      ...(race?.bosses || []).map((b) => `${b.key}:${b.finalKey || ''}:${b.name || ''}:${b.finalName || ''}:${b.lv || ''}:${b.mapId || ''}:${b.mapName || ''}:${b.next}:${b.end}:${b.live}`),
     ].join('|');
-    // (no early return: always re-render on view switch so tabs stay responsive)
+    // ลายเซ็นไม่เปลี่ยน = ข้อมูลรายการเดิมเป๊ะ (ตัวนับถอยหลังใช้ ticker แยกอยู่แล้ว) ห้ามสร้างรายการใหม่ ไม่งั้นปุ่ม/ตำแหน่งเลื่อนจะสะดุดทุก summary
+    if (sig === state.bossRaceSig && container.querySelector('.boss-race-list')) {
+      tickBossCountdowns();
+      return;
+    }
     state.bossRaceSig = sig;
     const prevList = container.querySelector('.boss-race-list');
     const prevScroll = prevList ? prevList.scrollTop : (state.bossRaceScroll || 0);

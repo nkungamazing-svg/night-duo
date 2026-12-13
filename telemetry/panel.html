@@ -428,20 +428,33 @@
 
       <!-- TAB 8: ALERTS -->
       <section id="tab-alerts" class="tab-pane" role="tabpanel">
-        <div class="card">
-          <div class="card-hd">
-            <span>ศูนย์แจ้งเตือน</span>
-            <span class="muted">รวมทุกการเตือนของแท็บที่เลือก</span>
+        <div class="alerts-stack">
+          <div class="card alerts-now-card">
+            <div class="card-hd alerts-card-hd">
+              <h2 class="alerts-title">ตอนนี้ต้องทำอะไร</h2>
+              <span class="muted" id="alertsCountLabel">0 รายการ</span>
+            </div>
+            <div id="captureNotice" class="notice-bar hidden"></div>
+            <div id="alertsBar" class="alerts-bar hidden" aria-live="polite"></div>
+            <div id="alertsEmpty" class="alerts-empty">
+              <div class="alerts-empty-icon"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg></div>
+              <div><b>ตอนนี้ไม่มีเรื่องต้องแก้</b><div class="muted">ถ้ามีเรื่องด่วน รายการจะมาอยู่ตรงนี้ก่อน รายการอื่นไม่ต้องดู</div></div>
+            </div>
           </div>
-          <div class="muted" style="font-size:11px;margin-bottom:8px">น้ำหนัก · ความทนทาน · ตาย · ปาร์ตี้หลุด · ออฟไลน์ · AFK · เลเวลมอน · ยาเหลือน้อย</div>
-          <div id="captureNotice" class="notice-bar hidden"></div>
-          <div id="alertsBar" class="alerts-bar hidden"></div>
-          <div id="alertsEmpty" class="alerts-empty">
-            <div class="alerts-empty-icon"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg></div>
-            <div><b>ยังไม่มีการเตือน</b><div class="muted">เมื่อน้ำหนัก ความทนทาน หรือสถานะสำคัญเริ่มมีปัญหา รายการจะมาแสดงที่นี่ · ดูเงื่อนไขด้านล่าง</div></div>
+
+          <div class="card alerts-settings-card">
+            <div class="card-hd alerts-card-hd">
+              <h2 class="alerts-title">เตือนอย่างไร</h2>
+              <span class="muted">เลือกช่องทางให้แต่ละจอ</span>
+            </div>
+            <div id="alertsChannelsBody"></div>
           </div>
-          <div id="alertsSettings" class="card" style="margin-top:8px">
-            <div class="card-hd"><span>ตั้งค่าการเตือน</span><span class="muted">เปิด/ปิด · เกณฑ์ · บันทึกในเครื่องนี้</span></div>
+
+          <div class="card alerts-settings-card">
+            <div class="card-hd alerts-card-hd">
+              <h2 class="alerts-title">เตือนเรื่องอะไร</h2>
+              <span class="muted">เปิดเฉพาะเรื่องที่ต้องการ · แก้เกณฑ์ได้</span>
+            </div>
             <div id="alertsSettingsBody" class="alerts-settings-body"></div>
           </div>
         </div>

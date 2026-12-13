@@ -25,12 +25,18 @@ let engineLoading = null;
 let runtime = { getSlots: () => [] };
 let logEvent = () => {};
 let openPopout = null;
+let onBossOnlyAlert = null;
 let openLab = null;
 let exportBuild = null;
 
 const entries = new Map(); // slot index -> { engine, enabled, autoStopped, connected, lastSeen }
 const autoWanted = new Set(); // จอที่ควรเปิดเก็บอัตโนมัติ (Rich Presence)
 const panels = new Map(); // webContents.id -> { sender, selectedTabId, activeTab, visible }
+const bossOnlySlots = new Map(); // index -> ชื่อบอสที่เลือกติดตาม (เล็กลง ใช้เขียนข้อความเตือนเมื่อบอสเกิดตอนปิดเทเลเมทรี)
+// ขั้น 2: ตัวจับเวลาเดียวฝั่ง host ส่งคำสั่ง telemetry:bossOnly ซ้ำเป็นระยะแทนแผง (15 วิ) และแทนลูปหลายจังหวะใน resetSlot
+let bossOnlyTimer = 0;
+let bossOnlyTimerDelayIdx = 0;
+const BOSS_ONLY_RESEND_DELAYS_MS = [500, 1500, 4000, 15000];
 let ticker = 0;
 let idleStopTimer = 0;
 let savedRunsCache = null;
@@ -40,9 +46,16 @@ const IDLE_STOP_MS = 5 * 60 * 1000;
 
 function loadEngine() {
   if (!engineLoading) {
-    engineLoading = import(pathToFileURL(path.join(__dirname, 'lib', 'engine.js')).href)
-      .then((mod) => {
+    engineLoading = Promise.all([
+      import(pathToFileURL(path.join(__dirname, 'lib', 'engine.js')).href),
+      import(pathToFileURL(path.join(__dirname, 'lib', 'boss-art.js')).href).catch(() => null),
+      import(pathToFileURL(path.join(__dirname, 'lib', 'boss-watch.js')).href).catch(() => null)
+    ])
+      .then(([mod, bossArt, bossWatch]) => {
         EngineClass = mod.TelemetryEngine;
+        if (bossArt && typeof bossArt.bossArtOf === 'function') globalThis.__ncBossArtOf = bossArt.bossArtOf;
+        if (bossWatch && typeof bossWatch.bossIsSpawned === 'function') globalThis.__ncBossIsSpawned = bossWatch.bossIsSpawned;
+        if (bossWatch && typeof bossWatch.bossEdgeNewlySpawned === 'function') globalThis.__ncBossEdgeNewlySpawned = bossWatch.bossEdgeNewlySpawned;
         return EngineClass;
       });
   }
@@ -65,6 +78,7 @@ function init(options = {}) {
   if (typeof options.openPopout === 'function') openPopout = options.openPopout;
   if (typeof options.openLab === 'function') openLab = options.openLab;
   if (typeof options.exportBuild === 'function') exportBuild = options.exportBuild;
+  if (typeof options.onBossOnlyAlert === 'function') onBossOnlyAlert = options.onBossOnlyAlert;
   ensureFarmTicker();
 }
 
@@ -221,6 +235,7 @@ function tabsSnapshot() {
       enabled: Boolean(entry && entry.enabled),
       autoStopped: Boolean(entry && entry.autoStopped),
       pinned: Boolean(entry && entry.pinned),
+      bossOnly: Boolean(entry && !entry.enabled && entry.bossOnlyActive),
       lastSeen: entry ? entry.lastSeen : 0,
       heroName: engine && engine.hero ? engine.hero.name || '' : '',
       lv: engine && engine.hero ? engine.hero.lv || 0 : 0,
@@ -276,7 +291,7 @@ function sendSummary(panel, force = false) {
   }
   const now = Date.now();
   const recentlyActive = now - (entry.engine.lastActivityAt || 0) < 65000;
-  if (!force && !entry.enabled && !recentlyActive) return null;
+  if (!force && !entry.enabled && !entry.bossOnlyActive && !recentlyActive) return null;
   let summary = null;
   try {
     summary = entry.engine.getSummary(now, { includeLog: panel.activeTab === 'compare' || panel.activeTab === 'party' });
@@ -286,6 +301,10 @@ function sendSummary(panel, force = false) {
   if (!summary) return null;
   summary.enabled = Boolean(entry.enabled);
   summary.autoStopped = Boolean(entry.autoStopped);
+  if (!entry.enabled && entry.bossOnlyActive) {
+    const race = bossOnlyRaceSummary(entry);
+    if (race) summary.bossRaceLite = race;
+  }
   post(panel, { type: 'summary', summary, tabs });
   return entry;
 }
@@ -309,7 +328,7 @@ function ensureTicker() {
       post(panel, { type: 'heartbeat', at: Date.now() });
     }
     if (!panels.size) scheduleIdleStop();
-  }, 1000);
+  }, 500);
   // ไม่ให้ timer กัน process ของ test/สคริปต์ไม่ให้จบ (Electron ยังทำงานปกติ)
   ticker.unref?.();
 }
@@ -364,6 +383,16 @@ function detachPanel(sender) {
   scheduleIdleStop();
 }
 
+
+// บันทึกเส้นทางเตือนตอนเทเลเมทรีปิด: ทุกบรรทัดเริ่ม bossonly: ลง metrics.log ให้ไล่ดูว่าขาดขั้นไหน
+// เขียนเฉพาะตอนมีชุดติดตามบอส (bossOnlySlots) หรือส่งคำสั่งตั้งชุด ไม่งั้นไม่รก log ปกติ
+function bossTrace(message) {
+  try { logEvent('metrics.log', `bossonly: ${message}`); } catch { /* ignore */ }
+}
+function bossTraceKeys(set) {
+  return [...(set || [])].slice(0, 8).join(',');
+}
+
 function setCapture(index, enabled) {
   ensureFarmTicker();
   const next = Boolean(enabled);
@@ -379,26 +408,337 @@ function setCapture(index, enabled) {
     if (slot && slot.wc && !slot.wc.isDestroyed()) {
       try { slot.wc.send('telemetry:capture', next); } catch { /* ignore */ }
     }
+    if (!next) syncAllBossOnly('capture-off');
     if (changed) logEvent('metrics.log', `telemetry slot${index + 1} capture=${next ? 'on' : 'off'}${entry.pinned ? ' auto' : ''}`);
+    if (!next) bossTrace(`slot${index + 1} capture=off bossOnlyActive=${entry.bossOnlyActive === true} watch=${bossTraceKeys(bossOnlySlots.get(index))}`);
   }).catch(() => {});
+}
+
+// โหมดบอสอย่างเดียว: เปิดเฉพาะตารางบอส + ข้อความประกาศในจอเกม (hook) โดย entry.enabled ยังเป็น false
+// host รับเฉพาะ bossRace/toast แล้วทำ engine เบาให้แผงตรวจขอบการเกิดเอง (ไม่ ingest snapshot/event/meta)
+function setBossOnly(index, enabled, names) {
+  if (!Number.isFinite(index)) return;
+  const wanted = new Set(Array.isArray(names) ? names.filter((n) => typeof n === 'string' && n.trim()).map((n) => n.trim()).slice(0, 200) : []);
+  bossTrace(`slot${index + 1} setBossOnly enabled=${Boolean(enabled)} names=${bossTraceKeys(wanted)}`);
+  if (enabled && wanted.size) bossOnlySlots.set(index, wanted);
+  else if (!enabled) bossOnlySlots.delete(index);
+  else { bossTrace(`slot${index + 1} setBossOnly STOP enabled without names`); return; }
+  // engine ยังไม่โหลด (เปิดมาปิดเทเลเมทรี/ไม่เคยเปิดเก็บเต็ม): ensureEntry จะพังเพราะ EngineClass ยังว่าง
+  // โหลดให้เสร็จก่อนสร้าง entry + ส่งคำสั่งลงจอ ไม่งั้นชุดติดตามจะไม่ถูกตั้งเลยและไม่มีเตือนตลอด
+  loadEngine().then(() => {
+    const entry = entries.get(index) || ensureEntry(index);
+    if (entry.enabled) { bossTrace(`slot${index + 1} setBossOnly STOP capture on (full path handles alert)`); stopBossOnlyTimerIfIdle(); return; }
+    // syncAllBossOnly ซิงก์ทุกจอรวมจอนี้ให้แล้ว (ชุดติดตามใช้ทุกจอ ไม่ใช่แค่จอนี้)
+    syncAllBossOnly('setBossOnly');
+    bossTrace(`slot${index + 1} setBossOnly done bossOnlyActive=${entry.bossOnlyActive === true}`);
+  }).catch((e) => { bossTrace(`slot${index + 1} setBossOnly STOP loadEngine failed: ${(e && e.message) || e}`); });
+}
+
+function syncBossOnly(index) {
+  const entry = entries.get(index);
+  if (!entry) { bossTrace(`slot${index + 1} syncBossOnly STOP no entry`); return; }
+  const want = !entry.enabled && bossOnlySlots.has(index) && bossOnlySlots.get(index).size > 0;
+  const slot = slots().find((item) => item.index === index);
+  let sendResult = 'no-slot';
+  // ส่งคำสั่งทุกครั้งที่ถูกเรียก (ตัวจับเวลา host ส่งซ้ำเป็นระยะ + เหตุการณ์สำคัญส่งทันที):
+  // คำสั่งรอบแรกอาจไปไม่ถึงตัวดักในเกม (hook ยังไม่พร้อม/เพิ่งโหลดใหม่) จึงห้ามกดไว้ว่า "ส่งแล้ว"
+  if (slot && slot.wc && !slot.wc.isDestroyed()) {
+    try { slot.wc.send('telemetry:bossOnly', want); sendResult = 'sent'; } catch (e) { sendResult = `send-failed:${(e && e.message) || e}`; }
+  } else if (slot) sendResult = 'wc-destroyed';
+  const wasActive = entry.bossOnlyActive === true;
+  bossTrace(`slot${index + 1} syncBossOnly want=${want} ${sendResult} resend=${wasActive} watch=${bossTraceKeys(bossOnlySlots.get(index))}`);
+  entry.bossOnlyActive = want;
+  // ปิดโหมด หรือเริ่มรอบใหม่: ล้างขอบ/ตาราง/ข้อความเก่า ไม่งั้นค่าค้างจากรอบก่อนกดการเตือนครั้งแรก
+  if (!want || !wasActive) {
+    delete entry.bossOnlyPrev;
+    delete entry.bossOnlyRace;
+    delete entry.bossOnlyToast;
+  }
+}
+
+
+// มีงานบอสอย่างเดียวให้ดูแลไหม: มีชุดติดตามอยู่ หรือมีจอที่ยังเปิดโหมดนี้ค้าง (ต้องส่งปิดให้)
+function bossOnlyWorkExists() {
+  for (const wanted of bossOnlySlots.values()) if (wanted && wanted.size > 0) return true;
+  for (const entry of entries.values()) if (entry && entry.bossOnlyActive) return true;
+  return false;
+}
+
+// ตัวจับเวลายิงหนึ่งรอบ: ส่งคำสั่งซ้ำให้ทุกจอ แล้วตั้งรอบถัดไป (ใช้ร่วม wake/schedule)
+function fireBossOnlyTimer() {
+  bossOnlyTimer = 0;
+  syncAllBossOnly('timer');
+  scheduleNextBossOnlyResend();
+}
+
+// ตั้งเวลารอบถัดไปของตัวจับเวลาส่งซ้ำ (ถี่ช่วงต้นสำหรับ cold start แล้วถ่างเป็น 15 วิคงที่)
+function scheduleNextBossOnlyResend() {
+  if (bossOnlyTimer) return;
+  if (!bossOnlyWorkExists()) { bossOnlyTimerDelayIdx = 0; return; }
+  const ms = BOSS_ONLY_RESEND_DELAYS_MS[Math.min(bossOnlyTimerDelayIdx, BOSS_ONLY_RESEND_DELAYS_MS.length - 1)];
+  bossOnlyTimerDelayIdx += 1;
+  bossOnlyTimer = setTimeout(() => {
+    bossOnlyTimer = 0;
+    fireBossOnlyTimer();
+  }, ms);
+  bossOnlyTimer.unref?.();
+}
+
+// ปลุกตัวจับเวลาทันทีพร้อมรีเซ็ตจังหวะถี่: ใช้ตอน init/ตั้งชุด/ปิดเก็บเต็ม/เกมโหลดใหม่ (cold start)
+function wakeBossOnlyTimer() {
+  if (bossOnlyTimer) { clearTimeout(bossOnlyTimer); bossOnlyTimer = 0; }
+  bossOnlyTimerDelayIdx = 0;
+  if (!bossOnlyWorkExists()) return;
+  bossOnlyTimer = setTimeout(() => {
+    bossOnlyTimer = 0;
+    fireBossOnlyTimer();
+  }, 0);
+  bossOnlyTimer.unref?.();
+}
+
+// ไม่มีชุดติดตามและไม่มีจอเปิดค้างแล้ว ให้ยกเลิกตัวจับเวลาค้างทันที (กันส่ง telemetry:bossOnly ซ้ำโดยเปล่าประโยชน์)
+function stopBossOnlyTimerIfIdle() {
+  if (bossOnlyWorkExists()) return;
+  if (bossOnlyTimer) { clearTimeout(bossOnlyTimer); bossOnlyTimer = 0; }
+  bossOnlyTimerDelayIdx = 0;
+}
+
+// โหมดบอสอย่างเดียวต้องทำงานทุกจอที่มีชุดติดตาม ไม่ใช่แค่จอที่แผงกำลังเลือกอยู่
+// host เป็นผู้ดูแลเอง: ส่งคำสั่งเปิด/ปิดให้ทุกจอที่รู้จักตามชุดติดตามของจอนั้น (ต่อจอ ไม่เหมารวม)
+// เรียกตอน init/refreshTabs และทุกครั้งที่ชุดติดตามเปลี่ยนหรือปิดเก็บเต็มจอใดจอหนึ่ง
+function syncAllBossOnly(reason) {
+  const indexes = new Set([...bossOnlySlots.keys(), ...entries.keys()]);
+  for (const slot of slots()) if (slot && Number.isFinite(slot.index)) indexes.add(slot.index);
+  for (const index of indexes) {
+    if (bossOnlySlots.has(index) && bossOnlySlots.get(index).size > 0) {
+      loadEngine().then(() => {
+        if (!entries.has(index)) { try { ensureEntry(index); } catch { return; } }
+        syncBossOnly(index);
+      }).catch(() => {});
+    } else if (entries.has(index) && entries.get(index).bossOnlyActive) {
+      syncBossOnly(index);
+    }
+  }
+  if (reason) bossTrace(`syncAllBossOnly reason=${reason} slots=${[...indexes].join(',')}`);
+  // รอบที่ไม่ได้มาจากตัวจับเวลาเอง: ปลุกตัวจับเวลาส่งซ้ำ (ส่งทันที + ถี่ช่วงต้น) กันคำสั่งแรกหลุด/เกมโหลดใหม่
+  if (reason !== 'timer') wakeBossOnlyTimer();
+}
+
+function bossOnlyRaceSummary(entry) {
+  if (!entry || !entry.bossOnlyRace) return null;
+  const race = entry.bossOnlyRace;
+  return {
+    fetchedAt: race.fetchedAt || 0,
+    on: race.on !== false,
+    gapMinutes: race.gapMinutes || [60, 120],
+    roundMinutes: race.roundMinutes || 30,
+    weights: race.weights || [0.6, 0.25, 0.15],
+    bosses: race.bosses || [],
+    bossSeen: {},
+    bossToast: entry.bossOnlyToast || {},
+  };
+}
+
+function bossOnlyArtKey(b) {
+  if (globalThis.__ncBossArtOf) {
+    const hit = globalThis.__ncBossArtOf(b && b.finalKey, b && b.key, b && b.name, b && b.finalName);
+    if (hit && hit.id) return String(hit.id);
+  }
+  return '';
+}
+
+function bossOnlyWatchKeyFor(b) {
+  return bossOnlyArtKey(b) || String((b && b.finalKey) || (b && b.key) || '').trim();
+}
+
+function handleBossOnlyBatch(index, batch) {
+  const entry = entries.get(index);
+  const kinds = (batch || []).map((m) => (m && m.kind) || '?').join(',');
+  if (!entry || entry.enabled) {
+    bossTrace(`slot${index + 1} batch STOP entry=${entry ? 'yes' : 'no'} enabled=${entry ? entry.enabled === true : '?'} bossOnlyActive=${entry ? entry.bossOnlyActive === true : '?'} kinds=${kinds}`);
+    return false;
+  }
+  if (!entry.bossOnlyActive) {
+    // คำสั่งเปิดโหมดบอสอย่างเดียวอาจหลุดรอบแรก: ชุดติดตามยังอยู่ ให้เปิดใหม่และรับข้อมูลรอบนี้แทนทิ้ง
+    if (!(bossOnlySlots.has(index) && bossOnlySlots.get(index).size > 0)) {
+      bossTrace(`slot${index + 1} batch STOP bossOnlyActive=false no watch kinds=${kinds}`);
+      return false;
+    }
+    bossTrace(`slot${index + 1} batch bossOnlyActive=false but watch set - reactivating kinds=${kinds}`);
+    syncBossOnly(index);
+    scheduleNextBossOnlyResend();
+  }
+  bossTrace(`slot${index + 1} batch kinds=${kinds}`);
+  let changed = false;
+  for (const msg of batch || []) {
+    if (!msg || typeof msg !== 'object') continue;
+    if (msg.kind === 'bossTrace' && typeof msg.text === 'string') {
+      bossTrace(`slot${index + 1} ${msg.text.slice(0, 200)}`);
+    } else if (msg.kind === 'bossRace' && msg.data && typeof msg.data === 'object') {
+      entry.bossOnlyRace = {
+        fetchedAt: Date.now(),
+        on: msg.data.on !== false,
+        gapMinutes: Array.isArray(msg.data.gapMinutes) ? msg.data.gapMinutes.map(Number) : [60, 120],
+        roundMinutes: Number(msg.data.roundMinutes) || 30,
+        weights: Array.isArray(msg.data.weights) ? msg.data.weights.map(Number) : [0.6, 0.25, 0.15],
+        bosses: Array.isArray(msg.data.bosses) ? msg.data.bosses.filter(Boolean).map((b) => ({
+          key: b.key || '',
+          name: b.name || b.boss || b.key || 'บอส',
+          lv: Number(b.lv) || 0,
+          mapId: b.spawnMap || b.mapId || b.map || '',
+          spawnMaps: Array.isArray(b.spawnMaps) ? b.spawnMaps.filter(Boolean).map(String) : [],
+          mapName: b.mapName || '',
+          area: b.area || '',
+          areaName: b.areaName || '',
+          finalKey: b.finalKey || '',
+          finalName: b.finalName || '',
+          next: Number(b.next) || 0,
+          end: Number(b.end) || 0,
+          live: !!b.live,
+        })) : [],
+      };
+      changed = true;
+    } else if (msg.kind === 'toast' && typeof msg.text === 'string' && msg.text.trim()) {
+      const text = msg.text.trim().replace(/\s+/g, ' ').slice(0, 240);
+      const at = Number(msg.t) || Date.now();
+      const race = entry.bossOnlyRace;
+      const bossRows = (race?.bosses || []).filter((b) => [b.finalName, b.name].filter(Boolean).some((n) => text.includes(n)));
+      const bossKeys = bossRows.map((b) => b.key).filter(Boolean);
+      const dead = text.includes('รากหลุดออกจากร่างของ') && text.includes('เขาได้หลับเสียที') && bossKeys.length > 0;
+      const mapNames = [];
+      const mapHit = (race?.bosses || []).some((b) => b.mapName && text.includes(b.mapName));
+      const alive = !dead && bossKeys.length > 0 && mapHit;
+      if (!bossKeys.length) {
+        entry.bossOnlyToast = { __last: { at, text, mapNames, alive, dead } };
+      } else {
+        // เก็บข้อความล่าสุดของบอสตัวนั้นไว้ (engine ใช้ _toasts แบบเดียวกัน): ข้อความใหม่ทับข้อความเก่าของบอสเดียวกัน
+        // ข้อความประกาศตอนบอสเกิดรอบก่อนยังอ่านได้จากตาราง (next/end/live) จึงไม่ต้องเก็บย้อนหลังหลายข้อความ
+        const nextToast = {};
+        for (const [k, v] of Object.entries(entry.bossOnlyToast || {})) {
+          if (k === '__last' || bossKeys.includes(k)) continue;
+          const row = (race?.bosses || []).find((b) => b.key === k || b.finalKey === k);
+          if (row && bossRows.includes(row)) continue;
+          nextToast[k] = v;
+        }
+        for (const b of bossRows) {
+          if (!b.key) continue;
+          nextToast[b.key] = { at, text, mapNames, alive, dead };
+          if (b.finalKey) nextToast[b.finalKey] = { at, text, mapNames, alive, dead };
+        }
+        entry.bossOnlyToast = nextToast;
+      }
+      changed = true;
+    }
+  }
+  if (!changed) return true;
+  entry.connected = true;
+  entry.lastSeen = Date.now();
+  if (!entry.bossOnlyPrev) entry.bossOnlyPrev = {};
+  const race = bossOnlyRaceSummary(entry);
+  const names = bossOnlySlots.get(index) || new Set();
+  const now = Date.now();
+  const spawnedByKey = {};
+  const spawnRowsByKey = {};
+  let matchedAny = false;
+  for (const b of race?.bosses || []) {
+    const keys = [bossOnlyWatchKeyFor(b), b.finalKey, b.key].map((k) => String(k || '').trim()).filter(Boolean);
+    const watchKey = keys.find((k) => names.has(k)) || '';
+    if (!watchKey) continue;
+    matchedAny = true;
+    const toast = race.bossToast?.[b.finalKey] || race.bossToast?.[b.key] || null;
+    // ใช้สูตรร่วม lib/boss-watch.js กับแผง (โหมดนี้ไม่มี seen สด) — ห้ามเขียนสูตรแยกอีก
+    const spawned = globalThis.__ncBossIsSpawned ? globalThis.__ncBossIsSpawned(b, toast, null, now, Number(race.roundMinutes) || 30) : false;
+    spawnedByKey[watchKey] = spawned;
+    spawnRowsByKey[watchKey] = b;
+    bossTrace(`slot${index + 1} boss ${watchKey} keys=${keys.join(',')} spawned=${spawned} live=${b.live === true} next=${Number(b.next) || 0} end=${Number(b.end) || 0} toast=${toast ? (toast.dead ? 'dead' : toast.alive ? 'alive' : 'seen') : 'none'} prev=${entry.bossOnlyPrev ? String(entry.bossOnlyPrev[watchKey]) : 'none'}`);
+  }
+  if (!matchedAny) bossTrace(`slot${index + 1} boss STOP no watched key matched (host watch=${bossTraceKeys(names)} artLoaded=${Boolean(globalThis.__ncBossArtOf)})`);
+  // ทิ้งขอบของบอสที่เลิกติดตาม/หายจากตาราง: กันชุดเก่ากดเตือนครั้งแรกตอนกลับมาติดตามใหม่
+  for (const k of Object.keys(entry.bossOnlyPrev)) if (!(k in spawnedByKey)) delete entry.bossOnlyPrev[k];
+  const newly = [];
+  for (const [k, spawned] of Object.entries(spawnedByKey)) {
+    const row = spawnRowsByKey[k] || null;
+    // เพิ่งเข้าโหมดบอสอย่างเดียวแล้วเห็นว่าเกิดอยู่: เตือนเฉพาะตัวที่เพิ่งเกิดใน 2 นาทีนี้ (next ผ่านมาไม่นาน)
+    // บอสที่เกิดอยู่นานแล้วตอนเปิดโหมดไม่เตือนย้อนหลังตามเดิม
+    let isNew = false;
+    if (globalThis.__ncBossEdgeNewlySpawned) isNew = globalThis.__ncBossEdgeNewlySpawned(entry.bossOnlyPrev, k, spawned, row, now, { firstSeenMs: 120000 });
+    else {
+      const wasPrev = entry.bossOnlyPrev[k];
+      entry.bossOnlyPrev[k] = spawned;
+      isNew = spawned && wasPrev === false;
+    }
+    if (isNew) newly.push(k);
+  }
+  bossTrace(`slot${index + 1} boss edge newly=${newly.join(',') || 'none'}`);
+  if (newly.length) {
+    for (const k of newly) {
+      const b = spawnRowsByKey[k] || null;
+      const name = b?.finalName || b?.name || k || 'บอส';
+      const where = b?.mapName || 'ยังไม่ทราบแมพ';
+      postBossOnlyAlert(index, name, k, where);
+    }
+  }
+  return true;
+}
+
+function postBossOnlyAlert(index, name, key, where) {
+  const title = `บอสเกิด: ${name}`;
+  const body = `${name} เกิดแล้วที่ ${where}`;
+  let sent = false;
+  let panelCount = 0;
+  for (const panel of panels.values()) {
+    if (!panel || !panel.sender || panel.sender.isDestroyed()) continue;
+    panelCount += 1;
+    // แผงส่งต่อเสียง/ข้อความผ่าน alertBridge ช่องเดิม
+    post(panel, { type: 'bossOnlyAlert', tabId: index, key, title, body });
+    sent = true;
+  }
+  bossTrace(`slot${index + 1} alert key=${key} panels=${panelCount} sentToPanel=${sent} fallback=${!sent && typeof onBossOnlyAlert === 'function'}`);
+  if (!sent && typeof onBossOnlyAlert === 'function') {
+    // ไม่มีแผงเปิดอยู่: ให้ main ยิงเสียง/ข้อความบนหัวจอตรงตามจอที่เตือน
+    try { onBossOnlyAlert(index, key, title, body); } catch { /* ignore */ }
+  }
 }
 
 function ingest(index, batch) {
   if (!Array.isArray(batch) || !batch.length) return;
+  const existing = entries.get(index);
+  const watchSet = bossOnlySlots.has(index) && bossOnlySlots.get(index).size > 0;
+  if (existing && !existing.enabled && (existing.bossOnlyActive || watchSet)) {
+    // boss-art อาจยังโหลดไม่เสร็จตอน batch แรกมาถึง: สั่งโหลดไว้ batch ถัดไป (10 วิ) จะจับคู่รูปบอสได้
+    if (!globalThis.__ncBossArtOf || !globalThis.__ncBossIsSpawned) loadEngine().catch(() => {});
+    if (handleBossOnlyBatch(index, batch)) return;
+  } else if (!existing && watchSet) {
+    bossTrace(`slot${index + 1} ingest STOP no entry yet (watch set) - creating entry`);
+    // ชุดติดตามตั้งไว้แต่ entry ยังไม่เกิด (engine โหลดช้า): สร้าง entry เริ่มโหมดบอสอย่างเดียว และรับข้อมูลบอสของ batch นี้ด้วย (ไม่ทิ้ง)
+    loadEngine().then(() => {
+      if (!entries.has(index)) ensureEntry(index);
+      syncBossOnly(index);
+      scheduleNextBossOnlyResend();
+      handleBossOnlyBatch(index, batch);
+    }).catch(() => {});
+    return;
+  }
   loadEngine().then(() => {
     if (!entries.has(index)) ensureEntry(index);
     const entry = entries.get(index);
-    if (!entry || !entry.enabled) return;
+    if (!entry) return;
+    if (!entry.enabled) {
+      // ปิดเทเลเมทรีเต็มแต่มีชุดติดตามบอส: รับข้อมูลบอสของ batch นี้และฟื้นโหมดบอสอย่างเดียว แทนทิ้งเงียบ
+      if (bossOnlySlots.has(index) && bossOnlySlots.get(index).size > 0 && batch.some((m) => m && (m.kind === 'bossRace' || m.kind === 'toast' || m.kind === 'bossTrace'))) {
+        bossTrace(`slot${index + 1} ingest capture off but watch set - activating bossOnly (batch kept)`);
+        syncBossOnly(index);
+        scheduleNextBossOnlyResend();
+        handleBossOnlyBatch(index, batch);
+      } else {
+        bossTrace(`slot${index + 1} ingest STOP capture off and bossOnlyActive=${entry.bossOnlyActive === true} (non-boss batch dropped)`);
+      }
+      return;
+    }
     entry.connected = true;
     entry.lastSeen = Date.now();
     entry.engine.ingestBatch(batch);
     entry.engine._dirty = true;
-    // ฟาร์ม: ติดตามหลังบ้าน (ทำงานแม้ไม่เปิดแผง/โหมดหลับ)
-    try {
-      const _now = Date.now();
-      const _summary = entry.engine.getSummary(_now, { includeLog: false });
-      if (_summary && _summary.hero) farmTickSlot(index, _summary);
-    } catch { /* ignore */ }
     const hero = entry.engine.hero || null;
     const meta = entry.engine.meta || {};
     const maps = (meta && meta.maps) || {};
@@ -471,14 +811,21 @@ function resetSlot(index) {
     saveFarmFile();
   }
   if (!entry) return;
+  const keepEntry = Boolean(entry.bossOnlyActive || bossOnlySlots.has(index));
   entry.enabled = false;
   entry.autoStopped = false;
   entry.connected = false;
   entry.engine.setPaused(true);
-  entries.delete(index);
+  delete entry.bossOnlyRace;
+  delete entry.bossOnlyToast;
+  delete entry.bossOnlyPrev;
+  entry.bossOnlyActive = false;
+  if (keepEntry) entries.set(index, entry);
+  else entries.delete(index);
   broadcastTabs();
   // หน้าเกมโหลดใหม่: ถ้าเคยเปิดอัตโนมัติไว้ ให้กลับมาเก็บต่อ (ไม่ต้องกดซ้ำ)
   if (autoWanted.has(index)) setTimeout(() => autoStart(index), 0);
+  else if (keepEntry) wakeBossOnlyTimer(); // เกมโหลดใหม่: ปลุกตัวจับเวลา host ให้ส่งซ้ำถี่ช่วงต้นแทนลูปหลายจังหวะเดิม
 }
 
 function targetEntry(panel, tabId) {
@@ -505,6 +852,7 @@ async function handleCommand(sender, msg) {
       farm: _initEntry ? _initEntry.farm : null
     });
     sendSummary(panel, true);
+    syncAllBossOnly('init');
     return;
   }
 
@@ -523,6 +871,7 @@ async function handleCommand(sender, msg) {
   if (msg.cmd === 'refreshTabs') {
     broadcastTabs();
     sendSummary(panel, true);
+    syncAllBossOnly('refreshTabs');
     return;
   }
 
@@ -631,6 +980,11 @@ async function handleCommand(sender, msg) {
     return;
   }
 
+  if (msg.cmd === 'setBossOnly' && Number.isFinite(id)) {
+    setBossOnly(id, Boolean(msg.enabled), msg.names);
+    return;
+  }
+
   if (msg.cmd === 'setPinned' && Number.isFinite(id)) {
     loadEngine().then(() => {
       const entry = ensureEntry(id);
@@ -681,47 +1035,9 @@ async function handleCommand(sender, msg) {
   }
 }
 
-// ข้อมูลย่อสำหรับ์การ์ด Night Mode (เบา: คำนวณสดเฉพาะตอนเรียก และไม่สร้าง log)
 function slotCapture(index) {
   const entry = entries.get(index);
   return Boolean(entry && entry.enabled);
-}
-
-function slotStats(index) {
-  const entry = entries.get(index);
-  if (!entry || !entry.engine) return null;
-  const engine = entry.engine;
-  const hero = engine.hero || null;
-  if (!hero) return { connected: Boolean(entry.connected), name: '', mapName: '', channelId: '' };
-  const summary = engine.getSummary(Date.now(), { includeLog: false });
-  const k = summary.kpis || {};
-  const ec = summary.econ || {};
-  return {
-    connected: Boolean(entry.connected),
-    name: hero.name || '',
-    lv: hero.lv || 0,
-    lvMax: hero.lvMax || 0,
-    jobLv: hero.jobLv || 0,
-    jobMax: hero.jobMax || 0,
-    jobName: hero.jobName || '',
-    hp: hero.hp || 0,
-    maxHp: hero.maxHp || 0,
-    sp: hero.sp || 0,
-    maxSp: hero.maxSp || 0,
-    dead: Boolean(hero.dead),
-    mapName: (summary.map && summary.map.name) || '',
-    channelId: (summary.map && summary.map.channelId) || '',
-    xpPct: Math.round(k.xpPct || 0),
-    jobXpPct: Math.round(k.jobXpPct || 0),
-    dps5: Math.round(k.dps5 || 0),
-    dpsTotal: Math.round(k.dpsTotal || 0),
-    xpPerHr: Math.round(k.xpPerHr || 0),
-    jobXpPerHr: Math.round(k.jobXpPerHr || 0),
-    kills: k.kills || 0,
-    killsPerMin: Math.round((k.killsPerMin || 0) * 10) / 10,
-    coinsDelta: Math.round(ec.coinsDelta || 0),
-    netProfitPerHr: Math.round(ec.netProfitPerHr || 0)
-  };
 }
 
 // snapshot เบาสำหรับ RP และ Night Mode card (realtime เท่านั้น ไม่คำนวณ KPI/DPS/EXP/เงิน)
@@ -1067,12 +1383,18 @@ module.exports = {
   setCapture,
   autoStart,
   setAutoCaptureEnabled,
+  setBossOnly,
+  syncBossOnly,
+  syncAllBossOnly,
+  wakeBossOnlyTimer,
+  ensureBossOnlyTimer: scheduleNextBossOnlyResend,
+  stopBossOnlyTimerIfIdle,
+  handleBossOnlyBatch,
   normalizeSavedRuns,
   handleCommand,
   detachPanel,
   tabsSnapshot,
   slotHero,
-  slotStats,
   slotSnapshot,
   slotCapture,
   setNightMode,

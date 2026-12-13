@@ -548,8 +548,13 @@ test('game toast: message is matched to its boss and map, and shown only on that
   assert.match(hook, /MutationObserver/);
   assert.match(hook, /kind: 'toast'/);
   assert.match(hook, /toastBoundEl/);
-  assert.match(hook, /TOAST_CHECK_MS = 1000/);
+  assert.match(hook, /TOAST_CHECK_MS = 250/);
   assert.match(hook, /startToastCheck\(\)/);
+  // handleSnapshot ใช้ bl (buildLoot ของ self) ก่อนส่ง snap เข้า engine: ประกาศ const ต้องอยู่ก่อนจุดใช้ในฟังก์ชันนี้เสมอ
+  // ถ้าย้ายประกาศลงล่าง คำสั่ง cachedMods(bl, ...) จะ ReferenceError (TDZ) ทำให้ snapshot ไม่เคยถึง host/panel
+  // และแผงค้างข้อความ 'กำลังรอแพ็กเก็ต' ทั้งที่ capture เปิดอยู่
+  const snapFn = hook.slice(hook.indexOf('function handleSnapshot'), hook.indexOf("kind: 'snap'"));
+  assert.ok(snapFn.indexOf('const bl = s.buildLoot') > -1 && snapFn.indexOf('const bl = s.buildLoot') < snapFn.indexOf('cachedMods(bl,'), 'bl must be declared before cachedMods uses it in handleSnapshot');
   assert.doesNotMatch(hook, /toastRootObserver/);
   assert.doesNotMatch(hook, /document\.documentElement/);
   assert.equal(/MutationObserver[^;]*documentElement/s.test(hook), false);

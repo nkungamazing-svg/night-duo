@@ -11,5 +11,9 @@ contextBridge.exposeInMainWorld('slotHeader', {
     if (typeof callback !== 'function') return;
     ipcRenderer.on('slot-header:state', (_event, state) => callback(state));
     ipcRenderer.send('slot-header:ready', new URLSearchParams(location.search).get('slot'));
+  },
+  onAlert: (callback) => {
+    if (typeof callback !== 'function') return;
+    ipcRenderer.on('slot-header:alert', (_event, payload) => callback(payload));
   }
 });
