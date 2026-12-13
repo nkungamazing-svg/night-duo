@@ -161,6 +161,44 @@
     return { ok: true, hp: auto.set.hpPot, sp: auto.set.spPot, rest: auto.set.rest === true };
   }
 
+  function autoSkillSet(request) {
+    const game = gameOf();
+    const player = playerOf();
+    const auto = nc()?.Auto;
+    if (!game || !player) return { ok: false, message: 'ยังไม่เข้าเกม' };
+    if (!auto || !auto.set || typeof auto.set !== 'object') {
+      return { ok: false, unsupported: true, message: 'เกมไม่มีค่าตั้ง AUTO ให้ปรับ' };
+    }
+    const clone = (value) => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+    const save = () => { if (typeof auto.saveSet === 'function') auto.saveSet(); };
+    if (request.mode === 'manual') {
+      // โหมดสกิลแทนเกม: เก็บค่าเดิมครบก่อน แล้วตั้งตีธรรมดาอย่างเดียว
+      const saved = {
+        skills: clone(auto.set.skills), skillOnly: clone(auto.set.skillOnly),
+        slots: clone(auto.set.slots), keepBuffs: clone(auto.set.keepBuffs)
+      };
+      auto.set.skills = false;
+      auto.set.skillOnly = false;
+      if (auto.set.slots && typeof auto.set.slots === 'object' && !Array.isArray(auto.set.slots)) {
+        for (const key of Object.keys(auto.set.slots)) auto.set.slots[key] = false;
+      }
+      save();
+      return { ok: true, saved };
+    }
+    if (request.mode === 'restore') {
+      const saved = request.saved;
+      if (!saved || typeof saved !== 'object' || Array.isArray(saved)) {
+        return { ok: false, message: 'ไม่มีค่าตั้ง AUTO เดิมให้คืน' };
+      }
+      for (const key of ['skills', 'skillOnly', 'slots', 'keepBuffs']) {
+        if (key in saved) auto.set[key] = clone(saved[key]);
+      }
+      save();
+      return { ok: true };
+    }
+    return { ok: false, message: 'ไม่รู้จักโหมดปรับสกิล AUTO' };
+  }
+
   function repair() {
     const game = gameOf();
     const player = playerOf();
@@ -199,6 +237,7 @@
           ? { ok: true, state: current }
           : { ok: false, message: 'ยังอ่านข้อมูลร้านและโรงตีเหล็กไม่ได้ · เข้าเกมด้วยตัวละครก่อน' };
       } else if (request.action === 'auto-lines') result = autoLines(request);
+      else if (request.action === 'auto-skills') result = autoSkillSet(request);
       else if (request.action === 'walk-shop') result = walkShop();
       else if (request.action === 'buy') result = buy(request);
       else if (request.action === 'repair') result = repair();

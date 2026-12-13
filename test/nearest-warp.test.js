@@ -10,7 +10,7 @@ const source = readFarmSource();
 // การ์ดรายละเอียดย้ายหัวชื่อแมพและป้าย Lv/EXP ไป [data-f="card"]
 // เครื่องหมาย "เคยมาแล้ว · วาร์ปได้" ย้ายจาก data-nat-title ไป title ตรง ๆ
 test('new map UI: map opener matches the div, card heading and tags are read, seen mark uses title', () => {
-  assert.match(source, /const selector = `#sq button\[data-a="\$\{action\}"\], #sq \[data-a="\$\{action\}"\]`;/);
+  assert.match(source, /const selector = `#sq \[data-a="\$\{action\}"\]`;/);
   assert.match(source, /const card = map\.querySelector\('\[data-f=.card.\]'\);/);
   assert.match(source, /const heading = card\?\.querySelector\('\.th'\)/);
   assert.match(source, /const tagRoot = map\.querySelector\('\[data-f=.card.\]'\)/);

@@ -522,6 +522,9 @@ export class TelemetryEngine {
 
     this.bossEncounters = [];
     this.bossRace = null;
+    this._bossSeen = {}; // type -> บอสที่เห็นใน snapshot ล่าสุดของแมพปัจจุบัน {type,name,alive,hp,maxHp,at}
+    this._toasts = []; // ข้อความช่อง #toast ของเกม [{at,text,bossKeys,mapNames,dead}] — dead = ข้อความบอกว่าบอสตายแล้ว
+    this._bossToast = {}; // bossKey -> {at,text,mapNames,alive,dead} ข้อความประกาศล่าสุดของบอสตัวนั้นจาก #toast · alive = ข้อความมีชื่อบอสและชื่อแมพ · dead = ข้อความตายของบอสตัวนั้น
     this._activeBoss = null;
     this.combatLog = [];
     this._dirty = true;
@@ -546,7 +549,93 @@ export class TelemetryEngine {
       else if (msg.kind === 'snap' && !this.paused) this.recordSnapshot(msg.snap, msg.t);
       else if (msg.kind === 'ev' && !this.paused) this.recordEvent(msg.ev, msg.t || msg.ev?.t);
       else if (msg.kind === 'bossRace') this.applyBossRace(msg.data);
+      else if (msg.kind === 'toast') this.recordToast(msg.text, msg.t);
     }
+  }
+
+  // ข้อความใน #toast บอกว่าบอสตายแล้ว: "รากหลุดออกจากร่างของ [ชื่อบอส] แล้ว… เขาได้หลับเสียที"
+  // dead ชนะ alive เสมอ: ข้อความตายห้ามถูกตีความว่ามีชีวิต ไม่ว่าในข้อความจะมีชื่อแมพหรือไม่
+  _bossToastIsDead(text) {
+    const t = String(text || '');
+    return t.includes('รากหลุดออกจากร่างของ') && t.includes('เขาได้หลับเสียที');
+  }
+
+  _bossToastKeysFor(text) {
+    const bosses = Array.isArray(this.bossRace?.bosses) ? this.bossRace.bosses : [];
+    const found = [];
+    for (const b of bosses) {
+      const names = [b.finalName, b.name].filter(Boolean);
+      if (names.some((n) => text.includes(n))) found.push(b.key);
+    }
+    const monsterNames = Object.entries(this.meta.monsters || {}).filter(([, m]) => m?.boss && m?.name && text.includes(m.name));
+    for (const [type] of monsterNames) {
+      if (!found.includes(type)) found.push(type);
+    }
+    return [...new Set(found.filter(Boolean))];
+  }
+
+  _mapNamesInText(text) {
+    const names = new Set();
+    for (const b of Array.isArray(this.bossRace?.bosses) ? this.bossRace.bosses : []) {
+      if (b.mapName && text.includes(b.mapName)) names.add(b.mapName);
+      if (b.areaName && text.includes(b.areaName)) names.add(b.areaName);
+    }
+    for (const m of Object.values(this.meta.maps || {})) {
+      if (m?.name && text.includes(m.name)) names.add(m.name);
+    }
+    return [...names];
+  }
+
+  _pruneEndedBossToasts(now = this._now()) {
+    const bosses = Array.isArray(this.bossRace?.bosses) ? this.bossRace.bosses : [];
+    const keep = [];
+    for (const entry of this._toasts || []) {
+      let drop = false;
+      for (const key of entry.bossKeys || []) {
+        const b = bosses.find((x) => x.key === key || x.finalKey === key);
+        if (!b) continue;
+        // ลบเฉพาะข้อความของรอบที่จบแล้วจริง: รอบนั้นไม่ live และเวลาจบ (end) ผ่านไปแล้ว
+        // ประกาศที่มาก่อนเวลาเกิดของรอบถัดไป (next อยู่ข้างหน้า) ต้องเก็บไว้ — ห้ามลบเพราะ at < next
+        // ส่วนประกาศของรอบถัดไปที่มาหลังรอบเก่าจบ (at > end ของรอบเก่า) ก็ต้องเก็บไว้เช่นกัน
+        const ended = !b.live && b.end > 0 && b.end <= now;
+        if (ended && entry.at <= b.end) drop = true;
+      }
+      if (!drop) keep.push(entry);
+    }
+    if (keep.length !== (this._toasts || []).length) { this._toasts = keep; this._refreshBossToasts(); }
+  }
+
+  _refreshBossToasts() {
+    const next = {};
+    for (const entry of this._toasts || []) {
+      // จุดนี้เป็นจุดคิดชื่อบอสและชื่อแมพจุดเดียว: ทุกครั้งที่ข้อมูลบอสหรือข้อมูลแมพเปลี่ยน ให้คิดใหม่จากข้อความดิบ
+      entry.bossKeys = this._bossToastKeysFor(entry.text);
+      entry.mapNames = this._mapNamesInText(entry.text);
+      const dead = this._bossToastIsDead(entry.text) && entry.bossKeys.length > 0;
+      entry.dead = dead;
+      // dead ชนะ alive: alive เป็นจริงได้เฉพาะเมื่อไม่ใช่ข้อความตายและมีชื่อบอส+ชื่อแมพ
+      const alive = !dead && entry.bossKeys.length > 0 && entry.mapNames.length > 0;
+      for (const key of entry.bossKeys) next[key] = { at: entry.at, text: entry.text, mapNames: entry.mapNames, alive, dead };
+    }
+    this._bossToast = next;
+  }
+
+  recordToast(text, at = this._now()) {
+    const clean = String(text || '').trim().replace(/\s+/g, ' ').slice(0, 240);
+    if (!clean) return;
+    const when = Number(at) || this._now();
+    const entry = { at: when, text: clean };
+    // ชื่อบอสของข้อความใหม่ใช้กรองข้อความเก่าค: คิดครั้งเดียวที่นี่แล้วส่งต่อให้ _refreshBossToasts ผ่าน entry
+    // _refreshBossToasts จะคิด bossKeys/mapNames/dead ใหม่ทุกครั้งที่ meta/bossRace เปลี่ยน (ไม่ต้องคิดซ้ำที่นี่)
+    const bossKeys = this._bossToastKeysFor(clean);
+    // ข้อความเดิมต้องจบที่แถวบอสเดิม: ลบข้อความเก่าของบอสตัวเดียวกันก่อน แล้วค่อยใส่ข้อความใหม่
+    // ข้อความที่ยังจับคู่บอสไม่ได้ เก็บไว้แค่ข้อความล่าสุดหนึ่งอัน (เผื่อข้อมูลบอสตามมาทีหลัง) กันรายการโตไม่จบ
+    this._toasts = (this._toasts || []).filter((e) => bossKeys.length
+      ? !bossKeys.some((k) => (e.bossKeys || []).includes(k))
+      : (e.bossKeys || []).length > 0);
+    this._toasts.push(entry);
+    this._refreshBossToasts();
+    this._dirty = true;
   }
 
   applyMetaPatch(patch) {
@@ -556,6 +645,7 @@ export class TelemetryEngine {
         Object.assign(this.meta[cat], patch[cat]);
       }
     }
+    if (this._toasts?.length) this._refreshBossToasts();
     this._dirty = true;
   }
 
@@ -573,6 +663,7 @@ export class TelemetryEngine {
             name: b.name || b.boss || b.key || 'บอส',
             lv: Number(b.lv) || 0,
             mapId: b.spawnMap || b.mapId || b.map || '',
+            spawnMaps: Array.isArray(b.spawnMaps) ? b.spawnMaps.filter(Boolean).map(String) : [],
             mapName: b.mapName || '',
             area: b.area || '',
             areaName: b.areaName || '',
@@ -584,6 +675,8 @@ export class TelemetryEngine {
           }))
         : [],
     };
+    this._refreshBossToasts();
+    this._pruneEndedBossToasts();
     this._dirty = true;
   }
 
@@ -929,6 +1022,7 @@ export class TelemetryEngine {
       this._prevDead = { self: false, players: new Map() };
       this._recentTaken = [];
       this.lastDeath = null;
+      this._bossSeen = {};
     }
     this.isNight = !!snap.isNight;
     if (snap.activeElement) this.activeElement = snap.activeElement;
@@ -964,6 +1058,23 @@ export class TelemetryEngine {
     this.mobAvgLv = aliveMobs.length
       ? Math.round(aliveMobs.reduce((acc, m) => acc + (m.lv || 0), 0) / aliveMobs.length)
       : 0;
+    // บอสที่เห็นใน snapshot ล่าสุด: วาร์ปเข้าแมพก็รู้ว่ามีชีวิต/ตายแล้ว โดยไม่ต้องเริ่มสู้
+    this._bossSeen = {};
+    for (const m of mobList) {
+      if (!m || !m.type || !this._isBossMonster(m)) continue;
+      const hp = m.hp != null ? Number(m.hp) : null;
+      const seen = {
+        type: m.type,
+        name: m.name || this.meta.monsters?.[m.type]?.name || '',
+        alive: !(m.dead > 0) && !(hp != null && hp <= 0),
+        hp,
+        maxHp: m.maxHp != null ? Number(m.maxHp) : null,
+        at: now,
+      };
+      const prev = this._bossSeen[m.type];
+      // บอสตัวเดียวกันอาจโผล่หลาย id ใน snapshot: เก็บตัว alive และ HP สูงสุดไว้ · ห้ามเสิร์ฟ dead ทับ alive
+      if (!prev || (seen.alive && !prev.alive) || (seen.alive === prev.alive && (seen.hp || 0) > (prev.hp || 0))) this._bossSeen[m.type] = seen;
+    }
     const players = Array.isArray(snap.players) ? snap.players : [];
     this.playerCount = 1 + players.filter((p) => p && p.id !== s.id).length;
 
@@ -2306,6 +2417,7 @@ export class TelemetryEngine {
   }
 
   getSummary(now = this._now(), { includeLog = true } = {}) {
+    this._pruneEndedBossToasts(now);
     const nowSec = Math.floor(now / 1000);
     const elapsedMs = Math.max(1000, now - this.startedAt);
     const activeMs = Math.max(1000, this.activeCombatMs || 1000);
@@ -2642,7 +2754,13 @@ export class TelemetryEngine {
           }).sort((a, b) => b.dmg - a.dmg || b.count - a.count),
         }))
         .sort((a, b) => b.dmgTaken - a.dmgTaken || b.dmgDealt - a.dmgDealt),
-      bossRace: this.bossRace,
+      bossRace: this.bossRace ? {
+        ...this.bossRace,
+        currentMapId: this.mapId || '',
+        currentMapName: this.mapId ? (this.meta.maps?.[this.mapId]?.name || '') : '',
+        bossSeen: Object.fromEntries(Object.entries(this._bossSeen || {}).filter(([, v]) => now - (v.at || 0) <= 30000)),
+        bossToast: this._bossToast || {},
+      } : this.bossRace,
       bossEncounters: this.bossEncounters.filter((b) => b.realBoss).map((b) => {
         const durSec = Math.max(1, (b.lastAt - b.startedAt) / 1000);
         const topSkills = Object.entries(b.skills)

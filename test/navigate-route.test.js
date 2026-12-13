@@ -15,6 +15,13 @@ test('navigateHere matches the real in-game route button label', () => {
   assert.equal(patterns.navigateHere.test('ไปที่นี่_'), false);
 });
 
+test('new map UI: beginMapWalk prefers button[data-walk] and never presses data-go=best', () => {
+  assert.equal(patterns.autoWalk.test('เดินอัตโนมัติ'), true);
+  assert.match(source, /button\[data-walk="[\s\S]{0,40}CSS\.escape\(id\)/);
+  assert.match(source, /gameButton\(ThaiPatterns\.autoWalk, map\)/);
+  assert.match(source, /button\.dataset\.go !== 'best'/);
+});
+
 test('beginMapWalk presses button[data-route] before the walk button', () => {
   assert.match(source, /async function beginMapWalk\(signal, map, id, \{ snapshotOnFailure = false \} = \{\}\)/);
   assert.match(source, /ไม่พบปุ่มนำทางไปที่นี่ · ใช้ทางเดิม/);

@@ -10,6 +10,7 @@
   const BATCH_FLUSH_COUNT = 40;
   const SNAP_THROTTLE_MS = 1000;
   const BOSS_RACE_FETCH_MS = 60000;
+  const TOAST_CHECK_MS = 1000;
   const EL_ENUM = [null, 'fire', 'water', 'wind'];
   const INTERESTING_EVENTS = new Set([
     'combat', 'reward', 'reaction', 's2rune', 's2trap', 'shot',
@@ -38,6 +39,10 @@
   let checkTimer = 0;
   let bossRaceTimer = 0;
   let fallbackChecks = 0;
+  let toastObserver = null;
+  let toastBoundEl = null;
+  let toastCheckTimer = 0;
+  let lastToastText = '';
 
   const nc = () => window.NC || {};
 
@@ -153,6 +158,9 @@
           const spawnMap = spawnMapOf(chainRootOf(startType));
           if (spawnMap) { b.spawnMap = spawnMap; b.map = spawnMap; }
         }
+        // บอสหลายแมพ: เก็บรายชื่อแมพเกิดทั้งหมดไว้ (ถ้าเกมส่งมา) mapId เดี่ยวใช้แค่ค่าเริ่มต้น
+        const seenMaps = Array.isArray(b.spawnMaps) ? b.spawnMaps : (Array.isArray(b.maps) ? b.maps : null);
+        if (seenMaps) b.spawnMaps = [...new Set(seenMaps.map((m) => mapKeyOf(m) || String(m || '')).filter(Boolean))];
         // แผนที่เกิดจริงต้องเป็น id ของแผนที่เท่านั้น · area เป็นเพียงย่าน ห้ามเอามาใช้เป็นแผนที่
         const realMap = mapKeyOf(b.spawnMap || b.mapId || b.map);
         if (realMap) {
@@ -693,6 +701,50 @@
     lastSnapSig = '';
   }
 
+  // ข้อความประกาศในช่อง #toast ของเกมเปลี่ยนเร็วและถูกข้อความอื่นทับทันที — อ่านอย่างเดียว เก็บทุกครั้งที่เปลี่ยน
+  // ตัวอย่างข้อความที่ต้องเก็บครบทั้งประโยค:
+  //   "รากหลุดออกจากร่างของ [ชื่อบอส] แล้ว… เขาได้หลับเสียที" = บอสตัวนั้นตายแล้ว
+  function readToastText() {
+    const el = document.querySelector('#toast');
+    return el ? String(el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 240) : '';
+  }
+  function captureToastText() {
+    if (!captureEnabled) return;
+    const text = readToastText();
+    if (!text || text === lastToastText) return;
+    lastToastText = text;
+    pushMsg({ kind: 'toast', t: Date.now(), text });
+  }
+  function bindToastObserver() {
+    if (typeof MutationObserver !== 'function') return;
+    const el = document.querySelector('#toast');
+    if (el === toastBoundEl) return;
+    if (toastObserver) { toastObserver.disconnect(); toastObserver = null; }
+    toastBoundEl = el || null;
+    if (!el) return;
+    toastObserver = new MutationObserver(captureToastText);
+    toastObserver.observe(el, { childList: true, characterData: true, subtree: true });
+    captureToastText();
+  }
+  function startToastCheck() {
+    if (toastCheckTimer) return;
+    bindToastObserver();
+    toastCheckTimer = setInterval(() => {
+      if (!captureEnabled) { stopToastCheck(); return; }
+      bindToastObserver();
+      captureToastText();
+    }, TOAST_CHECK_MS);
+  }
+  function stopToastCheck() {
+    if (toastCheckTimer) { clearInterval(toastCheckTimer); toastCheckTimer = 0; }
+  }
+  function unbindToastObserver() {
+    stopToastCheck();
+    if (toastObserver) { toastObserver.disconnect(); toastObserver = null; }
+    toastBoundEl = null;
+    lastToastText = '';
+  }
+
   function startFallbackCheck() {
     if (!captureEnabled || sawDomStream || fallbackBound || checkTimer) return;
     fallbackChecks = 0;
@@ -730,10 +782,12 @@
         clearInterval(bossRaceTimer);
         bossRaceTimer = 0;
       }
+      unbindToastObserver();
       return;
     }
     resetMetaState();
     startBossRaceFetch();
+    startToastCheck();
     const s2v = nc().OnlineS2?.view;
     if (s2v && !sentMeta.s2) extractS2View(s2v);
     startFallbackCheck();
@@ -776,7 +830,9 @@
     if (!O || typeof O.on !== 'function') return;
     fallbackBound = true;
     O.on('event', (ev) => {
-      if (captureEnabled && !sawDomStream) handleEvent(ev, Date.now());
+      if (captureEnabled && !sawDomStream) {
+        handleEvent(ev, Date.now());
+      }
     });
     O.on('snapshot', (snap) => {
       if (captureEnabled && !sawDomStream) handleSnapshot(snap, Date.now());

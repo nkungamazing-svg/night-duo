@@ -369,6 +369,22 @@ test('boss race schedule is kept in the summary for the boss tab', () => {
   assert.equal(s.bossRace.bosses.length, 1);
   assert.equal(s.bossRace.bosses[0].mapName, 'ผาหินแดง');
   assert.equal(s.bossRace.bosses[0].next, clock.get() + 3600000);
+  // วาร์ปเข้าแมพบอส: เห็นบอสมีชีวิตจาก snapshot ทันที แม้ยังไม่เริ่มสู้
+  assert.equal(s.bossRace.currentMapId, 'canyon');
+  assert.equal(s.bossRace.bossSeen.bat_king.alive, true);
+  assert.equal(s.bossRace.bossSeen.bat_king.hp, 50000);
+  // บอสตายใน snapshot ถัดไป -> ตายแล้ว
+  clock.advance(1000);
+  snapFrame(eng, clock, {
+    monsters: [{ id: 'b1', type: 'bat_king', lv: 45, hp: 0, maxHp: 50000, dead: 1, boss: true }],
+  });
+  assert.equal(eng.getSummary(clock.get()).bossRace.bossSeen.bat_king.alive, false);
+  // เปลี่ยนแมพ -> เคลียร์สถานะบอสแมพเดิม
+  clock.advance(1000);
+  snapFrame(eng, clock, { mapId: 'elsewhere', monsters: [] });
+  const left = eng.getSummary(clock.get()).bossRace;
+  assert.equal(left.currentMapId, 'elsewhere');
+  assert.equal(left.bossSeen.bat_king, undefined);
 });
 
 test('boss race keeps area-only bosses as an area, not a guessed map', () => {
@@ -389,6 +405,188 @@ test('boss race keeps area-only bosses as an area, not a guessed map', () => {
   assert.equal(boss.areaName, 'ไร่ฟักทอง');
 });
 
+test('multi-map boss: snapshot on current map shows alive even when race mapId differs; no game announce channel', () => {
+  const clock = makeClock();
+  const eng = new TelemetryEngine({ tabId: 12, now: clock });
+  seedBaseMeta(eng, clock);
+  // อยู่ canyon และ snapshot เห็น bat_king มีชีวิต แม้ตารางแข่งจะชี้ mapId ไปแมพอื่น (บอสเกิดได้หลายแมพ)
+  snapFrame(eng, clock, {
+    monsters: [{ id: 'b1', type: 'bat_king', lv: 45, hp: 50000, maxHp: 50000, dead: 0, boss: true }],
+  });
+  eng.ingestBatch([{
+    kind: 'bossRace',
+    t: clock.get(),
+    data: {
+      ok: true, on: true,
+      bosses: [{ key: 'bat_king', name: 'ราชาค้างคาว', lv: 45, mapId: 'other_map', spawnMaps: ['other_map', 'canyon'], live: false, next: 0, end: 0 }],
+    },
+  }]);
+  const s = eng.getSummary(clock.get());
+  assert.deepEqual(s.bossRace.bosses[0].spawnMaps, ['other_map', 'canyon']);
+  assert.equal(s.bossRace.bossSeen.bat_king.alive, true);
+  assert.equal(s.bossRace.bossSeen.bat_king.hp, 50000);
+  // ไม่มีช่องประกาศเกมที่พิสูจน์ได้: kind bossAnnounce ต้องไม่ถูกเก็บอีก
+  eng.ingestBatch([{ kind: 'bossAnnounce', t: clock.get(), data: { key: 'bat_king', mapId: 'canyon' } }]);
+  const s2 = eng.getSummary(clock.get());
+  assert.equal(s2.bossRace.currentMapName, 'ผาหินแดง');
+  assert.equal(s2.bossRace.bossAnnounce, undefined);
+  // เปลี่ยนแมพ -> ล้างสถานะสด
+  clock.advance(1000);
+  snapFrame(eng, clock, { mapId: 'elsewhere', monsters: [] });
+  const left = eng.getSummary(clock.get()).bossRace;
+  assert.equal(left.bossSeen.bat_king, undefined);
+  // แผงต้องไม่ผูก snapshot ไว้กับ mapId ในตารางแข่งอีก และต้องรู้จัก spawnMaps แต่ไม่ใช้ประกาศเกม
+  const panel = fs.readFileSync(path.join(HERE, 'panel.js'), 'utf8');
+  const css = fs.readFileSync(path.join(HERE, 'panel.css'), 'utf8');
+  assert.match(panel, /seenHereNow = seenHere\(b\)/);
+  assert.doesNotMatch(panel, /b\.mapId && race\.currentMapId === b\.mapId \? seenHere/);
+  assert.match(panel, /spawnMaps/);
+  assert.doesNotMatch(panel, /bossAnnounce/);
+  const hook = fs.readFileSync(path.join(HERE, 'main-hook.js'), 'utf8');
+  assert.doesNotMatch(hook, /tryBossAnnounce/);
+  assert.doesNotMatch(hook, /kind: 'bossAnnounce'/);
+  assert.match(hook, /b\.spawnMaps/);
+});
+
+test('game toast: message is matched to its boss and map, and shown only on that boss row', () => {
+  const clock = makeClock();
+  const eng = new TelemetryEngine({ tabId: 13, now: clock });
+  seedBaseMeta(eng, clock);
+  snapFrame(eng, clock, {});
+  eng.ingestBatch([{
+    kind: 'bossRace', t: clock.get(),
+    data: { ok: true, on: true, bosses: [
+      { key: 'bat_king', name: 'ราชาค้างคาว', lv: 45, mapId: 'canyon', mapName: 'ผาหินแดง', live: false, next: 0, end: 0 },
+      { key: 'golem', name: 'โกเลมหินแดง', lv: 60, mapId: 'canyon', mapName: 'ผาหินแดง', live: false, next: 0, end: 0 },
+    ] },
+  }]);
+  eng.ingestBatch([{ kind: 'toast', t: clock.get(), text: 'มีข่าวว่า ราชาค้างคาว กำลังเดินอยู่แถวผาหินแดง' }]);
+  clock.advance(50);
+  // ข้อความ EXP ไม่มีชื่อบอส: ต้องไม่ติดแถวบอสใดเลย
+  eng.ingestBatch([{ kind: 'toast', t: clock.get(), text: 'มอนแมพนี้ Lv 46–58 ต่ำกว่าคุณมาก · ได้ EXP ราว 5%' }]);
+  // ข้อความซ้ำติดกันไม่เก็บซ้ำ
+  eng.ingestBatch([{ kind: 'toast', t: clock.get(), text: 'มอนแมพนี้ Lv 46–58 ต่ำกว่าคุณมาก · ได้ EXP ราว 5%' }]);
+  let s = eng.getSummary(clock.get());
+  assert.equal(s.bossRace.toasts, undefined);
+  assert.equal(s.bossRace.bossToast.bat_king.text, 'มีข่าวว่า ราชาค้างคาว กำลังเดินอยู่แถวผาหินแดง');
+  assert.deepEqual(s.bossRace.bossToast.bat_king.mapNames, ['ผาหินแดง']);
+  assert.equal(s.bossRace.bossToast.bat_king.alive, true);
+  assert.equal(s.bossRace.bossToast.bat_king.liveMaps, undefined);
+  assert.equal(s.bossRace.bossToast.golem, undefined);
+  // ข้อความใหม่ชื่อบอสเดิม: ต้องอัปเดตแถวเดิม ไม่เหลือข้อความเก่า
+  clock.advance(100);
+  eng.ingestBatch([{ kind: 'toast', t: clock.get(), text: `มีข่าวว่า ราชาค้างคาว กำลังเดินอยู่` }]);
+  s = eng.getSummary(clock.get());
+  assert.equal(s.bossRace.bossToast.bat_king.text, 'มีข่าวว่า ราชาค้างคาว กำลังเดินอยู่');
+  assert.equal(s.bossRace.bossToast.bat_king.alive, false);
+  assert.equal(s.bossRace.bossToast.bat_king.liveMaps, undefined);
+  assert.equal(Object.keys(s.bossRace.bossToast).length, 1);
+  // เวลาของบอสรอบนั้นหมด: ข้อความเก่าต้องหาย
+  const endAt = clock.get() + 60000;
+  eng.ingestBatch([{
+    kind: 'bossRace', t: clock.get(),
+    data: { ok: true, on: true, fetchedAt: clock.get(), bosses: [{ key: 'bat_king', name: 'ราชาค้างคาว', lv: 45, mapId: 'canyon', live: false, next: endAt + 3600000, end: endAt }] },
+  }]);
+  clock.advance(61000);
+  s = eng.getSummary(clock.get());
+  assert.equal(s.bossRace.bossToast.bat_king, undefined);
+  // ประกาศที่มาก่อนเวลาเกิดของรอบถัดไปต้องไม่ถูกลบ: at < next แต่รอบเก่ายังไม่จบ (end ของรอบปัจจุบันยังไม่ผ่าน)
+  clock.advance(1000);
+  eng.ingestBatch([{ kind: 'toast', t: clock.get(), text: 'มีข่าวว่า ราชาค้างคาว กำลังเดินอยู่แถวผาหินแดง' }]);
+  s = eng.getSummary(clock.get());
+  assert.equal(s.bossRace.bossToast.bat_king.text, 'มีข่าวว่า ราชาค้างคาว กำลังเดินอยู่แถวผาหินแดง');
+  assert.equal(s.bossRace.bossToast.bat_king.alive, true);
+  assert.equal(s.bossRace.bossToast.bat_king.liveMaps, undefined);
+  assert.ok(s.bossRace.bossToast.bat_king.at < s.bossRace.bosses[0].next);
+  // ข้อความใหม่จับคู่บอสไม่ได้: ข้อความบอสเก่าต้องยังอยู่ และข้อความที่จับคู่ไม่ได้ไม่ควรสะสมเกินหนึ่งอัน
+  eng.ingestBatch([{ kind: 'toast', t: clock.get(), text: 'มอนแมพนี้ Lv 46–58 ต่ำกว่าคุณมาก · ได้ EXP ราว 5%' }]);
+  eng.ingestBatch([{ kind: 'toast', t: clock.get(), text: 'ได้รับไอเทมใหม่แล้ว' }]);
+  s = eng.getSummary(clock.get());
+  assert.equal(s.bossRace.bossToast.bat_king.text, 'มีข่าวว่า ราชาค้างคาว กำลังเดินอยู่แถวผาหินแดง');
+  assert.equal(eng._toasts.filter((e) => !(e.bossKeys || []).length).length, 1);
+  // -> ทั้งแถวบอส (toastFor อ่าน bossToast) และตัวเลือกแมพ (bossToastForPending อ่าน bossToast) จะไม่เห็นข้อความนี้
+  const end2 = clock.get() + 30000;
+  eng.ingestBatch([{
+    kind: 'bossRace', t: clock.get(),
+    data: { ok: true, on: true, fetchedAt: clock.get(), bosses: [{ key: 'bat_king', name: 'ราชาค้างคาว', lv: 45, mapId: 'canyon', mapName: 'ผาหินแดง', live: false, next: end2 + 3600000, end: end2 }] },
+  }]);
+  clock.advance(31000);
+  s = eng.getSummary(clock.get());
+  assert.equal(s.bossRace.bossToast.bat_king, undefined);
+  const panel = fs.readFileSync(path.join(HERE, 'panel.js'), 'utf8');
+  const css = fs.readFileSync(path.join(HERE, 'panel.css'), 'utf8');
+  assert.match(panel, /boss-race-toast-line/);
+  assert.match(panel, /race\?\.bossToast/);
+  assert.doesNotMatch(panel, /boss-race-toasts/);
+  assert.doesNotMatch(panel, /race\.toasts/);
+  assert.match(panel, /is-toast-map/);
+  assert.match(panel, /bossToastForPending/);
+  assert.match(panel, /bossMapPickerOpen/);
+  assert.match(panel, /refreshOpenBossMapPicker\(\)/);
+  assert.match(panel, /classList\.toggle\('is-toast-map'/);
+  assert.match(panel, /setAttribute\('title', toast\.text\)/);
+  assert.match(panel, /removeAttribute\('title'\)/);
+  assert.match(panel, /const isNext = it === nextItem/);
+  assert.match(panel, /const toastFor = \(b\) => \{/);
+  assert.match(panel, /race\.bossToast/);
+  assert.match(panel, /state\.summary\?\.bossRace\?\.bossToast/);
+  assert.match(panel, /isAliveToastMap/);
+  assert.match(panel, /toastAlive/);
+  assert.match(panel, /boss-race-tag--toast/);
+  assert.match(panel, /มีชื่อบอสและแมพนี้ จึงยังมีชีวิตที่แมพนี้/);
+  assert.match(panel, /const toastDead =/);
+  assert.match(panel, /const toastAlive = !toastDead/);
+  assert.match(panel, /!toast\?\.dead && toast\?\.alive/);
+  assert.doesNotMatch(css, /boss-race-tag--toast-dead/);
+  assert.match(panel, /boss-race-tag--toast-dead/);
+  assert.match(panel, /is-dead/);
+  assert.doesNotMatch(panel, /_toasts/);
+  const hook = fs.readFileSync(path.join(HERE, 'main-hook.js'), 'utf8');
+  assert.match(hook, /querySelector\('#toast'\)/);
+  assert.match(hook, /รากหลุดออกจากร่างของ/);
+  assert.match(hook, /เขาได้หลับเสียที/);
+  assert.match(hook, /MutationObserver/);
+  assert.match(hook, /kind: 'toast'/);
+  assert.match(hook, /toastBoundEl/);
+  assert.match(hook, /TOAST_CHECK_MS = 1000/);
+  assert.match(hook, /startToastCheck\(\)/);
+  assert.doesNotMatch(hook, /toastRootObserver/);
+  assert.doesNotMatch(hook, /document\.documentElement/);
+  assert.equal(/MutationObserver[^;]*documentElement/s.test(hook), false);
+});
+
+test('game toast: boss death message marks that boss dead, not alive', () => {
+  const clock = makeClock();
+  const eng = new TelemetryEngine({ tabId: 14, now: clock });
+  seedBaseMeta(eng, clock);
+  snapFrame(eng, clock, {});
+  eng.ingestBatch([{ kind: 'bossRace', t: clock.get(), data: { ok: true, on: true, bosses: [
+    { key: 'bat_king', name: 'ราชาค้างคาว', lv: 45, mapId: 'canyon', mapName: 'ผาหินแดง', live: false, next: 0, end: 0 },
+    { key: 'golem', name: 'โกเลมหินแดง', lv: 60, mapId: 'canyon', mapName: 'ผาหินแดง', live: false, next: 0, end: 0 },
+  ] } }]);
+  eng.ingestBatch([{ kind: 'toast', t: clock.get(), text: 'มีข่าวว่า ราชาค้างคาว กำลังเดินอยู่แถวผาหินแดง' }]);
+  let s = eng.getSummary(clock.get());
+  assert.equal(s.bossRace.bossToast.bat_king.alive, true);
+  assert.equal(s.bossRace.bossToast.bat_king.dead, false);
+  clock.advance(100);
+  eng.ingestBatch([{ kind: 'toast', t: clock.get(), text: 'รากหลุดออกจากร่างของ ราชาค้างคาว แล้ว… เขาได้หลับเสียที' }]);
+  s = eng.getSummary(clock.get());
+  assert.equal(s.bossRace.bossToast.bat_king.text, 'รากหลุดออกจากร่างของ ราชาค้างคาว แล้ว… เขาได้หลับเสียที');
+  assert.equal(s.bossRace.bossToast.bat_king.dead, true);
+  // dead ชนะ alive แม้ข้อความตายจะมีชื่อแมพ: ต้องไม่ alive=true
+  eng.ingestBatch([{ kind: 'toast', t: clock.get(), text: 'รากหลุดออกจากร่างของ ราชาค้างคาว แล้ว… เขาได้หลับเสียที ที่ผาหินแดง' }]);
+  s = eng.getSummary(clock.get());
+  assert.equal(s.bossRace.bossToast.bat_king.dead, true);
+  assert.equal(s.bossRace.bossToast.bat_king.alive, false);
+  assert.equal(s.bossRace.bossToast.bat_king.alive, false);
+  assert.equal(s.bossRace.bossToast.golem, undefined);
+  clock.advance(100);
+  eng.ingestBatch([{ kind: 'toast', t: clock.get(), text: 'รากหลุดออกจากร่างของ โกเลมหินแดง แล้ว… เขาได้หลับเสียที' }]);
+  s = eng.getSummary(clock.get());
+  assert.equal(s.bossRace.bossToast.golem.dead, true);
+  assert.equal(s.bossRace.bossToast.golem.alive, false);
+  assert.equal(s.bossRace.bossToast.bat_king.dead, true);
+});
 test('zero in-game DOM injection in main-hook.js', () => {
   const src = fs.readFileSync(path.join(HERE, 'main-hook.js'), 'utf8');
   assert.equal(/\b(createElement|appendChild|insertBefore|innerHTML|outerHTML|insertAdjacentHTML|shadowRoot)\b/.test(src), false, 'main-hook.js must never inject DOM');

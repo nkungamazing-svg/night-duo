@@ -25,7 +25,7 @@ test('the tools tab renders while a hidden tool is still open', () => {
   assert.match(fnBody('renderWorkspaceTabs'), /state\.openTools\.some\(\(name\) => TOOL_KEYS\.includes\(name\)\)/);
   // Main keeps a hidden tool in `opened`, so the saved tab survives a restart too.
   const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
-  assert.match(main, /opened: Object\.keys\(toolViews\)\.filter\(\(key\) => Boolean\(toolViews\[key\]\)\)/);
+  assert.match(main, /opened: Object\.keys\(toolViews\)\.filter\(\(key\) => toolViews\[key\] && toolViews\[key\]\.closedByUser !== true\)/);
 });
 
 test('closing all tools is still the way to remove the tab', () => {
@@ -33,4 +33,29 @@ test('closing all tools is still the way to remove the tab', () => {
   assert.match(closeAll, /bridge\.closeTool\(name\)/);
   assert.match(closeAll, /state\.openTools = \[\]/);
   assert.match(renderer, /if \(closeId === 'tools'\) \{\s*closeAllTools\(\);/);
+});
+
+test('telemetry closed with X does not count as still open (tab must disappear)', () => {
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  // closeToolView keeps telemetry webContents alive for alerts, but marks it closedByUser
+  assert.match(main, /entry\.closedByUser = true/);
+  // sendWorkspaceState must exclude a user-closed telemetry entry from "opened"
+  const wsAt = main.indexOf('function sendWorkspaceState');
+  const wsBody = main.slice(wsAt, main.indexOf('\n}', wsAt));
+  assert.match(wsBody, /toolViews\[key\] && toolViews\[key\]\.closedByUser !== true/);
+  assert.doesNotMatch(wsBody, /toolViews\[key\]\?\.closedByUser !== true/);
+  // reopening telemetry clears the marker so the tab can come back
+  assert.match(main, /toolViews\[tool\]\.closedByUser = false/);
+});
+
+test('empty tool entries do not count as still open (null entry excluded)', () => {
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  const wsAt = main.indexOf('function sendWorkspaceState');
+  const wsBody = main.slice(wsAt, main.indexOf('\n}', wsAt));
+  // A null entry must not count as opened: the filter must require a real entry.
+  assert.match(
+    wsBody,
+    /opened: Object\.keys\(toolViews\)\.filter\(\(key\) => toolViews\[key\] && toolViews\[key\]\.closedByUser !== true\)/,
+  );
+  assert.doesNotMatch(wsBody, /Boolean\(toolViews\[key\]\?\.closedByUser !== true\)/);
 });

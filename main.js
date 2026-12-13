@@ -3738,7 +3738,9 @@ function sendToolsState() {
 function sendWorkspaceState() {
   sendToMain('workspace:state', {
     active: activeWorkspace,
-    opened: Object.keys(toolViews).filter((key) => Boolean(toolViews[key])),
+    // telemetry ที่ปิดด้วยปุ่ม ✕ ยังเก็บ webContents ไว้รับแจ้งเตือน แต่ไม่นับว่าเปิดอยู่
+    // ไม่งั้นแท็บเครื่องมือจะกลับมาทุกครั้งที่กด ✕ ทั้งที่ปิดแล้ว (ซ่อน != ปิด)
+    opened: Object.keys(toolViews).filter((key) => toolViews[key] && toolViews[key].closedByUser !== true),
     // "เปิดอยู่" กับ "แสดงอยู่" คนละอย่าง: view ที่ซ่อนไว้ยังนับว่า opened
     visible: Object.keys(visibleTools).filter((key) => Boolean(visibleTools[key]))
   });
@@ -3769,6 +3771,9 @@ function closeToolView(tool) {
       // คง entry ไว้ (ไม่ destroy webContents) เพื่อให้ alerts ทำงานต่อ
       // ปิด throttling เพื่อให้ setTimeout ทำงานปกติ
       try { entry.view?.webContents?.setBackgroundThrottling?.(false); } catch { /* ignore */ }
+      // ปิดด้วยปุ่ม ✕ แล้ว: คงหน้าไว้เงียบ ๆ ให้ alerts ทำงานต่อ แต่ไม่นับเป็นเครื่องมือเปิด
+      // ไม่งั้นแท็บเครื่องมือกลับมาทุกครั้งที่กด ✕ ทั้งที่ปิดแล้ว (ซ่อน != ปิด)
+      entry.closedByUser = true;
       toolViews.telemetry = entry;
     }
     viewOrderSignature = '';
@@ -4011,7 +4016,7 @@ function activateWorkspace(workspace) {
 
 function createToolView(tool, targetUrl) {
   if (!TOOL_NAMES.includes(tool)) return null;
-  if (toolViews[tool]) return toolViews[tool];
+  if (toolViews[tool]) { toolViews[tool].closedByUser = false; return toolViews[tool]; }
   const destination = tool === 'help' || tool === 'telemetry' || tool === 'pricebook'
     ? ''
     : tool === 'planner'

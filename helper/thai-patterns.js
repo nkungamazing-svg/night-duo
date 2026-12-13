@@ -14,6 +14,8 @@ const ThaiPatterns = (() => {
   const goThere = /^(?:Go there|ไปที่นั่น|ไปที่นี่|ไปตรงนั้น|พาไปที่นั่น)$/i;
   // ปุ่มนำทางจริงในเกม: button[data-route="<mapId>"] ชื่อ "นำทางไปที่นี่" / "Navigate here"
   const navigateHere = /^(?:Navigate here|นำทางไปที่นี่|นำทางไปตรงนี้|แสดงเส้นทาง)$/i;
+  // ปุ่มเดินอัตโนมัติใน UI แผนที่ใหม่: button[data-walk="<mapId>"] ชื่อ "เดินอัตโนมัติ"
+  const autoWalk = /^(?:Auto walk|เดินอัตโนมัติ)$/i;
   const walkToCoco = /Walk to Uncle Coco|โกโก้/i;
 
   const mapFit = {
@@ -27,7 +29,7 @@ const ThaiPatterns = (() => {
   // เกมไทยแสดง "EXP +5%" ส่วนเกมอังกฤษแสดง "EXP here 5%" — รับทั้งสองแบบ
   const mapExp = /^(?:EXP|ค่าประสบการณ์|ประสบการณ์)\s*(?:(?:here|ที่นี่|ณ ที่นี้|ในพื้นที่)\s*)?\+?\s*(\d+(?:\.\d+)?)\s*%$/i;
 
-  return { repairLabel, forestCampZone, returnToCamp, goThere, navigateHere, walkToCoco, mapFit, mapLevel, mapExp };
+  return { repairLabel, forestCampZone, returnToCamp, goThere, navigateHere, autoWalk, walkToCoco, mapFit, mapLevel, mapExp };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = ThaiPatterns;

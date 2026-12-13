@@ -21,6 +21,10 @@ function startHelper(action, farmDestination) {
   rollRunThresholds();
   if (trackingFarm) say('เริ่มฟาร์ม · ' + farmDestination);
   applyAutoPotionLines();
+  // โหมดสกิล: เก็บค่า AUTO เดิมในเกมไว้ก่อนเริ่มรอบ แล้วให้เกมตีธรรมดาอย่างเดียว
+  if (trackingFarm && skillModeEnabled) {
+    if (!applySkillModeAuto()) say('ตั้งตีธรรมดาอย่างเดียวไม่ได้ · เปิดโหมดสกิลต่อโดยไม่แก้ AUTO ของเกม');
+  }
   reportHelperState('running', farmDestination || modeSelect.value);
   runDone = runHelper(controller, action, farmDestination);
   return runDone;
@@ -85,6 +89,8 @@ async function runHelper(controller, action, farmDestination) {
       say(outcome);
       await licenseStop.autoStopped;
     }
+    // คืนค่า AUTO เดิมชุดสกิลของเกมทุกทางออกของรอบฟาร์ม ไม่ว่าจบแบบไหน
+    if (savedAutoSkillSet) restoreSkillModeAuto();
     startedAuto = false;
     run = null;
     summary.classList.remove('is-running');

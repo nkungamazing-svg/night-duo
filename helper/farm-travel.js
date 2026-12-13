@@ -48,14 +48,11 @@ function farmStepRunner(signal) {
         const retryMessage = recovering ? 'รอกู้การทำงานต่อ' : `ลองใหม่ ${retry + 1}/${farmRetryLimit}`;
         say(`${error.message} · ${retryMessage} ใน ${delay / 1000} วินาที`);
         const retryAt = performance.now() + delay;
-        let nextPotionAt = 0;
+        const retryHeal = travelHealPoll(signal);
         await waitFor(signal, () => {
           const now = performance.now();
           if (now >= retryAt) return true;
-          if (!allowDefeated && travelHealToggle.checked && now >= nextPotionAt &&
-              !forestCampZone.test(currentZone() || '') && useTravelPotion(signal)) {
-            nextPotionAt = now + 1000;
-          }
+          if (!allowDefeated) retryHeal();
           return false;
         }, delay + 1000, error.message, 250, allowDefeated);
       }
@@ -140,12 +137,15 @@ function closeWindow(signal, key) {
 async function openWindow(signal, action, getWindow, onPoll) {
   if (getWindow()) return getWindow();
   // UI ใหม่: ตัวเปิดแผนที่ M เป็น div ใส่ canvas ไม่ใช่ button แล้ว
-  const selector = `#sq button[data-a="${action}"], #sq [data-a="${action}"]`;
-  if (!visible(selector)) {
+  const selector = `#sq [data-a="${action}"]`;
+  // หน้า AUTO ใช้ตัวช่วยตัวเปิดหน้า AUTO ตัวเดียว (เฟืองบน HUD หรือเมนูเดิม)
+  const findOpener = () => action === 'auto' ? autoSettingsButton() : visible(selector);
+  if (!findOpener()) {
     press(signal, visible('#sq button[data-a="menu"]'), 'ไม่พบเมนูเกม กรุณาเข้าเล่นก่อน');
   }
   const interval = onPoll ? 100 : 250;
-  const menuItem = await waitFor(signal, () => visible(selector), 2500, 'ไม่พบปุ่มในเมนูเกม', interval, false, onPoll);
+  const menuItem = await waitFor(signal, () => findOpener() || null,
+    2500, 'ไม่พบปุ่มในเมนูเกม', interval, false, onPoll);
   press(signal, menuItem, 'เปิดเมนูเกมไม่ได้');
   return waitFor(signal, getWindow, 3000, 'หน้าต่างเกมไม่เปิด', interval, false, onPoll);
 }
@@ -531,6 +531,10 @@ async function nearestWarpButton(signal, map, nearId, assistBeforeAuto) {
 }
 
 async function travel(signal, destination, assistBeforeAuto, warpPlan, spot) {
+  // ผู้เรียกที่ส่ง assistBeforeAuto มาจะได้ยา+เช็กความจำเป็นเดิมผ่านตัวนั้น
+  // ผู้เรียกที่ส่ง null (ไปแมพบอส/หนีบอส) เดิมไม่มีตัวกินยาระหว่างเดินเลย:
+  // เติมเฉพาะตัวกินยาระหว่างทาง (เคารพติ๊ก+เกณฑ์เดิม) ห้ามเรียก checkFarmNeeds ของสายฟาร์ม
+  assistBeforeAuto = assistBeforeAuto || walkHealPoll(signal);
   // Saved points use the game world's map ID. The map header can still show the previous world.
   const preferWarp = warpPlan && !warpPlan.sent;
   const afterRevive = warpPlan && warpPlan.revivedAt !== null;
@@ -1008,12 +1012,18 @@ async function beginMapWalk(signal, map, id, { snapshotOnFailure = false } = {})
       if (selected?.dataset.mdmap !== id) return null;
       // Prefer the real "Go there" action. The old fallback picked the first
       // data-go button, which can be a tab/close button instead of walking.
+      // UI ใหม่: ปุ่มเดินตรงคือ button[data-walk="<id>"] "เดินอัตโนมัติ"
+      // และห้ามกด data-go="best" (ปุ่ม "แมพที่เหมาะกับเรา" ในแถบแท็บ) ผิดปุ่ม
+      const autoWalk = visible('button[data-walk="' + CSS.escape(id) + '"]', map);
+      if (autoWalk && !autoWalk.disabled) return autoWalk;
+      const byLabel = gameButton(ThaiPatterns.autoWalk, map);
+      if (byLabel) return byLabel;
       const goThere = gameButton(ThaiPatterns.goThere, map);
       if (goThere) return goThere;
       const nav = gameButton(ThaiPatterns.navigateHere, map);
       if (nav) return nav;
       return [...map.querySelectorAll('button[data-go]')].find(button =>
-        button.dataset.go !== 'drops' && button.dataset.go !== 'monsters' &&
+        button.dataset.go !== 'drops' && button.dataset.go !== 'monsters' && button.dataset.go !== 'best' &&
         !button.dataset.sqb && button.getClientRects().length) || null;
     }, walkButtonWaitMs, 'ไม่พบปุ่มเดินอัตโนมัติไปแผนที่ที่เลือก');
     press(signal, walk, 'เริ่มเดินทางไม่ได้');
@@ -1109,7 +1119,11 @@ async function startFarming(signal, assistBeforeAuto, spot) {
     const window = autoWindow();
     return window && visible(selector, window);
   };
-
+  const controls = selector => {
+    const window = autoWindow();
+    return window ? [...window.querySelectorAll(selector)].filter(el =>
+      el.getClientRects().length && getComputedStyle(el).visibility === 'visible') : [];
+  };
   const range = spot ? 'Radius Around You' : 'Whole Map';
   const rangeSelector = `[data-af][data-range="${spot ? 'near' : 'map'}"]`;
   const rangeButton = await waitForAuto(() => control(rangeSelector),
@@ -1117,27 +1131,38 @@ async function startFarming(signal, assistBeforeAuto, spot) {
   if (!control(rangeSelector + '.on')) press(signal, rangeButton, 'เลือก ' + range + ' ไม่ได้');
   await waitForAuto(() => control(rangeSelector + '.on'), 2500, 'เกมยังไม่เลือก ' + range);
 
-  const all = await waitForAuto(() => control('[data-mon]') &&
-    control('button[data-af][data-all="on"]:enabled'), 3500, 'เกมยังไม่แสดงรายการมอนสเตอร์');
-  press(signal, all, 'เลือกมอนสเตอร์ทั้งหมดไม่ได้');
-  await waitForAuto(() => {
-    const monsters = [...(autoWindow()?.querySelectorAll('[data-mon]') || [])];
-    return monsters.length && monsters.every(monster => monster.querySelector('.ck.on'));
-  }, 2500, 'เกมยังเลือกมอนสเตอร์ไม่ครบ');
+  // หน้าใหม่บนแมพมีมอน (ไร่ฟักทอง): รายชื่อคือ label.mo[data-mon] มี .ck.on ข้างในตอนติ๊ก
+  // ปุ่ม "ทั้งหมด" คือ button[data-af][data-all="on"] ไม่ใช่ span
+  const monstersShown = () => controls('[data-mon]');
+  // แมพไม่มีมอน: เกมแสดงข้อความว่างใน .aw-empty ให้ข้ามการเลือกมอนไปกดเริ่มเหมือนเดิม
+  // ต้องแยกทางนี้ออกจากทางมีมอน: ถ้ารอปุ่ม "ทั้งหมด" ทั้งที่รายชื่อว่าง เกมอาจไม่มีปุ่มนั้นเลยจะรอจนหมดเวลาเปล่า
+  const emptyMapShown = () => !controls('[data-mon]').length &&
+    controls('.aw-empty').some(el => /ไม่มีมอน|No monsters/i.test(el.innerText || ''));
+  const allSelected = monsters => monsters.length && monsters.every(m => m.querySelector('.ck.on'));
+  // รอแค่อย่างใดอย่างหนึ่งพร้อม: รายชื่อมอนพร้อมปุ่มทั้งหมด หรือข้อความแมพว่าง
+  const all = await waitForAuto(() =>
+    emptyMapShown() || (controls('[data-mon]').length && control('[data-af][data-all="on"]:enabled')) || null,
+    3500, 'เกมยังไม่แสดงรายการมอนสเตอร์');
+  // มีมอนและยังเลือกไม่ครบเท่านั้นจึงกด "ทั้งหมด" (เลือกครบอยู่แล้วไม่กดซ้ำ: กดซ้ำอาจสลับกลับเป็นไม่เลือกในบางหน้า)
+  if (!emptyMapShown() && !allSelected(monstersShown())) {
+    press(signal, all, 'เลือกมอนสเตอร์ทั้งหมดไม่ได้');
+    await waitForAuto(() => allSelected(monstersShown()), 2500, 'เกมยังเลือกมอนสเตอร์ไม่ครบ');
+  }
 
   const start = await waitForAuto(() => control('button[data-p3="go"]:enabled'),
-    3500, 'ปุ่ม Start Farming ยังใช้งานไม่ได้');
+    3500, 'ปุ่มเริ่มฟาร์มยังใช้งานไม่ได้');
   if (spot && !atSavedFarmSpot(spot)) throw new Error('ตัวละครออกจากจุดที่บันทึกก่อนเริ่ม AUTO · กดเริ่มใหม่');
-  press(signal, start, 'กด Start Farming ไม่ได้');
+  press(signal, start, 'กดปุ่มเริ่มฟาร์มไม่ได้');
+  await waitForAuto(autoOn, 3500, 'เกมไม่ได้เริ่ม AUTO หลังจากกดปุ่มเริ่มฟาร์ม');
   startedAuto = true;
-  await waitForAuto(autoOn, 3500, 'เกมไม่ได้เริ่ม AUTO หลังจากกด Start Farming');
   trackingFarm = true;
   farmDailyLastTickAt = Date.now();
   farmDailyCoinsStart = farmDailyCoins();
   farmDailyExpStart = farmDailyExpPercent();
   if (spot && !farmSpotGame('anchor', spot)) {
-    press(signal, hudAuto(), 'หยุด AUTO ไม่ได้');
-    closeWindow(signal, 'auto');
+    // ล็อกจุดไม่สำเร็จ: หยุด AUTO ที่เพิ่งเปิด (กันเข้า try แยก — ถ้าหยุด/ปิดแผงไม่ได้ให้แจ้งสาเหตุล็อกจุดก่อน)
+    try { press(signal, hudAuto(), 'หยุด AUTO ไม่ได้'); } catch { /* แจ้งสาเหตุล็อกจุดต่อด้านล่าง */ }
+    try { closeWindow(signal, 'auto'); } catch { /* แจ้งสาเหตุล็อกจุดต่อด้านล่าง */ }
     throw new Error('เกมยังล็อกรัศมีที่จุดฟาร์มไม่ได้');
   }
 

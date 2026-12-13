@@ -194,7 +194,7 @@ async function miningTravel(signal, destination, useWarp) {
           if (mapMatches(zone, destination)) return zone;
           if (zone && zone !== beforeWalk && !forestCampZone.test(zone)) return zone;
           return false;
-        }, 45000, 'ยังเดินไป ' + mapLabel(destination) + ' ไม่ได้', 100);
+        }, 45000, 'ยังเดินไป ' + mapLabel(destination) + ' ไม่ได้', 100, false, walkHealPoll(signal));
       }
     } catch (error) {
       if (!(error instanceof GameWaitTimeout) || signal.aborted) throw error;
@@ -219,7 +219,7 @@ async function miningTravel(signal, destination, useWarp) {
       if (zone && zone !== beforeWalk) leftOrigin = true;
       return mapMatches(zone, name) || (leftOrigin && /^(?:(?:Entrance|ทางเข้า)(?:\s*[·(].*)?)$/i.test(zone || ''));
     },
-    Math.max(100, deadline - performance.now()), 'เดินไม่ถึง ' + name, 240);
+    Math.max(100, deadline - performance.now()), 'เดินไม่ถึง ' + name, 240, false, walkHealPoll(signal));
     if (mapMatches(currentZone(), name)) {
       walkingToDestination = false;
       return;
@@ -232,7 +232,7 @@ async function miningTravel(signal, destination, useWarp) {
       return;
     }
     await waitFor(signal, () => !/^(?:(?:Entrance|ทางเข้า)(?:\s*[·(].*)?)$/i.test(currentZone() || ''), 22000,
-      'เกมหยุดที่ทางเข้า ' + area, 390);
+      'เกมหยุดที่ทางเข้า ' + area, 390, false, walkHealPoll(signal));
   }
   throw new Error('เดินไม่ถึง ' + name);
 }

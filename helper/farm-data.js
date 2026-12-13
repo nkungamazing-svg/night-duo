@@ -139,3 +139,53 @@ const campStepOrder = (saved) => {
   const valid = (Array.isArray(saved) ? saved : []).filter(id => campStepIds.includes(id));
   return [...new Set([...valid, ...campStepIds])];
 };
+
+// โหมดสกิล: ช่องสกิลตาม data-k ในเกม q/e/r/f/3/4/5/6 · วินาทีต่อสกิล = ช่วงห่างขั้นต่ำ (0 = กดทันทีที่พร้อม)
+const skillSlotIds = ['q', 'e', 'r', 'f', '3', '4', '5', '6'];
+const skillModeOrder = (saved) => {
+  const valid = (Array.isArray(saved) ? saved : []).filter(id => skillSlotIds.includes(id));
+  return [...new Set([...valid, ...skillSlotIds])];
+};
+// ชุดสกิลที่เปิดใช้: ไม่มีค่าเก่า = เปิด Q/E/R ตามเดิม · มีค่าเก่า = ใช้ตามนั้น (ว่าง = ปิดทุกตัว) ตัดตัวแปลก/ซ้ำทิ้ง
+const skillEnabledSet = (saved) => new Set(
+  (Array.isArray(saved) ? saved : ['q', 'e', 'r']).filter(id => skillSlotIds.includes(id)));
+// ค่าจำนวนเต็มในช่วงที่กำหนด: ว่าง/อ่านไม่ได้ = ค่าเริ่มต้น · ตัวเลขเกินช่วงให้หนีบเข้าช่วง ไม่ใช่กลับเป็นค่าอื่น
+const clampedIntPref = (value, fallback, min, max) => {
+  if (typeof value !== 'number' && typeof value !== 'string') return fallback;
+  const n = Number(value);
+  return Number.isFinite(n) && value !== '' ? Math.min(max, Math.max(min, Math.round(n))) : fallback;
+};
+// วินาทีต่อสกิลเป็นทศนิยมขั้น 0.5 (0 = อัตโนมัติ) · ค่าเก่าทั้งหมดปัดลงขั้น 0.5 ที่ไม่เกินค่าที่ตั้งไว้
+// ข้อความในช่องแบบตัวอย่าง "4.5 วิ" อ่านได้เหมือนพิมพ์เลขตรง ๆ · อ่านเลขไม่ได้คืน null ให้ผู้เรียกตัดสินใจว่าจะทิ้งค่าที่พิมพ์หรือคืนค่าเดิม
+const clampedHalfSecondPref = (value) => {
+  let text = value;
+  if (typeof value === 'string') {
+    text = value.trim().replace(/วิ$/, '').trim();
+    if (text === '' || text === 'อัตโนมัติ') return 0;
+  } else if (typeof value !== 'number') return null;
+  const n = Number(text);
+  return Number.isFinite(n) ? Math.min(300, Math.max(0, Math.floor(n * 2) / 2)) : null;
+};
+const skillSecondsMap = (saved) => Object.fromEntries(
+  skillSlotIds.map(id => [id, clampedHalfSecondPref(saved?.[id])]));
+// นาทีสำหรับช่อง 9/0 (pot3/pot4): ช่วง 1–240 นาที ค่าเริ่ม 30 นาที
+// ช่อง 9/0 ใส่อะไรก็ได้ตามที่ผู้ใช้ต้องการ (อาหาร/ยา/บัฟ): ชนิดที่ตั้งไว้เลือกว่าจะกันกดซ้ำจากแถบบัฟไหม
+// ชนิดบัฟ EXP/Job เดิม = กันกดซ้ำเมื่อบัฟชื่อนั้นยังอยู่ · ชนิดอื่น (อาหาร/ยา/บัฟอื่น) = ใช้รอบนาทีอย่างเดียว ไม่เดาชื่อบัฟ
+const timedSlotKinds = ['exp', 'job', 'buff', 'food', 'potion'];
+const timedSlotKindPref = (value, fallback) => timedSlotKinds.includes(value) ? value : fallback;
+const buffExpPattern = /EXP|ประสบการณ์/i;
+const buffJobPattern = /Job|อาชีพ|จ๊อบ/i;
+const timedSlotPattern = (kind) => kind === 'exp' ? buffExpPattern : kind === 'job' ? buffJobPattern : null;
+// บัฟนั้นยังอยู่จริงไหม: อ่านแถบบัฟสดจาก DOM รอบนี้เลย ไม่ใช้ค่าแคช
+// ไม่พบแถบ/อ่านไม่ได้ = ไม่ยืนยันว่ามีบัฟ (คืน false) ตัวกดจะตัดสินต่อจากรอบนาทีและจำนวนของในช่อง
+const buffActive = (pattern) => {
+  if (!pattern) return false;
+  try {
+    const strip = document.querySelector('#sq [data-p="buffs"]');
+    if (!strip) return false;
+    return [...strip.querySelectorAll('[data-a="buff"]')]
+      .some(el => el.getClientRects().length &&
+        getComputedStyle(el).visibility === 'visible' &&
+        pattern.test(el.title || el.getAttribute?.('title') || ''));
+  } catch { return false; }
+};

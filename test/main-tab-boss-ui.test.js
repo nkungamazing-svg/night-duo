@@ -85,7 +85,7 @@ test('dashboard keeps a slim desktop size and focus visible', () => {
 
 test('more-toggle groups: hidden by default, boss group auto-opens when boss escape is on', () => {
   const toggles = source.match(/data-more-toggle aria-expanded="false"/g) || [];
-  assert.equal(toggles.length, 2, 'two more-toggle buttons (boss group + potion extras)');
+  assert.equal(toggles.length, 3, 'three more-toggle buttons (boss group + potion extras + skill-mode lock)');
   // group body hidden until .is-open on the opt-group
   assert.match(source, /\.settings \.more-body \{ display:none; \}/);
   assert.match(source, /\.settings \.opt-group\.is-open \.more-body \{ display:grid;/);

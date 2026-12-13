@@ -137,6 +137,22 @@
   let hpPotion = ratioPref(preferences.hpPotion, 0.5, 0, 1);
   let spPotion = ratioPref(preferences.spPotion, 0.2, 0, 1);
   let autoRest = preferences.autoRest === true;
+  // โหมดสกิลล็อกไว้ชั่วคราว: เปิดใช้ไม่ได้จนกว่าจะปลดล็อก · ค่าเดิมยังบันทึกไว้ ไม่แตะเกม
+  // ปลดล็อกในอนาคต: เปลี่ยนตัวนี้ตัวเดียวกลับ false (หรืออ่าน prefs) ให้ค่าที่บันทึกไว้กลับมาทำงานทันที
+  const skillModeLocked = true;
+  let skillModeEnabled = false;
+  let skillPressOrder = skillModeOrder(preferences.skillPressOrder);
+  let skillEnabled = skillEnabledSet(preferences.skillEnabled);
+  let skillSeconds = skillSecondsMap(preferences.skillSeconds);
+  let buff9Enabled = preferences.buff9Enabled === true;
+  let buff9Minutes = clampedIntPref(preferences.buff9Minutes, 30, 1, 240);
+  let buff9Kind = timedSlotKindPref(preferences.buff9Kind, 'exp');
+  let buff0Enabled = preferences.buff0Enabled === true;
+  let buff0Minutes = clampedIntPref(preferences.buff0Minutes, 30, 1, 240);
+  let buff0Kind = timedSlotKindPref(preferences.buff0Kind, 'job');
+  // เวลากดปุ่ม 9/0 ครั้งล่าสุดของรอบนี้ (-Infinity = ยังไม่เคยกดในรอบนี้ ให้กดครั้งแรกทันทีเมื่อติ๊ก) · เก็บในความจำเท่านั้น ไม่บันทึก
+  let buff9LastPressedAt = -Infinity;
+  let buff0LastPressedAt = -Infinity;
 
   const panel = document.createElement('aside');
   panel.dataset.nightcampHelper = '';
@@ -616,6 +632,24 @@
         width:22px; height:22px; box-sizing:border-box; border-radius:50%; border:1px solid var(--dash-line);
         color:var(--dash-gold); font-weight:700; line-height:1; }
       .settings .more-body { display:none; }
+      /* โหมดสกิลล็อก: ลายน้ำแดงบังทั้งกลุ่ม เนื้อหาดูได้อย่างเดียว · คลาส is-locked ตั้งจาก skillModeLocked ใน JS (ปลดล็อก = ลายน้ำหายเอง) */
+      .settings [data-skill-mode-group].is-locked { position:relative; overflow:hidden; }
+      .settings [data-skill-mode-group].is-locked .skill-mode-watermark { position:absolute; inset:0; z-index:5; display:grid; place-items:center; pointer-events:none; }
+      .settings [data-skill-mode-group].is-locked .skill-mode-watermark span { transform:rotate(-18deg); color:rgba(248,113,113,.72); font-size:34px; font-weight:900; letter-spacing:2px; text-shadow:0 1px 0 rgba(0,0,0,.55); user-select:none; white-space:nowrap; }
+      .settings .skill-row { display:flex; align-items:center; gap:6px; min-height:40px; margin-top:4px;
+        padding:6px 8px; border:1px solid var(--dash-line-soft); border-radius:var(--dash-radius);
+        background:var(--dash-panel-2); font-size:13px; }
+      .settings .skill-row .skill-num { font-weight:800; color:var(--dash-gold); min-width:16px; text-align:center; flex:none; }
+      .settings .skill-row .skill-icon { width:28px; height:28px; flex:none; object-fit:contain; border-radius:5px; border:1px solid var(--dash-line-soft); }
+      .settings .skill-row .skill-text { display:grid; gap:1px; min-width:0; flex:1 1 auto; }
+      .settings .skill-row .skill-name { font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+      .settings .skill-row .skill-cd { color:var(--dash-muted); font-size:11.5px; white-space:nowrap; }
+      .settings .skill-row .skill-controls { display:flex; align-items:center; gap:4px; flex:none; margin-left:auto; }
+      .settings .skill-row .skill-seconds { width:62px; flex:none; margin:0; text-align:center; }
+      .settings .skill-row .skill-step { width:26px; min-width:26px; padding:2px 4px; font-weight:700; }
+      .settings .skill-row .skill-move { padding:2px 6px; }
+      .settings .skill-row button { width:auto; min-width:30px; min-height:26px; padding:2px 8px; flex:none; }
+      .settings .buff-row input[type="number"] { width:72px; }
       .settings .opt-group.is-open .more-body { display:grid; gap:6px; }
       /* --- แยกจอแบบในรูป: ไม่มีปุ่มไอคอนลอย แผงชิดบน-ล่างเต็มจอ เกมหดไปข้างที่ไม่มีแผง ---
          summary (ไอคอนลอย) ถูกซ่อนในโหมดนี้ และแผง settings สูงเต็ม 100vh ชิดขอบ 0px ทั้งบนและล่าง
@@ -755,6 +789,18 @@
             <button type="button" data-restock-edit hidden>ตั้งค่าเติมยา</button>
           </div>
           </div>
+      </div>
+      <div class="opt-group" data-skill-mode-group>
+        <button type="button" class="more-toggle" data-more-toggle aria-expanded="false"><span>โหมดสกิล · กำลังพัฒนา</span><span class="more-caret" aria-hidden="true">+</span></button>
+        <div class="skill-mode-watermark" aria-hidden="true"><span>กำลังพัฒนา</span></div>
+        <div class="more-body">
+        <p class="tab-hint">กำลังพัฒนา · เปิดใช้ไม่ได้ชั่วคราวครับ ค่าเดิมที่ตั้งไว้ยังเก็บไว้ไม่หาย</p>
+        <label class="cb-row"><input type="checkbox" data-skill-mode> เปิดโหมดสกิล</label>
+        <p class="tab-hint">เปิดโหมดสกิลแล้วเกมจะตีธรรมดาอย่างเดียว (เราเก็บค่า AUTO เดิมในเกมไว้และคืนให้ตอนปิดโหมดหรือจบรอบ) แล้วเราจะกดสกิลเองตามลำดับและวินาทีที่ตั้งไว้เฉพาะตอน AUTO เปิดอยู่ · วินาทีต่อสกิล = ช่วงห่างขั้นต่ำของสกิลนั้น กด −/+ ทีละ 0.5 วิ (0 หรือ “อัตโนมัติ” = กดทันทีที่สกิลพร้อม) · ตัวเลขคูลดาวน์ใต้ชื่อสกิลคือเวลาคูลดาวน์ที่เห็นสดจากปุ่มในเกม</p>
+        <div data-skill-rows></div>
+        <label class="cb-row buff-row"><input type="checkbox" data-buff9> <span>ปุ่ม 9 ใส่อะไรก็ได้ตามที่ต้องการ</span> <select data-buff9-kind aria-label="ชนิดของช่อง 9"><option value="exp">บัฟคูณ EXP</option><option value="job">บัฟคูณ Job</option><option value="buff">บัฟอื่น</option><option value="food">อาหาร</option><option value="potion">ยา</option></select><span>ทุก</span> <input type="number" data-buff9-minutes min="1" max="240" step="1" inputmode="numeric"> <span>นาที</span></label>
+        <label class="cb-row buff-row"><input type="checkbox" data-buff0> <span>ปุ่ม 0 ใส่อะไรก็ได้ตามที่ต้องการ</span> <select data-buff0-kind aria-label="ชนิดของช่อง 0"><option value="exp">บัฟคูณ EXP</option><option value="job">บัฟคูณ Job</option><option value="buff">บัฟอื่น</option><option value="food">อาหาร</option><option value="potion">ยา</option></select><span>ทุก</span> <input type="number" data-buff0-minutes min="1" max="240" step="1" inputmode="numeric"> <span>นาที</span></label>
+        </div>
       </div>
       <div class="opt-group">
         <span class="section-title">ขาย & ซ่อม</span>
@@ -1231,6 +1277,160 @@
   const bossEscapeSuitability = root.querySelector('[data-boss-suitability]');
   const lowWarpAtSelect = root.querySelector('[data-low-warp-at]');
   const autoRestartToggle = root.querySelector('[data-auto-restart]');
+  const skillModeToggle = root.querySelector('[data-skill-mode]');
+  const skillRowsBox = root.querySelector('[data-skill-rows]');
+  const buff9Toggle = root.querySelector('[data-buff9]');
+  const buff9KindSelect = root.querySelector('[data-buff9-kind]');
+  const buff9MinutesInput = root.querySelector('[data-buff9-minutes]');
+  const buff0Toggle = root.querySelector('[data-buff0]');
+  const buff0KindSelect = root.querySelector('[data-buff0-kind]');
+  const buff0MinutesInput = root.querySelector('[data-buff0-minutes]');
+  // ล็อกโหมดสกิลจากธงตัวเดียว: ลายน้ำ (คลาส is-locked) + ปิดทุกตัวควบคุมในกลุ่ม · ปลดล็อกเปลี่ยนธงเดียวทุกอย่างคืนเอง
+  const skillModeGroup = root.querySelector('[data-skill-mode-group]');
+  if (skillModeGroup) skillModeGroup.classList.toggle('is-locked', skillModeLocked);
+  for (const el of [skillModeToggle, buff9Toggle, buff9KindSelect, buff9MinutesInput, buff0Toggle, buff0KindSelect, buff0MinutesInput]) {
+    if (el) el.disabled = skillModeLocked;
+  }
+  // ปุ่มสกิลจริงในเกม: รูป/ชื่อ/คูลดาวน์อ่านจาก title ของปุ่ม — อ่านอย่างเดียว ไม่กด ไม่แก้เกม
+  const skillGameButton = (id) => document.querySelector('#sq button[data-a="slot"][data-k="' + id + '"]');
+  const skillGameVisible = (btn) => Boolean(btn && btn.getClientRects().length &&
+    getComputedStyle(btn).visibility === 'visible');
+  // ช่องว่างในเกม (ไม่มีสกิล): ปุ่มโชว์เปล่า ไม่มีรูปและไม่มีชื่อจริงใน title → ไม่สร้างแถวตั้งค่าเลย
+  // ชื่อหลังตัดป้ายปุ่มลัดแล้วว่าง = ไม่มีสกิล · รูปต้องมี src จริงและโหลดได้ (icon ที่มีแต่ src ว่าง/พังไม่นับ)
+  // หมายเหตุ: img ที่ยังโหลดไม่เสร็จ (complete=false) ตอนเปิดจอครั้งแรกอาจทำให้สกิลจริงหายชั่วคราว
+  //   refreshSkillRows ทุก 500ms จะวาดกลับมาเองเมื่อรูปโหลดเสร็จ ไม่ใช่หายถาวร
+  const skillGameHasSkill = (btn, id) => {
+    if (!skillGameVisible(btn)) return false;
+    if (skillGameName(btn, id) !== id.toUpperCase()) return true;
+    const img = btn.querySelector('img');
+    const src = img?.getAttribute?.('src') || img?.src || '';
+    return Boolean(src && img.complete !== false && img.naturalWidth !== 0);
+  };
+  // ชื่อสกิล: title ของปุ่มในเกม ตัวคั่นชิ้นคือ · (หรือ | / •) ชิ้นแรกคือชื่อ (เช่น "ทะเลเพลิง · Lv 10 · SP 45 · คูลดาวน์ 4 วิ")
+  // ชื่อนำหน้าด้วยป้ายปุ่มลัด ("Q: ทะเลเพลิง") หรือตามด้วย "(Q)" ให้ตัดป้ายทิ้ง เหลือชื่อสกิลตรงตามตัวอย่าง
+  // ไม่มี title/ว่าง = ป้ายปุ่มลัดเดิม ไม่เดาจากข้อความอื่นในปุ่มที่อาจเป็นเวลา/SP
+  const skillGameTitle = (btn) => btn?.getAttribute?.('title') || btn?.title || '';
+  const skillGameName = (btn, id) => {
+    const named = skillGameTitle(btn).split(/[\u00b7|\u2022]/)[0]?.trim()
+      .replace(/^[A-Za-z0-9]\s*[:\-]\s*/, '').replace(/\s*\([A-Za-z0-9]{1,2}\)\s*$/, '').trim() || '';
+    return named || id.toUpperCase();
+  };
+  // คูลดาวน์จาก title ชิ้นที่ขึ้นต้นด้วย "คูลดาวน์" คือเวลาตามที่เกมบอก · ไม่มีชิ้นนั้น = ยังไม่รู้ ไม่ใช้ [data-f="cdt"] ที่เป็นเวลาเหลือ
+  // รองรับ "คูลดาวน์: 4 วิ" / หน่วย "นาที" (แปลงเป็นวินาที) · ชิ้นที่เป็นเปอร์เซ็นต์ (เช่นลดคูลดาวน์ −15%) ไม่ใช่เวลารอ อ่านเป็นไม่รู้
+  const skillCooldownFromTitle = (btn) => {
+    const part = skillGameTitle(btn).split(/[\u00b7|\u2022]/)
+      .map(s => s.trim()).find(s => s.startsWith('คูลดาวน์') || /^cooldown\b|^cd[\s:.]/i.test(s));
+    if (!part || part.includes('%')) return null;
+    const match = part.match(/(\d+(?:\.\d+)?)\s*(\u0e19\u0e32\u0e17\u0e35|\u0e27\u0e34\u0e19\u0e32\u0e17\u0e35|\u0e27\u0e34|ms|m|s)?/i);
+    if (!match) return null;
+    const unit = (match[2] || '').toLowerCase();
+    const n = Number(match[1]) * (unit === '\u0e19\u0e32\u0e17\u0e35' || unit === 'm' ? 60 : unit === 'ms' ? 0.001 : 1);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  };
+  const skillCooldownText = (btn) => {
+    const n = skillCooldownFromTitle(btn);
+    return n !== null ? 'คูลดาวน์ ' + n + ' วิ' : 'คูลดาวน์ - วิ';
+  };
+  const skillSecondsText = (id) => skillSeconds[id] ? String(skillSeconds[id]) + ' วิ' : 'อัตโนมัติ';
+  const renderSkillRows = () => {
+    if (!skillRowsBox) return;
+    const visibleButtons = skillPressOrder.map(id => [id, skillGameButton(id)])
+      .filter(([id, btn]) => skillGameHasSkill(btn, id));
+    let shown = 0;
+    skillRowsBox.replaceChildren(...visibleButtons.flatMap(([id, btn]) => {
+      shown += 1;
+      const row = document.createElement('div');
+      row.className = 'skill-row';
+      row.dataset.skillRow = id;
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.disabled = skillModeLocked;
+      box.dataset.skillEnabled = id;
+      box.setAttribute('aria-label', 'ใช้สกิล ' + id.toUpperCase());
+      box.checked = skillEnabled.has(id);
+      const num = document.createElement('span');
+      num.className = 'skill-num';
+      num.textContent = String(shown);
+      const imgEl = btn.querySelector('img');
+      const icon = document.createElement('img');
+      icon.className = 'skill-icon';
+      icon.alt = '';
+      icon.draggable = false;
+      icon.dataset.skillIcon = id;
+      const iconSrc = imgEl?.getAttribute?.('src') || imgEl?.src || '';
+      if (iconSrc) icon.src = iconSrc;
+      icon.hidden = !iconSrc;
+      icon.onerror = () => { icon.hidden = true; };
+      icon.onload = () => { icon.hidden = false; };
+      const textBox = document.createElement('div');
+      textBox.className = 'skill-text';
+      const name = document.createElement('span');
+      name.className = 'skill-name';
+      name.dataset.skillName = id;
+      name.textContent = skillGameName(btn, id);
+      const cd = document.createElement('span');
+      cd.className = 'skill-cd';
+      cd.dataset.skillCd = id;
+      cd.textContent = skillCooldownText(btn);
+      textBox.append(name, cd);
+      const controls = document.createElement('div');
+      controls.className = 'skill-controls';
+      const minus = document.createElement('button');
+      minus.type = 'button';
+      minus.disabled = skillModeLocked;
+      minus.className = 'skill-step';
+      minus.dataset.skillMinus = id;
+      minus.textContent = '−';
+      minus.setAttribute('aria-label', 'ลดเวลาสกิล ' + id.toUpperCase() + ' ลง 0.5 วินาที');
+      const seconds = document.createElement('input');
+      seconds.type = 'text';
+      seconds.disabled = skillModeLocked;
+      seconds.inputMode = 'decimal';
+      seconds.className = 'skill-seconds';
+      seconds.dataset.skillSeconds = id;
+      seconds.value = skillSecondsText(id);
+      seconds.setAttribute('aria-label', 'วินาทีต่อสกิล ' + id.toUpperCase() + ' (0 หรือ อัตโนมัติ = กดทันทีที่พร้อม)');
+      const plus = document.createElement('button');
+      plus.type = 'button';
+      plus.disabled = skillModeLocked;
+      plus.className = 'skill-step';
+      plus.dataset.skillPlus = id;
+      plus.textContent = '+';
+      plus.setAttribute('aria-label', 'เพิ่มเวลาสกิล ' + id.toUpperCase() + ' ขึ้น 0.5 วินาที');
+      const up = document.createElement('button');
+      up.type = 'button';
+      up.disabled = skillModeLocked || shown === 1;
+      up.className = 'skill-move';
+      up.dataset.skillUp = id;
+      up.textContent = 'ขึ้น';
+      up.setAttribute('aria-label', 'เลื่อนสกิล ' + id.toUpperCase() + ' ขึ้น');
+      const down = document.createElement('button');
+      down.type = 'button';
+      down.disabled = skillModeLocked || shown === visibleButtons.length;
+      down.className = 'skill-move';
+      down.dataset.skillDown = id;
+      down.textContent = 'ลง';
+      down.setAttribute('aria-label', 'เลื่อนสกิล ' + id.toUpperCase() + ' ลง');
+      controls.append(minus, seconds, plus, up, down);
+      row.append(box, num, icon, textBox, controls);
+      return [row];
+    }));
+  };
+  const refreshSkillRows = () => {
+    if (!skillRowsBox) return;
+    const order = skillPressOrder;
+    const visibleIds = order.filter(id => skillGameHasSkill(skillGameButton(id), id));
+    const shownIds = [...skillRowsBox.querySelectorAll('.skill-row')].map(el => el.dataset.skillRow);
+    if (shownIds.join(',') !== visibleIds.join(',')) { renderSkillRows(); return; }
+    for (const id of visibleIds) {
+      const btn = skillGameButton(id);
+      const el = skillRowsBox.querySelector('[data-skill-cd="' + id + '"]');
+      if (el) el.textContent = skillCooldownText(btn);
+      const nameEl = skillRowsBox.querySelector('[data-skill-name="' + id + '"]');
+      if (nameEl) nameEl.textContent = skillGameName(btn, id);
+    }
+  };
+  setInterval(refreshSkillRows, 500);
   const restockToggle = root.querySelector('[data-restock]');
   const restockEdit = root.querySelector('[data-restock-edit]');
   const restockDialog = root.querySelector('[data-restock-dialog]');
@@ -1313,6 +1513,14 @@
   hpPotionSelect.value = String(hpPotion);
   spPotionSelect.value = String(spPotion);
   autoRestToggle.checked = autoRest;
+  skillModeToggle.checked = skillModeEnabled;
+  buff9Toggle.checked = buff9Enabled;
+  if (buff9KindSelect) buff9KindSelect.value = buff9Kind;
+  buff9MinutesInput.value = String(buff9Minutes);
+  buff0Toggle.checked = buff0Enabled;
+  if (buff0KindSelect) buff0KindSelect.value = buff0Kind;
+  buff0MinutesInput.value = String(buff0Minutes);
+  renderSkillRows();
   sellToggle.checked = preferences.sell === true;
   depositEquipToggle.checked = preferences.depositEquip === true;
   // เก่า: ไม่มีค่า = ฝากวัสดุเมื่อหนักถึงเกณฑ์เหมือนเดิม ไม่ตัดทริปที่เคยพึ่งการฝากวัสดุ
@@ -1379,6 +1587,9 @@
         sellAt, sellCoinLimit, campOrder, repairAt, travelHealAt, lowWarp: lowWarpEnabled, lowWarpAt,
         bossEscape: bossEscapeToggle.checked, bossEscapeMap: bossEscapeMapSelect.value,
         hpPotion, spPotion, autoRest,
+        skillModeEnabled, skillPressOrder,
+        skillEnabled: skillPressOrder.filter(id => skillEnabled.has(id)), skillSeconds,
+        buff9Enabled, buff9Minutes, buff9Kind, buff0Enabled, buff0Minutes, buff0Kind,
         restockEnabled, restockMethod, restockSettings, purchaseSettings, minimumPotionsBeforeSale,
         mode: modeSelect.value, miningMaterials: miningMaterials.value, ore: oreSelect.value,
         mineMap: mineMapSelect.value, warp: warpToggle.checked, miningHop: hopToggle.checked, oreSamples,
@@ -1578,6 +1789,111 @@
     saveSettings();
   });
   autoRestartToggle.addEventListener('change', saveSettings);
+  // โหมดสกิลล็อกไว้ชั่วคราว: ตัวติ๊กปิดสนิท (disabled) จึงไม่มีทางเปิดสดระหว่างล็อก
+  skillModeToggle.addEventListener('change', () => {
+    if (skillModeLocked) { skillModeEnabled = false; skillModeToggle.checked = false; return; }
+    const wasEnabled = skillModeEnabled;
+    skillModeEnabled = skillModeToggle.checked;
+    saveSettings();
+    // สลับสดกลางรอบฟาร์ม: เปิด = เก็บค่าเดิมเกมแล้วตั้งตีธรรมดา · ปิด = คืนค่าเดิมทันที (ไม่ต้องรอจบรอบ)
+    if (skillModeEnabled && !wasEnabled) {
+      if (!applySkillModeAuto()) say('เปิดโหมดสกิลไม่ได้ · เกมไม่มีค่าตั้ง AUTO ให้ปรับ');
+    } else if (!skillModeEnabled && wasEnabled) {
+      restoreSkillModeAuto();
+    }
+  });
+  skillRowsBox.addEventListener('click', event => {
+    if (skillModeLocked) return;
+    const stepBtn = event.target.closest?.('button[data-skill-minus], button[data-skill-plus]');
+    const stepId = stepBtn?.dataset.skillMinus || stepBtn?.dataset.skillPlus;
+    if (stepId) {
+      const delta = stepBtn.dataset.skillPlus ? 0.5 : -0.5;
+      skillSeconds[stepId] = clampedHalfSecondPref((skillSeconds[stepId] || 0) + delta);
+      const input = skillRowsBox.querySelector('[data-skill-seconds="' + stepId + '"]');
+      if (input) input.value = skillSecondsText(stepId);
+      saveSettings();
+      return;
+    }
+    const move = event.target.closest?.('button[data-skill-up], button[data-skill-down]');
+    const upId = move?.dataset.skillUp;
+    const id = upId || move?.dataset.skillDown;
+    if (!id) return;
+    const visibleIds = skillPressOrder.filter(one => skillGameHasSkill(skillGameButton(one), one));
+    const visibleIndex = visibleIds.indexOf(id);
+    if (visibleIndex < 0) return;
+    const other = skillPressOrder.indexOf(visibleIds[visibleIndex + (upId ? -1 : 1)]);
+    if (other < 0) return;
+    const index = skillPressOrder.indexOf(id);
+    [skillPressOrder[index], skillPressOrder[other]] =
+      [skillPressOrder[other], skillPressOrder[index]];
+    renderSkillRows();
+    saveSettings();
+  });
+  skillRowsBox.addEventListener('change', event => {
+    if (skillModeLocked) return;
+    const enabledId = event.target.dataset?.skillEnabled;
+    if (enabledId) {
+      if (event.target.checked) skillEnabled.add(enabledId);
+      else skillEnabled.delete(enabledId);
+      saveSettings();
+      return;
+    }
+    const secondsId = event.target.dataset?.skillSeconds;
+    if (secondsId) {
+      const parsed = clampedHalfSecondPref(event.target.value);
+      if (parsed === null) { event.target.value = skillSecondsText(secondsId); return; }
+      skillSeconds[secondsId] = parsed;
+      event.target.value = skillSecondsText(secondsId);
+      saveSettings();
+    }
+  });
+  // ปุ่ม 9/0 ใช้ชุดผูกเดียวกัน: ติ๊กเปิด/ปิด + ชนิดที่ใส่อยู่ในช่อง + นาที (1–240 ค่าเริ่ม 30)
+  // ชนิด EXP/Job = กันกดซ้ำเมื่อบัฟชื่อนั้นยังอยู่บนแถบบัฟ · ชนิดอื่น (อาหาร/ยา/บัฟอื่น) = ใช้รอบนาทีอย่างเดียว ไม่เดาชื่อบัฟ
+  const buffRowState = (slot) => {
+    if (slot === 'pot3') return { enabled: buff9Enabled, minutes: buff9Minutes, last: buff9LastPressedAt,
+      pattern: timedSlotPattern(buff9Kind), mark: () => { buff9LastPressedAt = performance.now(); } };
+    return { enabled: buff0Enabled, minutes: buff0Minutes, last: buff0LastPressedAt,
+      pattern: timedSlotPattern(buff0Kind), mark: () => { buff0LastPressedAt = performance.now(); } };
+  };
+  const pressBuffSlotIfDue = (signal, slot) => {
+    if (skillModeLocked) return false;
+    const state = buffRowState(slot);
+    if (!state.enabled) return false;
+    if (buffActive(state.pattern)) return false;
+    if (performance.now() - state.last < state.minutes * 60000) return false;
+    const button = visible('#sq button[data-a="' + slot + '"]');
+    if (!button || button.disabled || button.getAttribute?.('aria-disabled') === 'true') return false;
+    const countText = visible('[data-f="n"]', button)?.textContent.trim() || '';
+    if (!/^\d+(?:,\d{3})*$/.test(countText) || Number(countText.replaceAll(',', '')) <= 0) return false;
+    press(signal, button, 'กดปุ่ม ' + (slot === 'pot3' ? '9' : '0') + ' ไม่ได้');
+    state.mark();
+    return true;
+  };
+  const bindBuffRow = (toggle, kindSelect, input, applyEnabled, applyKind, applyMinutes) => {
+    toggle.addEventListener('change', () => {
+      if (skillModeLocked) return;
+      applyEnabled(toggle.checked);
+      saveSettings();
+    });
+    if (kindSelect) kindSelect.addEventListener('change', () => {
+      if (skillModeLocked) return;
+      const kind = timedSlotKindPref(kindSelect.value, timedSlotKinds[0]);
+      applyKind(kind);
+      kindSelect.value = kind;
+      saveSettings();
+    });
+    input.addEventListener('change', () => {
+      if (skillModeLocked) return;
+      const minutes = clampedIntPref(input.value, 30, 1, 240);
+      applyMinutes(minutes);
+      input.value = String(minutes);
+      saveSettings();
+    });
+  };
+  bindBuffRow(buff9Toggle, buff9KindSelect, buff9MinutesInput,
+    value => { buff9Enabled = value; }, value => { buff9Kind = timedSlotKindPref(value, buff9Kind); }, value => { buff9Minutes = value; });
+  bindBuffRow(buff0Toggle, buff0KindSelect, buff0MinutesInput,
+    value => { buff0Enabled = value; }, value => { buff0Kind = timedSlotKindPref(value, buff0Kind); }, value => { buff0Minutes = value; });
   bossEscapeToggle.addEventListener('change', () => {
     syncBossEscapeMapRow();
     // เปิดกลุ่ม "เพิ่มเติม" ให้เห็นแถวเลือกแมพสำรองทันที (กลุ่มนี้ซ่อนหนีบอสไว้)
@@ -2048,10 +2364,47 @@
     return campBridge({ action: 'auto-lines', hp: runThresholds?.hpPotion ?? hpPotion,
       sp: runThresholds?.spPotion ?? spPotion, rest: autoRest });
   }
+  // ค่าเดิมชุดสกิลของเกมที่เก็บไว้ตอนเปิดโหมดสกิล (null = ยังไม่เก็บ) · เก็บในความจำเท่านั้น ไม่บันทึกใส่ preferences
+  let savedAutoSkillSet = null;
+  const applySkillModeAuto = () => {
+    if (skillModeLocked || !skillModeEnabled) return false;
+    const result = campBridge({ action: 'auto-skills', mode: 'manual' });
+    if (!result || result.ok !== true || !result.saved) return false;
+    savedAutoSkillSet = result.saved;
+    return true;
+  };
+  const restoreSkillModeAuto = () => {
+    if (!savedAutoSkillSet) return false;
+    const result = campBridge({ action: 'auto-skills', mode: 'restore', saved: savedAutoSkillSet });
+    const ok = Boolean(result && result.ok === true);
+    if (ok) savedAutoSkillSet = null;
+    return ok;
+  };
+  const skillLastPressedAt = {};
+  const pressSkillIfDue = (signal, id) => {
+    if (skillModeLocked || !skillModeEnabled || !skillEnabled.has(id)) return false;
+    const configured = skillSeconds[id] || 0;
+    // อัตโนมัติ (0 วิ) = กดทันทีที่ปุ่มพร้อมทุกครั้งที่เห็นว่ากดได้ · ค่าวินาที = อย่างน้อยตามนั้นนับจากครั้งก่อน
+    if (configured > 0 && performance.now() - (skillLastPressedAt[id] ?? -Infinity) < configured * 1000) return false;
+    const button = skillGameButton(id);
+    if (!skillGameVisible(button) || button.disabled || button.getAttribute?.('aria-disabled') === 'true') return false;
+    try {
+      press(signal, button, 'กดสกิล ' + id.toUpperCase() + ' ไม่ได้');
+    } catch { return false; }
+    skillLastPressedAt[id] = performance.now();
+    return true;
+  };
+  const pressSkillsIfDue = (signal) => {
+    if (!skillModeEnabled) return;
+    for (const id of skillPressOrder) pressSkillIfDue(signal, id);
+  };
   const lifeWindow = () => visible('#sq [data-sq="life"]');
   const channelWindow = () => visible('#sq [data-sq="chan"]');
   const weightPrompt = () => visible('#sq [data-sq="premstop"] button[data-pjs="walk"]');
   const hudAuto = () => visible('#sq button[data-a="autoT"]');
+  // UI ใหม่: ปุ่มตั้งค่า AUTO (เฟือง) ย้ายขึ้น HUD บนขวา — ตัวเปิดหน้า AUTO มีสองแบบ
+  // data-a="autoS" (หน้าใหม่) และ data-a="auto" เดิมในเมนูเกม ยังต้องรองรับทั้งคู่
+  const autoSettingsButton = () => visible('#sq button[data-a="autoS"]') || visible('#sq button[data-a="auto"]');
   const currentZone = () => visible('#sq [data-f="zone"]')?.textContent.trim();
   const genericZone = zone => /\b(?:entrance|exit)\b|ทางเข้า|ทางออก/i.test(zone || '');
 
@@ -2222,10 +2575,12 @@
   }
 
   async function walkToSavedFarmSpot(signal, spot, onPoll) {
+    // เดินเข้าจุดปักหมุดกินยาระหว่างเดินเสมอ: ไม่มี onPoll ให้ใช้ตัวกินยาระหว่างทางนอกค่าย
+    const poll = onPoll || walkHealPoll(signal);
     const position = await waitFor(signal, () => {
       const current = farmSpotGame('read', spot);
       return current?.map === spot.map && current;
-    }, 8000, 'ยังยืนยันว่าเข้าแมพหรือชั้นของจุดฟาร์มไม่ได้', 150, false, onPoll);
+    }, 8000, 'ยังยืนยันว่าเข้าแมพหรือชั้นของจุดฟาร์มไม่ได้', 150, false, poll);
     if (atSavedFarmSpot(spot, position)) return;
     const error = 'เดินไม่ถึงจุดฟาร์มที่บันทึกไว้';
     say('กำลังเดินไปจุดที่บันทึก · ' + mapLabel(spot.zone || spot.name));
@@ -2245,7 +2600,7 @@
             throw new Error(error + ' · ยังห่าง ' + Math.round(current.distance) + ' หน่วย');
           }
         }
-      }, 45000, error, 150, false, onPoll);
+      }, 45000, error, 150, false, poll);
     } catch (failure) {
       if (failure instanceof GameWaitTimeout) throw new Error(error);
       throw failure;

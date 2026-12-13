@@ -411,6 +411,7 @@ const state = {
   bossDetailId: '',
   bossDetailSig: '',
   bossMapPending: null,
+  bossMapPickerOpen: null,
   bossMapRequestSeq: 0,
   bossFightStatsCollapsed: true,
   lastBossCount: 0,
@@ -834,6 +835,7 @@ function connect() {
       if (msg.summary && !state.selectedTabId) state.selectedTabId = msg.summary.tabId;
       if (msg.summary?.enabled) state.captureError = '';
       state.summary = msg.summary;
+      refreshOpenBossMapPicker();
       scheduleRender();
     } else if (msg.type === 'farm') {
       if (msg.slotId !== null && msg.slotId !== undefined && msg.slotId !== state.selectedTabId) return;
@@ -2342,7 +2344,28 @@ function openBossMapNow(fields) {
 function closeBossMapPicker() {
   const picker = document.querySelector('.boss-map-picker');
   if (picker) picker.remove();
+  state.bossMapPickerOpen = null;
   document.removeEventListener('keydown', onBossMapPickerKey, true);
+}
+function refreshOpenBossMapPicker() {
+  const open = state.bossMapPickerOpen;
+  if (!open) return;
+  const picker = document.querySelector('.boss-map-picker');
+  if (!picker) { state.bossMapPickerOpen = null; return; }
+  const toast = bossToastForPending(open.pending);
+  picker.querySelectorAll('[data-boss-pick]').forEach((btn) => {
+    const match = (open.maps || []).find((m) => String(m.id) === btn.dataset.bossPick);
+    const on = !!match && isAliveToastMap(match, toast);
+    btn.classList.toggle('is-toast-map', on);
+    if (on && toast?.text) btn.setAttribute('title', toast.text); else btn.removeAttribute('title');
+    btn.toggleAttribute('aria-current', on);
+  });
+  const sub = picker.querySelector('.boss-map-picker-sub');
+  if (sub) {
+    const live = toast?.text ? ` · #toast: ${toast.text}` : '';
+    const base = `${open.pending.name || 'บอส'} · ${open.pending.areaName || open.pending.area || open.pending.mapName || 'ไม่ทราบย่าน'}`;
+    if (sub.textContent !== base + live) sub.textContent = base + live;
+  }
 }
 function onBossMapPickerKey(event) {
   if (event.key === 'Escape') {
@@ -2357,22 +2380,40 @@ function showBossMapPickerFromDetail(pending, bossId) {
   showBossMapPicker(pending, maps.map((n) => ({ id: n, name: n })));
   return true;
 }
+function toastAliveMaps(toast) {
+  return Array.isArray(toast?.liveMaps) && toast.liveMaps.length
+    ? toast.liveMaps
+    : (Array.isArray(toast?.mapNames) ? toast.mapNames : []);
+}
+function isAliveToastMap(m, toast) {
+  const name = m?.name || '';
+  // dead ชนะ alive: ข้อความตายห้ามไฮไลต์แมพว่ามีชีวิตเด็ดขาด
+  return !!name && !toast?.dead && toast?.alive === true && toastAliveMaps(toast).includes(name);
+}
+function bossToastForPending(pending) {
+  const byKey = state.summary?.bossRace?.bossToast || {};
+  const keys = [pending?.mon, pending?.bossId, pending?.key].filter(Boolean);
+  for (const k of keys) if (byKey[k]) return byKey[k];
+  return Object.values(byKey).find((v) => v?.text && pending?.name && v.text.includes(pending.name)) || null;
+}
 function showBossMapPicker(pending, maps) {
   closeBossMapPicker();
   const picker = document.createElement('div');
   picker.className = 'boss-map-picker';
+  const toast = bossToastForPending(pending);
   picker.innerHTML = `<div class="boss-map-picker-card" role="dialog" aria-modal="true" aria-labelledby="bossMapPickerTitle">
     <div class="boss-map-picker-head">
       <b id="bossMapPickerTitle">เลือกแผนที่ของบอส</b>
       <button type="button" class="boss-map-picker-close" data-boss-map-close aria-label="ปิด">×</button>
     </div>
-    <div class="boss-map-picker-sub">${esc(pending.name || 'บอส')} · ${esc(pending.areaName || pending.area || pending.mapName || 'ไม่ทราบย่าน')}</div>
+    <div class="boss-map-picker-sub">${esc(pending.name || 'บอส')} · ${esc(pending.areaName || pending.area || pending.mapName || 'ไม่ทราบย่าน')}${toast?.text ? ` · #toast: ${esc(toast.text)}` : ''}</div>
     <div class="boss-map-picker-list">
-      ${maps.map((m) => `<button type="button" class="boss-map-pick" data-boss-pick="${esc(m.id)}">
+      ${maps.map((m) => `<button type="button" class="boss-map-pick${isAliveToastMap(m, toast) ? ' is-toast-map' : ''}" data-boss-pick="${esc(m.id)}" ${isAliveToastMap(m, toast) ? `title="${esc(toast.text)}"` : ''}>
         <span>${esc(m.name || m.id)}</span>${m.lv ? `<small>${esc(m.lv)}</small>` : ''}
       </button>`).join('')}
     </div>
   </div>`;
+  state.bossMapPickerOpen = { pending: { ...pending }, maps: maps.map((m) => ({ ...m })) };
   picker.addEventListener('click', (event) => {
     if (!(event.target instanceof Element)) return;
     if (event.target === picker || event.target.closest('[data-boss-map-close]')) {
@@ -2518,12 +2559,34 @@ function bossRaceCard(race, tabs = '') {
     return `<div class="boss-card">${tabs}<div class="muted">ระบบแข่งล่าบอสปิดอยู่ — บอสเกิดตามเวลาเดิมของแต่ละแชนแนล</div></div>`;
   }
   const now = Date.now();
+  // สถานะสดจาก snapshot มอนสเตอร์: วาร์ปเข้าแมพบอสแล้วรู้ทันทีว่ามีชีวิต/ตาย โดยไม่ต้องเริ่มสู้
+  const seenHere = (b) => {
+    const seenMap = race.bossSeen || {};
+    const keys = [b.finalKey, b.key, bossEncounterArt(b).id].filter(Boolean);
+    for (const k of keys) if (seenMap[k]) return seenMap[k];
+    const byName = Object.values(seenMap).find((v) => v?.name && (v.name === b.finalName || v.name === b.name));
+    return byName || null;
+  };
+  const tableHere = (b) => !!race.currentMapId && (b.mapId === race.currentMapId
+    || (Array.isArray(b.spawnMaps) && b.spawnMaps.includes(race.currentMapId)));
+  const toastFor = (b) => {
+    const byKey = race.bossToast || {};
+    const keys = [b.finalKey, b.key, bossEncounterArt(b).id].filter(Boolean);
+    for (const k of keys) if (byKey[k]) return byKey[k];
+    return Object.values(byKey).find((v) => v?.text && ((b.finalName && v.text.includes(b.finalName)) || (b.name && v.text.includes(b.name)))) || null;
+  };
+  const toastMapName = (b, toast) => {
+    if (!toast) return '';
+    return toastAliveMaps(toast).find((name) => name && toast.text.includes(name)) || '';
+  };
   const items = (Array.isArray(race.bosses) ? race.bosses : []).map((b) => {
     const end = Number(b.end) || 0;
     const next = Number(b.next) || 0;
     const art = bossEncounterArt(b);
     const el = ELEMENT_ICON_IDS.has(art.el) ? art.el : 'neutral';
-    return { b, end, next, live: !!b.live && end > now, art, el };
+        // บอสหลายแมพ: mapId ในตารางแข่งอาจไม่ใช่แมพที่บอสเกิดรอบนี้ เห็นใน snapshot แมพปัจจุบัน = มีชีวิตทันที
+    const seenHereNow = seenHere(b);
+    return { b, end, next, live: !!b.live && end > now, art, el, seenHere: seenHereNow, onTableMap: tableHere(b), toast: toastFor(b) };
   });
   const soonLimit = now + 10 * 60000;
   const isSoon = (it) => !it.live && it.next > now && it.next <= soonLimit;
@@ -2544,21 +2607,53 @@ function bossRaceCard(race, tabs = '') {
   const nextItem = shown.find((it) => !it.live && it.next > now);
   const rows = shown
     .map((it) => {
-      const { b, art, live, end, next } = it;
+            const { b, art, live, end, next, seenHere, onTableMap, toast } = it;
       const due = live ? end : next;
-      const when = live ? 'กำลังแข่งอยู่' : next > 0 ? `เกิด ${bossClock(next)} น.` : 'ยังไม่ทราบเวลาเกิด';
+      const freshSeen = seenHere && now - (seenHere.at || 0) <= 30000;
+      const toastMap = toastMapName(b, toast);
+      // dead ชนะ alive ใน panel ด้วย: แม้ข้อมูลเก่าจะมี alive=true พร้อม dead=true ต้องไม่โชว์มีชีวิต
+      const toastDead = !!(toast?.dead && toast?.text);
+      const toastAlive = !toastDead && !!(toast?.alive && toastMap);
+      const aliveTag = toastDead
+        ? `<span class="boss-race-tag boss-race-tag--dead boss-race-tag--toast-dead" title="ข้อความในเกมบอกว่าบอสตัวนี้ตายแล้ว">ตายแล้ว</span>`
+        : toastAlive
+        ? `<span class="boss-race-tag boss-race-tag--alive boss-race-tag--toast" title="ข้อความในเกมมีชื่อบอสและแมพนี้ จึงยังมีชีวิตที่แมพนี้">มีชีวิต</span>`
+        : freshSeen && seenHere.alive
+          ? `<span class="boss-race-tag boss-race-tag--alive" title="เห็นบอสมีชีวิตในแมพนี้จากข้อมูลมอนสเตอร์สด">มีชีวิต</span>`
+          : freshSeen && !seenHere.alive
+            ? `<span class="boss-race-tag boss-race-tag--dead" title="เห็นบอสตายแล้วในแมพนี้จากข้อมูลมอนสเตอร์สด">ตายแล้ว</span>`
+            : onTableMap
+                ? `<span class="boss-race-tag boss-race-tag--gone" title="อยู่แมพบอสนี้แล้ว แต่ไม่เห็นบอสในข้อมูลสด · ข้อมูลสดอาจส่งเฉพาะมอนใกล้ตัว ไม่ครบทั้งแมพ">ไม่เห็นบอสในข้อมูลสด</span>`
+                : '';
+      const seenHp = freshSeen && seenHere.alive && seenHere.maxHp > 0
+        ? ` · HP ${fmtNum(seenHere.hp || 0)}/${fmtNum(seenHere.maxHp)}`
+        : '';
+      const when = toastDead
+        ? 'ตายแล้ว'
+        : toastAlive
+        ? 'มีชีวิตอยู่'
+        : freshSeen && seenHere.alive
+          ? `มีชีวิตอยู่${seenHp}`
+          : freshSeen && !seenHere.alive
+            ? 'ตายแล้ว'
+            : onTableMap
+              ? 'ไม่เห็นบอสในข้อมูลสด'
+              : live ? 'กำลังแข่งอยู่' : next > 0 ? `เกิด ${bossClock(next)} น.` : 'ยังไม่ทราบเวลาเกิด';
       const where = b.mapName || b.mapId || (b.area ? `ย่าน ${b.areaName || b.area}` : '');
       const isNext = it === nextItem;
+      const toastLine = toast?.text
+        ? `<div class="boss-race-toast-line${toastDead ? ' is-dead' : toastAlive ? ' is-alive' : ''}"><span class="boss-race-toast-time">${esc(fmtTime(toast.at))}</span><span>${esc(toast.text)}${toastMap ? ` · แมพ: ${esc(toastMap)}` : ''}</span></div>`
+        : '';
       const canOpen = BOSS_DETAIL_BY_ID.has(art.id);
       const canMap = Boolean(b.mapId || b.key || b.area || b.mapName) || (canOpen && (BOSS_DETAIL_BY_ID.get(art.id)?.maps?.length || 0) > 1);
       const relic = relicOf(art.id, art.el);
-      return `<div class="boss-race-row has-boss-drop${live ? ' live' : ''}${isNext ? ' next' : ''}${canOpen ? ' is-link' : ''}" style="--bd:${relic.border};--bdglow:${relic.glow}"${canOpen ? ` data-boss-open="${esc(art.id)}" role="button" tabindex="0" title="ดูข้อมูลบอส"` : ''}>
+      return `<div class="boss-race-row has-boss-drop${live ? ' live' : ''}${toastAlive || (freshSeen && seenHere.alive) ? ' boss-alive' : ''}${toastDead || (!toastAlive && freshSeen && !seenHere.alive) ? ' boss-dead' : ''}${isNext ? ' next' : ''}${canOpen ? ' is-link' : ''}" style="--bd:${relic.border};--bdglow:${relic.glow}"${canOpen ? ` data-boss-open="${esc(art.id)}" role="button" tabindex="0" title="ดูข้อมูลบอส"` : ''}>
         <span class="boss-race-artwrap">${bossArtImg(art, 'boss-race-art')}${relicBadge(relic)}</span>
         <div class="boss-race-main">
           <div class="boss-race-name-row">
             <span class="boss-race-name">${esc(b.name)}</span>
             <span class="boss-race-lv">Lv ${b.lv || '?'}</span>
-            ${isNext ? '<span class="boss-race-tag">ถัดไป</span>' : ''}
+            ${aliveTag}${isNext ? '<span class="boss-race-tag">ถัดไป</span>' : ''}
           </div>
           <div class="boss-race-sub">
             ${elementIcon(art.el, 12)}
@@ -2566,6 +2661,7 @@ function bossRaceCard(race, tabs = '') {
             <span class="boss-race-sep">·</span>
             <span>${esc(when)}</span>
           </div>
+          ${toastLine}
                 </div>
         <div class="boss-race-timer">
           <button type="button" class="boss-race-map-btn${!canMap ? ' is-disabled' : ''}" data-boss-map="${esc(b.mapId || '')}" data-boss-boss="${esc(art.id || '')}" data-boss-mon="${esc(b.key || '')}" data-boss-area="${esc(b.area || '')}" data-boss-area-name="${esc(b.areaName || '')}" data-boss-mapname="${esc(b.mapName || '')}" data-boss-name="${esc(b.name || '')}" title="เปิดแผนที่ของบอสนี้ในจอเกม" aria-label="เปิดแผนที่ในเกม"${!canMap ? ' disabled' : ''}><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l-6 3V6l6-3 6 3 6-3v15l-6 3-6-3z" /><path d="M9 3v15M15 6v15" /></svg></button>
@@ -2641,6 +2737,9 @@ function renderBoss() {
       race?.fetchedAt || 0,
       race?.on,
       fights.length,
+      s?.map?.id || '',
+      ...Object.entries(race?.bossSeen || {}).map(([k, v]) => `${k}:${v.alive}`),
+      ...Object.entries(race?.bossToast || {}).map(([k, v]) => `${k}:${v.at}:${v.text}:${v.dead ? 'dead' : ''}:${v.alive ? 'alive' : ''}`),
       ...(race?.bosses || []).map((b) => `${b.key}:${b.next}:${b.end}:${b.live}`),
     ].join('|');
     // (no early return: always re-render on view switch so tabs stay responsive)

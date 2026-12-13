@@ -314,6 +314,10 @@ async function farmUntilHeavy(signal, checkFarmNeeds, ensureFarmAuto, healBefore
     if (signal.aborted) return;
     dismissFarmReport(signal);
     checkFarmNeeds();
+    // ปุ่ม 9/0 (บัฟคูณ EXP/Job) อยู่ในวงตรวจเดิมนี้: มีบัฟอยู่ = ไม่กดซ้ำ · กดไม่ได้/ไม่มีของ = ข้ามเงียบ ไม่ทำลายรอบฟาร์ม
+    try { pressBuffSlotIfDue(signal, 'pot3'); pressBuffSlotIfDue(signal, 'pot4'); } catch { /* ข้ามปุ่ม 9/0 รอบนี้ */ }
+    // โหมดสกิลอยู่ในวงเดิม: กดสกิลตามลำดับ/วินาทีที่ตั้งเฉพาะตอน AUTO เปิดอยู่ เกมตีธรรมดาอย่างเดียว
+    try { if (autoOn()) pressSkillsIfDue(signal); } catch { /* ข้ามสกิลรอบนี้ */ }
     closeArrivalMap();
     if ((weight() ?? 0) >= activeSellAt() || weightPrompt()) {
       if (autoOn()) press(signal, hudAuto(), 'หยุด AUTO ไม่ได้');

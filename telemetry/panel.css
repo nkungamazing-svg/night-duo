@@ -1483,6 +1483,11 @@ html, body { height: 100%; }
   flex: none; padding: 1px 5px; border-radius: 4px; border: 1px solid rgba(56, 189, 248, 0.35);
   background: rgba(56, 189, 248, 0.1); font-size: 8.5px; font-weight: 800; letter-spacing: 0.04em; color: var(--cyan);
 }
+.boss-race-tag--alive { border-color: rgba(74, 222, 128, 0.45); background: rgba(34, 197, 94, 0.14); color: #4ade80; }
+.boss-race-tag--dead { border-color: rgba(248, 113, 113, 0.45); background: rgba(239, 68, 68, 0.12); color: #f87171; }
+.boss-race-tag--gone { border-color: rgba(148, 163, 184, 0.35); background: rgba(148, 163, 184, 0.1); color: var(--muted); }
+.boss-race-row.boss-alive { border-color: rgba(74, 222, 128, 0.4); }
+.boss-race-row.boss-dead { border-color: rgba(248, 113, 113, 0.35); opacity: 0.75; }
 .boss-race-sub { display: flex; align-items: center; gap: 4px; margin-top: 2px; min-width: 0; font-size: 9.5px; color: var(--muted); }
 .boss-race-sub img { flex: none; opacity: 0.9; }
 .boss-race-map { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1539,6 +1544,13 @@ html, body { height: 100%; }
 .boss-map-pick:hover { background: #243a57; border-color: #4f709c; }
 .boss-map-pick:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 .boss-map-pick small { flex: none; font-size: 10px; color: var(--muted); }
+.boss-map-pick.is-toast-map { border-color: #f59e0b; background: linear-gradient(180deg, rgba(245, 158, 11, 0.28) 0%, rgba(120, 53, 15, 0.35) 100%); color: #fde68a; box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.45), 0 0 18px rgba(245, 158, 11, 0.55); }
+.boss-map-pick.is-toast-map span { text-shadow: 0 0 10px rgba(245, 158, 11, 0.9); }
+.boss-map-pick.is-toast-map small { color: #fcd34d; }
+.boss-race-toast-line { display: flex; gap: 6px; align-items: baseline; margin-top: 4px; padding: 4px 6px; border: 1px solid rgba(148, 163, 184, 0.22); border-radius: 7px; background: rgba(15, 23, 42, 0.55); font-size: 9.5px; line-height: 1.35; color: #e2e8f0; overflow-wrap: anywhere; }
+.boss-race-toast-line.is-alive { border-color: rgba(74, 222, 128, 0.4); background: rgba(34, 197, 94, 0.1); }
+.boss-race-toast-line.is-dead { border-color: rgba(248, 113, 113, 0.45); background: rgba(239, 68, 68, 0.12); }
+.boss-race-toast-time { flex: none; color: var(--muted); font-size: 9px; font-variant-numeric: tabular-nums; }
 .boss-race-empty { padding: 18px 10px; text-align: center; font-size: 10.5px; color: var(--muted); }
 .boss-fight-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 20px 16px; text-align: center; border: 1px dashed var(--line, #2a3346); border-radius: 14px; background: radial-gradient(circle at 50% 0%, rgba(95, 224, 160, 0.08), rgba(16, 22, 36, 0.6)); }
 .boss-fight-guide-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; max-width: 320px; }

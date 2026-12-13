@@ -864,6 +864,18 @@ const travelHealPoll = signal => () => {
     nextTravelPotionAt = performance.now() + 1000;
   }
 };
+// ระหว่างเดินไปแมพ/จุดขุด/จุดปักหมุด (นอกค่าย): กินยาตามค่าที่ตั้งไว้และจังหวะเว้น 1 วินาทีเดียวกับ travelHealPoll
+// เว้นเฉพาะหน้าร้านในค่ายเหมือนตัวลองใหม่เดิม จึงไม่ใส่ heal ให้ทางเดินในค่าย (ไปร้านโกโก้/ช่างตีเหล็ก): ใส่ไปก็ไม่ทำงาน
+// กดยาไม่สำเร็จระหว่างเดินต้องไม่หยุดรอบเดิน จึงครอบ try/catch ไว้ชั้นนอกสุด
+const walkHealPoll = signal => {
+  const heal = travelHealPoll(signal);
+  return () => {
+    try {
+      if (forestCampZone.test(currentZone() || '')) return;
+      heal();
+    } catch { /* กดยาไม่ได้ระหว่างเดิน: ไม่หยุดรอบเดิน */ }
+  };
+};
 
 async function sellMaterials(signal, runStep = runOnce, { forPurchase = false, warpBeforeSale = false, onTravelPoll, sellMaterialsToo = true } = {}) {
   clearCampRunPath();

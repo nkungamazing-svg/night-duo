@@ -93,3 +93,33 @@ test('camp-page auto-lines reports unsupported game versions', () => {
   assert.equal(result.ok, false);
   assert.equal(result.unsupported, true);
 });
+
+test('camp-page auto-skills manual saves game AUTO set then sets normal attack only', () => {
+  const page = loadCampPage();
+  page.auto.set = { skills: true, skillOnly: false, slots: { q: true, e: true, f: true }, keepBuffs: ['mg_memorize'], hpPot: 0.7 };
+  const result = page.send({ action: 'auto-skills', mode: 'manual' });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.saved, { skills: true, skillOnly: false, slots: { q: true, e: true, f: true }, keepBuffs: ['mg_memorize'] });
+  assert.equal(page.auto.set.skills, false);
+  assert.equal(page.auto.set.skillOnly, false);
+  assert.deepEqual(page.auto.set.slots, { q: false, e: false, f: false });
+  assert.deepEqual(page.auto.set.keepBuffs, ['mg_memorize']);
+  assert.equal(page.auto.set.hpPot, 0.7);
+  assert.equal(page.auto.saves, 1);
+});
+
+test('camp-page auto-skills restore returns the saved game AUTO set', () => {
+  const page = loadCampPage();
+  page.auto.set = { skills: false, skillOnly: false, slots: { q: false }, keepBuffs: [] };
+  const saved = { skills: true, skillOnly: true, slots: { q: true, e: false }, keepBuffs: ['fm_seek'] };
+  const result = page.send({ action: 'auto-skills', mode: 'restore', saved });
+  assert.equal(result.ok, true);
+  assert.equal(page.auto.set.skills, true);
+  assert.equal(page.auto.set.skillOnly, true);
+  assert.deepEqual(page.auto.set.slots, { q: true, e: false });
+  assert.deepEqual(page.auto.set.keepBuffs, ['fm_seek']);
+  assert.equal(page.auto.saves, 1);
+  const bad = page.send({ action: 'auto-skills', mode: 'restore', saved: null });
+  assert.equal(bad.ok, false);
+  assert.equal(page.auto.saves, 1);
+});
