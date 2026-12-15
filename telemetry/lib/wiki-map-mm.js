@@ -1,0 +1,1 @@
+export default new Set(["antmine1","antmine2","antmine3","batcave","batnest","bell1","bell2","bell3","bell4","bell5","bell6","bell7","crypt1","crypt2","elitezone","flesh","grave1","grave2","lavavent1","lavavent2","ledger1","ledger2","owl1","owl2","owl3","puppet1","puppet2","roots1","roots2"]);

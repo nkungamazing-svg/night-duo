@@ -206,11 +206,13 @@ test('sleeping slots still answer discord status, start and stop require awake s
   assert.doesNotMatch(main, /filled\.auto = Boolean\(slot\.helperRunning\)/);
 });
 
-test('background throttling is off whenever MR.Camp is enabled in the slot', () => {
+test('background throttling is off for MR.Camp except night-mode game AUTO farming', () => {
   const throttleStart = main.indexOf('function setSlotThrottling');
   const throttleBody = main.slice(throttleStart, main.indexOf('function applyThrottling', throttleStart));
   // ยึด helperEnabled ที่เปิดไว้ ไม่พึ่ง helperRunning ชั่วคราวที่มาจากข้อความ running/stopped
-  assert.match(throttleBody, /const value = slot\.helperEnabled \? false\s*:\s*Boolean\(slot\.sleeping \|\| \(nightState\.active && nightState\.throttle\)\);/);
+  // ข้อยกเว้นเดียว: Night Mode + helperGameAuto (เกม AUTO ฟาร์มอยู่) เท่านั้นที่ throttle ได้
+  assert.match(throttleBody, /const nightAutoThrottle = Boolean\(slot\.helperEnabled && slot\.helperGameAuto &&\s*nightState\.active && nightState\.throttle\);/);
+  assert.match(throttleBody, /const value = nightAutoThrottle \? true\s*:\s*slot\.helperEnabled \? false\s*:\s*Boolean\(slot\.sleeping \|\| \(nightState\.active && nightState\.throttle\)\);/);
   assert.doesNotMatch(throttleBody, /slot\.helperRunning/);
   // เปิด MR.Camp สำเร็จต้องปลด throttle ทันที ไม่รอข้อความ running
   assert.match(main, /slot\.helperEnabled = true;\s*setSlotThrottling\(slot\);/);
@@ -220,18 +222,18 @@ test('discord status for three slots fits 1900 without cutting slot name or main
   assert.match(main, /const DISCORD_CONTENT_LIMIT = 1900;/);
   assert.match(main, /function fitDiscordContent\(text\)/);
   // ลำดับตัดบรรทัดไม่สำคัญก่อน: ข้อความล่าสุดซ้ำและข้อความสถานะยาวไปก่อนบรรทัดหลักของจอ
-  assert.match(main, /DISCORD_DROP_PREFIXES = \['> 🕒', '> 💬', '> 🪟'/);
+  assert.match(main, /DISCORD_DROP_PREFIXES = \['> 📝', '> 🕒', '> 💬', '> 🪟'/);
   // ทุกจุดส่งข้อความสั่งงานต้องผ่าน fit ไม่ slice กลางบรรทัดอีก
   const sendPoints = main.match(/fitDiscordContent\(/g) || [];
   assert.ok(sendPoints.length >= 5, `fitDiscordContent uses: ${sendPoints.length}`);
   assert.doesNotMatch(main, /String\(text\)\.slice\(0, 1900\)/);
   assert.doesNotMatch(main, /String\(content\)\.slice\(0, 1900\)/);
   // พฤติกรรมจริง: จำลอง 3 จอด้วยฟังก์ชันจริง แล้วตัดแล้วต้องไม่เกินและยังเห็นชื่อจอครบ
-  const start = main.indexOf('function discordRemoteResultLine');
+  const start = main.indexOf('function shortDiscordDebug');
   const end = main.indexOf('/* ข้อความสั่งงานล่าสุดใน DM:', start);
   const chunk = main.slice(start, end);
   assert.ok(start > 0 && end > start, 'result line chunk found');
-  const fn = new Function(`${chunk}; return { discordRemoteResultLine, formatDiscordRemoteReply, fitDiscordContent };`)();
+  const fn = new Function(`${chunk}; return { discordRemoteResultLine, formatDiscordRemoteReply, fitDiscordContent, shortDiscordDebug };`)();
   const base = {
     ok: true, action: 'status', running: true, runSeconds: 3725, auto: true,
     hpPct: 87, zone: 'Tharnica - North Grasslands Lv45-55', channel: 12,
@@ -240,7 +242,11 @@ test('discord status for three slots fits 1900 without cutting slot name or main
     mode: 'farm', mapSelected: 'Tharnica - North Grasslands Lv45-55 (แมพที่เลือกต่างจากโซนปัจจุบัน)', bossTravel: true,
     statusText: 'กำลังฟาร์มที่ Tharnica · ' + 'ข้อความสถานะยาวต่อเนื่องเพื่อจำลองกรณีข้อความล่าสุดยาวที่สุด '.repeat(6),
   };
-  const slots = [0, 1, 2].map((index) => ({ index, sleeping: index === 0, helperMessage: 'กำลังทำงาน · Tharnica' }));
+  const slots = [0, 1, 2].map((index) => ({
+    index, sleeping: index === 0, helperMessage: 'กำลังทำงาน · Tharnica',
+    throttled: index === 1, cpu: 12.3, ram: 1234,
+    helperDebug: `slot${index + 1} MR.Camp debug 12:00:00 stage=warp-camp phase=end ms=1200 result=ok weight=90% throttleNow=${index === 1 ? 'on' : 'off'}`,
+  }));
   const full = fn.formatDiscordRemoteReply('status', slots.map((slot) => fn.discordRemoteResultLine(slot, 'status', { ...base })));
   const fitted = fn.fitDiscordContent(full);
   assert.ok(full.length > 1900, `full status should exceed limit, got ${full.length}`);
@@ -248,4 +254,14 @@ test('discord status for three slots fits 1900 without cutting slot name or main
   for (const n of [1, 2, 3]) assert.ok(fitted.includes(`จอ ${n}`), `slot ${n} name kept`);
   assert.ok(fitted.includes('กำลังทำงาน'), 'main running state kept');
   assert.ok(!fitted.endsWith('> 💬'), 'must not end mid-line on an empty detail marker');
+  // แถวเครื่องใต้หัวจอ + log ล่าสุดท้ายจอ ตรงหน้า Night Mode
+  const line1 = fn.discordRemoteResultLine(slots[0], 'status', { ...base });
+  const line2 = fn.discordRemoteResultLine(slots[1], 'status', { ...base });
+  assert.ok(line1.includes('> ⏱️ throttle ปิด · CPU 12.3% · RAM 1,234 MB'), `slot1 machine line: ${line1}`);
+  assert.ok(line2.includes('throttle เปิด'), 'slot2 throttled on');
+  assert.ok(line1.includes('> 📝 log ล่าสุด: warp camp · จบ · 1.2 วิ · หนัก 90% · throttle ปิด'), `slot1 short log: ${line1}`);
+  assert.ok(line2.includes('> 📝 log ล่าสุด: warp camp · จบ · 1.2 วิ · หนัก 90% · throttle เปิด'), `slot2 short log: ${line2}`);
+  assert.ok(line1.indexOf('> ⏱️ throttle') < line1.indexOf('🏃'), 'machine line right under slot head');
+  assert.ok(line1.indexOf('> 📝 log ล่าสุด') > line1.indexOf('ข้อความล่าสุด'), 'latest log at slot tail');
+  assert.ok(!fn.discordRemoteResultLine(slots[0], 'start', { ok: true, message: 'รับคำสั่งแล้ว' }).includes('throttle'), 'start reply unchanged');
 });

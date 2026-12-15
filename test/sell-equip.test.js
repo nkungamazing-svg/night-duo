@@ -84,7 +84,7 @@ test('news window is dismissed after camp warp and before Coco shop opens', () =
   // ทางวาร์ป 5 เส้นทางเมื่อถึงค่ายแล้วต้องปิดหน้าข่าวก่อนคืนสำเร็จ
   assert.match(source, /if \(gameWindow\('news'\)\) await dismissNewsWindow\(signal\);\s*return true;/);
   // จุดเปิดร้านลุงโกโก้ทุกเส้นทางก็ต้องกันหน้าข่าวค้างก่อนเปิดร้าน
-  assert.match(source, /async function openUncleCocoShop\(signal, selectSell = false, onTravelPoll\) \{\s*if \(gameWindow\('news'\)\) await dismissNewsWindow\(signal\);\s*const shop =/);
+  assert.match(source, /async function openUncleCocoShopInner\(signal, selectSell = false, onTravelPoll\) \{\s*if \(gameWindow\('news'\)\) await dismissNewsWindow\(signal\);\s*const shop =/);
 });
 
 test('sell equipment presses multi-select directly (grade buttons alone do not mean panel open)', () => {
@@ -355,7 +355,7 @@ test('dismiss I is primary while bag is open, cross is fallback only once (log 2
 });
 
 test('stale sale windows are cleared before deposit and before buying (log 20:32)', () => {
-  assert.match(source, /async function openStorageWindow\(signal, onPoll, kind = 'วัสดุ'\) \{[\s\S]{0,220}?if \(equipSaleWindowKeys\.some\(gameWindow\)\) await dismissEquipSaleWindows\(signal\);/);
+  assert.match(source, /async function openStorageWindowInner\(signal, onPoll, kind = 'วัสดุ'\) \{[\s\S]{0,260}?if \(equipSaleWindowKeys\.some\(gameWindow\)\) await dismissEquipSaleWindows\(signal\);/);
   assert.match(source, /หน้าขายอุปกรณ์ค้างอยู่จะบังหน้าร้าน\/ตะกร้า/);
   assert.match(source, /if \(equipSaleWindowKeys\.some\(gameWindow\)\) await dismissEquipSaleWindows\(signal\);\s*const bridgeReady = campState\(\);/);
 });

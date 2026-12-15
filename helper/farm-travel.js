@@ -243,10 +243,52 @@ async function loadMaps(request) {
   }
 }
 
+// ผู้ใช้สั่ง: ไม่ต้องรอเปิดรายการแมพและไม่ต้องอยู่โหมดฟาร์มเพื่อดู %EXP
+// มีแคตตาล็อกที่บันทึก map id ไว้แล้ว = คำนวณ %EXP จากสูตรเกมได้ทันทีทุกเลเวล
+// แคตตาล็อกยังไม่เคยโหลดจึงยังไม่มี map id ให้คำนวณ · ต้องโหลดแมพครั้งแรกอย่างเดียว
+function refreshMapExpForLevel(level) {
+  if (!level) return false;
+  let changed = false;
+  for (const entry of maps.values()) {
+    const mapId = entry.path?.at(-1);
+    if (!mapId) continue;
+    const exp = gameMapExp(mapId, level);
+    if (Number.isFinite(exp)) {
+      if (entry.exp !== exp) changed = true;
+      entry.exp = exp;
+    } else if (Object.hasOwn(entry, 'exp')) {
+      delete entry.exp;
+      changed = true;
+    }
+    if (Object.hasOwn(entry, 'fit')) { delete entry.fit; changed = true; }
+  }
+  catalogLoaded = true;
+  catalogLevel = level;
+  fillBossEscapeMaps(bossEscapeMapSelect.value);
+  renderMapSearch();
+  saveSettings();
+  return changed;
+}
+
+// คำสั่งผู้ใช้: %EXP ต้องมาก่อนเปิดรายการแมพและก่อนเปลี่ยนเลเวล ไม่รอโหมดฟาร์ม
+// level ที่เห็นบน HUD เปลี่ยนจากค่าที่ใช้คำนวณครั้งล่าสุด = คำนวณใหม่ทุกแมพจาก map id ที่บันทึกไว้
+// catalogLevel ยังเป็น null หลังเปิดโปรแกรมครั้งแรกก็ถือว่าเลเวลเปลี่ยน ต้องคำนวณทันที
+// ถ้ายังไม่มี map id ในแคตตาล็อกเลย ให้โหลดแมพครั้งแรกตามเดิม (โหลดครั้งเดียว ไม่โหลดซ้ำทุกเลเวล)
 function refreshMapCatalog() {
-  if (modeSelect.value !== 'farm' || !hudAuto()) return;
+  if (!hudAuto()) return;
   const level = farmCharacterLevel();
-  if (!catalogLoaded || (level !== null && level !== catalogLevel)) void loadMaps();
+  const hasMapIds = [...maps.values()].some(entry => entry.path?.at(-1));
+  if (!catalogLoaded && !hasMapIds) { if (modeSelect.value === 'farm') void loadMaps(); return; }
+  // เห็นเลเวลปัจจุบันแล้วและยังไม่อยู่โหมดฟาร์ม: คำนวณ %EXP ของปุ่มแมพที่เลือกและรายการไว้ล่วงหน้า
+  // ไม่ต้องรอผู้ใช้กดโหมดแมพหรือเปิดรายการก่อน
+  if (level !== null && level !== catalogLevel) refreshMapExpForLevel(level);
+  else if (level !== null && level === catalogLevel) {
+    let missing = false;
+    for (const entry of maps.values()) {
+      if (!Number.isFinite(entry.exp) && entry.path?.at(-1)) { missing = true; break; }
+    }
+    if (missing) refreshMapExpForLevel(level);
+  }
 }
 
 // คำขอวาร์ปไปแมพบอสจากหน้าบอสใน telemetry (main.js ส่งแมพที่หาเจอแล้วมาให้)

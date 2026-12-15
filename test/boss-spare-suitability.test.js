@@ -12,8 +12,8 @@ test('spare-map options reuse the main catalog level, EXP, and fit text', () => 
   assert.match(source, /hasStats && Number\.isFinite\(entry\.exp\) \? 'EXP ' \+ entry\.exp \+ '%'/);
   assert.match(source, /Object\.hasOwn\(mapFitStates, entry\.fit\) \? mapFitStates\[entry\.fit\]\.text/);
   assert.match(source, /return mapLabel\(entry\.name\) \+ \(parts\.length \? ' · ' \+ parts\.join\(' · '\) : ''\);/);
-  assert.equal((source.match(/fillBossEscapeMaps\(/g) || []).length, 6,
-    'definition plus initial fill, catalog reload, change handler, and main-map changes share one filler');
+  assert.equal((source.match(/fillBossEscapeMaps\(/g) || []).length, 7,
+    'definition plus initial fill, catalog reload, level-up exp refresh, change handler, and main-map changes share one filler');
   assert.doesNotMatch(source, /bossEscapeCandidate\(entry\)\)\s*\n\s*\.map\(entry => `<option value="\$\{entry\.name\}">\$\{entry\.name\}<\/option>`\)/);
 });
 
@@ -31,7 +31,7 @@ test('main farm map is excluded from spare-map candidates', () => {
   assert.match(source, /\.filter\(entry => bossEscapeCandidate\(entry\) && entry\.name !== mainMap\)/);
   assert.match(source, /bossEscapeMapSelect\.value = choice && candidates\.some\(entry => entry\.name === choice\) \? choice : '';/);
   // rebuild spare list whenever the main picker changes value
-  assert.equal((source.match(/fillBossEscapeMaps\(bossEscapeMapSelect\.value\)/g) || []).length, 4);
+  assert.equal((source.match(/fillBossEscapeMaps\(bossEscapeMapSelect\.value\)/g) || []).length, 5);
   // a boss-escape map pushed from main is ignored when it equals this slot's main map
   assert.match(source, /if \(!bossEscapeMapSelect\.value && bossEscapeToggle\.checked\) \{/);
   // ช่องเลือกเป็นหลัก: ค่ากลางจาก main เป็นแค่ค่าตกช่องว่าง และไม่มีการส่งค่าตอนเปิดจอไปทับค่ากลาง

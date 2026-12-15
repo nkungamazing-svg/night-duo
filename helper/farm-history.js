@@ -672,14 +672,84 @@ function say(message) {
   if (trackingFarm) recordFarmEvent(message);
 }
 
+let helperGameAutoReported = false;
+
 function reportHelperState(state, message, extra) {
   if (state === 'stopped') requestSnapshot('stopped', String(message || '').slice(0, 300));
   try {
     console.log('__NIGHTCAMP_HELPER_STATUS__' + JSON.stringify({
-      state, message: String(message || '').slice(0, 300), at: Date.now(), ...(extra || {})
+      state, message: String(message || '').slice(0, 300), at: Date.now(), ...(extra || {}),
     }));
   } catch {
     // Console may be unavailable; the Helper keeps running.
+  }
+}
+
+// Night Mode: เปิด throttle เฉพาะจังหวะที่เกม AUTO ฟาร์มอยู่
+// ส่งธงแยกต่างหาก ไม่ปนกับข้อความสถานะ running/stopped จะได้ไม่สร้างประวัติหรือแจ้งเตือนซ้ำ
+function reportGameAuto(active, force = false) {
+  const next = Boolean(active);
+  if (next === helperGameAutoReported && !force) return;
+  const changed = next !== helperGameAutoReported;
+  helperGameAutoReported = next;
+  try {
+    console.log('__NIGHTCAMP_HELPER_GAME_AUTO__' + JSON.stringify({ gameAuto: next }));
+  } catch {}
+  if (changed && globalThis.__NIGHTCAMP_HELPER_NIGHT_MODE__) {
+    debugLog({ stage: next ? 'farm-auto-start' : 'farm-auto-stop', phase: 'end', ...debugState() });
+  }
+}
+
+// บันทึก debug ลงไฟล์ผ่าน main เท่านั้นตอน Night Mode เปิด: ใช้คู่กับ debugStep สำหรับขั้นกลับค่าย ขาย ฝาก
+// ค่าสถานะอ่านสดทุกครั้งที่บันทึก main จะเติม throttle/helperEnabled/time ให้เอง
+function debugLog(fields) {
+  try {
+    if (!globalThis.__NIGHTCAMP_HELPER_NIGHT_MODE__) return;
+    const clean = {};
+    for (const [k, v] of Object.entries(fields || {})) {
+      if (v === undefined) continue;
+      if (v === null) clean[k] = '';
+      else if (typeof v === 'string') clean[k] = v.slice(0, 120);
+      else if (typeof v === 'number' && Number.isFinite(v)) clean[k] = v;
+      else if (typeof v === 'boolean') clean[k] = v;
+      else clean[k] = String(v).slice(0, 120);
+    }
+    console.log('__NIGHTCAMP_HELPER_DEBUG__' + JSON.stringify({ ...clean, at: Date.now() }));
+  } catch {}
+}
+function debugState() {
+  let atCamp = '';
+  try { atCamp = atForestCampNow(); } catch {}
+  let auto = '';
+  try { auto = autoOn(); } catch {}
+  let w = null;
+  try { w = weight(); } catch {}
+  let sellAt = '';
+  try { sellAt = typeof activeSellAt === 'function' ? activeSellAt() : ''; } catch {}
+  return { autoOn: auto, atCamp, weight: w, sellAt, nightMode: true };
+}
+// ครอบขั้นงาน: บันทึก start/end/fail พร้อมเวลาที่ใช้ (ms) และสาเหตุผิดพลาดแบบสั้น
+async function debugStep(stage, extra, action) {
+  const startedAt = performance.now();
+  const base = typeof extra === 'function' ? {} : (extra || {});
+  const runExtra = typeof extra === 'function' ? {} : base;
+  const fn = typeof extra === 'function' ? extra : action;
+  debugLog({ stage, phase: 'start', ...debugState(), ...runExtra });
+  try {
+    const out = await fn();
+    debugLog({
+      stage, phase: 'end', ms: Math.round(performance.now() - startedAt),
+      result: out === 'empty' ? 'empty' : out === 'skipped' ? 'skipped' : 'ok',
+      ...debugState(), ...runExtra,
+    });
+    return out;
+  } catch (error) {
+    debugLog({
+      stage, phase: 'fail', ms: Math.round(performance.now() - startedAt),
+      error: String(error?.message || error).slice(0, 120),
+      ...debugState(), ...runExtra,
+    });
+    throw error;
   }
 }
 

@@ -67,6 +67,8 @@
     try {
       if (event.target !== document || typeof event.detail !== 'string') return;
       const request = JSON.parse(event.detail);
+      // 'map-exp' ตอบจาก farm-exp-page.js ไฟล์เดียวเท่านั้น: ถ้าตอบ null ที่นี่ ตัวรับแบบครั้งเดียวใน farm.js จะปิดก่อนค่าจริงมาถึง
+      if (request.action === 'map-exp') return;
       const nc = window.NC;
       const game = nc?.game;
       const travel = nc?.Travel;

@@ -33,7 +33,7 @@ const { BotManager } = require('./bot');
 const helperBridge = require('./helper-bridge');
 const telemetryHost = require('./telemetry/host');
 const discordRichPresence = require('./discord-rich-presence');
-const { createLogger } = require('./lib/logger');
+const { createLogger, createBatchLogger, createNightLogFilter } = require('./lib/logger');
 const { loadBotToken, loadOcrKey } = require('./lib/shared-credentials');
 const { parsePowerSaveText } = require('./lib/night-power');
 const { parseUrl, isHttpUrl, isGameOrAuthUrl } = require('./lib/urls');
@@ -129,6 +129,11 @@ const SNAPSHOT_DIRECTORY = path.join(LOG_DIRECTORY, 'snapshots');
 // จำกัดจำนวนไฟล์ภาพ ไม่ให้สะสมไม่จำกัด: เก็บเฉพาะภาพล่าสุดใหม่สุดต่อจอ
 const SNAPSHOT_KEEP_PER_SLOT = 100;
 const appendLog = createLogger(LOG_DIRECTORY);
+// Night Mode: ข้อความ MR.Camp และ debug ถูกส่งถี่ทุกข้อความ/ทุกขั้น การเขียนไฟล์ทันทีทีละบรรทัด
+// (mkdir + stat + append แบบซิงโครนัส) จะสะดุด process หลัก จึงเก็บรวมกลุ่มแล้วเขียนครั้งเดียว
+// และกรองข้อความ MR.Camp ซ้ำ/ปกติที่ถี่ออก เหลือเฉพาะขั้นสำคัญกับบรรทัดที่ผิดพลาดไว้ตรวจอาการ
+const nightLogBatch = createBatchLogger(LOG_DIRECTORY);
+const nightHelperLogFilter = createNightLogFilter();
 
 // เก็บ error ระดับ process ไว้ใน log แทนการเงียบหาย (ไม่ปิดแอป)
 process.on('uncaughtException', (error) => {
@@ -305,10 +310,13 @@ function slotSnapshot(slot) {
     ram: slot.ram || 0,
     ramOwn: slot.ramOwn || 0,
     ramShared: slot.ramShared || 0,
+    cpu: slot.cpu || 0,
+    throttled: Boolean(slot && slot.throttled),
     helperRunning: Boolean(slot.helperRunning),
     helperEnabled: Boolean(slot.helperEnabled),
     helperMessage: slot.helperMessage || '',
-    helperHistory: Array.isArray(slot.helperHistory) ? slot.helperHistory.slice(0, 12) : [],
+    helperDebug: slot.helperDebug || '',
+    helperHistory: Array.isArray(slot.helperHistory) ? slot.helperHistory.slice(0, 3) : [],
     error: slot.error
       ? { code: slot.error.code, description: slot.error.description, url: slot.error.url }
       : null
@@ -464,10 +472,12 @@ function createSlot(index, options = {}) {
     sleeping: false,
     sleepingSince: 0,
     helperRunning: false,
+    helperGameAuto: false,
     helperEnabled: false,
     helperPrompt: false,
     helperInject: null,
     helperMessage: '',
+    helperDebug: '',
     helperHistory: [],
     loading: true,
     attached: false,
@@ -536,6 +546,8 @@ function createSlot(index, options = {}) {
     enabled: () => Boolean(slot.helperEnabled),
     // ถ่ายจอเฉพาะตอนรันทดสอบบนเครื่องนี้ (npm start) ตัวปล่อยจริงปิดสนิทตั้งแต่ก่อนฉีดตัวช่วย
     snapshotDisabled: app.isPackaged,
+    // อ่านค่าสดทุกครั้งที่ฉีดตัวช่วย: ถ้าเปิด Night Mode ไว้ก่อน ธงใน isolated world จะตรงตั้งแต่ก่อน mount
+    nightMode: () => Boolean(nightState.active),
   });
   loadGame(slot);
 }
@@ -546,13 +558,25 @@ function setSlotThrottling(slot) {
   // หลับ/Night Mode ลดงานเบื้องหลังได้ตามปกติ แต่ถ้า MR.Camp เปิดไว้ในจอนี้
   // ต้องไม่ throttle WebContents ของเกม ไม่งั้น timer ของตัวช่วยจะตื่นช้าและงานพลาดง่าย
   // ยึด helperEnabled ที่ตั้งไว้ก่อนฉีดตัวช่วย: ค้าค่านี้ไม่ขึ้นกับข้อความ running/stopped ที่มาถึงช้าหรือไม่มา
-  const value = slot.helperEnabled ? false
-    : Boolean(slot.sleeping || (nightState.active && nightState.throttle));
+  // Night Mode + MR.Camp: throttle เฉพาะช่วงที่เกม AUTO ฟาร์มอยู่เท่านั้น
+  // นอกช่วงนั้น (วาร์ปกลับค่าย ซื้อ ซ่อม ขาย เลือดต่ำ ยาหมด กระเป๋าหนัก) ปิดทันทีด้วย helperGameAuto
+  const nightAutoThrottle = Boolean(slot.helperEnabled && slot.helperGameAuto &&
+    nightState.active && nightState.throttle);
+  const value = nightAutoThrottle ? true
+    : slot.helperEnabled ? false
+      : Boolean(slot.sleeping || (nightState.active && nightState.throttle));
+  const changed = Boolean(slot.throttled) !== value;
   try {
     slot.wc.setBackgroundThrottling(value);
     slot.throttled = value;
   } catch {
     /* ไม่รองรับในเวอร์ชันนี้ */
+  }
+  // บันทึกเฉพาะตอน Night Mode เปิดและสถานะเปลี่ยน เพื่อตรวจว่าตอนวาร์ป/ฝาก throttle เปิดหรือปิดอยู่
+  if (changed && nightState.active) {
+    appendLog('slots.log', `slot${slot.index + 1} throttle ${value ? 'on' : 'off'} helperEnabled=${Boolean(slot.helperEnabled)} helperGameAuto=${Boolean(slot.helperGameAuto)} nightThrottle=${Boolean(nightState.throttle)} sleeping=${Boolean(slot.sleeping)}`);
+    // ป้าย throttle ในหน้า Night Mode ต้องเปลี่ยนทันที ไม่รอข้อความสถานะชุดถัดไป
+    broadcastSlots();
   }
 }
 
@@ -593,6 +617,10 @@ function setNightMode(active) {
   nightState.active = next;
   nightState.throttle = next;
   if (typeof telemetryHost.setNightMode === 'function') telemetryHost.setNightMode(next);
+  // หลังตั้งสถานะกลางแล้ว ส่งค่าล่าสุดให้ตัวช่วยทุกจอ: farm.js จะหยุดเฉพาะอัปเดตหน้าต่างถี่ ไม่หยุดงานฟาร์ม
+  for (const slot of slots) {
+    if (slot) slot.helperInject?.setNightMode?.(next);
+  }
   if (next) {
     // รวมโหมดหลับไว้ใน Night Mode: ปิดเสียงทุกจอ แต่จำค่าเดิมไว้คืนตอนปิดโหมด
     for (const slot of slots) {
@@ -1196,13 +1224,40 @@ function parseDiscordRemoteCommand(content) {
   return { action, slot };
 }
 
+function shortDiscordDebug(line) {
+  const text = String(line || '');
+  if (!text) return '';
+  const field = (k) => {
+    const mm = text.match(new RegExp('\\b' + k + '=([^\\s]+)'));
+    return mm ? mm[1] : '';
+  };
+  const phase = field('phase');
+  const stage = field('stage') || (text.match(/MR\.Camp debug\s+\S+\s+(\S+)/)?.[1] || '');
+  const ms = field('ms');
+  const result = field('result');
+  const err = (() => { const mm = text.match(/\berror=(.*?) throttleNow=/); return mm ? mm[1] : ''; })();
+  const parts = [];
+  if (stage) parts.push(stage.replace(/-/g, ' '));
+  if (phase) parts.push(phase === 'start' ? 'เริ่ม' : phase === 'end' ? 'จบ' : phase === 'fail' ? 'พลาด' : phase === 'already-off' ? 'ปิดอยู่แล้ว' : phase);
+  const kind = field('kind');
+  if (kind) parts.push(kind);
+  if (result && result !== 'ok') parts.push(result);
+  if (ms) parts.push((Number(ms) / 1000).toFixed(1).replace(/\.0$/, '') + ' วิ');
+  const w = field('weight');
+  if (w) parts.push('หนัก ' + w);
+  const thr = field('throttleNow');
+  if (thr) parts.push('throttle ' + (thr === 'on' ? 'เปิด' : 'ปิด'));
+  if (err) parts.push(err.slice(0, 60));
+  return parts.filter(Boolean).join(' · ') || text.slice(0, 90);
+}
+
 function discordRemoteResultLine(slot, action, result) {
   const head = `🖥️ **จอ ${slot.index + 1}**`;
   const sleepTag = slot?.sleeping ? ' · 💤 จอหลับอยู่' : '';
   if (!result || typeof result !== 'object') return `${head} — ไม่ตอบกลับ${sleepTag}\n> อ่านสถานะจากจอนี้ไม่ได้ในตอนนี้`;
   if (action === 'status') {
     if (!result.ok) return `${head} — อ่านสถานะไม่ได้${sleepTag}\n> ${result.message || ''}`;
-    const num = (value, suffix = '') => (typeof value === 'number' && Number.isFinite(value) ? `${value}${suffix}` : null);
+    const num = (v, suffix = '') => (typeof v === 'number' && Number.isFinite(v) ? `${v}${suffix}` : null);
     const line = (label, value) => (value === null || value === '' || value === undefined ? '' : `\n> ${label} ${value}`);
     const stateIcon = result.running ? '🟢 กำลังทำงาน' : '⚪ หยุดอยู่';
     const auto = result.auto === null || result.auto === undefined ? ' · AUTO อ่านไม่ได้' : result.auto ? ' · AUTO เปิด' : ' · AUTO ปิด';
@@ -1219,8 +1274,20 @@ function discordRemoteResultLine(slot, action, result) {
     // ข้อความล่าสุดจาก main มักซ้ำกับข้อความสถานะในจอ: โชว์เฉพาะเมื่อเนื้อหาต่างจริง
     const helperCore = String(slot?.helperMessage || '').replace(/^(กำลังทำงาน|หยุด)\s*·\s*/, '').trim();
     const helperLine = helperCore && helperCore !== statusText && !statusText.includes(helperCore) ? helperCore : '';
+    // แถวเครื่องใต้หัวจอ เรียงตรงหน้า Night Mode: throttle · CPU · RAM
+    // throttle อ่าน slot.throttled จริง ไม่ใช้ค่าตั้งค่า nightState.throttle
+    const throttleText = slot?.throttled ? 'throttle เปิด' : 'throttle ปิด';
+    const cpuVal = Number(slot?.cpu);
+    const cpuText = Number.isFinite(cpuVal) && cpuVal > 0 ? cpuVal.toFixed(1).replace(/\.0$/, '') + '%' : '–';
+    const ramVal = Math.round(Number(slot?.ram) || 0);
+    const ramText = ramVal > 0 ? ramVal.toLocaleString('en-US') + ' MB' : '–';
+    const machineLine = `> ⏱️ ${throttleText} · CPU ${cpuText} · RAM ${ramText}`;
+    // log ล่าสุดแบบสั้นตรงหน้า Night Mode: ใช้ slot.helperDebug ชุดเดียวกับที่วาดใน Night Mode
+    const debugLine = String(slot?.helperDebug || '');
+    const shortDebug = debugLine ? shortDiscordDebug(debugLine) : '';
     const lines = [
       `${head} — ${stateIcon}${sleepTag}${auto}`,
+      machineLine,
       line('🏃 รันมาแล้ว:', runText),
       line('🎛️ โหมด:', modeNames[result.mode] || (result.mode || '')),
       line('📍 โซนปัจจุบัน:', result.zone || ''),
@@ -1240,6 +1307,8 @@ function discordRemoteResultLine(slot, action, result) {
       line('💬', statusText),
       // ข้อความล่าสุดที่ main เห็น: แสดงเมื่อต่างจากข้อความสถานะในจอเท่านั้น
       line('🕒 ข้อความล่าสุด:', helperLine),
+      // log ล่าสุดอยู่ท้ายสุดเหมือนหน้า Night Mode และตัดทิ้งก่อนเมื่อข้อความยาวเกิน
+      line('📝 log ล่าสุด:', shortDebug),
     ].filter(Boolean).join('\n');
     // บรรทัดย่อยขึ้นต้นด้วยตัวตัดบรรทัดอยู่แล้ว ตัดบรรทัดว่างที่ join สร้างออก
     return lines.replace(/\n\n>/g, '\n>');
@@ -1264,7 +1333,7 @@ function formatDiscordRemoteReply(action, lines) {
 // ห้ามตัดชื่อจอและบรรทัดสถานะหลัก และห้ามตัดกลางบรรทัด
 const DISCORD_CONTENT_LIMIT = 1900;
 // ลำดับตัดทิ้งก่อน: ข้อความล่าสุดซ้ำ, สถานะยาว, หน้าต่าง, ไปหาบอส, เหรียญ, EXP, ยา, แชนแนล, เลือด, น้ำหนัก
-const DISCORD_DROP_PREFIXES = ['> 🕒', '> 💬', '> 🪟', '> 🧭', '> 🪙', '> ✨', '> 🧪', '> 📺', '> ❤️', '> 🎒'];
+const DISCORD_DROP_PREFIXES = ['> 📝', '> 🕒', '> 💬', '> 🪟', '> 🧭', '> 🪙', '> ✨', '> 🧪', '> 📺', '> ❤️', '> 🎒'];
 function fitDiscordContent(text) {
   let out = String(text || '');
   if (out.length <= DISCORD_CONTENT_LIMIT) return out;
@@ -2006,6 +2075,21 @@ async function sendDiscordDM(content, options) {
   }
 }
 
+// debug ที่ควรลงไฟล์ตอน Night Mode: ขั้นสำคัญตอนเริ่ม/จบ และทุกขั้นที่พลาด
+// ขั้นปกติที่ถี่จะยังอัปเดตป้ายบนจอ Night Mode ผ่าน slot.helperDebug เหมือนเดิม ไม่ได้หายจากจอ
+const NIGHT_DEBUG_KEEP_STAGES = new Set([
+  'camp-start', 'camp-step', 'stop-auto', 'warp-camp', 'open-shop', 'open-storage',
+  'sell-materials', 'sell-materials-confirm', 'sell-equipment', 'deposit-tab',
+  'deposit-primary', 'deposit-confirmed', 'deposit-confirm-timeout', 'deposit-weight-not-drop',
+  'repair-shop', 'farm-start', 'farm-heavy', 'farm-auto-recover', 'farm-low-hp-warp', 'farm-boss-spare',
+]);
+
+function nightDebugWorthLogging(data) {
+  if (!data || typeof data !== 'object') return false;
+  if (data.phase === 'fail' || data.error) return true;
+  return NIGHT_DEBUG_KEEP_STAGES.has(String(data.stage || ''));
+}
+
 function pushHelperHistory(slot, message, at) {
   if (!slot) return;
   const text = String(message || '').trim().slice(0, 300);
@@ -2014,6 +2098,8 @@ function pushHelperHistory(slot, message, at) {
   if (slot.helperHistory[0]?.message === text) return;
   slot.helperHistory.unshift({ at: at || Date.now(), message: text });
   if (slot.helperHistory.length > 20) slot.helperHistory.length = 20;
+  // ตอน Night Mode เปิดอยู่ จอถูกซ่อนจึงดูข้อความในจอไม่ได้: บันทึกข้อความ MR.Camp ลงไฟล์ไว้ดูอาการย้อนหลัง
+  if (nightState.active && nightHelperLogFilter.note(text)) nightLogBatch.log('slots.log', `slot${slot.index + 1} MR.Camp: ${text}`);
 }
 
 function maybeNotifyHelperStop(slot, data) {
@@ -2131,11 +2217,22 @@ function wireSlotEvents(slot) {
       Promise.resolve(slot.wc.executeJavaScript(dispatch, true)).catch(() => {});
       return;
     }
+    if (typeof message === 'string' && message.startsWith('__NIGHTCAMP_HELPER_GAME_AUTO__')) {
+      let data = null;
+      try { data = JSON.parse(message.slice('__NIGHTCAMP_HELPER_GAME_AUTO__'.length)); } catch { /* ignore */ }
+      if (data && typeof data.gameAuto === 'boolean') {
+        slot.helperGameAuto = data.gameAuto;
+        setSlotThrottling(slot);
+      }
+      return;
+    }
     if (typeof message === 'string' && message.startsWith('__NIGHTCAMP_HELPER_STATUS__')) {
       let data = null;
       try { data = JSON.parse(message.slice('__NIGHTCAMP_HELPER_STATUS__'.length)); } catch { /* ignore */ }
       if (data && typeof data.state === 'string') {
         slot.helperRunning = data.state === 'running';
+        // สถานะหยุดจริงต้องปิด throttle ทันที แม้ข้อความส่งธงปิดจะหาย
+        if (!slot.helperRunning) slot.helperGameAuto = false;
         slot.helperMessage = data.state === 'running'
           ? `กำลังทำงาน · ${data.message || ''}`.trim()
           : `หยุด · ${data.message || 'ไม่ทราบสาเหตุ'}`;
@@ -2211,6 +2308,22 @@ function wireSlotEvents(slot) {
       }
       return;
     }
+    if (typeof message === 'string' && message.startsWith('__NIGHTCAMP_HELPER_DEBUG__')) {
+      try {
+        const data = JSON.parse(message.slice('__NIGHTCAMP_HELPER_DEBUG__'.length));
+        const detail = data && typeof data === 'object'
+          ? Object.entries(data).filter(([k]) => k !== 'at' && k !== 'nightMode')
+            .map(([k, v]) => `${k}=${k === 'weight' || k === 'sellAt' ? (v === '' || v == null ? '' : Math.round(Number(v) * 100) + '%') : v}`).join(' ')
+          : '';
+        const time = data?.at ? new Date(data.at).toLocaleTimeString('th-TH', { hour12: false }) : '';
+        const logLine = `slot${slot.index + 1} MR.Camp debug ${time} ${data?.stage || ''} ${detail} throttleNow=${slot.throttled ? 'on' : 'off'} helperGameAuto=${Boolean(slot.helperGameAuto)} helperEnabled=${Boolean(slot.helperEnabled)} night=${Boolean(nightState.active)} nightThrottle=${Boolean(nightState.throttle)}`;
+        // กรอง debug ก่อนลงไฟล์: เก็บขั้นสำคัญและทุกขั้นที่พลาด ส่วนขั้นปกติถี่ ๆ ดูบนจอ Night Mode แทน
+        if (nightDebugWorthLogging(data)) nightLogBatch.log('slots.log', logLine);
+        slot.helperDebug = logLine.slice(0, 500);
+        if (nightState.active) broadcastSlots();
+      } catch { /* ignore */ }
+      return;
+    }
     if (typeof message === 'string' && message.startsWith('__NIGHTCAMP_HELPER_EVENT__')) {
       let data = null;
       try { data = JSON.parse(message.slice('__NIGHTCAMP_HELPER_EVENT__'.length)); } catch { /* ignore */ }
@@ -2238,6 +2351,9 @@ function wireSlotEvents(slot) {
 
   wc.on('did-start-loading', () => {
     slot.loading = true;
+    // หน้าใหม่เริ่มโหลด = ตัวช่วยเดิมหายไป ธง AUTO ต้องปิดทันทีไม่ให้ค้างข้ามรอบโหลด
+    slot.helperGameAuto = false;
+    setSlotThrottling(slot);
     broadcastSlots();
   });
 
@@ -3292,7 +3408,7 @@ function createMainWindow() {
   mainWindow = new BrowserWindow({
     width: 1500,
     height: 940,
-    minWidth: 1080,
+    minWidth: 900,
     minHeight: 700,
     show: false,
     title: 'NightCamp Dual',
@@ -3673,12 +3789,15 @@ function sendMetrics() {
       }
     }
     let kb = 0;
+    let cpu = 0;
     for (const pid of pids) {
       const entry = byPid.get(pid);
       kb += (entry && entry.memory && entry.memory.workingSetSize) || 0;
+      cpu += (entry && entry.cpu && Number(entry.cpu.percentCPUUsage)) || 0;
     }
-    slot.ramProcesses = pids.size;
     ownKbByIndex.set(slot.index, kb);
+    slot.cpu = Math.round(cpu * 10) / 10;
+    slot.ramProcesses = pids.size;
   }
 
   let sharedKb = 0;
@@ -3728,6 +3847,7 @@ function sendMetrics() {
     slots: perSlot,
     own: slots.map((slot) => (slot ? slot.ramOwn || 0 : 0)),
     shared: slots.map((slot) => (slot ? slot.ramShared || 0 : 0)),
+    cpu: slots.map((slot) => (slot ? slot.cpu || 0 : 0)),
     total: lastMetricsTotalMb,
     processes: metrics.length,
     at: Date.now()
@@ -7035,6 +7155,7 @@ if (!hasSingleInstanceLock) {
       discordPresence = null;
     }
     try { discordRichPresence.stop(); } catch { /* ignore */ }
+    try { nightLogBatch.flush(); } catch { /* เขียน log ค้างรอบสุดท้ายก่อนออก */ }
     clearInterval(watchdogTimer);
     watchdogTimer = null;
     if (powerSaveId !== null) {

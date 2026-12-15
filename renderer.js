@@ -207,6 +207,37 @@ function formatDuration(ms) {
 function formatMb(value) {
   return Math.round(Number(value) || 0).toLocaleString('en-US');
 }
+function formatCpu(value) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n.toFixed(1).replace(/\.0$/, '') : '–';
+}
+function shortHelperDebug(line) {
+  const text = String(line || '');
+  if (!text) return '';
+  const field = (k) => {
+    const mm = text.match(new RegExp('\\b' + k + '=([^\\s]+)'));
+    return mm ? mm[1] : '';
+  };
+  const phase = field('phase');
+  const stageRaw = field('stage');
+  const stage = stageRaw || (text.match(/MR\.Camp debug\s+\S+\s+(\S+)/)?.[1] || '');
+  const ms = field('ms');
+  const result = field('result');
+  const err = (() => { const mm = text.match(/\berror=(.*?) throttleNow=/); return mm ? mm[1] : ''; })();
+  const parts = [];
+  if (stage) parts.push(stage.replace(/-/g, ' '));
+  if (phase) parts.push(phase === 'start' ? 'เริ่ม' : phase === 'end' ? 'จบ' : phase === 'fail' ? 'พลาด' : phase === 'already-off' ? 'ปิดอยู่แล้ว' : phase);
+  const kind = field('kind');
+  if (kind) parts.push(kind);
+  if (result && result !== 'ok') parts.push(result);
+  if (ms) parts.push((Number(ms) / 1000).toFixed(1).replace(/\.0$/, '') + ' วิ');
+  const w = field('weight');
+  if (w) parts.push('หนัก ' + w);
+  const thr = field('throttleNow');
+  if (thr) parts.push('throttle ' + (thr === 'on' ? 'เปิด' : 'ปิด'));
+  if (err) parts.push(err.slice(0, 60));
+  return parts.filter(Boolean).join(' · ') || text.slice(0, 90);
+}
 
 function statusInfo(slot) {
   if (slot.sleeping) return 'หลับอยู่';
@@ -688,7 +719,24 @@ function renderHelper(index, slot) {
     status.textContent = slot.helperRunning ? 'กำลังทำงาน' : 'หยุด';
     status.classList.toggle('is-bad', !slot.helperRunning);
   }
-    const list = card.querySelector('[data-night-helper-history]');
+  const cpuEl = card.querySelector('[data-night-cpu]');
+  if (cpuEl) cpuEl.textContent = `CPU ${slot.cpu ? formatCpu(slot.cpu) : '–'}%`;
+  const thrEl = card.querySelector('[data-night-throttle]');
+  if (thrEl) {
+    thrEl.textContent = slot.throttled ? 'throttle เปิด' : 'throttle ปิด';
+    thrEl.classList.toggle('is-on', Boolean(slot.throttled));
+  }
+  const ramEl = card.querySelector('[data-night-helper-ram]');
+  if (ramEl) ramEl.textContent = `RAM ${slot.ram ? formatMb(slot.ram) : '–'} MB`;
+  const debugBlock = card.querySelector('[data-night-helper-debug]');
+  const debugText = card.querySelector('[data-night-helper-debug-text]');
+  const debugLine = slot.helperDebug || '';
+  if (debugBlock) debugBlock.hidden = !debugLine;
+  if (debugText) {
+    debugText.textContent = shortHelperDebug(debugLine);
+    debugText.title = debugLine;
+  }
+  const list = card.querySelector('[data-night-helper-history]');
   if (!list) return;
   if (!history.length) {
     const empty = document.createElement('li');
@@ -697,13 +745,15 @@ function renderHelper(index, slot) {
     list.replaceChildren(empty);
     return;
   }
-  list.replaceChildren(...history.slice(0, 8).map((entry) => {
+  // Night Mode: ให้เห็น 3 log ล่าสุดเท่านั้น การ์ดจะได้ไม่ยาวและไม่ล้นจอครับ
+  list.replaceChildren(...history.slice(0, 3).map((entry) => {
     const item = document.createElement('li');
     const time = document.createElement('time');
     const at = entry && entry.at ? new Date(entry.at) : null;
     time.textContent = at ? at.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', hour12: false }) : '';
     const text = document.createElement('span');
     text.textContent = String(entry && entry.message || '');
+    text.title = String(entry && entry.message || '');
     item.append(time, text);
     return item;
   }));
@@ -816,7 +866,21 @@ function renderNight() {
     els.nightToggle.checked = Boolean(night.throttle);
     els.nightToggle.disabled = !night.active;
   }
-  if (els.nightThrottleOff) els.nightThrottleOff.disabled = !night.throttle;
+  if (els.nightThrottleOff) {
+    els.nightThrottleOff.disabled = !night.throttle;
+    els.nightThrottleOff.textContent = night.throttle ? 'ปิดทันที (Ctrl+Alt+T)' : 'throttle ปิดอยู่';
+  }
+  const anyThrottled = state.slots.some((slot) => slot && slot.throttled);
+  const globalThr = document.querySelector('[data-night-throttle-global]');
+  if (globalThr) {
+    const setting = Boolean(night.throttle);
+    globalThr.textContent = !setting
+      ? 'throttle ปิดอยู่ (ตั้งค่าปิด)'
+      : anyThrottled
+        ? 'throttle เปิดอยู่ตอนนี้ (AUTO ฟาร์ม)'
+        : 'throttle รอเปิดตอน AUTO ฟาร์ม';
+    globalThr.classList.toggle('is-on', Boolean(anyThrottled));
+  }
   const helperActive = state.slots.some((slot, index) =>
     slot && !state.closed[index] && slot.helperRunning);
   if (els.nightPowerScan) {
@@ -860,7 +924,7 @@ function renderNight() {
       status.title = slot.error ? (slot.error.description || slot.error.code || '') : '';
       status.classList.toggle('is-bad', Boolean(slot.error));
     }
-    if (ram) ram.textContent = `RAM ${slot.ram ? formatMb(slot.ram) : '–'} MB`;
+    if (ram) ram.textContent = `RAM ${slot.ram ? formatMb(slot.ram) : '–'} MB · CPU ${slot.cpu ? formatCpu(slot.cpu) : '–'}%`;
     renderPower(index);
     renderHelper(index, slot);
     renderNightStats(index);
@@ -2527,6 +2591,7 @@ bridge.onMetrics((metrics) => {
       slot.ram = metrics.slots[index] || 0;
       slot.ramOwn = Array.isArray(metrics.own) ? metrics.own[index] || 0 : slot.ram;
       slot.ramShared = Array.isArray(metrics.shared) ? metrics.shared[index] || 0 : 0;
+      slot.cpu = Array.isArray(metrics.cpu) ? metrics.cpu[index] || 0 : 0;
       paintSlotRam(els.slots[index], slot);
     });
   }

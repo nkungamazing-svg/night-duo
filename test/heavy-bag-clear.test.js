@@ -119,7 +119,7 @@ test('open storage reopens the shop and waits for the target tab after equip sal
 test('deposit waits until the target tab is active before depositing', () => {
   // ฝากได้ก็ต่อเมื่อแท็บเป้าหมายขึ้น on จริงเท่านั้น ห้ามฝากบนแท็บเดิมถ้าสลับแท็บไม่ทัน
   assert.match(source, /const targetTab = findTab\(\);/);
-  assert.match(source, /if \(!targetTab\?\.classList\.contains\('on'\)\) \{\s*press\(signal, targetTab, errorPrefix/);
+  assert.match(source, /if \(!targetTab\?\.classList\.contains\('on'\)\) \{[\s\S]{0,120}?press\(signal, targetTab, errorPrefix/);
   assert.match(source, /waitFor\(signal, \(\) => findTab\(\)\?\.classList\.contains\('on'\) && findTab\(\), 4000,/);
   // ห้ามกลืน timeout ของการรอแท็บแล้วฝากต่อบนแท็บเดิม: ต้องไม่มี catch กลืน GameWaitTimeout แบบเดิม
   assert.doesNotMatch(source, /แท็บคลังยังไม่เปลี่ยน/);

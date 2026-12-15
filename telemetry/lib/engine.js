@@ -1,6 +1,9 @@
 /* Pure, zero-DOM, zero-Chrome Telemetry Engine for Night Camp Season 2.
  * Runs identically inside the MV3 background service worker and Node unit tests. */
 import { isKnownBoss } from './boss-art.js';
+import { bossToastDestMap, bossToastIsDead, bossToastDeathSegment } from './boss-watch.js';
+import wikiCatalogData from './wiki-map-catalog.js';
+import { bestFarmRingCached, hasFarmSpawns, farmMapDims, FARM_DEFAULT_RING_PX, FARM_DATA_META } from './map-farm-calc.js';
 
 export const DEFAULT_S2_POTIONS = {
   red: { price: 5, amt: 50 },
@@ -21,7 +24,301 @@ export const ELEMENT_META = {
   shadow: { name: 'มืด', color: '#a855f7' },
   poison: { name: 'พิษ', color: '#84cc16' },
   ghost: { name: 'วิญญาณ', color: '#c084fc' },
+  undead: { name: 'อมตะ', color: '#94a3b8' },
 };
+
+
+const MAPLV_ELS = ['neutral', 'fire', 'water', 'wind', 'earth', 'holy', 'shadow', 'poison', 'ghost', 'undead'];
+
+function emptyElementChart() {
+  const c = {};
+  for (const e of MAPLV_ELS) c[e] = { strong: [], weak: [] };
+  return c;
+}
+
+// ตารางธาตุจริงของเกม (จากหน้าตารางธาตุในเกมที่ผู้ใช้ส่งมา: data-a = ธาตุที่ตี, data-d = ธาตุเป้าหมาย, ค่า = ตัวคูณดาเมจ)
+// ลำดับแถวและคอลัมน์ตรงกับ MAPLV_ELS: neutral, fire, water, wind, earth, holy, shadow, poison, ghost, undead
+// ค่านี้มีทิศกำกับชัดในตัวมันเอง (แถวตี คอลัมน์เป้า) จึงใช้เป็นค่าเริ่มต้นได้โดยไม่ต้องเดาจากฟังก์ชันเกม
+const GAME_ELEMENT_MUL = {
+  neutral: [1, 0.65, 0.65, 0.65, 0.65, 0.65, 0.65, 0.65, 0.25, 0.65],
+  fire: [1, 0.25, 0.5, 1, 1.3, 0.75, 1, 1, 1, 1.25],
+  water: [1, 1.3, 0.25, 0.5, 1, 0.75, 1, 1, 1, 1],
+  wind: [1, 1, 1.3, 0.25, 0.5, 0.75, 1, 1, 1, 1],
+  earth: [1, 0.5, 1, 1.3, 0.25, 0.75, 1, 1, 1, 1],
+  holy: [1, 1, 1, 1, 1, 0, 1.25, 1, 1, 1.3],
+  shadow: [1, 1, 1, 1, 1, 1.25, 0, 0.5, 1, 0],
+  poison: [1, 1.25, 1, 1.25, 1.25, 0.75, 0.5, 0, 1, 0],
+  ghost: [0.25, 1, 1, 1, 1, 0.75, 0.75, 1, 1.25, 1],
+  undead: [1, 1, 1, 1, 1, 1, 0, 0.5, 1, 0],
+};
+
+export function builtinElementChart() {
+  const chart = emptyElementChart();
+  for (const atk of MAPLV_ELS) {
+    const row = GAME_ELEMENT_MUL[atk] || [];
+    MAPLV_ELS.forEach((def, i) => {
+      const n = Number(row[i]);
+      if (!Number.isFinite(n)) return;
+      if (n > 1.05) chart[atk].strong.push(def);
+      else if (n < 0.95) chart[atk].weak.push(def);
+    });
+  }
+  return { chart, known: true };
+}
+
+// ตารางแพ้ชนะธาตุจากเกม: รับเฉพาะข้อมูลที่ทิศทางชนะ/แพ้ระบุชัดในตัวมันเอง
+// (ELEMENT_INFO ที่บอก weak/strong เป็นต้น หรือแถวตัวคูณที่มีป้าย atkEl/defEl กำกับ)
+// ตัวคูณดิบที่ไม่มีป้ายทิศทางจะไม่ถูกตีความ เพราะอาจสลับด้านโจมตี/รับจนป้ายชนะแพ้กลับด้าน
+// แปลงเป็น {atk: {strong:[def...], weak:[def...]}} โดยตีความชื่อฟิลด์ตามความหมายเท่านั้น ไม่เดาทิศเอง
+export function normalizeElementChart(input) {
+  const chart = emptyElementChart();
+  let known = false;
+  const add = (atk, def, kind) => {
+    if (!MAPLV_ELS.includes(atk) || !MAPLV_ELS.includes(def) || atk === def) return;
+    const arr = chart[atk][kind];
+    if (!arr.includes(def)) arr.push(def);
+    known = true;
+  };
+  if (!input || typeof input !== 'object') return { chart, known: false };
+  // ตัวคูณดิบ {atk:{def:number}} ที่ไม่มีป้ายบอกทิศ จะไม่ถูกตีความ: อาร์กิวเมนต์แรกของฟังก์ชันเกม
+  // อาจเป็นฝั่งรับแทนฝั่งโจมตี แล้วป้ายชนะ/แพ้ธาตุจะสลับด้านทั้งหมด ใช้ได้เฉพาะรูปแบบที่มีป้ายทิศ atkDef เท่านั้น
+  // รูปแบบที่ยอมรับ: { __dir:'atkDef', rows:[{atkEl, defEl, mul}...] } หรือแถว {atkEl, defEl, mul} โดยตรง
+  const mulRows = Array.isArray(input)
+    ? input
+    : (input && input.__dir === 'atkDef' && Array.isArray(input.rows) ? input.rows : null);
+  if (mulRows) {
+    for (const row of mulRows) {
+      if (!row || typeof row !== 'object') continue;
+      const atk = row.atkEl;
+      const def = row.defEl;
+      const n = Number(row.mul);
+      if (!Number.isFinite(n)) continue;
+      if (n > 1.05) add(atk, def, 'strong');
+      else if (n < 0.95) add(atk, def, 'weak');
+    }
+    if (known) return { chart, known };
+    return { chart, known: false };
+  }
+  const looksMul = Object.values(input).some((v) => v && typeof v === 'object' && !Array.isArray(v)
+    && Object.values(v).some((x) => Number.isFinite(Number(x))));
+  if (looksMul) {
+    // ไม่มีป้ายทิศทาง: ไม่เดาว่ามิตินอกคือฝั่งโจมตี ถือเป็นไม่ทราบตาราง (known=false)
+    return { chart, known: false };
+  }
+  const asList = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : (typeof v === 'string' && v ? [v] : []));
+  for (const [el, info] of Object.entries(input)) {
+    if (!info || typeof info !== 'object') continue;
+    for (const [k, v] of Object.entries(info)) {
+      const key = String(k).toLowerCase();
+      const list = asList(v);
+      if (['weak', 'weakto', 'weakness', 'weaknesses', 'vulnerable'].includes(key)) {
+        for (const a of list) add(a, el, 'strong');
+      } else if (['resist', 'resists', 'resistant', 'resistance'].includes(key)) {
+        for (const a of list) add(a, el, 'weak');
+      } else if (['immune', 'immunity', 'immunities'].includes(key)) {
+        for (const a of list) add(a, el, 'weak');
+      } else if (['strong', 'strongvs', 'strongagainst', 'beats', 'goodvs', 'counter', 'counters', 'advantage', 'advantages', 'strongto'].includes(key)) {
+        for (const d of list) add(el, d, 'strong');
+      } else if (['weakvs', 'loses', 'losesto', 'badvs', 'disadvantage', 'disadvantages'].includes(key)) {
+        for (const d of list) add(el, d, 'weak');
+      } else if (['mul', 'mult', 'multiplier', 'vs', 'dmg', 'damage', 'rate', 'x'].includes(key) && v && typeof v === 'object' && !Array.isArray(v)) {
+        for (const [d, n0] of Object.entries(v)) {
+          const n = Number(n0);
+          if (!Number.isFinite(n)) continue;
+          if (n > 1.05) add(el, d, 'strong');
+          else if (n < 0.95) add(el, d, 'weak');
+        }
+      } else if (key === 'x2' || key === 'x15' || key === 'super') {
+        for (const d of list) add(el, d, 'strong');
+      } else if (key === 'x05' || key === 'x0' || key === 'notvery') {
+        for (const d of list) add(el, d, 'weak');
+      }
+    }
+  }
+  return { chart, known };
+}
+
+// คะแนนแนะนำแมพLv: เลเวล (ช่วง Lv ของแมพเทียบเลเวลผู้เล่น) + ธาตุ (ธาตุหลักจากดาเมจจริง เทียบธาตุมอนถ่วงตามน้ำหนักเกิด)
+export function buildMapRecommendations({ maps = {}, monsters = {}, heroLv = 1, elementProfile = [], chart = null, known = false, currentMapId = '', killsByType = {}, observed = null } = {}) {
+  const lv = Number(heroLv) > 0 ? Number(heroLv) : 1;
+  const mainEl = elementProfile.find((e) => e && e.element && e.element !== 'neutral')?.element || 'neutral';
+  // ข้อมูลสำรองจากวิกิแฟนเมด (wikimer) ใช้เฉพาะตอนเกมอ่านรายชื่อมอนของแมพไม่ได้
+  // ข้อมูลจากเกมจริงมาก่อนเสมอ · ตัวสำรองมีเครื่องหมาย fb:1 กำกับทุกตัว
+  const wikiMaps = wikiCatalogData?.maps && typeof wikiCatalogData.maps === 'object' ? wikiCatalogData.maps : {};
+  const wikiMons = wikiCatalogData?.monsters && typeof wikiCatalogData.monsters === 'object' ? wikiCatalogData.monsters : {};
+  const recs = [];
+  for (const [id, mp] of Object.entries(maps || {})) {
+    if (!mp || typeof mp !== 'object') continue;
+    let monsRaw = Array.isArray(mp.mons) ? mp.mons : [];
+    let usedWikiFallback = false;
+    // แมพที่เกมไม่ส่งมอนเลย แต่มีในแคตตาล็อกทั้งหมดของเกม (maps มีไอดีนี้) ให้ใช้ตัวสำรอง
+    if (!monsRaw.length && wikiMaps[id]) {
+      monsRaw = wikiMaps[id].mons || [];
+      usedWikiFallback = monsRaw.length > 0;
+    }
+    let wSum = 0;
+    let lvSum = 0;
+    const elW = new Map();
+    const monRows = [];
+    for (const m of monsRaw) {
+      const t = m?.t || m?.type || '';
+      if (!t) continue;
+      const w = Number(m.w) > 0 ? Number(m.w) : 1;
+      wSum += w;
+      const lo = Number(m.lo) || 0;
+      const hi = Number(m.hi) || lo || 0;
+      const mid = lo && hi ? (lo + hi) / 2 : (lo || hi || 0);
+      if (mid > 0) lvSum += mid * w;
+      const meta = monsters[t] || wikiMons[t] || {};
+      const el = meta.element || 'neutral';
+      elW.set(el, (elW.get(el) || 0) + w);
+      let vs = 'neutral';
+      if (known && chart) {
+        if (chart[mainEl]?.strong?.includes(el)) vs = 'strong';
+        else if (chart[mainEl]?.weak?.includes(el)) vs = 'weak';
+        else if (el === mainEl) vs = 'same';
+      } else {
+        // ตารางธาตุยังยืนยันทิศไม่ได้: อย่าเดาว่าเป็นกลาง ให้เป็น 'unknown' เพื่อป้ายหน้าแมพLv จะแสดงไม่ทราบ
+        vs = 'unknown';
+      }
+      monRows.push({ type: t, name: meta.name || t, element: el, atkElement: meta.atkElement || null, w, lo, hi, vs, boss: !!meta.boss, kills: killsByType[t] || 0, fallback: !!(m.fb || usedWikiFallback) });
+    }
+    monRows.sort((a, b) => b.w - a.w);
+    const wAvgLv = wSum > 0 && lvSum > 0 ? Math.round(lvSum / wSum) : 0;
+    const hasMons = monRows.length > 0;
+    const hasElementData = known && chart && hasMons;
+    let minLv = Number(mp.minLv) || 0;
+    let maxLv = Number(mp.maxLv) || 0;
+    if (!minLv && wAvgLv) minLv = wAvgLv;
+    if (!maxLv && wAvgLv) maxLv = wAvgLv;
+    if ((!minLv || !maxLv) && mp.lvText) {
+      const nums = String(mp.lvText).match(/\d+/g)?.map(Number).filter((n) => Number.isFinite(n));
+      if (nums?.length) { if (!minLv) minLv = Math.min(...nums); if (!maxLv) maxLv = Math.max(...nums); }
+    }
+    const displayAvgLv = wAvgLv || (hasMons && minLv && maxLv ? Math.round((minLv + maxLv) / 2) : wAvgLv);
+    const midLv = minLv && maxLv ? Math.round((minLv + maxLv) / 2) : (minLv || maxLv || wAvgLv || 0);
+    let levelScore = 50;
+    if (minLv && maxLv) {
+      if (lv >= minLv && lv <= maxLv) levelScore = 100;
+      else if (lv < minLv) levelScore = Math.max(0, 100 - (minLv - lv) * 6);
+      else levelScore = Math.max(0, 100 - (lv - maxLv) * 4);
+    } else if (midLv) {
+      levelScore = Math.max(0, 100 - Math.abs(lv - midLv) * 5);
+    }
+    let strongShare = 0;
+    let weakShare = 0;
+    if (hasElementData && wSum > 0) {
+      for (const r of monRows) {
+        if (r.vs === 'strong') strongShare += r.w;
+        else if (r.vs === 'weak') weakShare += r.w;
+      }
+      strongShare /= wSum;
+      weakShare /= wSum;
+    }
+    const elemScore = hasElementData ? Math.round(50 + 50 * (strongShare - weakShare)) : 50;
+    const rawScore = hasMons ? levelScore * 0.65 + elemScore * 0.35 : levelScore;
+    const score = Math.round(Math.max(0, Math.min(100, rawScore)));
+    // EXP/นาที จากจุดเกิดจริงของเว็บวิกิ (สูตรหน้า #farm) — เฉพาะแมพที่มีข้อมูลจุดเกิด
+    // ใช้ธาตุหลักจริงจากดาเมจ ถ้าไม่มีโปรไฟล์ธาตุใช้ neutral ตามตารางธาตุจริง (ไม่ใช่ 1 ทุกตัว)
+    // ตารางธาตุเป็นค่าคงที่ที่ทิศกำกับชัดในตัวมันเอง จึงใช้ได้แม้ chart รอบนี้ known=false
+    // ผลวงใช้แคชใน map-farm-calc.js: เลเวล+ธาตุหลักเดิมไม่คำนวณซ้ำ (host เรียกสรุปทุก 500ms)
+    let farm = null;
+    if (hasFarmSpawns(id)) {
+      const mulOf = (atkEl, defEl) => {
+        const row = GAME_ELEMENT_MUL[atkEl];
+        const j = MAPLV_ELS.indexOf(defEl);
+        return row && j >= 0 ? Number(row[j]) || 0 : 1;
+      };
+      try {
+        const dpsObs = Number(observed?.dps60) > 0 ? Number(observed.dps60) : 0;
+        const ring = bestFarmRingCached(id, { heroLv: lv, mainEl, mulOf, ringPx: FARM_DEFAULT_RING_PX, dps: dpsObs || undefined });
+        if (ring && ring.perMin > 0) {
+          farm = {
+            perMin: ring.perMin,
+            kpm: ring.kpm,
+            expPerKill: ring.expPerKill,
+            limit: ring.limit,
+            walkShare: ring.walkShare,
+            types: (ring.types || []).slice(0, 8),
+            cx: ring.cx,
+            cy: ring.cy,
+            mapW: (farmMapDims(id) || {}).w || 0,
+            mapH: (farmMapDims(id) || {}).h || 0,
+            // ที่มาของตัวเลข: snapshot เว็บวิกิ (ไม่ใช่ค่าจากเกมสด) ให้หน้าจอบอกกำกับทุกครั้ง
+            data: { ...FARM_DATA_META, at: FARM_DATA_META.at ? FARM_DATA_META.at.slice(0, 10) : '' },
+            element: mainEl,
+            dpsSource: dpsObs > 0 ? 'observed' : 'wiki-ref',
+            dpsUsed: dpsObs > 0 ? Math.round(dpsObs) : 0,
+          };
+        }
+      } catch (_) { farm = null; }
+    }
+    let verdict = 'พอไหว';
+    if (!hasMons) verdict = 'ข้อมูลมอนยังไม่ครบ';
+    else if (minLv && lv < minLv - 5) verdict = 'ยากไป';
+    else if (maxLv && lv > maxLv + 10) verdict = 'ง่ายไป EXP น้อย';
+    else if (score >= 70) verdict = 'เหมาะพอดีสำหรับเลเวลนี้';
+    else if (score >= 55) verdict = 'น่าเวล';
+    const topElements = [...elW.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3)
+      .map(([element, weight]) => ({ element, sharePct: wSum ? Math.round((weight / wSum) * 100) : 0 }));
+    recs.push({
+      id,
+      name: mp.name || id,
+      lvText: mp.lvText || '',
+      minLv, maxLv, midLv, wAvgLv: displayAvgLv,
+      camp: !!mp.camp,
+      region: mp.region || '',
+      parent: mp.parent || '',
+      isCurrent: id === currentMapId,
+      levelScore, elemScore, score, verdict,
+      hasMons, hasElementData, wikiFallback: usedWikiFallback,
+      strongShare: Math.round(strongShare * 100),
+      weakShare: Math.round(weakShare * 100),
+      topElements,
+      mons: monRows.slice(0, 12),
+      expPct: Number.isFinite(Number(mp.expPct)) && mp.expPct != null ? Number(mp.expPct) : null,
+      expLv: Number(mp.expLv) || 0,
+      farm,
+      nearby: [],
+    });
+  }
+  recs.sort((a, b) => b.score - a.score || Math.abs(a.midLv - lv) - Math.abs(b.midLv - lv));
+  // ปรับเทียบ EXP/นาที กับอัตราจริงในแมพที่อยู่ตอนนี้ (5 นาทีล่าสุด)
+  // การ์ดแมพปัจจุบันใช้ตัวเลขจริงตรง ๆ · แมพอื่นคูณอัตราส่วนจริง/ประมาณของแมพปัจจุบัน
+  // วิธีนี้ลดความคลาดเคลื่อนจากสไตล์การเล่นจริง (เดิน/บิน/รอ/สกิล) โดยคงอันดับสัมพัทธ์ของจุดเกิดไว้
+  const obsKpm = Number(observed?.killsPerMinOwn) || 0;
+  const obsXp = Number(observed?.xpPerMin) || 0;
+  const obsWindowMin = Number(observed?.windowMin) || 0;
+  const curRec = currentMapId ? recs.find((r) => r.id === currentMapId) : null;
+  const curFarm = curRec?.farm || null;
+  // windowMin อาจต่ำกว่า 1 นาทีช่วงเริ่มเซสชัน: อัตราต่อชั่วโมงยังเชื่อถือไม่ได้จนครบ 1 นาทีเต็ม
+  const hasObs = obsWindowMin >= 1 && obsKpm >= 3 && obsXp > 0 && curFarm && curFarm.perMin > 0;
+  let obsRatio = 1;
+  if (hasObs) {
+    const ratio = obsXp / curFarm.perMin;
+    obsRatio = Math.min(2.5, Math.max(0.35, ratio));
+    for (const r of recs) {
+      if (!r.farm) continue;
+      if (r.id === currentMapId) {
+        r.farm.perMin = Math.round(obsXp);
+        r.farm.kpm = Math.round(obsKpm * 10) / 10;
+        r.farm.expPerKill = obsKpm > 0 ? Math.round((obsXp / obsKpm) * 10) / 10 : r.farm.expPerKill;
+        r.farm.source = 'observed';
+      } else {
+        r.farm.perMin = Math.round(r.farm.perMin * obsRatio);
+        r.farm.source = 'calibrated';
+      }
+      r.farm.calibRatio = Math.round(obsRatio * 100) / 100;
+    }
+  }
+  for (const r of recs) {
+    r.nearby = recs
+      .filter((o) => o.id !== r.id && (!r.midLv || !o.midLv || Math.abs(o.midLv - r.midLv) <= 15))
+      .slice(0, 5)
+      .map((o) => o.id);
+  }
+  return recs;
+}
 
 export const ARMOUR_META = {
   heavy: { name: 'เกราะหนัก (Heavy)', weak: 'ทุบ / เวท' },
@@ -395,6 +692,7 @@ export class TelemetryEngine {
       mats: {},
       maps: {},
       jobs: {},
+      elementChart: builtinElementChart(),
     };
     this.s2 = {
       potions: { ...DEFAULT_S2_POTIONS },
@@ -555,11 +853,31 @@ export class TelemetryEngine {
     }
   }
 
-  // ข้อความใน #toast บอกว่าบอสตายแล้ว: "รากหลุดออกจากร่างของ [ชื่อบอส] แล้ว… เขาได้หลับเสียที"
+  // ข้อความใน #toast บอกว่าบอสตายแล้ว — ถ้อยคำตายทั้งหมดรวมที่ lib/boss-watch.js (bossToastIsDead)
+  // รูปแบบ: "รากหลุดออกจากร่างของ [ชื่อบอส] แล้ว… เขาได้หลับเสียที" หรือ "★ ปราบ [ชื่อบอส] สำเร็จ!"
   // dead ชนะ alive เสมอ: ข้อความตายห้ามถูกตีความว่ามีชีวิต ไม่ว่าในข้อความจะมีชื่อแมพหรือไม่
   _bossToastIsDead(text) {
-    const t = String(text || '');
-    return t.includes('รากหลุดออกจากร่างของ') && t.includes('เขาได้หลับเสียที');
+    return bossToastIsDead(text);
+  }
+
+  // บอสตัวใดตายในข้อความนี้: ชื่อบอสต้องอยู่ในส่วนที่เป็นประโยคตายเท่านั้น
+  // กันข้อความต่อกันในช่อง #toast เดียว (ข่าวเกิดของบอส A + ปราบบอส B) ทำ A ถูกตีเป็นตายด้วย
+  _bossToastDeadKeys(text, keys) {
+    if (!keys.length) return [];
+    const seg = bossToastDeathSegment(text);
+    if (!seg) return [];
+    const bosses = Array.isArray(this.bossRace?.bosses) ? this.bossRace.bosses : [];
+    const namesOf = (k) => {
+      const b = bosses.find((x) => x.key === k || x.finalKey === k);
+      const names = [b?.finalName, b?.name].filter(Boolean);
+      const mon = this.meta.monsters?.[k];
+      if (mon?.name) names.push(mon.name);
+      return names;
+    };
+    const hit = keys.filter((k) => namesOf(k).some((n) => seg.includes(n)));
+    if (hit.length) return hit;
+    // ชื่ออยู่นอกส่วนตาย (ข้อความถูกตัด/สลับที่): รับเฉพาะเมื่อจับคู่บอสได้ตัวเดียว ไม่เดาหลายตัว
+    return keys.length === 1 ? keys : [];
   }
 
   _bossToastKeysFor(text) {
@@ -576,16 +894,31 @@ export class TelemetryEngine {
     return [...new Set(found.filter(Boolean))];
   }
 
-  _mapNamesInText(text) {
+  _knownMapNames() {
     const names = new Set();
     for (const b of Array.isArray(this.bossRace?.bosses) ? this.bossRace.bosses : []) {
-      if (b.mapName && text.includes(b.mapName)) names.add(b.mapName);
-      if (b.areaName && text.includes(b.areaName)) names.add(b.areaName);
+      if (b.mapName) names.add(b.mapName);
+      if (b.areaName) names.add(b.areaName);
     }
     for (const m of Object.values(this.meta.maps || {})) {
-      if (m?.name && text.includes(m.name)) names.add(m.name);
+      if (m?.name) names.add(m.name);
     }
     return [...names];
+  }
+
+  _mapNamesInText(text) {
+    // เรียงตามลำดับที่ชื่อโผล่ในข้อความ (ไม่เรียงตามแหล่งข้อมูล): แมพปลายทางอยู่ท้ายประโยคประกาศเสมอ
+    const hits = [];
+    for (const name of this._knownMapNames()) {
+      const at = text.indexOf(name);
+      if (at >= 0) hits.push({ name, at });
+    }
+    hits.sort((a, c) => a.at - c.at);
+    return hits.map((h) => h.name);
+  }
+
+  _bossToastDestMap(text) {
+    return bossToastDestMap(text, this._knownMapNames());
   }
 
   _pruneEndedBossToasts(now = this._now()) {
@@ -613,11 +946,15 @@ export class TelemetryEngine {
       // จุดนี้เป็นจุดคิดชื่อบอสและชื่อแมพจุดเดียว: ทุกครั้งที่ข้อมูลบอสหรือข้อมูลแมพเปลี่ยน ให้คิดใหม่จากข้อความดิบ
       entry.bossKeys = this._bossToastKeysFor(entry.text);
       entry.mapNames = this._mapNamesInText(entry.text);
-      const dead = this._bossToastIsDead(entry.text) && entry.bossKeys.length > 0;
-      entry.dead = dead;
-      // dead ชนะ alive: alive เป็นจริงได้เฉพาะเมื่อไม่ใช่ข้อความตายและมีชื่อบอส+ชื่อแมพ
-      const alive = !dead && entry.bossKeys.length > 0 && entry.mapNames.length > 0;
-      for (const key of entry.bossKeys) next[key] = { at: entry.at, text: entry.text, mapNames: entry.mapNames, alive, dead };
+      entry.destMap = this._bossToastDestMap(entry.text);
+      const deadKeys = this._bossToastDeadKeys(entry.text, entry.bossKeys);
+      entry.dead = deadKeys.length > 0;
+      for (const key of entry.bossKeys) {
+        const dead = deadKeys.includes(key);
+        // dead ชนะ alive: alive เป็นจริงได้เฉพาะเมื่อไม่ใช่ข้อความตายของตัวนั้นและมีชื่อบอส+ชื่อแมพ
+        const alive = !dead && entry.mapNames.length > 0;
+        next[key] = { at: entry.at, text: entry.text, mapNames: entry.mapNames, destMap: entry.destMap, alive, dead };
+      }
     }
     this._bossToast = next;
   }
@@ -646,6 +983,14 @@ export class TelemetryEngine {
       if (patch[cat] && typeof patch[cat] === 'object') {
         Object.assign(this.meta[cat], patch[cat]);
       }
+    }
+    if (patch.elementMul && typeof patch.elementMul === 'object') {
+      // ข้อมูลสดจากเกมใช้ได้เฉพาะเมื่อมีป้ายทิศชัด (known) เท่านั้น: ถ้าไม่มีป้าย เก็บตารางธาตุจริงที่ฝังไว้แทนการล้างเป็นไม่ทราบ
+      const normMul = normalizeElementChart(patch.elementMul);
+      if (normMul.known) this.meta.elementChart = normMul;
+    } else if (patch.elementInfo && typeof patch.elementInfo === 'object') {
+      const norm = normalizeElementChart(patch.elementInfo);
+      if (norm.known) this.meta.elementChart = norm;
     }
     if (this._toasts?.length) this._refreshBossToasts();
     this._dirty = true;
@@ -2422,11 +2767,11 @@ export class TelemetryEngine {
     }
   }
 
-  getSummary(now = this._now(), { includeLog = true } = {}) {
+  getSummary(now = this._now(), { includeLog = true, includeMapRecs = false } = {}) {
     // งานสรุปส่วนใหญ่ขึ้นกับเวลาปัจจุบัน (DPS/อัตรา/เวลาบอส) จึงแคชเฉพาะภายในวินาทีเดียวกัน
     // และเฉพาะเมื่อไม่มีข้อมูลใหม่เข้ามาระหว่างนั้น — กัน panel ticker 500ms + farm ticker 2 วิ + slotStats
     // คำนวณชุดเดียวกันซ้ำในวินาทีเดียวกัน โดยไม่ลดความสดของแถบเตือน (เตือนใช้ snapshot 250ms ไม่ได้ใช้แคชนี้)
-    const cacheKey = `${Math.floor(now / 1000)}:${includeLog ? 1 : 0}:${this.dpsMode}`;
+    const cacheKey = `${Math.floor(now / 1000)}:${includeLog ? 1 : 0}:${includeMapRecs ? 1 : 0}:${this.dpsMode}`;
     if (!this._dirty && this._summaryCache && this._summaryCacheKey === cacheKey) return this._summaryCache;
     this._pruneEndedBossToasts(now);
     const nowSec = Math.floor(now / 1000);
@@ -2618,6 +2963,51 @@ export class TelemetryEngine {
 
     const mpMeta = this.meta.maps[this.mapId];
     const lvGap = this.hero && this.mobAvgLv > 0 ? this.mobAvgLv - this.hero.lv : 0;
+    const elDmgMap = {};
+    for (const sk of skillsList) {
+      const el = sk.element || 'neutral';
+      elDmgMap[el] = (elDmgMap[el] || 0) + (sk.totalDmg || 0);
+    }
+    const elementProfile = Object.entries(elDmgMap)
+      .map(([element, dmg]) => ({ element, dmg, sharePct: this.totalDmgDealt > 0 ? (dmg / this.totalDmgDealt) * 100 : 0 }))
+      .sort((a, b) => b.dmg - a.dmg);
+    const mapProfile = {
+      heroLv: this.hero?.lv || 1,
+      job: this.hero?.job || '',
+      jobName: this.hero?.jobName || '',
+      activeElement: this.activeElement || 'neutral',
+      mainElement: elementProfile.find((e) => e.element !== 'neutral')?.element || 'neutral',
+      elements: elementProfile,
+      chartKnown: !!this.meta.elementChart?.known,
+      topSkills: skillsList.filter((sk) => !sk.isBasic).slice(0, 5).map((sk) => ({
+        id: sk.id,
+        name: sk.name,
+        element: sk.element || 'neutral',
+        sharePct: sk.sharePct,
+      })),
+    };
+    const killsByTypeForMaps = {};
+    for (const m of Object.values(this.monsters || {})) {
+      if (m?.type) killsByTypeForMaps[m.type] = m.kills || 0;
+    }
+    const mapRecs = includeMapRecs
+      ? buildMapRecommendations({
+          maps: this.meta.maps,
+          monsters: this.meta.monsters,
+          heroLv: this.hero?.lv || 1,
+          elementProfile,
+          chart: this.meta.elementChart?.chart,
+          known: !!this.meta.elementChart?.known,
+          currentMapId: this.mapId,
+          killsByType: killsByTypeForMaps,
+          observed: {
+            dps60: dmg60 / Math.min(60, elapsedMs / 1000),
+            killsPerMinOwn: killsPerMinOwn,
+            xpPerMin: xpRateMin,
+            windowMin: xpWinMs / 60000,
+          },
+        })
+      : [];
 
     const summary = {
       tabId: this.tabId,
@@ -2814,6 +3204,8 @@ export class TelemetryEngine {
       party: this._partySummary(),
       partySummary: this._partySummary(),
       meta: { skills: this.meta.skills || {} },
+      mapProfile,
+      mapRecs,
       sources: formatSources(this.srcTotals),
       combatLog: includeLog ? this.combatLog.slice(-150).reverse() : [],
     };

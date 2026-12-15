@@ -24,3 +24,11 @@ Telemetry stays read-only and only starts collecting after the user presses **เน
 Monster sprite images under `assets/m/` are fetched from the official Night Camp wiki
 (`https://play.nightcamp.app/wiki/assets/m/<id>.webp`) and remain the property of their
 original authors; they are bundled for offline display only.
+
+Map thumbnail images under `assets/wmreal/` are fetched from the official Night Camp
+ game build (`https://play.nightcamp.app/game-*/assets/wmreal/<id>.jpg`) and remain the
+property of their original authors; they are bundled for offline display only.
+
+Additional map minimap images under `assets/mm/` are fetched from the fan wiki
+(`https://wikimer.pages.dev/img/mm/<id>.webp`) for dungeons and maps without an
+official wmreal image; they are bundled for offline display only.

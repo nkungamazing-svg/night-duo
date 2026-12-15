@@ -51,6 +51,7 @@ async function farm(signal, destination, shouldSell) {
     if (live.map !== spareId) throw new Error('ยังไม่ถึงแมพสำรอง · อยู่ ' + live.map);
     if (!autoOn()) await runStep(() => startFarming(signal, null, null));
     say('กำลังฟาร์มที่แมพสำรอง ' + mapLabel(spareName) + ' · รอกลับจุดเดิมเมื่อบอสหมดเวลา');
+    debugLog({ stage: 'farm-boss-spare', phase: 'end', ...debugState(), dest: String(mapLabel(spareName) || '').slice(0, 80) });
   };
   const checkFarmNeeds = () => {
     const health = healthRatio({ hudOnly: true });
@@ -198,9 +199,12 @@ async function farm(signal, destination, shouldSell) {
       if (signal.aborted) throw error;
       if (error instanceof LowHpWarp) {
         try {
+          // เลือดต่ำ: ปิดธง AUTO (night-throttle) ก่อนหยุด AUTO/วาร์ปหนีทุกทาง · force กันข้อความปิดรอบก่อนหาย
+          reportGameAuto(false, true);
           if (autoOn()) press(signal, hudAuto(), 'หยุด AUTO ไม่ได้');
           const before = healthRatio({ hudOnly: true });
           say(`HP ${before === null ? 'ต่ำ' : Math.round(before * 100) + '%'} · วาร์ปกลับค่ายก่อนตาย`);
+          debugLog({ stage: 'farm-low-hp-warp', phase: 'start', ...debugState() });
           await runStep(() => warpToForestCamp(signal, { runStep }));
           const healTarget = Math.min(0.9, activeLowWarpAt() + 0.2);
           for (let attempt = 0; attempt < 12 && !signal.aborted; attempt++) {
@@ -309,6 +313,8 @@ async function farmUntilHeavy(signal, checkFarmNeeds, ensureFarmAuto, healBefore
   let lastFarmZone = currentZone();
   let resumeAt;
   let lastRetryAt = -Infinity;
+  // เปิด throttle เฉพาะตอน AUTO ฟาร์มแล้ว และปิดทันทีก่อนออกจากวงนี้ทุกทาง
+  try {
   while (!signal.aborted) {
     await new Promise(resolve => setTimeout(resolve, 200));
     if (signal.aborted) return;
@@ -320,21 +326,25 @@ async function farmUntilHeavy(signal, checkFarmNeeds, ensureFarmAuto, healBefore
     try { if (autoOn()) pressSkillsIfDue(signal); } catch { /* ข้ามสกิลรอบนี้ */ }
     closeArrivalMap();
     if ((weight() ?? 0) >= activeSellAt() || weightPrompt()) {
+      debugLog({ stage: 'farm-heavy', phase: 'end', ...debugState(), reason: 'weight' });
       if (autoOn()) press(signal, hudAuto(), 'หยุด AUTO ไม่ได้');
       startedAuto = false;
       return;
     }
     // The HUD zone may change while AUTO stays within the selected map.
     if (autoOn()) {
+      reportGameAuto(true);
       lastFarmZone = currentZone() || lastFarmZone;
       resumeAt = undefined;
       continue;
     }
+    reportGameAuto(false);
 
     const now = performance.now();
     if (resumeAt === undefined) {
       resumeAt = Math.max(now + 1200, lastRetryAt + 10000);
       say('เกมหยุด AUTO · กำลังกู้การฟาร์ม');
+      debugLog({ stage: 'farm-auto-recover', phase: 'start', ...debugState() });
     }
     healBeforeAuto();
     const zone = currentZone();
@@ -350,5 +360,8 @@ async function farmUntilHeavy(signal, checkFarmNeeds, ensureFarmAuto, healBefore
       if (signal.aborted || !(error instanceof GameWaitTimeout)) throw error;
       say('เกมหยุด AUTO · ' + error.message + ' · กำลังรอลองใหม่');
     }
+  }
+  } finally {
+    reportGameAuto(false);
   }
 }

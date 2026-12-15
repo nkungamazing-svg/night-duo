@@ -213,6 +213,9 @@
       .map-results button[data-map-fit="hard"] { color: #ffb0b0 }
       .map-results button[data-map-fit="easy"] { color: #aebbcf }
       .map-result-fit { font-size: 10px; font-weight: 400 }
+      .map-picker-exp { flex: none; font-size: 10px; font-weight: 700; color: #14233a; background: #ffd166; border-radius: 99px; padding: 1px 6px; white-space: nowrap }
+      .map-picker-fit { flex: none; font-size: 10px; font-weight: 700; white-space: nowrap }
+      .map-picker-fit.fit { color: #a5e6b6 } .map-picker-fit.hard { color: #ffb0b0 } .map-picker-fit.easy { color: #ffe08a }
       .map-results small { display: block; padding: 4px 6px }
       .map-picker-actions { display: flex; gap: 5px; align-items: center; flex-wrap: wrap }
       .map-picker-actions button { flex: none; white-space: nowrap; }
@@ -632,6 +635,8 @@
         width:22px; height:22px; box-sizing:border-box; border-radius:50%; border:1px solid var(--dash-line);
         color:var(--dash-gold); font-weight:700; line-height:1; }
       .settings .more-body { display:none; }
+      /* โหมดสกิลพับเก็บ: กลุ่มซ่อนทั้งกลุ่มจนกว่าจะปลดล็อก · โค้ดและค่าเดิมยังอยู่ครบ */
+      .settings [data-skill-mode-group][hidden] { display:none !important; }
       /* โหมดสกิลล็อก: ลายน้ำแดงบังทั้งกลุ่ม เนื้อหาดูได้อย่างเดียว · คลาส is-locked ตั้งจาก skillModeLocked ใน JS (ปลดล็อก = ลายน้ำหายเอง) */
       .settings [data-skill-mode-group].is-locked { position:relative; overflow:hidden; }
       .settings [data-skill-mode-group].is-locked .skill-mode-watermark { position:absolute; inset:0; z-index:5; display:grid; place-items:center; pointer-events:none; }
@@ -790,7 +795,7 @@
           </div>
           </div>
       </div>
-      <div class="opt-group" data-skill-mode-group>
+      <div class="opt-group" data-skill-mode-group hidden>
         <button type="button" class="more-toggle" data-more-toggle aria-expanded="false"><span>โหมดสกิล · กำลังพัฒนา</span><span class="more-caret" aria-hidden="true">+</span></button>
         <div class="skill-mode-watermark" aria-hidden="true"><span>กำลังพัฒนา</span></div>
         <div class="more-body">
@@ -1224,7 +1229,11 @@
       refreshCampLine();
     });
   }
-  setInterval(refreshCampLine, 400);
+  // Night Mode: หยุดเฉพาะการอัปเดตหน้าต่างถี่ของตัวช่วย ไม่หยุดงานฟาร์มและการอ่านเกมของขั้นงาน
+  setInterval(() => { if (!globalThis.__NIGHTCAMP_HELPER_NIGHT_MODE__) refreshCampLine(); }, 400);
+  // ไม่รอโหมดฟาร์มและไม่รอเปิดรายการแมพ: เห็นเลเวลบน HUD แล้วคำนวณ %EXP จากสูตรเกมทันทีที่เลเวลเปลี่ยน
+  // refreshMapCatalog ใช้เฉพาะเลเวล HUD กับ map id ที่บันทึกไว้ ไม่เปิดแผนที่ในเกมและไม่เรียก loadMaps ถ้ามี map id แล้ว
+  setInterval(() => { refreshMapCatalog(); }, 1000);
   const applyCampOrder = () => {
     if (!campStepsBox) return;
     const byId = new Map(campStepEls.map(el => [el.dataset.campStep, el]));
@@ -1287,7 +1296,10 @@
   const buff0MinutesInput = root.querySelector('[data-buff0-minutes]');
   // ล็อกโหมดสกิลจากธงตัวเดียว: ลายน้ำ (คลาส is-locked) + ปิดทุกตัวควบคุมในกลุ่ม · ปลดล็อกเปลี่ยนธงเดียวทุกอย่างคืนเอง
   const skillModeGroup = root.querySelector('[data-skill-mode-group]');
-  if (skillModeGroup) skillModeGroup.classList.toggle('is-locked', skillModeLocked);
+  if (skillModeGroup) {
+    skillModeGroup.classList.toggle('is-locked', skillModeLocked);
+    skillModeGroup.hidden = skillModeLocked;
+  }
   for (const el of [skillModeToggle, buff9Toggle, buff9KindSelect, buff9MinutesInput, buff0Toggle, buff0KindSelect, buff0MinutesInput]) {
     if (el) el.disabled = skillModeLocked;
   }
@@ -1430,7 +1442,8 @@
       if (nameEl) nameEl.textContent = skillGameName(btn, id);
     }
   };
-  setInterval(refreshSkillRows, 500);
+  // Night Mode: หยุดเฉพาะการรีเฟรชแถวสกิลทุก 500 มิลลิวินาที ไม่เปลี่ยนการทำงานของขั้นงานฟาร์ม
+  setInterval(() => { if (!globalThis.__NIGHTCAMP_HELPER_NIGHT_MODE__) refreshSkillRows(); }, 500);
   const restockToggle = root.querySelector('[data-restock]');
   const restockEdit = root.querySelector('[data-restock-edit]');
   const restockDialog = root.querySelector('[data-restock-dialog]');
@@ -1993,6 +2006,7 @@
     say('พร้อม');
     if (modeSelect.value === 'farm' && !catalogLoaded && hudAuto()) void loadMaps();
   });
+
   updateMode();
   historyActivityButton.addEventListener('click', () => showFarmHistory(false));
   historyLootButton.addEventListener('click', () => showFarmHistory(true));
@@ -2515,12 +2529,21 @@
     document.addEventListener('nightcamp-helper:farm-spot-result', receive, { once: true });
     try {
       document.dispatchEvent(new CustomEvent('nightcamp-helper:farm-spot', { detail: JSON.stringify({
-        action, map: spot?.map, x: spot?.x, y: spot?.y
+        action, map: spot?.map, x: spot?.x, y: spot?.y, level: spot?.level
       }) }));
     } finally {
       document.removeEventListener('nightcamp-helper:farm-spot-result', receive);
     }
     return response;
+  }
+
+  // ถาม %EXP ของแมพจากสูตรเกมเอง (NC.JobFit.mapExp ผ่าน farm-exp-page.js)
+  // คืน null = เกมคำนวณแมพนี้ไม่ได้ · ห้ามแต่งเลขเอง
+  function gameMapExp(mapId, heroLevel) {
+    try {
+      const value = farmSpotGame('map-exp', { map: mapId, level: heroLevel });
+      return Number.isFinite(value) ? value : null;
+    } catch { return null; }
   }
 
   // บอสเกิดในแมพปัจจุบัน: อ่านจากสแน็ปช็อตเกมผ่าน farm-spot-page (action 'boss')
@@ -2609,10 +2632,38 @@
     }
   }
 
+  function selectedMapStatsText(entry) {
+    // ป้ายบนแมพที่เลือก: EXP + ความเหมาะที่เลเวลปัจจุบันเท่านั้น (ไม่มีเลขเกมก็ไม่แสดง)
+    if (!entry || catalogLevel === null || catalogLevel !== farmCharacterLevel()) return null;
+    const parts = [];
+    if (Number.isFinite(entry.exp)) parts.push('EXP ' + entry.exp + '%');
+    if (Object.hasOwn(mapFitStates, entry.fit)) parts.push(mapFitStates[entry.fit].text);
+    return parts.length ? parts.join(' · ') : null;
+  }
   function renderMapSearch() {
     const query = normalizeMapName(mapSearch.value);
-    mapPicker.textContent = mapLabel(mapSelect.value) || 'เลือกแมพฟาร์ม';
-    mapPicker.setAttribute('aria-label', mapSelect.value ? 'เลือกแมพฟาร์ม · ' + mapLabel(mapSelect.value) : 'เลือกแมพฟาร์ม');
+    const selectedEntry = maps.get(mapSelect.value);
+    const selectedStats = selectedMapStatsText(selectedEntry);
+    // ปุ่มแมพที่เลือกต้องบอก EXP/ความเหมาะทันที ไม่ต้องเปิดรายการก่อน (ค่าเดิมที่หายหลังเวลอัพจะกลับมาหลัง refreshMapExpForLevel)
+    mapPicker.textContent = '';
+    const pickerName = document.createElement('span');
+    pickerName.textContent = mapLabel(mapSelect.value) || 'เลือกแมพฟาร์ม';
+    mapPicker.append(pickerName);
+    if (selectedStats) {
+      const expSpan = document.createElement('span');
+      expSpan.className = 'map-picker-exp';
+      expSpan.textContent = Number.isFinite(selectedEntry.exp) ? 'EXP ' + selectedEntry.exp + '%' : '';
+      expSpan.hidden = !Number.isFinite(selectedEntry.exp);
+      expSpan.title = 'EXP จากสูตรเกมที่เลเวลปัจจุบัน';
+      mapPicker.append(expSpan);
+      if (Object.hasOwn(mapFitStates, selectedEntry.fit)) {
+        const fitSpan = document.createElement('span');
+        fitSpan.className = 'map-picker-fit ' + selectedEntry.fit;
+        fitSpan.textContent = mapFitStates[selectedEntry.fit].text;
+        mapPicker.append(fitSpan);
+      }
+    }
+    mapPicker.setAttribute('aria-label', mapSelect.value ? 'เลือกแมพฟาร์ม · ' + mapLabel(mapSelect.value) + (selectedStats ? ' · ' + selectedStats : '') : 'เลือกแมพฟาร์ม');
     hideFarmMapButton.disabled = !mapSelect.value;
     if (restoreFarmMapsButton) restoreFarmMapsButton.hidden = !hiddenFarmMaps.size;
     updateFarmSpotLabel();
@@ -3233,6 +3284,9 @@
     }
   });
 
+  // ออกจากโหมดอื่นกลับมาโหมดฟาร์ม: ถ้าเลเวลเปลี่ยนตอนอยู่โหมดอื่น ให้คำนวณ %EXP ทันที ไม่รอเปิดรายการแมพ
+  // เรียกท้าย mount หลัง const hudAuto/farmCharacterLevel พร้อมแล้ว กัน ReferenceError ตอนเปิดโปรแกรม
+  refreshMapCatalog();
   return (active, code) => {
     if (active) return;
     if (restockDialog.open) restockDialog.close();

@@ -56,6 +56,13 @@
 
     jobs: new Set(),
 
+    catalog: false,
+
+    catalogAt: 0,
+
+    catalogDone: null,
+
+
   };
 
 
@@ -547,6 +554,8 @@
 
       element: M?.element || 'neutral',
 
+      atkElement: M?.atkEl || M?.attackElement || M?.atkElement || null,
+
       boss: isBoss,
 
     };
@@ -654,6 +663,304 @@
   }
 
 
+
+
+  function mapLvRange(mp) {
+
+    let minLv = 0, maxLv = 0;
+
+    const push = (v) => {
+
+      const n = Number(v);
+
+      if (Number.isFinite(n) && n > 0) {
+
+        if (!minLv || n < minLv) minLv = n;
+
+        if (n > maxLv) maxLv = n;
+
+      }
+
+    };
+
+    for (const k of ['minLv', 'lvMin', 'min', 'lo']) push(mp?.[k]);
+
+    for (const k of ['maxLv', 'lvMax', 'max', 'hi']) push(mp?.[k]);
+
+    if (mp?.lv && typeof mp.lv === 'object') {
+
+      Object.values(mp.lv).flatMap((v) => Array.isArray(v) ? v : [v]).forEach(push);
+
+    } else if (mp?.lv != null) push(mp.lv);
+
+    const txt = String(mp?.lvText || mp?.lvLabel || '');
+
+    for (const m of txt.matchAll(/\d+(?:\.\d+)?/g)) push(m[0]);
+
+    if (!maxLv && minLv) maxLv = minLv;
+
+    if (!minLv && maxLv) minLv = maxLv;
+
+    return { minLv, maxLv };
+
+  }
+
+
+
+  function normalizeSpawnList(raw) {
+
+    const out = [];
+
+    if (!raw) return out;
+
+    const list = Array.isArray(raw)
+
+      ? raw
+
+      : Object.entries(raw).map(([t, v]) => ({ type: t, ...(v && typeof v === 'object' ? v : { w: v }) }));
+
+    for (const e of list) {
+
+      if (out.length >= 40) break;
+
+      let t = '', w = 1, lo = 0, hi = 0;
+
+      if (typeof e === 'string') {
+
+        t = e;
+
+      } else if (Array.isArray(e)) {
+
+        t = String(e[0] || '');
+
+        const second = e[1];
+
+        if (typeof second === 'number') w = second;
+
+        else if (second && typeof second === 'object') {
+
+          w = Number(second.w ?? second.weight) || 1;
+
+          const lvArr = Array.isArray(second.lv) ? second.lv : null;
+
+          lo = Number(second.lo ?? second.minLv ?? second.lvMin ?? second.levelMin ?? (lvArr ? lvArr[0] : second.lv)) || 0;
+
+          hi = Number(second.hi ?? second.maxLv ?? second.lvMax ?? second.levelMax ?? (lvArr ? (lvArr[1] ?? lvArr[0]) : second.lv)) || lo;
+
+        }
+
+      } else if (e && typeof e === 'object') {
+
+        t = String(e.type || e.species || e.id || e.name || e.monster || '');
+
+        w = Number(e.w ?? e.weight) || 1;
+
+        const lvArr = Array.isArray(e.lv) ? e.lv : null;
+
+        const lo = Number(e.lo ?? e.minLv ?? e.lvMin ?? e.levelMin ?? (lvArr ? lvArr[0] : e.lv)) || 0;
+
+        hi = Number(e.hi ?? e.maxLv ?? e.lvMax ?? e.levelMax ?? (lvArr ? (lvArr[1] ?? lvArr[0]) : e.lv)) || lo;
+
+      }
+
+      if (!t) continue;
+
+      out.push({ t, w: Number(w) > 0 ? Number(w) : 1, lo: Number(lo) || 0, hi: Number(hi) || Number(lo) || 0 });
+
+    }
+
+    return out;
+
+  }
+
+
+
+  // แหล่งข้อมูล (src) ที่อาร์กิวเมนต์แรกของสูตรเกมต้องการ: ลอง null ก่อน แล้วจึงค่าเกมจริงตามลำดับ
+  // อ่านอย่างเดียว ไม่แก้ไขค่าใด ๆ ของเกม · ใช้ร่วมกันทุกจุดที่เรียก JobFit.digest/mapExp
+  function jobFitSources(NC) {
+
+    return [null, NC?.game, NC, NC?.JobFit];
+
+  }
+
+
+
+  function gameMapExp(NC, id, heroLv) {
+
+    const fn = NC?.JobFit?.mapExp;
+
+    if (typeof fn !== 'function') return null;
+
+    for (const src of jobFitSources(NC)) {
+
+      try {
+
+        const v = fn(src, id, heroLv);
+
+        if (Number.isFinite(Number(v))) return Number(v);
+
+      } catch (_) {}
+
+    }
+
+    return null;
+
+  }
+
+
+
+  function mapSpawnRaw(NC, id, mp) {
+
+    try {
+
+      const info = typeof NC.mapInfo === 'function' ? NC.mapInfo(id) : null;
+
+      const raw = info?.mons || info?.monsters || info?.spawns || info?.spawn || null;
+
+      if (raw) return raw;
+
+    } catch (_) {}
+
+    try {
+
+      for (const src of jobFitSources(NC)) {
+
+        const d = NC.JobFit?.digest?.(src, id);
+
+        const raw = d?.mons || d?.monsters || null;
+
+        if (raw) return raw;
+
+      }
+
+    } catch (_) {}
+
+    return mp?.mons || mp?.monsters || mp?.spawns || mp?.spawn || mp?.mobTypes || null;
+
+  }
+
+  function mapMonsterTypesFromCatalog(NC, id) {
+
+    // ข้อมูลจริงที่อ่านได้จากตารางมอนของเกมมีเฉพาะ name/element/eliteOf
+    // (ดู addMonsterMeta) — ไม่มีฟิลด์แมพใดยืนยันใน MONSTERS/SPECIES
+    // ฟิลด์ map ในโค้ดเดิมมาจากตาราง STORY_BOSSES คนละตารางกัน
+    // จึงไม่เดาชื่อฟิลด์แมพ: คืน null เสมอและรอข้อมูลแมพจาก mapInfo/JobFit เท่านั้น
+    void NC;
+
+    void id;
+
+    return null;
+
+  }
+
+
+
+  // แคตตาล็อกแมพทั้งหมดสำหรับหน้าแมพLv: อ่านอย่างเดียวจากเกม (NC.MAPS / NC.mapInfo / NC.JobFit)
+  // ส่งซ้ำเฉพาะแมพที่ยังอ่านมอน/%EXP ไม่ครบ จนครบหรือครบโควตารอบส่ง · ไม่แตะ DOM ไม่กดอะไรในเกม
+  // ส่งซ้ำเร็วช่วงต้น (เกมกำลังโหลดข้อมูล) แล้วถี่น้อยลง: รอบแรกห่าง 5 วิ, รอบถัดไปห่าง 30 วิ
+  const CATALOG_RETRY_FIRST_MS = 5000;
+
+  const CATALOG_RETRY_MS = 30000;
+
+  const CATALOG_MAX_SENDS = 8;
+
+  function collectMapCatalog(patch, heroLv) {
+
+    if (sentMeta.catalog) return;
+
+    const now = Date.now();
+
+    const retryMs = (sentMeta.catalogSends || 0) <= 1 ? CATALOG_RETRY_FIRST_MS : CATALOG_RETRY_MS;
+
+    if (sentMeta.catalogAt && now - sentMeta.catalogAt < retryMs) return;
+
+    sentMeta.catalogAt = now;
+
+    const NC = nc();
+
+    const MAPS = NC.MAPS || {};
+
+    const ids = Object.keys(MAPS);
+
+    if (!ids.length) return;
+
+    let incomplete = 0;
+
+    let sentAny = false;
+
+    for (const id of ids) {
+
+      const mp = MAPS[id];
+
+      if (!mp) continue;
+
+      const range = mapLvRange(mp);
+
+      const mons = normalizeSpawnList(mapSpawnRaw(NC, id, mp) || mapMonsterTypesFromCatalog(NC, id));
+
+      // แมพที่ส่งไปแล้วครบคู่ (มอน + %EXP) ข้ามรอบนี้: ส่งเฉพาะส่วนที่ยังขาด
+      // จำสถานะที่ engine เก็บไว้แล้วใน sentMeta.catalogDone (ไม่ใช่ patch ชั่วคราวรอบนี้)
+      if (sentMeta.catalogDone && sentMeta.catalogDone.has(id)) continue;
+
+      const expPct = gameMapExp(NC, id, heroLv);
+
+      // แค้มป์/แมพพักไม่มีมอนประจำแมพ: ไม่ต้องรอ %EXP ซ้ำ (ส่งครั้งเดียวจบ ไม่มีทางครบ)
+      const campLike = !!mp.camp;
+
+      const done = campLike ? true : (mons.length > 0 && expPct != null);
+
+      if (!done) incomplete += 1;
+
+      (patch.maps ||= {})[id] = {
+
+        name: mp.name || id,
+
+        lvText: mp.lvText || '',
+
+        minLv: range.minLv,
+
+        maxLv: range.maxLv,
+
+        camp: !!mp.camp,
+
+        region: String(mp.region || mp.area || mp.zone || ''),
+
+        parent: String(mp.parent || mp.areaId || ''),
+
+        mons,
+
+        expPct,
+
+        expLv: expPct != null ? (Number(heroLv) || 0) : 0,
+
+      };
+
+      sentAny = true;
+
+      sentMeta.maps.add(id);
+
+      for (const m of mons) addMonsterMeta(patch, m.t);
+
+    }
+
+    if (sentAny) {
+      sentMeta.catalogDone ||= new Set();
+      for (const [doneId, entry] of Object.entries(patch.maps || {})) {
+        if (entry && (entry.camp || (entry.mons && entry.mons.length && entry.expPct != null))) {
+          sentMeta.catalogDone.add(doneId);
+        }
+      }
+    }
+
+    const sends = (sentMeta.catalogSends || 0) + (sentAny ? 1 : 0);
+
+    sentMeta.catalogSends = sends;
+
+    // ยังไม่ครบแต่ส่งครบโควตาแล้ว: จบแคตตาล็อก (หน้าแมพLv แสดงเท่าที่อ่านได้)
+    // ยังขาดอยู่และยังไม่ครบโควตา: ปล่อยธงไว้ รอบถัดไปหลัง CATALOG_RETRY_MS ส่งเฉพาะแมพที่ขาดอีก
+    if (!incomplete || sends >= CATALOG_MAX_SENDS) sentMeta.catalog = true;
+
+  }
 
   function addJobMeta(patch, jobId) {
 
@@ -1163,6 +1470,8 @@
 
     if (snap.mapId) addMapMeta(patch, snap.mapId);
 
+    collectMapCatalog(patch, s.lv || 1);
+
     if (s.job) addJobMeta(patch, s.job);
 
     if (s.equip?.weapon) addItemMeta(patch, s.equip.weapon);
@@ -1521,6 +1830,15 @@
 
     sentMeta.jobs.clear();
 
+    sentMeta.catalog = false;
+
+    sentMeta.catalogAt = 0;
+
+    sentMeta.catalogDone = null;
+
+    sentMeta.catalogSends = 0;
+
+
     lastSnapSentAt = 0;
 
     lastSnapSig = '';
@@ -1534,6 +1852,8 @@
   // ตัวอย่างข้อความที่ต้องเก็บครบทั้งประโยค:
 
   //   "รากหลุดออกจากร่างของ [ชื่อบอส] แล้ว… เขาได้หลับเสียที" = บอสตัวนั้นตายแล้ว
+  //   "★ ปราบ [ชื่อบอส] สำเร็จ!" / มีต่อท้าย "(กลับมาอีกใน N นาที)" = บอสตัวนั้นตายแล้วเช่นกัน
+  //   บอสแต่ละตัวถ้อยคำรอบคำว่า ปราบ…สำเร็จ อาจต่างกัน — ตัวตัดสิน dead อยู่ที่ lib/boss-watch.js (bossToastIsDead)
 
   function readToastText() {
 

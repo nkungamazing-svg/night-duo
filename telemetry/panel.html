@@ -72,6 +72,7 @@
         <button class="nav-tab" data-tab="compare" role="tab" aria-selected="false" aria-controls="tab-compare">เทียบรอบ</button>
         <button class="nav-tab" id="navTabAlerts" data-tab="alerts" role="tab" aria-selected="false" aria-controls="tab-alerts">เตือน <span id="alertTabBadge" class="nav-tab-badge" hidden>0</span></button>
         <button class="nav-tab" data-tab="lab" role="tab" aria-selected="false" aria-controls="tab-lab">แล็บ</button>
+        <button class="nav-tab" data-tab="maplv" role="tab" aria-selected="false" aria-controls="tab-maplv">แมพLv</button>
         <button class="nav-tab" data-tab="summary7" role="tab" aria-selected="false" aria-controls="tab-summary7">สรุป 7 วัน</button>
       </nav>
     </header>
@@ -220,6 +221,35 @@
           </div>
           <div id="monstersContainer"></div>
         </div>
+        </div>
+      </section>
+
+      <!-- TAB MAPLV -->
+      <section id="tab-maplv" class="tab-pane" role="tabpanel">
+        <div class="card">
+          <div class="card-hd">
+            <span><svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 20l-5.45-2.72A1 1 0 0 1 3 16.38V5.62a1 1 0 0 1 1.45-.9L9 7m0 13 6-3m-6 3V7m6 10 4.55 2.28A1 1 0 0 0 21 18.38V7.62a1 1 0 0 0-.55-.9L15 4m0 13V4M9 7L3.55 4.28A1 1 0 0 0 3 5.18v11.2" /></svg>แมพแนะนำ · ตามเลเวลและธาตุของตัวละคร</span>
+            <span id="mapLvBadge" class="muted">—</span>
+          </div>
+          <div id="mapLvProfile"></div>
+          <div class="maplv-tools-toolbar">
+            <label class="muted maplv-search-label">ค้นหาแมพ <input id="mapLvSearch" class="input" type="search" placeholder="ชื่อแมพ/มอน…" autocomplete="off"></label>
+            <span class="seg-group" id="mapLvSortSeg" role="group" aria-label="เรียงแมพ">
+              <button class="seg active" data-mapsort="score" type="button" aria-pressed="true">เหมาะสุด</button>
+              <button class="seg" data-mapsort="lv" type="button" aria-pressed="false">ใกล้เลเวล</button>
+              <button class="seg" data-mapsort="elem" type="button" aria-pressed="false">เข้ากับธาตุ</button>
+              <button class="seg" data-mapsort="expmin" type="button" aria-pressed="false" title="เรียงตาม EXP/นาทีโดยประมาณจากเว็บวิกิ (ค่าประมาณ ไม่ใช่ตัวเลขจากเกม)">EXP/นาที</button>
+            </span>
+          </div >
+          <details class="maplv-help">
+            <summary>วิธีอ่านคะแนนและค่าประมาณ</summary>
+            <div class="muted maplv-help-body">ขั้นแรกให้ลองใช้สกิลตีสักพักก่อน เพื่อให้โปรแกรมรู้ว่าตัวละครใช้ธาตุอะไร จากนั้นคะแนนจะจับคู่ธาตุสกิลกับธาตุมอนในแต่ละแมพให้ครับ · %EXP (ป้ายสีทอง) มาก่อนคือดีกว่า เมื่อตัวเลขตรงเลเวลปัจจุบัน · EXP/นาที (ป้ายเขียว) เป็นค่าประมาณจากเว็บวิกิ ไม่ใช่ตัวเลขสดจากเกม · โปรแกรมแค่อ่านข้อมูล ไม่ย้ายตัวละครให้</div>
+            <div id="mapLvFarmNote" class="muted maplv-help-body"></div>
+          </details>
+        </div>
+        <div class="maplv-layout">
+          <div class="maplv-list" id="mapLvCards"></div>
+          <div class="maplv-detailpane" id="mapLvDetail"></div>
         </div>
       </section>
 

@@ -20,6 +20,7 @@ function startHelper(action, farmDestination) {
   // สุ่มเกณฑ์ % ของรอบนี้ ±5 จุดเปอร์เซ็นต์จากค่าที่ตั้งไว้ (UI ไม่เปลี่ยน)
   rollRunThresholds();
   if (trackingFarm) say('เริ่มฟาร์ม · ' + farmDestination);
+  if (trackingFarm) debugLog({ stage: 'farm-start', phase: 'start', ...debugState(), dest: String(farmDestination || '').slice(0, 80) });
   applyAutoPotionLines();
   // โหมดสกิล: เก็บค่า AUTO เดิมในเกมไว้ก่อนเริ่มรอบ แล้วให้เกมตีธรรมดาอย่างเดียว
   if (trackingFarm && skillModeEnabled) {
@@ -92,6 +93,8 @@ async function runHelper(controller, action, farmDestination) {
     // คืนค่า AUTO เดิมชุดสกิลของเกมทุกทางออกของรอบฟาร์ม ไม่ว่าจบแบบไหน
     if (savedAutoSkillSet) restoreSkillModeAuto();
     startedAuto = false;
+    // ปิดธง AUTO ก่อนส่ง stopped: ต่อให้ออกจากวง AUTO แบบไม่มี finally ใดเผลอข้าม
+    reportGameAuto(false);
     run = null;
     summary.classList.remove('is-running');
     summary.title = 'MR.Camp — คลิกเพื่อเปิด · ลากเพื่อย้าย';

@@ -133,6 +133,9 @@ const walkToCocoButton = shop => gameButton(ThaiPatterns.walkToCoco,
   shop, { includeDisabled: true });
 
 async function openUncleCocoShop(signal, selectSell = false, onTravelPoll) {
+  return debugStep('open-shop', { selectSell }, () => openUncleCocoShopInner(signal, selectSell, onTravelPoll));
+}
+async function openUncleCocoShopInner(signal, selectSell = false, onTravelPoll) {
   if (gameWindow('news')) await dismissNewsWindow(signal);
   const shop = await openWindow(signal, 'B', shopWindow, onTravelPoll);
   if (selectSell) {
@@ -261,6 +264,9 @@ const storageEmptyOnTab = kind => {
 };
 
 async function openStorageWindow(signal, onPoll, kind = 'วัสดุ') {
+  return debugStep('open-storage', { kind }, () => openStorageWindowInner(signal, onPoll, kind));
+}
+async function openStorageWindowInner(signal, onPoll, kind = 'วัสดุ') {
   // log 20:32: หน้าขายอุปกรณ์ bulk/bag/equip ค้างทับอยู่ ปุ่มฝากในคลังโดนบังจนหาไม่เจอ
   // ปิดหน้าค้างก่อนเสมอ แล้วค่อยหาคลัง/ปุ่มฝากต่อ
   if (equipSaleWindowKeys.some(gameWindow)) await dismissEquipSaleWindows(signal);
@@ -335,6 +341,9 @@ function depositSettleRead(before) {
 }
 
 async function depositOnTab(signal, runStep, onPoll, { findTab, kind, errorPrefix }) {
+  return debugStep('deposit-' + kind, { kind }, () => depositOnTabInner(signal, runStep, onPoll, { findTab, kind, errorPrefix }));
+}
+async function depositOnTabInner(signal, runStep, onPoll, { findTab, kind, errorPrefix }) {
   if (!await runStep(() => openStorageWindow(signal, onPoll, kind))) {
     throw new Error('ไม่พบหน้าต่างคลัง · กรุณาเปิดคลังของเกมก่อน');
   }
@@ -342,10 +351,13 @@ async function depositOnTab(signal, runStep, onPoll, { findTab, kind, errorPrefi
   // ต้องรอจนแท็บเป้าหมายขึ้น on จริงเท่านั้นจึงฝากต่อ: หาแท็บไม่เจอหรือสลับแท็บไม่ทัน
   // ห้ามฝากบนแท็บเดิม (อาจเป็นอีกชนิดแล้วกดฝากผิดคลัง) ให้โยน error แทน
   const targetTab = findTab();
+  debugLog({ stage: 'deposit-tab', kind, tabOn: Boolean(targetTab?.classList.contains('on')), ...debugState() });
   if (!targetTab?.classList.contains('on')) {
+    const tabStartedAt = performance.now();
     press(signal, targetTab, errorPrefix + 'ไม่ได้');
     await runStep(() => waitFor(signal, () => findTab()?.classList.contains('on') && findTab(), 4000,
       errorPrefix + 'ไม่ได้ · แท็บยังไม่ active', 100, false, onPoll));
+    debugLog({ stage: 'deposit-tab', kind, tabOn: true, ms: Math.round(performance.now() - tabStartedAt), ...debugState() });
   }
   // อ่านน้ำหนักก่อนเช็กแท็บว่าง: น้ำหนักเปลี่ยนระหว่างรอแท็บได้ ห้ามใช้ค่าก่อนหน้าเทียบหลังฝาก
   const before = weight();
@@ -356,31 +368,37 @@ async function depositOnTab(signal, runStep, onPoll, { findTab, kind, errorPrefi
   say('กำลังฝาก' + kind + 'ทั้งหมดเข้าคลัง');
   for (let attempt = 0; attempt < 3; attempt++) {
     if (depositEmptyOnTab(kind)) return 'empty';
+    const attemptStartedAt = performance.now();
     const primary = await runStep(() => waitFor(signal, depositPrimary, 4000,
       'ไม่พบปุ่มฝากทั้งหมดในคลัง', 120, false, onPoll));
+    debugLog({ stage: 'deposit-primary', kind, attempt: attempt + 1, primaryMs: Math.round(performance.now() - attemptStartedAt), before, ...debugState() });
     press(signal, primary, 'กดฝาก' + kind + 'ทั้งหมดไม่ได้');
+    const pressedAt = performance.now();
     // เกมรอการยืนยันแค่ 1-2 วินาที ต้องกดให้ทัน ไม่งั้นปุ่มกลับเป็นปุ่มแรก
     let confirm;
     try {
       confirm = await waitFor(signal, depositConfirm, 1400, 'เกมไม่แสดงปุ่มยืนยันการฝาก', 50, false, onPoll);
     } catch (error) {
       if (!(error instanceof GameWaitTimeout) || signal.aborted) throw error;
+      debugLog({ stage: 'deposit-confirm-timeout', kind, attempt: attempt + 1, confirmMs: Math.round(performance.now() - pressedAt), before, ...debugState() });
       say('ไม่ทันกดยืนยันการฝาก · ลองใหม่ ' + (attempt + 1) + '/3');
       continue;
     }
     press(signal, confirm, 'กดยืนยันการฝาก' + kind + 'ไม่ได้');
-    // กดยืนยันแล้วน้ำหนักต้องลดภายใน 3 วินาที: ไม่ลด = เกมไม่รับรอบนี้ ให้ข้ามไปขั้นถัดไปทันที
+    debugLog({ stage: 'deposit-confirmed', kind, attempt: attempt + 1, confirmMs: Math.round(performance.now() - pressedAt), before, ...debugState() });
+    // กดยืนยันแล้วน้ำหนักต้องลดภายใน 8 วินาที: ไม่ลด = เกมไม่รับรอบนี้ ให้ข้ามไปขั้นถัดไปทันที
     // ห้ามรอ 90 วินาทีแล้วลองซ้ำจนรอบหยุดค้าง · น้ำหนักลดแล้วค่อยรอยืนยันนิ่งสั้น ๆ ว่าไม่มีของค้าง
     const dropped = await waitFor(signal, () => {
       const load = weight();
       return before !== null && load !== null && load < before;
-    }, 3000, 'น้ำหนักหลังฝากยังไม่ลด', 100, false, onPoll)
+    }, 8000, 'น้ำหนักหลังฝากยังไม่ลด', 100, false, onPoll)
       .catch(error => {
         if (!(error instanceof GameWaitTimeout) || signal.aborted) throw error;
         return false;
       });
     if (!dropped) {
-      say('ฝาก' + kind + 'แล้วน้ำหนักไม่ลดภายใน 3 วินาที · ข้ามไปขั้นต่อไป');
+      debugLog({ stage: 'deposit-weight-not-drop', kind, attempt: attempt + 1, before, weightAfter: weight(), droppedMs: 8000, ...debugState() });
+      say('ฝาก' + kind + 'แล้วน้ำหนักไม่ลดภายใน 8 วินาที · ข้ามไปขั้นต่อไป');
       return 'skipped';
     }
     try {
@@ -697,6 +715,9 @@ function equipDebugDump(stage) {
 }
 
 async function sellEquipment(signal, runStep = runOnce, onPoll) {
+  return debugStep('sell-equipment', {}, () => sellEquipmentInner(signal, runStep, onPoll));
+}
+async function sellEquipmentInner(signal, runStep = runOnce, onPoll) {
   const grades = sellEquipGradeInputs.filter(box => box.checked).map(box => Number(box.dataset.sellEquipGrade));
   if (!grades.length) { say('ไม่เลือกเกรดอุปกรณ์สำหรับขาย · ข้ามการขายอุปกรณ์'); return; }
   // กันหน้าค้างข้ามรอบ: ถ้ารอบก่อนปิดหน้าขายไม่สำเร็จ bulk/bag/equip จะค้างทับร้าน
@@ -849,12 +870,12 @@ async function sellEquipment(signal, runStep = runOnce, onPoll) {
 
 // หยุด AUTO ก่อนเข้าหน้าต่างร้าน/ซ่อม: ถ้าเกมไม่รับการกดรอบแรก ให้กดซ้ำทุกรอบ retry
 async function stopAutoBefore(signal, runStep, error, onTravelPoll) {
-  if (!autoOn()) return;
+  if (!autoOn()) { debugLog({ stage: 'stop-auto', phase: 'already-off' }); return; }
   startedAuto = true;
-  await runStep(() => {
+  await debugStep('stop-auto', {}, () => runStep(() => {
     if (autoOn()) press(signal, hudAuto(), error);
     return waitFor(signal, () => !autoOn(), 2500, error, 100, false, onTravelPoll);
-  });
+  }));
 }
 
 let nextTravelPotionAt = 0;
@@ -878,6 +899,10 @@ const walkHealPoll = signal => {
 };
 
 async function sellMaterials(signal, runStep = runOnce, { forPurchase = false, warpBeforeSale = false, onTravelPoll, sellMaterialsToo = true } = {}) {
+  // Night Mode: ปิด throttle ก่อนงานกลับค่ายทุกเส้นทาง (ขาย/ฝากที่ต้องกดยืนยันภายใน 1-2 วินาที)
+  // ส่งซ้ำแม้ธงเดิมเป็น false: กัน main ค้าง throttle จากข้อความปิดที่หายไปก่อนถึงขั้นนี้
+  reportGameAuto(false, true);
+  debugLog({ stage: 'camp-start', phase: 'start', forPurchase, warpBeforeSale, sellMaterialsToo, ...debugState() });
   clearCampRunPath();
   if (sellMaterialsToo) setCampRunStep('sellMaterials');
   say('กำลังไปหาลุงโกโก้');
@@ -914,12 +939,16 @@ async function sellMaterials(signal, runStep = runOnce, { forPurchase = false, w
   // ขั้นเสริมพลาดได้เฉพาะตอนซื้อยา (!forPurchase ต้องโยนต่อ)
   const clearStep = async (label, action, id) => {
     setCampRunStep(id);
+    const startedAt = performance.now();
+    debugLog({ stage: 'camp-step', phase: 'start', step: id, label, ...debugState() });
     try {
       const outcome = await action();
       // ฝากไม่มีของ ('empty') และฝากแล้วน้ำหนักไม่ลด ('skipped') = ข้าม ไม่ใช่เสร็จสมบูรณ์
       if (outcome === 'empty' || outcome === 'skipped') skippedCampRunStep(id);
       else doneCampRunStep(id);
+      debugLog({ stage: 'camp-step', phase: 'end', step: id, label, result: outcome === 'empty' || outcome === 'skipped' ? outcome : 'ok', ms: Math.round(performance.now() - startedAt), ...debugState() });
     } catch (error) {
+      debugLog({ stage: 'camp-step', phase: 'fail', step: id, label, ms: Math.round(performance.now() - startedAt), error: String(error?.message || error).slice(0, 120), ...debugState() });
       if (campRunState[id] === 'running') delete campRunState[id];
       refreshCampPath();
       if (!forPurchase || signal.aborted) throw error;
@@ -972,6 +1001,7 @@ async function sellMaterials(signal, runStep = runOnce, { forPurchase = false, w
   const coinsBefore = cashNow;
   if (forPurchase && coinsBefore === null) throw new Error('อ่านยอดเหรียญก่อนขายวัสดุไม่ได้');
   say('กำลังขายวัสดุทั้งหมด ' + amount + ' เหรียญ');
+  const sellStartedAt = performance.now();
   press(signal, sale, 'เปิดยืนยันการขายไม่ได้');
   const confirm = await waitFor(signal, () => {
     const button = sellAll();
@@ -979,6 +1009,7 @@ async function sellMaterials(signal, runStep = runOnce, { forPurchase = false, w
       saleAmount(button) === amount &&
       button;
   }, 1600, 'เกมไม่แสดงยอดยืนยันเดิม จึงหยุดรอบขาย', 60);
+  debugLog({ stage: 'sell-materials-confirm', confirmMs: Math.round(performance.now() - sellStartedAt), amount, ...debugState() });
   press(signal, confirm, 'ยืนยันการขายไม่ได้');
   await verifyGameAction(signal, runStep, () => {
     const load = weight();
@@ -989,6 +1020,7 @@ async function sellMaterials(signal, runStep = runOnce, { forPurchase = false, w
     const coinsIncreased = !forPurchase || (shopCoins() ?? 0) > coinsBefore;
     return weightDecreased || (buttonDisabled && coinsIncreased);
   }, 30000, 'ยังยืนยันไม่ได้ว่าน้ำหนักลดหลังขาย');
+  debugLog({ stage: 'sell-materials', phase: 'end', ms: Math.round(performance.now() - sellStartedAt), amount, before, weightAfter: weight(), ...debugState() });
   doneCampRunStep('sellMaterials');
   await clearHeavyBag();
   clearCampRunPath();
@@ -1189,6 +1221,9 @@ async function walkToSmithAndWait(signal, button) {
 
 // ซ่อมตอนอยู่ที่ร้านแล้ว (ใช้ในจิ๊กซอ): ไม่วาร์ป ไม่หยุด AUTO ซ้ำ · ใช้หัวใจซ่อมเดิม
 async function repairAtCampFromShop(signal, runStep) {
+  return debugStep('repair-shop', {}, () => repairAtCampFromShopInner(signal, runStep));
+}
+async function repairAtCampFromShopInner(signal, runStep) {
   checkAlive();
   await stopAutoBefore(signal, runStep, 'เกมยังไม่หยุด AUTO ก่อนซ่อม');
   dismissFarmReport(signal);

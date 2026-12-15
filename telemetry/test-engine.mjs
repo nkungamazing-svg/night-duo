@@ -533,7 +533,7 @@ test('game toast: message is matched to its boss and map, and shown only on that
   assert.match(panel, /isAliveToastMap/);
   assert.match(panel, /toastAlive/);
   assert.match(panel, /boss-race-tag--toast/);
-  assert.match(panel, /มีชื่อบอสและแมพนี้ จึงยังมีชีวิตที่แมพนี้/);
+  assert.match(panel, /ข้อความในเกมบอกจุดที่บอสอยู่ \(แมพปลายทางในวงเล็บ\) จึงยังมีชีวิตที่แมพนี้/);
   assert.match(panel, /const toastDead =/);
   assert.match(panel, /const toastAlive = !toastDead/);
   assert.match(panel, /!toast\?\.dead && toast\?\.alive/);
@@ -592,6 +592,85 @@ test('game toast: boss death message marks that boss dead, not alive', () => {
   assert.equal(s.bossRace.bossToast.golem.alive, false);
   assert.equal(s.bossRace.bossToast.bat_king.dead, true);
 });
+test('game toast: ปราบ…สำเร็จ marks that boss dead (with and without respawn note)', () => {
+  const clock = makeClock();
+  const eng = new TelemetryEngine({ tabId: 16, now: clock });
+  seedBaseMeta(eng, clock);
+  snapFrame(eng, clock, {});
+  eng.ingestBatch([{ kind: 'bossRace', t: clock.get(), data: { ok: true, on: true, bosses: [
+    { key: 'bat_king', name: 'ราชาค้างคาว', lv: 45, mapId: 'canyon', mapName: 'ผาหินแดง', live: false, next: 0, end: 0 },
+    { key: 'golem', name: 'โกเลมหินแดง', lv: 60, mapId: 'canyon', mapName: 'ผาหินแดง', live: false, next: 0, end: 0 },
+  ] } }]);
+  // ข่าวบอสเกิดต้องไม่ถูกตีเป็นตาย
+  eng.ingestBatch([{ kind: 'toast', t: clock.get(), text: 'มีข่าวว่า ราชาค้างคาว กำลังเดินอยู่แถวผาหินแดง' }]);
+  let s = eng.getSummary(clock.get());
+  assert.equal(s.bossRace.bossToast.bat_king.alive, true);
+  assert.equal(s.bossRace.bossToast.bat_king.dead, false);
+  // ปราบสำเร็จแบบไม่มีวงเล็บเวลา
+  clock.advance(100);
+  eng.ingestBatch([{ kind: 'toast', t: clock.get(), text: '★ ปราบ ราชาค้างคาว สำเร็จ!' }]);
+  s = eng.getSummary(clock.get());
+  assert.equal(s.bossRace.bossToast.bat_king.dead, true);
+  assert.equal(s.bossRace.bossToast.bat_king.alive, false);
+  assert.equal(s.bossRace.bossToast.golem, undefined);
+  // ปราบสำเร็จแบบมีวงเล็บเวลากลับมาอีก (รูปแบบเกม: NC.Trial.inRoom() ไม่มีวงเล็บ / อื่น ๆ มีวงเล็บ)
+  clock.advance(100);
+  eng.ingestBatch([{ kind: 'toast', t: clock.get(), text: '★ ปราบ โกเลมหินแดง สำเร็จ! (กลับมาอีกใน 12 นาที)' }]);
+  s = eng.getSummary(clock.get());
+  assert.equal(s.bossRace.bossToast.golem.dead, true);
+  assert.equal(s.bossRace.bossToast.golem.alive, false);
+  // ข้อความมีเพียงคำว่าปราบหรือสำเร็จอย่างเดียว ห้ามตีเป็นตายของบอสตัวนั้น
+  clock.advance(100);
+  eng.ingestBatch([{ kind: 'toast', t: clock.get(), text: 'ราชาค้างคาวกำลังจะถูกปราบในไม่ช้า' }]);
+  s = eng.getSummary(clock.get());
+  assert.equal(s.bossRace.bossToast.bat_king.dead, false);
+  // ปราบไม่สำเร็จ ไม่ใช่ตาย
+  clock.advance(100);
+  eng.ingestBatch([{ kind: 'toast', t: clock.get(), text: 'ปราบ โกเลมหินแดง ไม่สำเร็จ!' }]);
+  s = eng.getSummary(clock.get());
+  assert.equal(s.bossRace.bossToast.golem.dead, false);
+});
+
+test('game toast: joined news + kill never marks the announced boss dead', () => {
+  const clock = makeClock();
+  const eng = new TelemetryEngine({ tabId: 17, now: clock });
+  seedBaseMeta(eng, clock);
+  snapFrame(eng, clock, {});
+  eng.ingestBatch([{ kind: 'bossRace', t: clock.get(), data: { ok: true, on: true, bosses: [
+    { key: 'bat_king', name: 'ราชาค้างคาว', lv: 45, mapId: 'canyon', mapName: 'ผาหินแดง', live: false, next: 0, end: 0 },
+    { key: 'golem', name: 'โกเลมหินแดง', lv: 60, mapId: 'canyon', mapName: 'ผาหินแดง', live: false, next: 0, end: 0 },
+  ] } }]);
+  // ข้อความเดียวมีทั้งข่าวเกิดของราชาค้างคาวและประโยคปราบโกเลมหินแดง
+  eng.ingestBatch([{ kind: 'toast', t: clock.get(), text: 'มีข่าวว่า ราชาค้างคาว กำลังเดินอยู่แถวผาหินแดง ★ ปราบ โกเลมหินแดง สำเร็จ!' }]);
+  const s = eng.getSummary(clock.get());
+  assert.equal(s.bossRace.bossToast.golem.dead, true);
+  assert.equal(s.bossRace.bossToast.bat_king.dead, false, 'announced boss must stay alive in a joined toast');
+  assert.equal(s.bossRace.bossToast.bat_king.alive, true);
+});
+test('game toast: two-map bracket uses the last name as destination, not the first', () => {
+  const clock = makeClock();
+  const eng = new TelemetryEngine({ tabId: 15, now: clock });
+  seedBaseMeta(eng, clock);
+  snapFrame(eng, clock, {});
+  // เพิ่มแมพทั้งสองชื่อลง meta เพื่อให้ engine รู้จักทั้งคู่
+  eng.ingestBatch([{ kind: 'meta', patch: { maps: {
+    moonfield: { name: 'ทุ่งหญ้าแสงจันทร์ B2', lvText: 'Lv 40-50', minLv: 40, maxLv: 50 },
+    dandelion: { name: 'ทุ่งดอกแดนดิไลออนยักษ์', lvText: 'Lv 50-60', minLv: 50, maxLv: 60 },
+  } } }]);
+  eng.ingestBatch([{ kind: 'bossRace', t: clock.get(), data: { ok: true, on: true, bosses: [
+    { key: 'selene', name: 'เซลีน นักธนูใต้เงาจันทร์', lv: 55, mapId: 'dandelion', mapName: 'ทุ่งดอกแดนดิไลออนยักษ์', areaName: 'ขอบทุ่งปุยดอกไม้', live: false, next: 0, end: 0 },
+  ] } }]);
+  eng.ingestBatch([{ kind: 'toast', t: clock.get(), text: 'มีข่าวว่า เซลีน นักธนูใต้เงาจันทร์ กำลังเดินอยู่แถวขอบทุ่งปุยดอกไม้ (ทุ่งหญ้าแสงจันทร์ B2 · ทุ่งดอกแดนดิไลออนยักษ์)' }]);
+  const s = eng.getSummary(clock.get());
+  const toast = s.bossRace.bossToast.selene;
+  assert.ok(toast, 'toast for selene must exist');
+  assert.equal(toast.destMap, 'ทุ่งดอกแดนดิไลออนยักษ์');
+  assert.notEqual(toast.destMap, 'ทุ่งหญ้าแสงจันทร์ B2');
+  assert.equal(toast.alive, true);
+  // mapNames ต้องเรียงตามลำดับที่โผล่ในข้อความ: ขอบทุ่งฯ (นอกวงเล็บ) มาก่อนวงเล็บ และปลายทางอยู่ท้ายสุด
+  assert.deepEqual(toast.mapNames, ['ขอบทุ่งปุยดอกไม้', 'ทุ่งหญ้าแสงจันทร์ B2', 'ทุ่งดอกแดนดิไลออนยักษ์']);
+});
+
 test('zero in-game DOM injection in main-hook.js', () => {
   const src = fs.readFileSync(path.join(HERE, 'main-hook.js'), 'utf8');
   assert.equal(/\b(createElement|appendChild|insertBefore|innerHTML|outerHTML|insertAdjacentHTML|shadowRoot)\b/.test(src), false, 'main-hook.js must never inject DOM');

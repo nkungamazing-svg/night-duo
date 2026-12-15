@@ -56,7 +56,9 @@ test('skill mode phase 1: saved values are validated and order is preserved in i
 });
 
 test('skill mode phase 1: settings tab has ordered skill rows and 9/0 minute fields', () => {
-  const panel = bodyOf('<div class="opt-group" data-skill-mode-group>', '<span class="section-title">ขาย & ซ่อม</span>');
+  const panel = bodyOf('<div class="opt-group" data-skill-mode-group hidden>', '<span class="section-title">ขาย & ซ่อม</span>');
+  // พับเก็บชั่วคราวตามคำสั่งผู้ใช้: กลุ่มซ่อนทั้งกลุ่มตั้งแต่หน้าแรก แต่โค้ดและค่าเดิมยังอยู่ครบ
+  assert.match(panel, /data-skill-mode-group hidden/);
   assert.match(panel, /data-helper-panel="settings"/.source ? /เปิดโหมดสกิล/ : /เปิดโหมดสกิล/);
   // กลุ่มล็อก: หัวข้อบอกกำลังพัฒนา + ย่อปิดเป็นค่าเริ่มต้น (more-toggle ปิดอยู่แล้ว) + ตัวควบคุมทุกตัวปิดสนิท
   assert.match(panel, /<button type="button" class="more-toggle" data-more-toggle aria-expanded="false"><span>โหมดสกิล · กำลังพัฒนา<\/span>/);
@@ -136,7 +138,7 @@ test('skill mode phase 1: settings tab has ordered skill rows and 9/0 minute fie
   assert.match(render, /cd\.textContent = skillCooldownText\(btn\);/);
   // อัปเดตอัตโนมัติ: ช่องว่างกลับมา/หาย = วาดแถวใหม่, ถ้าแถวเดิมอยู่แค่เปลี่ยนตัวเลขคูลดาวน์
   const refresh = bodyOf('const refreshSkillRows = () => {', 'const restockToggle =');
-  assert.match(refresh, /setInterval\(refreshSkillRows, 500\);/);
+  assert.match(refresh, /setInterval\(\(\) => \{ if \(!globalThis\.__NIGHTCAMP_HELPER_NIGHT_MODE__\) refreshSkillRows\(\); \}, 500\);/);
   assert.doesNotMatch(refresh, /catch \{ \/\* ข้ามรอบนี้ \*\/ \}/);
   assert.match(refresh, /shownIds\.join\(','\) !== visibleIds\.join\(','\)/);
   assert.match(refresh, /data-skill-name="/);

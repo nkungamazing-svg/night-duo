@@ -53,7 +53,7 @@ const ISOLATED_FILES = [
 ];
 
 // ไฟล์ที่ต้องรันใน main world เพื่อเข้าถึง window.NC ของเกม
-const MAIN_FILES = ['farm-spot-page.js', 'farm-loot-page.js', 'farm-build-page.js', 'camp-page.js'];
+const MAIN_FILES = ['farm-spot-page.js', 'farm-exp-page.js', 'farm-loot-page.js', 'farm-build-page.js', 'camp-page.js'];
 
 const MIME = {
   png: 'image/png',
@@ -129,6 +129,11 @@ function registerAssets(root) {
   registerSession(session.defaultSession);
 }
 
+// ธง Night Mode ใน isolated world เดียวกับตัวช่วย: farm.js อ่านค่านี้เพื่อหยุดเฉพาะอัปเดตหน้าต่างถี่
+function nightModeFlag(active) {
+  return `globalThis.__NIGHTCAMP_HELPER_NIGHT_MODE__ = ${active ? 'true' : 'false'};`;
+}
+
 // แทน chrome.runtime ของส่วนขยาย (บอทเรียก getManifest().version และ getURL())
 function shimScript() {
   return `(() => {
@@ -174,9 +179,9 @@ function isGameUrl(rawUrl) {
  * - isolated world: ตัวบอททั้งหมด
  * คืนฟังก์ชันสำหรับถอด listener
  */
-function attach(contents, { enabled = () => true, snapshotDisabled = false } = {}) {
+function attach(contents, { enabled = () => true, snapshotDisabled = false, nightMode = () => false } = {}) {
   if (!contents || contents.isDestroyed?.() || attachedContents.has(contents)) {
-    return { run: () => {}, detach: () => {} };
+    return { run: () => {}, detach: () => {}, setNightMode: () => {} };
   }
   attachedContents.add(contents);
 
@@ -197,7 +202,8 @@ function attach(contents, { enabled = () => true, snapshotDisabled = false } = {
     // ธงปิดถ่ายจอต้องอยู่ในสคริปต์ isolated ชุดเดียวกันกับ farm.js และตั้งก่อน mount เสมอ
     // (ตัวปล่อยจริง: ธง=true ตั้งแต่ก่อนแผงวาด ปุ่มถ่ายจอจึงไม่โผล่ให้เห็นเลย)
     const snapshotFlag = snapshotDisabled ? 'globalThis.__NIGHTCAMP_SNAPSHOT_DISABLED__ = true;' : '';
-    contents.executeJavaScriptInIsolatedWorld(WORLD_ID, [{ code: snapshotFlag + isolatedScript }])
+    // ธง Night Mode อยู่ในสคริปต์ isolated ชุดเดียวกันก่อน mount (ค่าล่าสุดตอนฉีด) เพื่อให้ farm.js หยุดอัปเดตหน้าต่างถี่
+    contents.executeJavaScriptInIsolatedWorld(WORLD_ID, [{ code: snapshotFlag + nightModeFlag(nightMode()) + isolatedScript }])
       .catch(error => console.error('[helper] isolated world:', error));
   };
 
@@ -208,6 +214,12 @@ function attach(contents, { enabled = () => true, snapshotDisabled = false } = {
 
   return {
     run,
+    // สลับ Night Mode หลังตัวช่วย mount แล้ว: ตั้งธงใน world เดิมเท่านั้น ไม่แตะพฤติกรรมฟาร์ม
+    setNightMode: (active) => {
+      if (!contents || contents.isDestroyed()) return;
+      contents.executeJavaScriptInIsolatedWorld(WORLD_ID, [{ code: nightModeFlag(active) }])
+        .catch(error => console.error('[helper] night mode flag:', error));
+    },
     detach: () => {
       contents.off('dom-ready', run);
       contents.off('did-navigate-in-page', run);

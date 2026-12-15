@@ -56,6 +56,9 @@ function loadEngine() {
         if (bossArt && typeof bossArt.bossArtOf === 'function') globalThis.__ncBossArtOf = bossArt.bossArtOf;
         if (bossWatch && typeof bossWatch.bossIsSpawned === 'function') globalThis.__ncBossIsSpawned = bossWatch.bossIsSpawned;
         if (bossWatch && typeof bossWatch.bossEdgeNewlySpawned === 'function') globalThis.__ncBossEdgeNewlySpawned = bossWatch.bossEdgeNewlySpawned;
+        if (bossWatch && typeof bossWatch.bossToastDestMap === 'function') globalThis.__ncBossToastDestMap = bossWatch.bossToastDestMap;
+        if (bossWatch && typeof bossWatch.bossToastIsDead === 'function') globalThis.__ncBossToastIsDead = bossWatch.bossToastIsDead;
+        if (bossWatch && typeof bossWatch.bossToastDeathSegment === 'function') globalThis.__ncBossToastDeathSegment = bossWatch.bossToastDeathSegment;
         return EngineClass;
       });
   }
@@ -294,7 +297,7 @@ function sendSummary(panel, force = false) {
   if (!force && !entry.enabled && !entry.bossOnlyActive && !recentlyActive) return null;
   let summary = null;
   try {
-    summary = entry.engine.getSummary(now, { includeLog: panel.activeTab === 'compare' || panel.activeTab === 'party' });
+    summary = entry.engine.getSummary(now, { includeLog: panel.activeTab === 'compare' || panel.activeTab === 'party', includeMapRecs: panel.activeTab === 'maplv' });
   } catch {
     summary = null;
   }
@@ -604,12 +607,30 @@ function handleBossOnlyBatch(index, batch) {
       const race = entry.bossOnlyRace;
       const bossRows = (race?.bosses || []).filter((b) => [b.finalName, b.name].filter(Boolean).some((n) => text.includes(n)));
       const bossKeys = bossRows.map((b) => b.key).filter(Boolean);
-      const dead = text.includes('รากหลุดออกจากร่างของ') && text.includes('เขาได้หลับเสียที') && bossKeys.length > 0;
-      const mapNames = [];
-      const mapHit = (race?.bosses || []).some((b) => b.mapName && text.includes(b.mapName));
-      const alive = !dead && bossKeys.length > 0 && mapHit;
+      // ตัดสินตายรายบอส: ชื่อต้องอยู่ในประโยคตาย (ส่วนหลังเครื่องหมายตาย) ไม่ใช่แค่โผล่ที่อื่นในข้อความ
+      // กันช่อง #toast ที่มีหลายประโยคต่อกัน (ข่าวเกิดบอส A + ปราบบอส B) ทำ A ถูกตีเป็นตายด้วย
+      const deathSeg = globalThis.__ncBossToastDeathSegment ? globalThis.__ncBossToastDeathSegment(text) : '';
+      const deadKeys = bossRows.filter((b) => {
+        const names = [b.finalName, b.name].filter(Boolean);
+        if (!names.length) return false;
+        if (deathSeg) return names.some((n) => deathSeg.includes(n));
+        if (globalThis.__ncBossToastDeathSegment) return false;
+        // ยังโหลดโมดูลไม่เสร็จ: ใช้ข้อความทั้งก้อนแบบเดิม
+        return (text.includes('รากหลุดออกจากร่างของ') && text.includes('เขาได้หลับเสียที')) || (text.includes('ปราบ') && text.includes('สำเร็จ'));
+      }).map((b) => b.key).filter(Boolean);
+      const dead = deadKeys.length > 0;
+      // ชื่อแมพที่รู้จักจากตารางแข่ง เรียงตามลำดับที่โผล่ในข้อความ + แมพปลายทาง (ชื่อสุดท้ายในวงเล็บสองแมพ)
+      const knownNames = [...new Set((race?.bosses || []).flatMap((b) => [b.mapName, b.areaName]).filter(Boolean))];
+      const mapNames = knownNames
+        .map((n) => ({ n, at: text.indexOf(n) }))
+        .filter((h) => h.at >= 0)
+        .sort((a, c) => a.at - c.at)
+        .map((h) => h.n);
+      const destMap = globalThis.__ncBossToastDestMap ? globalThis.__ncBossToastDestMap(text, knownNames) : (mapNames[mapNames.length - 1] || '');
+      const mapHit = mapNames.length > 0;
+      const aliveOf = (key) => !deadKeys.includes(key) && mapHit;
       if (!bossKeys.length) {
-        entry.bossOnlyToast = { __last: { at, text, mapNames, alive, dead } };
+        entry.bossOnlyToast = { __last: { at, text, mapNames, destMap, alive: false, dead } };
       } else {
         // เก็บข้อความล่าสุดของบอสตัวนั้นไว้ (engine ใช้ _toasts แบบเดียวกัน): ข้อความใหม่ทับข้อความเก่าของบอสเดียวกัน
         // ข้อความประกาศตอนบอสเกิดรอบก่อนยังอ่านได้จากตาราง (next/end/live) จึงไม่ต้องเก็บย้อนหลังหลายข้อความ
@@ -622,8 +643,9 @@ function handleBossOnlyBatch(index, batch) {
         }
         for (const b of bossRows) {
           if (!b.key) continue;
-          nextToast[b.key] = { at, text, mapNames, alive, dead };
-          if (b.finalKey) nextToast[b.finalKey] = { at, text, mapNames, alive, dead };
+          const row = { at, text, mapNames, destMap, alive: aliveOf(b.key), dead: deadKeys.includes(b.key) };
+          nextToast[b.key] = row;
+          if (b.finalKey) nextToast[b.finalKey] = { ...row };
         }
         entry.bossOnlyToast = nextToast;
       }
@@ -674,7 +696,9 @@ function handleBossOnlyBatch(index, batch) {
     for (const k of newly) {
       const b = spawnRowsByKey[k] || null;
       const name = b?.finalName || b?.name || k || 'บอส';
-      const where = b?.mapName || 'ยังไม่ทราบแมพ';
+      const bToast = race.bossToast?.[b?.finalKey] || race.bossToast?.[b?.key] || null;
+      // แมพปลายทางในข่าว (ชื่อสุดท้ายในวงเล็บสองแมพ) ชนะชื่อแมพตาราง: แมพแรกในวงเล็บคือแมพที่จอของเราอยู่ตอนประกาศ ห้ามใช้
+      const where = bToast?.destMap || (Array.isArray(bToast?.mapNames) && bToast.mapNames.length ? bToast.mapNames[bToast.mapNames.length - 1] : '') || b?.mapName || 'ยังไม่ทราบแมพ';
       postBossOnlyAlert(index, name, k, where);
     }
   }

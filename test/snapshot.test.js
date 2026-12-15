@@ -47,7 +47,7 @@ test('packaged release builds never capture a snapshot (local test runs only)', 
   const bridge = fs.readFileSync(path.join(__dirname, '..', 'helper-bridge.js'), 'utf8');
   assert.match(bridge, /snapshotDisabled = false/);
   assert.match(bridge, /globalThis\.__NIGHTCAMP_SNAPSHOT_DISABLED__ = true/);
-  assert.match(bridge, /code: snapshotFlag \+ isolatedScript/);
+  assert.match(bridge, /code: snapshotFlag \+ nightModeFlag\(nightMode\(\)\) \+ isolatedScript/);
   assert.match(main, /snapshotDisabled: app\.isPackaged/);
   assert.match(farm, /globalThis\.__NIGHTCAMP_SNAPSHOT_DISABLED__\) return;/);
   assert.match(farm, /testSnapshotButton\.hidden = true/);

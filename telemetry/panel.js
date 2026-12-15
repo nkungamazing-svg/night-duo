@@ -5,11 +5,15 @@ import { SKILLS, RUNES, JOBS, RUNE_KIND_TH, SKILL_ATLAS, MAT_ATLAS } from './lib
 import { WIKI_ITEM_ATLAS } from './lib/wiki-items.js';
 import { monsterArtOf } from './lib/monster-art.js';
 import { MONSTER_IMAGE_IDS } from './lib/monster-images.js';
+import WIKI_MAP_PINS from './lib/wiki-map-pins.js';
+import WIKI_MAP_REAL from './lib/wiki-map-real.js';
+import WIKI_MAP_MM from './lib/wiki-map-mm.js';
+import { farmRingSpawns, FARM_DEFAULT_RING_PX } from './lib/map-farm-calc.js';
 import { BOSSES } from './lib/boss-art.js';
 import { bossArtOf } from './lib/boss-art.js';
 import { BOSS_DETAIL_BY_ID } from './lib/boss-details.js';
 import { relicOf, RELICS, RELIC_ORDER } from './lib/boss-relics.js';
-import { bossWatchKey, bossWatchName, bossIsWatched, bossIsSpawned, bossEdgeNewlySpawned } from './lib/boss-watch.js';
+import { bossWatchKey, bossWatchName, bossIsWatched, bossIsSpawned, bossEdgeNewlySpawned, bossToastDestMap } from './lib/boss-watch.js';
 
 const params = new URLSearchParams(location.search);
 const isPopout = params.get('popout') === '1';
@@ -112,7 +116,7 @@ function prettySkillId(id) {
   const words = m[1].replace(/[_-]+/g, ' ').trim();
   return words ? 'อาวุธ: ' + words.replace(/\b\w/g, (c) => c.toUpperCase()) : '';
 }
-const ELEMENT_ICON_IDS = new Set(['neutral', 'fire', 'water', 'wind', 'earth', 'holy', 'shadow', 'poison', 'ghost']);
+const ELEMENT_ICON_IDS = new Set(['neutral', 'fire', 'water', 'wind', 'earth', 'holy', 'shadow', 'poison', 'ghost', 'undead']);
 function elementIcon(el, size = 22) {
   const key = ELEMENT_ICON_IDS.has(el) ? el : 'neutral';
   return `<img class="game-icon game-icon--img game-icon--element" src="assets/elements/${key}.webp" width="${size}" height="${size}" alt="" title="ธาตุ: ${esc(elName(key))}" draggable="false">`;
@@ -444,6 +448,13 @@ const state = {
   deathSeen: new Map(),
   partyLeft: null,
   labData: null,
+  mapLvQuery: '',
+  mapLvSort: 'score',
+  mapLvOpen: new Set(),
+  mapLvProfileOpen: false,
+  mapLvFocusId: '',
+  mapLvInitialized: false,
+  mapLvInteracting: false,
 };
 
 // รวมแท็บฟาร์มเข้ากับเศรษฐกิจ: ย้ายการ์ดเดิมทั้งก้อนโดยไม่แตะ id ภายใน
@@ -707,7 +718,7 @@ function renderAlerts(s) {
       if (!bossEdgeNewlySpawned(state.bossSpawnPrev, watchKey, spawned, b, now)) continue;
       if (!bossAlertEnabled) continue;
       const name = bossWatchName(b);
-      const where = b.mapName || (toast?.mapNames || []).join(', ') || (seen?.alive ? (s.map?.name || '') : '') || 'ยังไม่ทราบแมพ';
+      const where = b.mapName || toast?.destMap || (Array.isArray(toast?.mapNames) && toast.mapNames.length ? toast.mapNames[toast.mapNames.length - 1] : '') || (seen?.alive ? (s.map?.name || '') : '') || 'ยังไม่ทราบแมพ';
       alerts.push({ key: 'bossspawn', bridgeKey: `bossspawn:${watchKey}`, cls: 'good', icon: '🐉', text: `${name} เกิดแล้ว · ${where}`, title: `บอสเกิด: ${name}`, discord: `${name} เกิดแล้วที่ ${where}` });
     }
     // บอสที่เลิกติดตาม/หายจากตาราง: ทิ้งสถานะขอบไว้ กันสถานะค้างโตไม่จบและกันเตือนซ้ำตอนติดตามใหม่
@@ -982,7 +993,7 @@ function scheduleRender() {
   }
   state.rafId = requestAnimationFrame(() => {
     state.rafId = 0;
-    renderSafely();
+    renderSafely(false);
   });
 }
 
@@ -1247,6 +1258,58 @@ $('skillSearch').addEventListener('input', (e) => {
   renderSafely();
 });
 
+$('mapLvSearch')?.addEventListener('input', (e) => {
+  state.mapLvQuery = e.target.value.trim().toLowerCase();
+  renderSafely();
+});
+
+$('mapLvSortSeg')?.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-mapsort]');
+  if (!b) return;
+  state.mapLvSort = b.dataset.mapsort;
+  for (const x of $('mapLvSortSeg').querySelectorAll('.seg')) {
+    const active = x === b;
+    x.classList.toggle('active', active);
+    x.setAttribute('aria-pressed', String(active));
+  }
+  renderSafely();
+});
+
+
+
+$('mapLvProfile')?.addEventListener('click', (e) => {
+  const profileToggle = e.target.closest('[data-maplv-profile-toggle]');
+  if (!profileToggle) return;
+  state.mapLvProfileOpen = !state.mapLvProfileOpen;
+  renderSafely();
+  document.querySelector('[data-maplv-profile-toggle]')?.focus?.({ preventScroll: true });
+});
+$('mapLvCards')?.addEventListener('pointerenter', () => { state.mapLvInteracting = true; });
+$('mapLvCards')?.addEventListener('pointerleave', () => { state.mapLvInteracting = false; });
+$('mapLvCards')?.addEventListener('pointerdown', () => { state.mapLvInteracting = true; });
+$('mapLvCards')?.addEventListener('pointerup', () => { state.mapLvInteracting = false; });
+$('mapLvCards')?.addEventListener('pointercancel', () => { state.mapLvInteracting = false; });
+$('mapLvCards')?.addEventListener('click', (e) => {
+  const goto = e.target.closest('[data-maplv-goto]');
+  if (goto) {
+    const rec = (state.summary?.mapRecs || []).find((r) => r.id === goto.dataset.maplvGoto);
+    const input = $('mapLvSearch');
+    if (input && rec) input.value = rec.name;
+    state.mapLvQuery = rec ? rec.name.toLowerCase() : state.mapLvQuery;
+    state.mapLvFocusId = rec?.id || '';
+    if (rec?.id) { state.mapLvOpen.clear(); state.mapLvOpen.add(rec.id); }
+    renderSafely();
+    return;
+  }
+  const pick = e.target.closest('[data-maplv-pick]');
+  if (!pick) return;
+  const id = pick.dataset.maplvPick;
+  if (!id) return;
+  if (state.mapLvOpen.has(id)) { state.mapLvOpen.delete(id); state.mapLvFocusId = ''; }
+  else { state.mapLvOpen.clear(); state.mapLvOpen.add(id); state.mapLvFocusId = id; }
+  renderSafely();
+});
+
 $('skillSortSeg').addEventListener('click', (e) => {
   const b = e.target.closest('[data-sort]');
   if (!b) return;
@@ -1433,16 +1496,208 @@ function hidePanelError() {
   $('panelError')?.classList.add('hidden');
 }
 
-function renderSafely() {
+function renderSafely(force = true) {
   try {
-    render();
+    render(force);
     hidePanelError();
   } catch (error) {
     showPanelError(error);
   }
 }
 
-function render() {
+function renderMapLvCards() {
+  const s = state.summary;
+  const box = $('mapLvCards');
+  if (!box) return;
+  const prof = s?.mapProfile;
+  const recs = Array.isArray(s?.mapRecs) ? s.mapRecs : [];
+  const badge = $('mapLvBadge');
+  const heroLv = prof?.heroLv || s?.hero?.lv || 1;
+  const farmSrcTxt = (f) => !f ? '' : f.source === 'observed' ? 'จากเกมจริงในแมพนี้ (5 นาทีล่าสุด)' : f.source === 'calibrated' ? `ปรับเทียบจากแมพปัจจุบัน ×${f.calibRatio ?? 1}` : (f.dpsSource === 'observed' ? `ใช้ DPS จริง ${fmtNum(f.dpsUsed || 0)}` : 'ค่าประมาณเว็บวิกิ');
+  const farmInfo = recs.find((r) => r.farm?.data)?.farm?.data || null;
+  const farmNote = $('mapLvFarmNote');
+  if (badge) badge.textContent = recs.length ? `${recs.length} แมพ · เลเวลคุณ Lv ${heroLv}` : '—';
+  if (farmNote) farmNote.textContent = farmInfo ? `ป้าย EXP/นาทีเขียว: ใช้ DPS จริงและปรับเทียบกับอัตราEXP/อัตราฆ่าจริงในแมพปัจจุบัน (5 นาทีล่าสุด) เมื่อมีข้อมูล · ช่องอื่นยังเป็นค่าประมาณจากเว็บวิกิ (ข้อมูลจุดเกิด ณ ${farmInfo.at}${farmInfo.farmVersion ? ` · เวอร์ชันเกม ${farmInfo.farmVersion}` : ''})` : '';
+  const profBox = $('mapLvProfile');
+  if (profBox) {
+    const elsWithDmg = (prof?.elements || []).filter((e) => e.dmg > 0);
+    const hasDmg = elsWithDmg.length > 0;
+    const topShare = elsWithDmg[0]?.sharePct || 0;
+    const step1Done = hasDmg;
+    const step2Done = recs.length > 0;
+    const step = (n, done, title, sub) => `<div class="maplv-step${done ? ' done' : ''}"><span class="maplv-step-n">${done ? '✓' : n}</span><span><span class="maplv-step-t">${title}</span><div class="maplv-step-s">${sub}</div></span></div>`;
+    const stepsHtml = `<div class="maplv-steps">
+      ${step(1, step1Done, 'ลองใช้สกิลก่อน', hasDmg ? `รู้ธาตุหลักแล้ว: ${esc(elName(prof.mainElement))} (${topShare.toFixed(0)}% ของดาเมจ)` : 'ไปตีด้วยสกิลหลักสักครู่ ให้โปรแกรมเห็นธาตุที่ใช้จริง')}
+      ${step(2, step2Done, 'ดูแมพที่เหมาะ', recs.length ? `${recs.length} แมพ · เลเวลคุณ ${heroLv} · เรียงเหมาะสุดก่อน` : 'รอแคตตาล็อกแมพจากเกมสักครู่')}
+    </div>`;
+    const elChips = elsWithDmg.slice(0, 4)
+      .map((e) => `<span class="maplv-prof-chip">${elementIcon(e.element, 16)} <b>${esc(elName(e.element))}</b> <span class="pct">${e.sharePct.toFixed(0)}%</span></span>`).join('');
+    const skChips = (prof?.topSkills || [])
+      .map((sk) => `<span class="maplv-prof-chip">${skillIcon(sk, 15)} ${esc(sk.name)} <span class="pct">${sk.sharePct.toFixed(0)}%</span></span>`).join('');
+    const summaryHtml = `<div class="maplv-summary">
+      <button class="maplv-summary-btn" type="button" data-maplv-profile-toggle aria-expanded="${state.mapLvProfileOpen ? 'true' : 'false'}"><span>ข้อมูลตัวละครและธาตุ <span class="muted">อาชีพ · เลเวล · ธาตุหลัก · สกิลที่ใช้บ่อย</span></span><span class="maplv-toggle-caret" aria-hidden="true">${state.mapLvProfileOpen ? '▲' : '▼'}</span></button>
+      ${state.mapLvProfileOpen ? `<div class="maplv-summary-body">
+        <div class="maplv-prof" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px">
+          <div class="mini-box"><div class="k">อาชีพ</div><div class="v">${esc(prof?.jobName || prof?.job || '—')} · Lv ${heroLv}</div></div>
+          <div class="mini-box"><div class="k">ธาตุตอนนี้</div><div class="v">${elementIcon(prof?.activeElement || 'neutral', 14)} ${esc(elName(prof?.activeElement || 'neutral'))}</div></div>
+          <div class="mini-box"><div class="k">ธาตุหลัก</div><div class="v">${elementIcon(prof?.mainElement || 'neutral', 14)} ${esc(elName(prof?.mainElement || 'neutral'))}</div></div>
+          ${prof && !prof.chartKnown ? '<div class="mini-box"><div class="k">ตารางธาตุ</div><div class="v" style="color:var(--amber,#fb923c)">ยังอ่านไม่ได้</div></div>' : ''}
+        </div>
+        <div class="maplv-mons">${elChips || '<span class="muted" style="font-size:11px">ยังไม่มีดาเมจในรอบนี้ — เปิดจับข้อมูลแล้วไปลองใช้สกิลตีสักพักก่อน โปรแกรมจะรู้ธาตุหลักของคุณ</span>'}</div>
+        ${skChips ? `<div class="maplv-mons">${skChips}</div>` : ''}
+      </div>` : ''}
+    </div>`;
+    profBox.innerHTML = stepsHtml + summaryHtml;
+  }
+  if (!recs.length) {
+    box.innerHTML = '<div class="card"><div class="muted" style="font-size:12px;line-height:1.6">ยังไม่มีข้อมูลแมพครับ<br>1. เปิดจับข้อมูลเทเลเมทรี<br>2. ลองใช้สกิลตีสักครู่ (เพื่อให้รู้ธาตุหลัก)<br>3. รอสักครู่ โปรแกรมจะอ่านแคตตาล็อกแมพ+มอนจากเกมให้เอง ไม่ต้องโหลดเพิ่ม</div></div>';
+    return;
+  }
+  const q = String(state.mapLvQuery || '').toLowerCase();
+  let list = recs.filter((r) => {
+    if (r.camp) return false;
+    if (!q) return true;
+    const hay = `${r.name} ${r.lvText} ${(r.mons || []).map((m) => m.name).join(' ')}`.toLowerCase();
+    return hay.includes(q);
+  });
+  const sort = state.mapLvSort;
+  if (sort === 'lv') list = [...list].sort((a, b) => Math.abs(a.midLv - heroLv) - Math.abs(b.midLv - heroLv));
+  else if (sort === 'elem') list = [...list].sort((a, b) => b.elemScore - a.elemScore || b.score - a.score);
+  else if (sort === 'expmin') list = [...list].sort((a, b) => ((b.farm?.perMin || 0) - (a.farm?.perMin || 0)) || b.score - a.score);
+  else list = [...list].sort((a, b) => b.score - a.score);
+  const byId = new Map(recs.map((r) => [r.id, r]));
+  const parentOf = new Map(recs.map((r) => [r.id, r.parent || '']));
+  const resolveMapImageUrl = (id) => {
+    const seen = new Set();
+    let cur = id;
+    while (cur && !seen.has(cur)) {
+      seen.add(cur);
+      if (WIKI_MAP_REAL && WIKI_MAP_REAL.has(cur)) return `assets/wmreal/${cur}.jpg`;
+      if (WIKI_MAP_MM && WIKI_MAP_MM.has(cur)) return `assets/mm/${cur}.webp`;
+      cur = parentOf.get(cur) || '';
+    }
+    return null;
+  };
+  const vsBadge = (vs) => vs === 'strong' ? '<span class="maplv-vs strong">ชนะธาตุ</span>'
+    : vs === 'weak' ? '<span class="maplv-vs weak">แพ้ธาตุ</span>'
+    : vs === 'same' ? '<span class="maplv-vs same">ธาตุเดียวกัน</span>'
+    : vs === 'unknown' ? '<span class="maplv-vs unknown">ธาตุ: ไม่ทราบ</span>' : '';
+  const mapThumb = (r) => {
+    const id = r?.id;
+    const imgUrl = resolveMapImageUrl(id);
+    const farm = r?.farm;
+    const marker = (farm && farm.cx != null && farm.mapW > 0 && farm.mapH > 0)
+      ? `<span class="maplv-farm-mark" style="left:${(farm.cx / farm.mapW * 100).toFixed(1)}%;top:${(farm.cy / farm.mapH * 100).toFixed(1)}%;" title="จุดฟาร์มที่ดีที่สุด"></span>` : '';
+    if (imgUrl) {
+      return `<span class="maplv-thumb maplv-thumb-real" style="background-image:url(${esc(imgUrl)});position:relative;" aria-hidden="true">${marker}</span>`;
+    }
+    const pin = (WIKI_MAP_PINS && WIKI_MAP_PINS[id]) || null;
+    const region = pin?.region || '';
+    if (!region) return '';
+    const x = Number.isFinite(pin?.x) ? pin.x : 50;
+    const y = Number.isFinite(pin?.y) ? pin.y : 50;
+    return `<span class="maplv-thumb" style="background-image:url(assets/wm/${esc(region)}.webp);background-size:320%;background-position:${x}% ${y}%;" aria-hidden="true"></span>`;
+  };
+  const monImg = (mt) => {
+    const art = monsterArtOf(mt || '');
+    return MONSTER_IMAGE_IDS.has(art.id) ? `<img class="mon-face" src="assets/m/${esc(art.id)}.webp" alt="" loading="lazy" style="${art.hue ? `filter:hue-rotate(${art.hue}deg);` : ''}" onerror="this.remove()">` : `<span class="mon-face" aria-hidden="true" style="display:inline-flex;align-items:center;justify-content:center;color:var(--muted);font-size:12px">?</span>`;
+  };
+  const scoreCls = (n) => n >= 70 ? 'good' : n >= 55 ? 'warn' : 'bad';
+  if (!state.mapLvInitialized && list.length) { state.mapLvInitialized = true; const firstId = list[0].id; state.mapLvOpen = new Set([firstId]); state.mapLvFocusId = firstId; }
+  if (state.mapLvFocusId && !list.some((r) => r.id === state.mapLvFocusId)) { state.mapLvFocusId = ''; state.mapLvOpen.clear(); }
+  const detailById = new Map();
+  box.innerHTML = list.slice(0, 60).map((r) => {
+    const lvTxt = r.lvText || (r.minLv && r.maxLv ? `Lv ${r.minLv}-${r.maxLv}` : (r.wAvgLv ? `มอนเฉลี่ย Lv ${r.wAvgLv}` : '—'));
+    const expTxt = r.expPct != null && Number(r.expLv) === Number(heroLv)
+      ? `<span class="maplv-exp" title="EXP จากสูตรเกมที่เลเวล ${heroLv} · ตัวเลขนี้ตรงเลเวลปัจจุบัน">EXP +${r.expPct}%</span>` : '';
+    const farmDataTxt = r.farm?.data?.at ? ` · ข้อมูลจุดเกิดจากเว็บวิกิ ณ ${esc(r.farm.data.at)}${r.farm.data.farmVersion ? ` (เกม ${esc(r.farm.data.farmVersion)})` : ''}` : '';
+    const farmTxt = r.farm && r.farm.perMin > 0
+      ? `<span class="maplv-farm" title="EXP ต่อนาที · ${esc(farmSrcTxt(r.farm))} · ใช้จุดเกิดจริงและสูตรหน้า #farm · ธาตุหลัก ${esc(elName(r.farm.element || prof?.mainElement || 'neutral'))} · ฆ่า ${esc(String(r.farm.kpm))} ตัว/นาที · EXP ตีเฉลี่ย ${esc(String(r.farm.expPerKill))} · ติดเพดาน${r.farm.limit === 'dmg' ? 'ดาเมจ' : 'จุดเกิด'} · เดินกินเวลา ${esc(String(r.farm.walkShare))}%${farmDataTxt}">${r.farm.source === 'observed' ? '' : '≈'}${fmtNum(r.farm.perMin)} EXP/นาที</span>` : '';
+    const monRows = (r.mons || []).map((m) => `<span class="maplv-mon vs-${esc(m.vs || 'neutral')}" title="${esc(m.name)} · ธาตุ ${esc(elName(m.element))}${m.lo ? ` · Lv ${m.lo}${m.hi && m.hi !== m.lo ? '-' + m.hi : ''}` : ''}${m.kills ? ` · ฆ่าแล้ว ${m.kills}` : ''}">${monImg(m.type)}<span class="el-face">${elementIcon(m.element, 14)}</span><span class="mon-nm">${esc(m.name)}</span>${m.lo ? `<span class="mon-lv">Lv${m.lo}${m.hi && m.hi !== m.lo ? '-' + m.hi : ''}</span>` : ''}${vsBadge(m.vs)}</span>`).join('');
+    const monNameByType = new Map((r.mons || []).map((m) => [m.type, m.name || m.type]));
+    const nearRows = (r.nearby || []).map((id) => byId.get(id)).filter(Boolean)
+      .map((o) => `<button class="badge" type="button" data-maplv-goto="${esc(o.id)}" title="${esc(o.name)}">${esc(o.name)} · Lv ${o.midLv || '?'} · ${o.score}</button>`).join(' ');
+    const vsLine = !r.hasMons ? 'ยังไม่มีรายชื่อมอนของแมพนี้' : (prof?.chartKnown ? `ชนะธาตุ ${r.strongShare}% · แพ้ธาตุ ${r.weakShare}%` : 'ธาตุ: ไม่ทราบทิศ');
+    const detailId = `maplv-detail-${String(r.id).replace(/[^a-zA-Z0-9_-]/g, '-')}`;
+    const isOpen = state.mapLvOpen.has(r.id);
+    const farmDetail = r.farm && r.farm.perMin > 0 ? `<div class="maplv-detail-row"><span>EXP โดยประมาณ</span><b>${r.farm.source === 'observed' ? '' : '≈'}${fmtNum(r.farm.perMin)} EXP/นาที</b></div><div class="maplv-detail-row"><span>อัตราฆ่า</span><b>${esc(String(r.farm.kpm))} ตัว/นาที · เฉลี่ย ${esc(String(r.farm.expPerKill))} EXP/ตัว</b></div><div class="maplv-detail-row"><span>สิ่งที่จำกัดอัตรา</span><b>${r.farm.limit === 'dmg' ? 'ดาเมจของเรา' : 'จุดเกิดใหม่'} · เดิน ${esc(String(r.farm.walkShare))}% ของเวลา</b></div><div class="maplv-detail-row"><span>ธาตุที่ใช้คิด</span><b>${esc(elName(r.farm.element || prof?.mainElement || 'neutral'))}</b></div><div class="maplv-detail-note">${r.farm.source === 'observed' ? 'ตัวเลขนี้วัดจากเกมจริงในแมพปัจจุบัน ไม่ใช่ค่าประมาณ' : 'ค่าประมาณจากจุดเกิดเว็บวิกิ ปรับเทียบกับอัตราจริงในแมพปัจจุบันถ้ามีข้อมูล'}${farmDataTxt}</div>` : '';
+    const detailHtml = `<div class="maplv-detail" id="${esc(detailId)}">
+      <div class="maplv-detail-grid">
+        <div class="maplv-detail-row"><span>คะแนนเลเวล</span><b>${r.levelScore}/100</b></div>
+        <div class="maplv-detail-row"><span>คะแนนธาตุ</span><b>${r.elemScore}/100</b></div>
+        <div class="maplv-detail-row"><span>ธาตุหลักของเรา</span><b>${esc(elName(prof?.mainElement || 'neutral'))}</b></div>
+        <div class="maplv-detail-row"><span>มอนเฉลี่ย</span><b>${r.wAvgLv ? `Lv ${r.wAvgLv}` : '—'}</b></div>
+        ${farmDetail}
+      </div>
+      ${r.farm?.cx != null && r.farm?.mapW > 0 && resolveMapImageUrl(r.id) ? `<div class="maplv-maprow">` + (() => {
+        const W = r.farm.mapW, H = r.farm.mapH, R = FARM_DEFAULT_RING_PX;
+        const cxPct = (r.farm.cx / W * 100).toFixed(1);
+        const cyPct = (r.farm.cy / H * 100).toFixed(1);
+        const rPct = (R / W * 100).toFixed(1);
+        const imgUrl = resolveMapImageUrl(r.id);
+                const vsByType = new Map((r.mons || []).map((m) => [m.type, m.vs || 'neutral']));
+        const spawns = farmRingSpawns(r.id, r.farm.cx, r.farm.cy, R);
+        const dots = spawns.map((sp) => {
+          const xPct = (sp.x / W * 100).toFixed(1);
+          const yPct = (sp.y / H * 100).toFixed(1);
+          const art = monsterArtOf(sp.type);
+          const hue = art.hue ? `filter:hue-rotate(${art.hue}deg);` : '';
+          const vs = vsByType.get(sp.type) || 'neutral';
+          const spName = monNameByType.get(sp.type) || sp.type;
+          const isBoss = !!sp.boss;
+          const size = isBoss ? 16 : 12;
+          const face = MONSTER_IMAGE_IDS.has(art.id)
+            ? `<img src="assets/m/${esc(art.id)}.webp" alt="" style="width:${size}px;height:${size}px;${hue}" onerror="this.style.display='none'">`
+            : `<span style="display:flex;align-items:center;justify-content:center;width:${size}px;height:${size}px;font-size:9px;color:var(--muted)">?</span>`;
+          let border = 'rgba(255,255,255,0.5)';
+          if (isBoss) border = 'var(--red)';
+          else if (vs === 'strong') border = 'var(--green)';
+          else if (vs === 'weak') border = 'var(--amber)';
+          const cls = isBoss ? 'maplv-map-dot is-boss' : `maplv-map-dot vs-${vs}`;
+          const shadow = isBoss ? 'box-shadow:0 0 6px rgba(248,113,113,0.8);' : '';
+          return `<span class="${cls}" style="left:${xPct}%;top:${yPct}%;border-color:${border};${shadow}" title="${esc(spName)} Lv${sp.lv}${isBoss ? ' · บอส' : ''}">${face}</span>`;
+        }).join('');
+        const ringPct = (R / W * 100).toFixed(1);
+                return `<div class="maplv-mapview" style="background-image:url(${esc(imgUrl)});"><span class="maplv-map-ring" style="left:${cxPct}%;top:${cyPct}%;width:${ringPct}%;aspect-ratio:1/1;margin-left:-${(R / W * 50).toFixed(1)}%;margin-top:-${(R / W * 50).toFixed(1)}%;"></span>${dots}</div>`;
+      })() + (r.farm?.types?.length ? `<div class="maplv-mons maplv-mons-side">${r.farm.types.map((t) => { const art = monsterArtOf(t.type); const hue = art.hue ? `filter:hue-rotate(${art.hue}deg);` : ''; const face = MONSTER_IMAGE_IDS.has(art.id) ? `<img class="mon-face" src="assets/m/${esc(art.id)}.webp" alt="" title="${esc(t.type)}" style="width:20px;height:20px;${hue}" onerror="this.style.display='none'">` : `<span class="mon-face" title="${esc(t.type)}" style="display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;color:var(--muted);font-size:11px">?</span>`; const vs = (r.mons || []).find((m) => m.type === t.type)?.vs || 'neutral'; const rnm = monNameByType.get(t.type) || t.type; return `<span class="maplv-mon vs-${esc(vs)}" title="${esc(rnm)} ×${t.count}${t.boss ? ' · บอส' : ''}">${face}<span class="mon-nm">${esc(rnm)}</span><span class="mon-lv">×${esc(String(t.count))}</span></span>`; }).join('')}</div>` : '') + `</div>` : (monRows ? `<div class="maplv-mons">${monRows}</div>` : '<div class="muted" style="font-size:11px;margin-top:6px">ไม่มีรายชื่อมอนในแคตตาล็อกเกมสำหรับแมพนี้</div>')}
+      ${nearRows ? `<div class="maplv-near">แมพใกล้เคียง: ${nearRows}</div>` : ''}
+    </div>`;
+        detailById.set(r.id, detailHtml);
+    const cardMons = [...new Set((r.mons || []).map((m) => m.type).filter(Boolean))];
+    const cardMonFaces = cardMons.map((t) => {
+      const art = monsterArtOf(t);
+      const hue = art.hue ? `filter:hue-rotate(${art.hue}deg);` : '';
+      const nm = monNameByType.get(t) || t;
+      return MONSTER_IMAGE_IDS.has(art.id)
+        ? `<img class="mon-face" src="assets/m/${esc(art.id)}.webp" alt="" title="${esc(nm)}" loading="lazy" style="${hue}" onerror="this.remove()">`
+        : `<span class="mon-face" aria-hidden="true" title="${esc(nm)}" style="display:inline-flex;align-items:center;justify-content:center;color:var(--muted);font-size:12px">?</span>`;
+    }).join('');
+    return `<div class="maplv-card${r.isCurrent ? ' is-current' : ''}${r.mons?.some((m) => m.boss) ? ' has-boss' : ''}${isOpen ? ' is-open' : ''}" data-maplv-pick="${esc(r.id)}">
+      <div class="maplv-head">
+        ${mapThumb(r)}
+        <div class="maplv-main">
+          <div class="maplv-name">${esc(r.name)} ${r.mons?.some((m) => m.boss) ? '<span class="badge bad">⚠ มีบอส</span>' : ''} ${r.isCurrent ? '<span class="badge good">อยู่แมพนี้</span>' : ''} ${r.camp ? '<span class="badge">ค่าย</span>' : ''} ${expTxt} ${farmTxt}</div>
+          <div class="maplv-sub">${esc(lvTxt)}${r.wAvgLv ? ` · มอนเฉลี่ย Lv ${r.wAvgLv}` : ''}</div>
+          <div class="maplv-verdict">${esc(r.verdict)} · ${vsLine}</div>
+        </div>
+        <div class="maplv-scorebox"><div class="maplv-score ${scoreCls(r.score)}">${r.score}</div><div class="maplv-score-lbl">คะแนนเหมาะเวล</div></div>
+      </div>
+      <div class="maplv-bar" role="img" aria-label="คะแนนเหมาะเวล ${r.score} จาก 100"><span class="${scoreCls(r.score)}" style="width:${Math.max(0, Math.min(100, r.score))}%"></span></div>
+      ${cardMonFaces ? `<div class="maplv-card-mons" aria-hidden="true">${cardMonFaces}</div>` : ''}
+      ${isOpen ? detailHtml : ''}
+    </div>`;
+  }).join('') || '<div class="card"><div class="muted">ไม่มีแมพตรงเงื่อนไขที่เลือก</div></div>';
+  const detailBox = $('mapLvDetail');
+  if (detailBox) {
+    const selId = state.mapLvFocusId;
+    const selRec = selId ? list.find((r) => r.id === selId) : null;
+    const selDetail = selRec ? detailById.get(selId) : null;
+    detailBox.innerHTML = selDetail ? selDetail : '<div class="card"><div class="muted">เลือกแมพทางซ้ายเพื่อดูรายละเอียด</div></div>';
+  }
+}
+
+
+function render(force = true) {
   const s = state.summary;
   const hasData = !!(s && s.hero);
   const isEconTab = state.activeTab === 'econ';
@@ -1521,6 +1776,9 @@ function render() {
     else if (state.activeTab === 'summary7') {
       recordSummary7(s);
       renderSummary7();
+    }
+    else if (state.activeTab === 'maplv') {
+      if (force || !state.mapLvInteracting) renderMapLvCards();
     }
   } catch (e) {
     console.error('render error:', e);
@@ -2589,9 +2847,15 @@ function showBossMapPickerFromDetail(pending, bossId) {
   return true;
 }
 function toastAliveMaps(toast) {
-  return Array.isArray(toast?.liveMaps) && toast.liveMaps.length
-    ? toast.liveMaps
-    : (Array.isArray(toast?.mapNames) ? toast.mapNames : []);
+  if (!toast) return [];
+  // แมพปลายทางจริงของข่าว: ชื่อสุดท้ายในวงเล็บ "(แมพที่เราอยู่ · แมพปลายทาง)" — ห้ามเอาแมพแรกมาใช้
+  if (toast.destMap) return [toast.destMap];
+  if (Array.isArray(toast.liveMaps) && toast.liveMaps.length) return toast.liveMaps;
+  const names = Array.isArray(toast.mapNames) ? toast.mapNames : [];
+  // ข้อมูลเก่าที่ยังไม่มี destMap: อ่านปลายทางจากข้อความดิบ ถ้าอ่านได้ใช้ตัวนั้นตัวเดียวก่อน
+  const fromText = toast.text ? bossToastDestMap(toast.text, names) : '';
+  if (fromText) return [fromText];
+  return names;
 }
 function isAliveToastMap(m, toast) {
   const name = m?.name || '';
@@ -2816,7 +3080,12 @@ function bossRaceCard(race, tabs = '') {
   };
   const toastMapName = (b, toast) => {
     if (!toast) return '';
-    return toastAliveMaps(toast).find((name) => name && toast.text.includes(name)) || '';
+    // แมพปลายทางในข่าวชนะเสมอ: toast.destMap (engine/host) หรืออ่านจากข้อความสด — ห้ามหยิบชื่อแรกในวงเล็บสองแมพ
+    if (toast.destMap) return toast.destMap;
+    const names = toastAliveMaps(toast);
+    const fromText = toast.text ? bossToastDestMap(toast.text, names) : '';
+    if (fromText) return fromText;
+    return names.find((name) => name && toast.text.includes(name)) || '';
   };
   const items = (Array.isArray(race.bosses) ? race.bosses : []).map((b) => {
     const end = Number(b.end) || 0;
@@ -2856,7 +3125,7 @@ function bossRaceCard(race, tabs = '') {
       const aliveTag = toastDead
         ? `<span class="boss-race-tag boss-race-tag--dead boss-race-tag--toast-dead" title="ข้อความในเกมบอกว่าบอสตัวนี้ตายแล้ว">ตายแล้ว</span>`
         : toastAlive
-        ? `<span class="boss-race-tag boss-race-tag--alive boss-race-tag--toast" title="ข้อความในเกมมีชื่อบอสและแมพนี้ จึงยังมีชีวิตที่แมพนี้">มีชีวิต</span>`
+        ? `<span class="boss-race-tag boss-race-tag--alive boss-race-tag--toast" title="ข้อความในเกมบอกจุดที่บอสอยู่ (แมพปลายทางในวงเล็บ) จึงยังมีชีวิตที่แมพนี้">มีชีวิต</span>`
         : freshSeen && seenHere.alive
           ? `<span class="boss-race-tag boss-race-tag--alive" title="เห็นบอสมีชีวิตในแมพนี้จากข้อมูลมอนสเตอร์สด">มีชีวิต</span>`
           : freshSeen && !seenHere.alive

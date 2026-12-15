@@ -39,12 +39,12 @@ test('deposit waits until the weight settles before finishing (items land one by
   assert.match(source, /verifyGameAction\(signal, runStep, depositSettleRead\(before\)/);
 });
 
-test('deposit skips to the next step when weight does not drop within 3 seconds', () => {
-  // กดยืนยันฝากแล้วน้ำหนักต้องลดภายใน 3 วินาที ไม่ลดให้ข้ามไปขั้นถัดไปเลย
+test('deposit skips to the next step when weight does not drop within 8 seconds', () => {
+  // กดยืนยันฝากแล้วน้ำหนักต้องลดภายใน 8 วินาที ไม่ลดให้ข้ามไปขั้นถัดไปเลย
   // เดิมรอ verifyGameAction 90000 แล้ววนลองซ้ำจนรอบค้าง
-  assert.match(source, /}, 3000, 'น้ำหนักหลังฝากยังไม่ลด', 100, false, onPoll\)/);
+  assert.match(source, /}, 8000, 'น้ำหนักหลังฝากยังไม่ลด', 100, false, onPoll\)/);
   assert.match(source, /return before !== null && load !== null && load < before;/);
-  assert.match(source, /say\('ฝาก' \+ kind \+ 'แล้วน้ำหนักไม่ลดภายใน 3 วินาที · ข้ามไปขั้นต่อไป'\);/);
+  assert.match(source, /say\('ฝาก' \+ kind \+ 'แล้วน้ำหนักไม่ลดภายใน 8 วินาที · ข้ามไปขั้นต่อไป'\);/);
   assert.match(source, /return 'skipped';/);
   assert.doesNotMatch(source, /throw new Error\('ฝาก' \+ kind \+ 'เข้าคลังไม่สำเร็จ · น้ำหนักยังไม่ลด'\);/);
   // ลดแล้วแต่ยังไม่นิ่ง: ชุดเวลาต้องสั้น (8000) ไม่ใช่ 90000 แบบเดิม
