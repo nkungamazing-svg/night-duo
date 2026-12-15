@@ -40,7 +40,8 @@
       "js": [
         "farm-spot-page.js",
         "farm-loot-page.js",
-        "camp-page.js"
+        "camp-page.js",
+        "farm-exp-page.js"
       ],
       "run_at": "document_idle",
       "world": "MAIN"

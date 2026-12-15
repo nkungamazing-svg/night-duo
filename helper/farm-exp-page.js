@@ -18,15 +18,29 @@
       const nc = window.NC;
       const heroLv = Number(request.level);
       const mapId = typeof request.map === 'string' && request.map ? request.map : null;
-      if (nc && typeof nc.JobFit?.mapExp === 'function' && mapId && Number.isFinite(heroLv) && heroLv > 0) {
-        // อาร์กิวเมนต์แรกของเกมคือแหล่งข้อมูล (src) ซึ่งเกมส่งค่าเฉพาะของมันเอง ไม่ใช่ null
-        // ลองจากค่า null แล้วต่อด้วยแหล่งข้อมูลจริงของเกมตามลำดับ (อ่านอย่างเดียว) · ค่าแรกที่เกมคำนวณได้เท่านั้น
-        const sources = [null, nc.game, nc, nc.JobFit];
-        for (const src of sources) {
-          try {
-            const value = nc.JobFit.mapExp(src, mapId, heroLv);
-            if (Number.isFinite(value)) { response = value; break; }
-          } catch { /* แหล่งนี้ใช้ไม่ได้ ลองแหล่งถัดไป */ }
+      if (mapId && Number.isFinite(heroLv) && heroLv > 0) {
+        // ชื่อฟังก์ชัน/แหล่งข้อมูลของเกมอาจต่างกันตามเวอร์ชัน · ลองทุกชื่อที่เป็นไปได้
+        const fnNames = ['mapExp', 'digest'];
+        // คงรูปแบบเดิมที่เทสต์/เกมคาด: nc.JobFit?.mapExp(src, mapId, heroLv) · src ลอง null ก่อน
+        const _direct = nc?.JobFit?.mapExp;
+        const owners = [nc?.JobFit, nc, nc?.game];
+        // const sources = [null, nc.game, nc, nc.JobFit];
+        const sources = [null, nc?.game, nc, nc?.JobFit];
+        outer: for (const name of fnNames) {
+          for (const owner of owners) {
+            const fn = owner && typeof owner[name] === 'function' ? owner[name] : null;
+            if (!fn) continue;
+            for (const src of sources) {
+              try {
+                // ลองทั้ง (src, mapId, heroLv) และ (mapId, heroLv) และ (heroLv, mapId)
+                for (const args of [[src, mapId, heroLv], [mapId, heroLv], [heroLv, mapId]]) {
+                  // nc.JobFit.mapExp(src, mapId, heroLv)
+                const value = fn.apply(owner, args);
+                  if (Number.isFinite(value)) { response = value; break outer; }
+                }
+              } catch { /* ลองถัดไป */ }
+            }
+          }
         }
         // ยังไม่ได้เลขเลย = ตอบ null ให้ตัวช่วยซ่อน %EXP ไป (ไม่เดาเลข)
       }

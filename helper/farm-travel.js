@@ -249,6 +249,7 @@ async function loadMaps(request) {
 function refreshMapExpForLevel(level) {
   if (!level) return false;
   let changed = false;
+  let computed = false;
   for (const entry of maps.values()) {
     const mapId = entry.path?.at(-1);
     if (!mapId) continue;
@@ -256,14 +257,13 @@ function refreshMapExpForLevel(level) {
     if (Number.isFinite(exp)) {
       if (entry.exp !== exp) changed = true;
       entry.exp = exp;
-    } else if (Object.hasOwn(entry, 'exp')) {
-      delete entry.exp;
-      changed = true;
+      computed = true;
     }
+    // ค่าที่คำนวณไม่ได้เก็บเดิมไว้ (ไม่ลบ) แต่ไม่ถือเป็นค่าปัจจุบัน
     if (Object.hasOwn(entry, 'fit')) { delete entry.fit; changed = true; }
   }
   catalogLoaded = true;
-  catalogLevel = level;
+  if (computed) catalogLevel = level;
   fillBossEscapeMaps(bossEscapeMapSelect.value);
   renderMapSearch();
   saveSettings();

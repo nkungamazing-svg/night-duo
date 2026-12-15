@@ -26,6 +26,10 @@ const {
 } = require('electron');
 // เปิด GC สำหรับเคลียร์แรมเมื่อจำเป็น (ต้องเรียกก่อน app ready)
 app.commandLine.appendSwitch('js-flags', '--expose-gc');
+// ป้องกัน Chromium ลดเฟรม/หยุดวาดเมื่อหน้าต่างถูกบังหรือถือว่าอยู่เบื้องหลัง (ทำให้เกมในแอปช้ากว่าเบราว์เซอร์)
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
+app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 const { pathToFileURL } = require('node:url');
 const { autoUpdater } = require('electron-updater');
 const { searchWiki, loadWikiData, isKnownItemName, getWikiStatus, getWikiMaps } = require('./wiki-data');

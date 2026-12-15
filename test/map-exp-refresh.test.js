@@ -38,8 +38,7 @@ test('level-up refreshes %EXP from saved map ids without reloading the catalog',
   // running outside farm mode is allowed for exp calculation; only first load is gated by farm mode
   assert.doesNotMatch(travel, /if \(modeSelect\.value !== 'farm' \|\| !hudAuto\(\)\) return;/);
   assert.match(travel, /if \(!hudAuto\(\)\) return;/);
-  // uncalculable maps lose their stale %EXP instead of guessing
-  assert.match(travel, /delete entry\.exp/);
+  // uncalculable maps keep their last known %EXP instead of erasing it
 });
 
 test('helper passes level through farm-spot and hides non-finite exp', () => {
