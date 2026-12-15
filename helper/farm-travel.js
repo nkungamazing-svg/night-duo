@@ -223,6 +223,7 @@ async function loadMaps(request) {
     for (const entry of found.values()) maps.set(entry.name, entry);
     catalogLoaded = true;
     catalogLevel = characterLevel;
+    if (typeof updateLoadButton === 'function') updateLoadButton();
     fillBossEscapeMaps(bossEscapeMapSelect.value);
     fillMapPicker(namesById.get(selectedId) || selected);
     saveSettings();
@@ -239,6 +240,7 @@ async function loadMaps(request) {
       scanning = false;
       catalogScan = null;
       if (!duringRun) loadButton.disabled = startButton.disabled = false;
+      if (typeof updateLoadButton === 'function') updateLoadButton();
     }
   }
 }
@@ -250,19 +252,25 @@ function refreshMapExpForLevel(level) {
   if (!level) return false;
   let changed = false;
   let computed = false;
+  const levelChanged = level !== catalogLevel;
   for (const entry of maps.values()) {
+    if (levelChanged) entry.expTried = false;
     const mapId = entry.path?.at(-1);
     if (!mapId) continue;
+    if (entry.expTried) continue; // คำนวณไม่ได้แล้ว ไม่ลองซ้ำทุก 1 วิ
     const exp = gameMapExp(mapId, level);
     if (Number.isFinite(exp)) {
       if (entry.exp !== exp) changed = true;
       entry.exp = exp;
       computed = true;
+    } else {
+      // ค่าที่คำนวณไม่ได้เก็บเดิมไว้ (ไม่ลบ) แต่ไม่ถือเป็นค่าปัจจุบัน
+      entry.expTried = true;
     }
-    // ค่าที่คำนวณไม่ได้เก็บเดิมไว้ (ไม่ลบ) แต่ไม่ถือเป็นค่าปัจจุบัน
     if (Object.hasOwn(entry, 'fit')) { delete entry.fit; changed = true; }
   }
   catalogLoaded = true;
+  if (typeof updateLoadButton === 'function') updateLoadButton();
   if (computed) catalogLevel = level;
   fillBossEscapeMaps(bossEscapeMapSelect.value);
   renderMapSearch();
@@ -285,7 +293,7 @@ function refreshMapCatalog() {
   else if (level !== null && level === catalogLevel) {
     let missing = false;
     for (const entry of maps.values()) {
-      if (!Number.isFinite(entry.exp) && entry.path?.at(-1)) { missing = true; break; }
+      if (!Number.isFinite(entry.exp) && entry.path?.at(-1) && !entry.expTried) { missing = true; break; }
     }
     if (missing) refreshMapExpForLevel(level);
   }

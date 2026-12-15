@@ -20,6 +20,19 @@
         "https://play.nightcamp.app/wiki/*"
       ],
       "js": [
+        "camp-shield.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://play.nightcamp.app/*"
+      ],
+      "exclude_matches": [
+        "https://play.nightcamp.app/wiki/*"
+      ],
+      "js": [
         "license-gate.js",
         "mining-catalog.js",
         "mining-vision.js",

@@ -53,7 +53,7 @@ const ISOLATED_FILES = [
 ];
 
 // ไฟล์ที่ต้องรันใน main world เพื่อเข้าถึง window.NC ของเกม
-const MAIN_FILES = ['farm-spot-page.js', 'farm-exp-page.js', 'farm-loot-page.js', 'farm-build-page.js', 'camp-page.js'];
+const MAIN_FILES = ['camp-shield.js', 'farm-spot-page.js', 'farm-exp-page.js', 'farm-loot-page.js', 'farm-build-page.js', 'camp-page.js'];
 
 const MIME = {
   png: 'image/png',

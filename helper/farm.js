@@ -196,6 +196,7 @@
       .utility-row { display: flex; gap: 5px; justify-content: flex-end; margin-top: 3px }
       .utility-row button, button[data-load-maps] { width: auto; font-size: 11.5px;
         background: #283f60; color: #f4f6fc }
+      button[data-load-maps].first-load { background: #ff9f43; color: #14233a }
        .farm-spot-actions { justify-content: flex-start; flex-wrap: wrap; }
       button[data-go-shop]:disabled { opacity: .55; cursor: default }
       button[data-map-picker]::after { content: '▾'; flex: none }
@@ -1510,6 +1511,17 @@
   }
   let catalogLoaded = preferences.mapCatalogVersion === mapCatalogVersion && cachedMaps.length > 0;
   let catalogLevel = Number.isSafeInteger(preferences.mapCatalogLevel) ? preferences.mapCatalogLevel : null;
+  function updateLoadButton() {
+    if (!loadButton) return;
+    if (catalogLoaded) {
+      loadButton.classList.remove('first-load');
+      loadButton.textContent = 'โหลดแมพจากเกม';
+    } else {
+      loadButton.classList.add('first-load');
+      loadButton.textContent = 'โหลดแมพครั้งแรก';
+    }
+  }
+  updateLoadButton();
   const farmSpots = new Map((Array.isArray(preferences.farmSpots) ? preferences.farmSpots : [])
     .filter(spot => typeof spot?.map === 'string' && typeof spot.name === 'string' &&
       Number.isFinite(spot.x) && Number.isFinite(spot.y))
