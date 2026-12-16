@@ -138,6 +138,23 @@ export function normalizeElementChart(input) {
   return { chart, known };
 }
 
+// คำตัดสินแมพLv ใช้ร่วมกันระหว่าง engine และโหมดไม่สนธาตุในหน้า Map Lv
+export function mapLevelVerdict({ hasMons = false, minLv = 0, maxLv = 0, heroLv = 1, score = 0 } = {}) {
+  const lv = Number(heroLv) > 0 ? Number(heroLv) : 1;
+  if (!hasMons) return 'ข้อมูลมอนยังไม่ครบ';
+  if (minLv && lv < minLv - 5) return 'ยากไป';
+  if (maxLv && lv > maxLv + 10) return 'ง่ายไป EXP น้อย';
+  if (score >= 70) return 'เหมาะพอดีสำหรับเลเวลนี้';
+  if (score >= 55) return 'น่าเวล';
+  return 'พอไหว';
+}
+
+// โหมดไม่สนธาตุใช้เกณฑ์เลเวลเดียวกับ verdict ของ engine โดยแทน score ด้วย levelScore
+export function isMapLevelSuitable({ hasMons = false, minLv = 0, maxLv = 0, heroLv = 1, levelScore = 0 } = {}) {
+  const verdict = mapLevelVerdict({ hasMons, minLv, maxLv, heroLv, score: Number(levelScore) || 0 });
+  return verdict === 'เหมาะพอดีสำหรับเลเวลนี้' || verdict === 'น่าเวล';
+}
+
 // คะแนนแนะนำแมพLv: เลเวล (ช่วง Lv ของแมพเทียบเลเวลผู้เล่น) + ธาตุ (ธาตุหลักจากดาเมจจริง เทียบธาตุมอนถ่วงตามน้ำหนักเกิด)
 export function buildMapRecommendations({ maps = {}, monsters = {}, heroLv = 1, elementProfile = [], chart = null, known = false, currentMapId = '', killsByType = {}, observed = null } = {}) {
   const lv = Number(heroLv) > 0 ? Number(heroLv) : 1;
@@ -253,12 +270,7 @@ export function buildMapRecommendations({ maps = {}, monsters = {}, heroLv = 1, 
         }
       } catch (_) { farm = null; }
     }
-    let verdict = 'พอไหว';
-    if (!hasMons) verdict = 'ข้อมูลมอนยังไม่ครบ';
-    else if (minLv && lv < minLv - 5) verdict = 'ยากไป';
-    else if (maxLv && lv > maxLv + 10) verdict = 'ง่ายไป EXP น้อย';
-    else if (score >= 70) verdict = 'เหมาะพอดีสำหรับเลเวลนี้';
-    else if (score >= 55) verdict = 'น่าเวล';
+    const verdict = mapLevelVerdict({ hasMons, minLv, maxLv, heroLv: lv, score });
     const topElements = [...elW.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3)
       .map(([element, weight]) => ({ element, sharePct: wSum ? Math.round((weight / wSum) * 100) : 0 }));
     recs.push({

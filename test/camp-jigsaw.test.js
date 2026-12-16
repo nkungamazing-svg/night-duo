@@ -206,3 +206,12 @@ test('runner walks campOrder after the locked sell-materials step, with no hidde
   assert.match(source, /await repairAtCamp\(signal, runStep\);/);
   assert.match(source, /async function repairAtCampFromShop\(signal, runStep\) \{/);
 });
+
+test('camp steps can be reordered with keyboard arrow buttons', () => {
+  assert.equal((source.match(/<button type="button" class="camp-step-move" data-camp-move="-1"/g) || []).length, 4, 'one move-up button per draggable step');
+  assert.equal((source.match(/<button type="button" class="camp-step-move" data-camp-move="1"/g) || []).length, 4, 'one move-down button per draggable step');
+  assert.match(source, /const moveCampStep = \(el, direction\) => \{/);
+  assert.match(source, /refreshCampMoveButtons\(\);/);
+  assert.match(source, /moveButton\.addEventListener\('click', event => \{[\s\S]{0,180}?moveCampStep\(el, Number\(moveButton\.dataset\.campMove\)\);/);
+  assert.match(source, /\.settings \.camp-step-move \{ flex:none; width:26px; min-height:26px;/);
+});

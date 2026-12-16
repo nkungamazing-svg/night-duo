@@ -109,9 +109,13 @@ test('dashboard: status is a readable box, header buttons read as buttons', () =
   assert.doesNotMatch(source, /data-header-start/);
   // แถบบนสุด: รูปตัวละคร + ข้อมูลจากเกม (อ่านสด ไม่ hardcode ค่า) — ไม่มีรูป/ค่า หัวแถบยังอยู่
   assert.match(source, /<img data-head-face class="head-face"[^>]*hidden>/);
-  assert.match(source, /\.settings header \.head-face \{ width:26px; height:26px; flex:none; border-radius:0;/);
+  assert.match(source, /\.settings header \.head-face \{ width:34px; height:34px; flex:none; border-radius:0;/);
   assert.match(source, /<img data-head-brand-icon class="head-brand-icon" src="\$\{logo\}"[^>]*onerror="this\.remove\(\)"><span class="head-title" data-head-title>MR\.Camp<\/span><small data-head-meta hidden>/);
-  assert.match(source, /\.settings header \.head-brand-icon \{ width:26px; height:26px;/);
+  assert.match(source, /\.settings header \.head-face \{ width:34px; height:34px; flex:none; border-radius:0; object-fit:cover; \}/);
+  assert.match(source, /\.settings header \.head-brand-icon \{ width:34px; height:34px; flex:none; border-radius:7px; object-fit:cover; \}/);
+  // shared glass frame for both header images (single rule, no copy-paste)
+  assert.match(source, /\.settings header \.head-face, \.settings header \.head-brand-icon \{[^}]*background:linear-gradient\(160deg, rgba\(26,38,60,\.55\), rgba\(8,12,22,\.65\)\);[^}]*backdrop-filter:blur\(12px\) saturate\(150%\);[^}]*box-shadow:inset 0 1px 0 rgba\(255,255,255,\.22\)/);
+  assert.match(source, /\.settings header \.head-face, \.settings header \.head-brand-icon \{[^}]*background:var\(--dash-panel-2\); -webkit-backdrop-filter:none; backdrop-filter:none;/);
   assert.match(source, /\.settings header \.head-brand-icon\[hidden\] \{ display:none; \}/);
   assert.match(source, /const brandIconEl = root\.querySelector\('\[data-head-brand-icon\]'\)/);
   assert.match(source, /if \(brandIconEl\) brandIconEl\.hidden = hasHeadData;/);
@@ -211,12 +215,74 @@ test('dashboard: start button is pinned above the status bar, warp toggle above 
   assert.ok(warpAt > mainAt && warpAt < bossAt, 'farm warp toggle must sit above boss escape on main');
 });
 
+test('dashboard: switching tabs scrolls the new tab back to the top', () => {
+  assert.match(source, /if \(active\) tabPanel\.scrollTop = 0;/);
+});
+
+test('dashboard: main has a single heading and pinned-spot help', () => {
+  const main = source.slice(source.indexOf('data-helper-panel="main"'), source.indexOf('data-helper-panel="settings"'));
+  assert.doesNotMatch(main, /<span class="section-title">เริ่มฟาร์ม<\/span>/);
+  assert.match(main, /<div class="mode-head">\s*<span class="section-title">โหมดการทำงาน<\/span>/);
+  assert.match(main, /data-toggle-farm-spot[^>]*title="จำตำแหน่งตัวละครตอนนี้เป็นจุดฟาร์ม"/);
+  assert.match(source, /toggleFarmSpotButton\.title = spot \? 'ลบจุดฟาร์มที่บันทึกไว้ของแมพนี้' : 'จำตำแหน่งตัวละครตอนนี้เป็นจุดฟาร์ม';/);
+  assert.match(source, /\.settings \.farm-spot-label \{ display:block;[^}]*color:var\(--dash-gold\)/);
+  assert.match(source, /class="farm-spot-label" data-farm-spot-label hidden/);
+});
+
+test('dashboard: test tab groups actions, uses Thai labels, and locks buttons while running', () => {
+  const testTab = source.slice(source.indexOf('data-helper-panel="test"'), source.indexOf('data-helper-panel="history"'));
+  for (const title of ['ทดสอบในเกม', 'จัดการหน้าจอ', 'ส่งข้อความและบันทึก']) {
+    assert.match(testTab, new RegExp(`class="test-group-title">${title}<`));
+  }
+  assert.match(testTab, /data-test-warp[^>]*>วาร์ป<\/button>/);
+  assert.match(testTab, /data-test-restock[^>]*>เติมยา<\/button>/);
+  assert.match(testTab, /data-test-quest[^>]*>เควสอัตโนมัติ<\/button>/);
+  assert.match(testTab, /data-test-close-news class="is-secondary"/);
+  assert.match(testTab, /data-test-close-shop class="is-secondary"/);
+  assert.match(testTab, /data-test-debug[^>]*>คัดลอกข้อมูลดีบัก<\/button>/);
+  assert.match(source, /const testActionButtons = \[\.\.\.root\.querySelectorAll\('\[data-helper-panel="test"\] \.test-actions button'\)\];/);
+  assert.match(source, /function setTestActionsDisabled\(disabled\) \{\s*for \(const button of testActionButtons\) button\.disabled = disabled;/);
+  assert.match(source, /loadButton\.disabled = true;\s*setTestActionsDisabled\(true\);/);
+  assert.match(source, /if \(toggleFarmSpotButton\) toggleFarmSpotButton\.disabled = false;\s*setTestActionsDisabled\(false\);/);
+});
+
+test('dashboard: settings has section jump nav and voice alert moved out of history', () => {
+  const settings = source.slice(source.indexOf('data-helper-panel="settings"'), source.indexOf('data-helper-panel="test"'));
+  const history = source.slice(source.indexOf('data-helper-panel="history"'), source.indexOf('</details>'));
+  assert.match(settings, /class="settings-jump"/);
+  for (const target of ['potions', 'camp', 'mine', 'quest', 'voice']) {
+    assert.match(settings, new RegExp(`data-settings-jump="${target}"`));
+  }
+  assert.match(source, /\.settings \.settings-jump \{ position:sticky; top:0;[^}]*margin:0 -12px 12px;[^}]*background:var\(--dash-panel\);/);
+  assert.match(source, /\.settings \.settings-jump button \{ flex:1 1 0; min-width:max-content; width:auto; margin:0;[^}]*white-space:nowrap;/);
+  assert.match(source, /\.settings \.tab-panel:has\(> \.settings-jump\) \{ padding-top:0; \}/);
+  assert.match(source, /\.settings \[data-settings-section\] \{ scroll-margin-top:52px; \}/);
+  assert.match(source, /section\.scrollIntoView\(\{ block: 'start', behavior: 'smooth' \}\);/);
+  assert.match(settings, /data-settings-section="voice"/);
+  assert.match(settings, /data-stop-voice/);
+  assert.match(settings, /data-voice-preview/);
+  assert.doesNotMatch(history, /data-stop-voice|data-voice-preview/);
+  assert.match(source, /const modeFor = target === 'potions' \|\| target === 'camp' \? 'farm' : target;/);
+  assert.match(source, /button\.hidden = \['farm', 'mine', 'quest'\]\.includes\(modeFor\) && mode !== modeFor;/);
+});
+
 test('dashboard: test buttons carry their task icons', () => {
   assert.match(source, /data-test-sell[^>]*><img class="test-btn-icon" src="\$\{testIconUrl\('status-shop\.png'\)\}"/);
   assert.match(source, /data-test-sell-equip[^>]*><img class="test-btn-icon" src="\$\{testIconUrl\('status-shop\.png'\)\}"/);
   assert.match(source, /data-test-deposit-equip[^>]*><img class="test-btn-icon" src="\$\{testIconUrl\('status-shop\.png'\)\}"/);
   assert.match(source, /data-test-repair[^>]*><img class="test-btn-icon" src="\$\{testIconUrl\('status-repair\.png'\)\}"/);
   assert.match(source, /data-test-mine[^>]*><img class="test-btn-icon" src="\$\{testIconUrl\('status-ore\.webp'\)\}"/);
+});
+
+test('dashboard: panel uses readable frosted glass with opaque fallback', () => {
+  // muted/faint text stays >= 4.7:1 over the lightest glass case (white behind)
+  assert.match(source, /\.settings \{ --dash-bg:[^}]*--dash-muted:#ccd7e8; --dash-faint:#c0cce0;/);
+  assert.match(source, /\.settings \{ --dash-bg:[^}]*background:linear-gradient\(160deg, rgba\(26,38,60,\.62\), rgba\(8,12,22,\.72\)\);/);
+  assert.match(source, /-webkit-backdrop-filter:blur\(22px\) saturate\(160%\) brightness\(\.62\); backdrop-filter:blur\(22px\) saturate\(160%\) brightness\(\.62\);/);
+  assert.match(source, /@supports not \(\(backdrop-filter: blur\(1px\)\) or \(-webkit-backdrop-filter: blur\(1px\)\)\) \{\s*\.settings \{ background:var\(--dash-bg\); \}/);
+  assert.match(source, /@media \(prefers-reduced-transparency: reduce\) \{\s*\.settings \{ background:var\(--dash-bg\); -webkit-backdrop-filter:none; backdrop-filter:none; \}/);
+  assert.match(source, /\.settings header \{[^}]*background:rgba\(16,20,28,\.48\)/);
+  assert.match(source, /\.settings \.tabs \{[^}]*background:rgba\(16,20,28,\.48\)/);
 });
 
 test('dashboard: plain sections, test grid, no card nesting', () => {

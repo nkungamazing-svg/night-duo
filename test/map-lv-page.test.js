@@ -78,7 +78,13 @@ test('panel exposes the maplv tab and renders recommendations', () => {
   assert.match(html, /id="tab-maplv"/);
   assert.match(html, /id="mapLvSearch"/);
   assert.match(html, /id="mapLvSortSeg"/);
+  assert.match(html, /data-mapsort="noelem"/);
   const js = read('telemetry/panel.js').replace(/\r\n/g, '\n');
+  assert.match(js, /sort === 'noelem'/);
+  assert.match(js, /isMapLevelSuitable/);
+  assert.match(js, /mapLevelVerdict/);
+  assert.match(js, /levelFits/);
+  assert.match(html, /เลเวลเหมาะกับเรา/);
   assert.match(js, /function renderMapLvCards\(\)/);
   assert.match(js, /state\.activeTab === 'maplv'/);
   assert.match(js, /renderMapLvCards\(\)/);
@@ -90,6 +96,53 @@ test('panel exposes the maplv tab and renders recommendations', () => {
   assert.match(engine, /buildMapRecommendations/);
   const host = read('telemetry/host.js');
   assert.match(host, /includeMapRecs: panel\.activeTab === 'maplv'/);
+});
+
+test('no-element level filter and verdict share engine boundaries for all level cases', () => {
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e', `
+    import { buildMapRecommendations, mapLevelVerdict, isMapLevelSuitable } from './telemetry/lib/engine.js';
+    const v = (o) => mapLevelVerdict(o);
+    const fit = (o) => isMapLevelSuitable(o);
+    const base = { hasMons: true, minLv: 30, maxLv: 40, heroLv: 35, score: 100 };
+    // no monsters: engine verdict wins regardless of level score
+    console.assert(v({ ...base, hasMons: false }) === 'ข้อมูลมอนยังไม่ครบ', 'no mons verdict');
+    console.assert(!fit({ ...base, hasMons: false, levelScore: 100 }), 'no mons is not level-suitable');
+    // low boundary: minLv - 5 is still allowed, minLv - 6 is too hard
+    console.assert(v({ ...base, heroLv: 25 }) !== 'ยากไป', 'minLv - 5 is not too hard');
+    console.assert(v({ ...base, heroLv: 24 }) === 'ยากไป', 'minLv - 6 is too hard');
+    // high boundary: maxLv + 10 is still allowed, maxLv + 11 is too easy
+    console.assert(v({ ...base, heroLv: 50 }) !== 'ง่ายไป EXP น้อย', 'maxLv + 10 is not too easy');
+    console.assert(v({ ...base, heroLv: 51 }) === 'ง่ายไป EXP น้อย', 'maxLv + 11 is too easy');
+    // score thresholds: 70 / 55 / 54 (level only, element ignored)
+    console.assert(v({ ...base, score: 70 }) === 'เหมาะพอดีสำหรับเลเวลนี้', '70 is good fit');
+    console.assert(v({ ...base, score: 69 }) === 'น่าเวล', '69 is worth farming');
+    console.assert(v({ ...base, score: 55 }) === 'น่าเวล', '55 is worth farming');
+    console.assert(v({ ...base, score: 54 }) === 'พอไหว', '54 is marginal');
+    console.assert(fit({ ...base, levelScore: 55 }), 'levelScore 55 is level-suitable');
+    console.assert(!fit({ ...base, levelScore: 54 }), 'levelScore 54 is not level-suitable');
+    // integration with engine verdicts at boundaries
+    const maps = {
+      lowEdge: { name: 'low edge', minLv: 30, maxLv: 40, mons: [{ t: 'mob', w: 1, lo: 30, hi: 40 }] },
+      lowHard: { name: 'low hard', minLv: 30, maxLv: 40, mons: [{ t: 'mob', w: 1, lo: 30, hi: 40 }] },
+      highEdge: { name: 'high edge', minLv: 30, maxLv: 40, mons: [{ t: 'mob', w: 1, lo: 30, hi: 40 }] },
+      highEasy: { name: 'high easy', minLv: 30, maxLv: 40, mons: [{ t: 'mob', w: 1, lo: 30, hi: 40 }] },
+      noMons: { name: 'no mons', minLv: 30, maxLv: 40, mons: [] },
+    };
+    const recs = (lv) => buildMapRecommendations({ maps, monsters: { mob: { name: 'Mob', element: 'fire' } }, heroLv: lv, elementProfile: [{ element: 'neutral', dmg: 1 }], chart: null, known: false, currentMapId: '' });
+    const r25 = recs(25).find((r) => r.id === 'lowEdge');
+    const r24 = recs(24).find((r) => r.id === 'lowHard');
+    const r50 = recs(50).find((r) => r.id === 'highEdge');
+    const r51 = recs(51).find((r) => r.id === 'highEasy');
+    const rNo = recs(35).find((r) => r.id === 'noMons');
+    console.assert(r25.verdict === v({ hasMons: true, minLv: 30, maxLv: 40, heroLv: 25, score: r25.score }), 'low edge engine verdict matches helper');
+    console.assert(r24.verdict === 'ยากไป', 'low hard engine verdict');
+    console.assert(r50.verdict === v({ hasMons: true, minLv: 30, maxLv: 40, heroLv: 50, score: r50.score }), 'high edge engine verdict matches helper');
+    console.assert(r51.verdict === 'ง่ายไป EXP น้อย', 'high easy engine verdict');
+    console.assert(rNo.verdict === 'ข้อมูลมอนยังไม่ครบ', 'no mons engine verdict');
+    console.assert(rNo.hasMons === false && isMapLevelSuitable({ ...rNo, levelScore: rNo.levelScore, heroLv: 35 }) === false, 'no mons not suitable');
+    console.log('NOELEM-BOUNDARY-OK');
+  `], { cwd: root, encoding: 'utf8' });
+  assert.match(out, /NOELEM-BOUNDARY-OK/);
 });
 
 test('wiki fallback fills monsters only when the game sends none (meteor2 card case)', () => {

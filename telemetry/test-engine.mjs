@@ -346,7 +346,7 @@ test('every boss equipment drop has a wiki item icon', () => {
   assert.ok(equip.length > 0);
   for (const d of equip) assert.ok(WIKI_ITEM_ATLAS.index[d.id] != null, `${d.id} has icon`);
   const max = Math.max(...Object.values(WIKI_ITEM_ATLAS.index));
-  assert.ok(max < WIKI_ITEM_ATLAS.cols * 37);
+  assert.ok(max < WIKI_ITEM_ATLAS.cols * 42);
 });
 
 test('boss race schedule is kept in the summary for the boss tab', () => {

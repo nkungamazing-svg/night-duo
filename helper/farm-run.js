@@ -36,6 +36,7 @@ async function runHelper(controller, action, farmDestination) {
   startButton.textContent = 'หยุด';
   startButton.classList.add('is-stop');
   loadButton.disabled = true;
+  setTestActionsDisabled(true);
   modeSelect.disabled = miningMaterials.disabled = oreSelect.disabled = mineMapSelect.disabled =
     warpToggle.disabled = hopToggle.disabled = recordButton.disabled = true;
   // เปลี่ยนสดระหว่างทำงานได้: ติ๊กขาย/ฝาก + เกรด, % ทุกตัว, ยา HP/SP, พัก, วาร์ปเลือดน้อย,
@@ -113,6 +114,7 @@ async function runHelper(controller, action, farmDestination) {
     lowWarpAtSelect.disabled = !lowWarpEnabled;
     restockToggle.disabled = restockEdit.disabled = autoRestartToggle.disabled = false;
     if (toggleFarmSpotButton) toggleFarmSpotButton.disabled = false;
+    setTestActionsDisabled(false);
     if (farmDestination) {
       const stoppedByHelper = !signal.aborted || Boolean(licenseStop) ||
         signal.reason === farmWatchRecoverSignal;

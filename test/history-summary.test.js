@@ -33,11 +33,20 @@ test('history dialog has a 7-day summary view like the reference', () => {
 
 test('7-day summary table fits the panel without clipped headers (photo regression)', () => {
   assert.match(source, /\[data-history-summary-view\] \{ overflow-x:auto; \}/);
+  assert.match(source, /\.settings \[data-history-summary-view\] \.farm-summary-table \{ min-width:520px; \}/);
   assert.match(source, /\.farm-summary-table thead th \{ white-space: normal/);
   assert.match(source, /\.farm-summary-table th:nth-child\(4\)/);
   assert.match(source, /ไม่มีข้อมูล/);
   assert.doesNotMatch(source, /empty\.textContent = '—'/);
   assert.match(source, /ฝากอุปกรณ์ไม่ได้สวมทุกครั้งที่กลับค่าย/);
+});
+
+test('voice alert settings live in settings tab, not history', () => {
+  const settings = source.slice(source.indexOf('data-helper-panel="settings"'), source.indexOf('data-helper-panel="test"'));
+  const history = source.slice(source.indexOf('data-helper-panel="history"'), source.indexOf('</details>'));
+  assert.match(settings, /data-settings-section="voice"[\s\S]{0,400}?data-stop-voice/);
+  assert.match(settings, /data-voice-preview/);
+  assert.doesNotMatch(history, /data-stop-voice|data-voice-preview|data-voice-feedback/);
 });
 
 test('settings rows with selects stay on one line and fill the grid (settings photo)', () => {

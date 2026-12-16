@@ -394,19 +394,37 @@
          บล็อกนี้อยู่ท้ายสุดและชนะกฎ .settings ด้านบนทั้งหมด: แก้ .settings ให้แก้ที่นี่
          ห้ามเพิ่มกฎ .settings เปล่า ๆ หลังบล็อกนี้ (ยกเว้นกฎ :host(.dock-apart) ด้านล่าง) --- */
       .settings { --dash-bg:#080a0f; --dash-panel:#10141c; --dash-panel-2:#141926; --dash-line:#1f2637; --dash-line-soft:#171d29;
-        --dash-ink:#e9edf7; --dash-muted:#8b95ab; --dash-faint:#77839b; --dash-gold:#ffd184;
+        --dash-ink:#e9edf7; --dash-muted:#ccd7e8; --dash-faint:#c0cce0; --dash-gold:#ffd184;
         --dash-green:#3ddc97; --dash-red:#ff5d73; --dash-focus:#ffd184; --dash-radius:9px;
         display:flex !important; flex-direction:column; gap:0; padding:0; overflow:hidden !important;
-        background:var(--dash-bg); border:1px solid var(--dash-line); border-radius:10px;
-        box-shadow:0 16px 40px rgba(0,0,0,.55); font-size:13px; line-height:1.5; }
+        background:linear-gradient(160deg, rgba(26,38,60,.62), rgba(8,12,22,.72));
+        -webkit-backdrop-filter:blur(22px) saturate(160%) brightness(.62); backdrop-filter:blur(22px) saturate(160%) brightness(.62);
+        border:1px solid rgba(255,255,255,.28); border-radius:10px;
+        box-shadow:0 16px 40px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.22); font-size:13px; line-height:1.5; }
+      @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+        .settings { background:var(--dash-bg); }
+      }
+      @media (prefers-reduced-transparency: reduce) {
+        .settings { background:var(--dash-bg); -webkit-backdrop-filter:none; backdrop-filter:none; }
+        .settings header, .settings .tabs, .settings .main-start { background:var(--dash-panel); }
+        .settings header .head-face, .settings header .head-brand-icon {
+          background:var(--dash-panel-2); -webkit-backdrop-filter:none; backdrop-filter:none;
+        }
+      }
       .settings header { order:-2; flex:none; display:flex; align-items:center; gap:6px 8px;
         margin:0; padding:11px 12px 12px; border:0; border-bottom:1px solid var(--dash-line);
-        border-radius:0; background:var(--dash-panel); box-shadow:none; }
+        border-radius:0; background:rgba(16,20,28,.48); box-shadow:none; }
       .settings header .head-left { display:flex; align-items:center; gap:8px; min-width:0; margin-right:auto; }
-      .settings header .head-face { width:26px; height:26px; flex:none; border-radius:0; object-fit:cover; border:1px solid var(--dash-line); background:var(--dash-panel-2); }
+      .settings header .head-face { width:34px; height:34px; flex:none; border-radius:0; object-fit:cover; }
       .settings header .head-left .head-title { font-weight:700; color:var(--dash-gold); white-space:nowrap; }
-      .settings header .head-brand-icon { width:26px; height:26px; flex:none; border-radius:6px; object-fit:cover; border:1px solid var(--dash-line); background:var(--dash-panel-2); }
+      .settings header .head-brand-icon { width:34px; height:34px; flex:none; border-radius:7px; object-fit:cover; }
       .settings header .head-brand-icon[hidden] { display:none; }
+      .settings header .head-face, .settings header .head-brand-icon {
+        border:1px solid rgba(255,255,255,.28);
+        background:linear-gradient(160deg, rgba(26,38,60,.55), rgba(8,12,22,.65));
+        -webkit-backdrop-filter:blur(12px) saturate(150%); backdrop-filter:blur(12px) saturate(150%);
+        box-shadow:inset 0 1px 0 rgba(255,255,255,.22), 0 2px 6px rgba(0,0,0,.3);
+      }
       .settings header [data-head-meta] { font-size:12px; color:var(--dash-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:flex; align-items:center; gap:6px; margin-left:2px; }
       .settings header [data-head-meta][hidden] { display:none; }
       .settings header .head-coin[hidden], .settings header .head-weight[hidden] { display:none; }
@@ -444,7 +462,7 @@
       .settings .main-tip strong { color: var(--dash-gold); font-weight: 700; }
       .settings .tabs { position:static; order:-1; display:grid; grid-template-columns:repeat(4,1fr); gap:0; flex:none;
         margin:0; padding:0 6px; border:0; border-bottom:1px solid var(--dash-line); border-radius:0;
-        background:var(--dash-panel); box-shadow:none; }
+        background:rgba(16,20,28,.48); box-shadow:none; }
       .settings .tabs button { width:auto; min-height:34px; margin:0; padding:4px 2px; border:0; border-radius:0;
         background:transparent; color:var(--dash-muted); font-size:13px; font-weight:600;
         box-shadow:inset 0 -2px 0 transparent; transition:color .14s ease; }
@@ -456,6 +474,16 @@
       .settings .tab-panel::-webkit-scrollbar-thumb { background:#2b3446; border-radius:8px; }
       .settings .tab-panel::-webkit-scrollbar-thumb:hover { background:#3a465c; }
       .settings .tab-panel::-webkit-scrollbar-track { background:transparent; }
+      .settings .settings-jump { position:sticky; top:0; z-index:3; display:flex; flex-wrap:nowrap; align-items:center; gap:4px;
+        overflow-x:auto; scrollbar-width:none; margin:0 -12px 12px; padding:8px 12px;
+        border-bottom:1px solid var(--dash-line); background:var(--dash-panel); box-shadow:0 4px 10px rgba(0,0,0,.25); }
+      .settings .settings-jump::-webkit-scrollbar { display:none; }
+      .settings .settings-jump button { flex:1 1 0; min-width:max-content; width:auto; margin:0; min-height:28px; padding:3px 8px;
+        font-size:11.5px; font-weight:600; border-radius:7px; background:var(--dash-panel-2); border-color:var(--dash-line); white-space:nowrap; }
+      .settings .settings-jump button:hover { background:#263a56; border-color:var(--dash-gold); color:var(--dash-gold); }
+      .settings .settings-jump button[hidden] { display:none; }
+      .settings .tab-panel:has(> .settings-jump) { padding-top:0; }
+      .settings [data-settings-section] { scroll-margin-top:52px; }
       .settings section[data-farm-settings], .settings section[data-mine-settings], .settings section[data-quest-settings] {
         padding:0; border:0; border-radius:0; background:transparent; }
       .settings .section-title { display:block; margin:20px 0 8px; padding:0 0 6px;
@@ -483,7 +511,7 @@
       .settings button[data-start].is-stop { background:var(--dash-red); border-color:var(--dash-red); color:#fff5f5; }
       .settings button[data-start].is-stop:hover { background:#ff7286; border-color:#ff7286; }
       .settings button[data-start]:disabled { background:#1a1d24; border-color:#262b36; color:#6b7385; }
-      .settings .main-start { order:20; flex:none; padding:8px 12px 10px; border-top:1px solid var(--dash-line); background:var(--dash-panel); }
+      .settings .main-start { order:20; flex:none; padding:8px 12px 10px; border-top:1px solid var(--dash-line); background:rgba(16,20,28,.48); }
       .settings .main-start button[data-start] { width:100%; }
       .settings .shop-restock-row { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:6px; margin-top:6px; }
       .settings .shop-restock-row button { min-height:32px; }
@@ -500,11 +528,18 @@
       .settings .map-results button[data-map-fit="hard"] { border-color:#6e3a30; background:#241311; }
       .settings .map-results button[data-map-fit="easy"] { border-color:#5a4a1e; background:#1d1809; }
       .settings .test-actions { gap:6px; }
+      .settings .test-group + .test-group { margin-top:12px; }
+      .settings .test-group-title { display:block; margin:0 0 6px; color:var(--dash-faint); font-size:11.5px; font-weight:600; letter-spacing:.02em; }
+      .settings .test-actions button:only-child { grid-column:1 / -1; }
+      .settings .test-actions button.is-secondary { background:transparent; color:var(--dash-muted); border-color:var(--dash-line); }
+      .settings .test-actions button.is-secondary:hover { color:var(--dash-ink); background:var(--dash-panel-2); border-color:var(--dash-line); }
+      .settings .test-actions button:disabled { opacity:.45; cursor:not-allowed; }
       .settings .history-views { display:grid; grid-template-columns:repeat(3,1fr); gap:4px; margin:0 0 12px; }
       .settings .history-views button { min-height:30px; padding:4px 2px; font-size:12px; }
       .settings .history-views button[aria-pressed="true"] { background:#181d26; border-color:#54452a; color:var(--dash-gold); }
       .settings .history-views button[aria-pressed="false"] { background:var(--dash-panel-2); border-color:var(--dash-line); color:var(--dash-muted); }
       .settings [data-history-summary-view] { overflow-x:auto; }
+      .settings [data-history-summary-view] .farm-summary-table { min-width:520px; }
       .settings .farm-history li { padding:6px 8px; border:1px solid var(--dash-line-soft); border-radius:var(--dash-radius); background:var(--dash-panel-2); }
       .settings .farm-history time { color:var(--dash-faint); }
       .settings dialog { border-radius:16px; }
@@ -596,6 +631,11 @@
         border:1px solid var(--dash-line); background:var(--dash-panel); color:var(--dash-gold); font-size:16px; font-weight:700;
         display:flex; align-items:center; justify-content:center; line-height:1; cursor:pointer; }
       .settings .camp-step-head .camp-step-caret:hover { border-color:var(--dash-gold); }
+      .settings .camp-step-move { flex:none; width:26px; min-height:26px; padding:0; border-radius:6px;
+        border:1px solid var(--dash-line); background:var(--dash-panel); color:var(--dash-muted);
+        font-size:12px; font-weight:700; display:inline-flex; align-items:center; justify-content:center; cursor:pointer; }
+      .settings .camp-step-move:hover:not(:disabled) { border-color:var(--dash-gold); color:var(--dash-gold); }
+      .settings .camp-step-move:disabled { opacity:.35; cursor:default; }
       .settings .camp-step-head .camp-step-state { color:var(--dash-muted); font-size:11px; font-weight:400; }
       .settings .camp-path { margin-top:10px; padding:8px 10px; border:1px solid var(--dash-line-soft);
         border-radius:var(--dash-radius); background:var(--dash-panel-2); }
@@ -616,6 +656,9 @@
       .settings .camp-step-main, .settings .camp-step-note { display:flex; align-items:center; gap:4px 8px; flex-wrap:wrap;
         min-height:28px; font-size:13px; }
       .settings .camp-step-note { color:var(--dash-muted); }
+      .settings .farm-spot-label { display:block; margin-top:6px; padding:6px 10px; border:1px solid #54452a;
+        border-radius:var(--dash-radius); background:#181d26; color:var(--dash-gold); font-size:12px; }
+      .settings .farm-spot-label[hidden] { display:none; }
       .settings input[type="checkbox"] { flex:none; width:18px; height:18px; margin:0 2px 0 0;
         accent-color:var(--dash-gold); cursor:pointer; }
       .settings .cb-row.is-important { border-color:#54452a; background:#181d26; color:var(--dash-ink); }
@@ -677,21 +720,30 @@
       :host(.dock-apart.dock-hidden) details .settings { clip-path: inset(0 0 0 19px);
         visibility: hidden; transition: visibility 0s linear .24s; }
       /* dock-tab อยู่นอก .settings โทเคน --dash-* จึงไปไม่ถึง: ค่าทองด้านล่างตั้งใจให้ตรง --dash-gold / สว่าง #ffdfa0 / ตัวหนังสือ #1a1206 */
+      /* พื้นที่กด 28px แต่ตัวทองที่เห็นยัง 18px (::after) */
       .dock-tab { display: none; }
-      :host(.dock-apart) .dock-tab { display: flex; align-items: center; justify-content: center; position: absolute; top: 50%;
-        transform: translateY(-50%); width: 18px; height: 60px; padding: 0; margin: 0; border: 1px solid #ffd184;
-        background: #ffd184; color: #1a1206; font-size: 18px; font-weight: 700; line-height: 1; cursor: pointer; z-index: 6;
-        box-shadow: 0 0 10px rgba(255,209,132,.35), 0 4px 12px rgba(0,0,0,.45); }
-      :host(.dock-apart.dock-right) .dock-tab { left: -10px; border-radius: 9px 0 0 9px; border-right-width: 0; }
-      :host(.dock-apart.dock-right.dock-hidden) .dock-tab { left: 0; }
-      :host(.dock-apart.dock-left) .dock-tab { right: -10px; border-radius: 0 9px 9px 0; border-left-width: 0; }
-      :host(.dock-apart.dock-left.dock-hidden) .dock-tab { right: 0; }
+      :host(.dock-apart) .dock-tab { --tab-gold-left: 0px; display: flex; align-items: center; justify-content: center;
+        position: absolute; top: 50%; transform: translateY(-50%); width: 28px; height: 60px; padding: 0; margin: 0;
+        border: 0; background: transparent; color: #1a1206; font-size: 18px; font-weight: 700; line-height: 1;
+        cursor: pointer; z-index: 6; }
+      :host(.dock-apart) .dock-tab::after { content: ''; position: absolute; top: 0; left: var(--tab-gold-left);
+        width: 18px; height: 100%; box-sizing: border-box; border: 1px solid #ffd184; background: #ffd184;
+        box-shadow: 0 0 10px rgba(255,209,132,.35), 0 4px 12px rgba(0,0,0,.45); z-index: 0; }
+      :host(.dock-apart) .dock-tab::before { position: absolute; top: 50%; left: var(--tab-gold-left);
+        transform: translateY(-50%); width: 18px; text-align: center; z-index: 1; pointer-events: none; }
+      :host(.dock-apart.dock-right) .dock-tab { left: -16px; --tab-gold-left: 6px; }
+      :host(.dock-apart.dock-right) .dock-tab::after { border-radius: 9px 0 0 9px; border-right-width: 0; }
+      :host(.dock-apart.dock-right.dock-hidden) .dock-tab { left: -10px; --tab-gold-left: 10px; }
+      :host(.dock-apart.dock-left) .dock-tab { right: -16px; --tab-gold-left: 4px; }
+      :host(.dock-apart.dock-left) .dock-tab::after { border-radius: 0 9px 9px 0; border-left-width: 0; }
+      :host(.dock-apart.dock-left.dock-hidden) .dock-tab { right: -10px; --tab-gold-left: 0px; }
       :host(.dock-apart.dock-right:not(.dock-hidden)) .dock-tab::before { content: '›'; }
       :host(.dock-apart.dock-right.dock-hidden) .dock-tab::before { content: '‹'; }
       :host(.dock-apart.dock-left:not(.dock-hidden)) .dock-tab::before { content: '‹'; }
       :host(.dock-apart.dock-left.dock-hidden) .dock-tab::before { content: '›'; }
-      :host(.dock-apart) .dock-tab:hover { background: #ffdfa0; }
-      :host(.dock-apart) .dock-tab:focus-visible { outline: 2px solid #ffd184; outline-offset: 2px; }
+      :host(.dock-apart) .dock-tab:hover::after { background: #ffdfa0; }
+      :host(.dock-apart) .dock-tab:focus-visible { outline: none; }
+      :host(.dock-apart) .dock-tab:focus-visible::after { outline: 2px solid #ffd184; outline-offset: 2px; }
       :host(.dock-apart.dock-right) details { align-items: stretch; width: 420px; max-width: calc(100vw - 12px); pointer-events: none; }
       :host(.dock-apart.dock-right) details > * { pointer-events: auto; }
       :host(.dock-apart.dock-left) details { align-items: stretch; width: 420px; max-width: calc(100vw - 12px); pointer-events: none; }
@@ -701,9 +753,9 @@
       <summary aria-label="MR.Camp" title="คลิกเพื่อเปิด · ลากเพื่อย้าย">
         <img src="${logo}" alt="" draggable="false">
       </summary>
-      <button type="button" class="dock-tab" data-dock-tab title="พับ MR.Camp" aria-label="พับ MR.Camp"></button>
+      <button type="button" class="dock-tab" data-dock-tab title="พับ MR.Camp" aria-label="พับ MR.Camp" aria-expanded="true"></button>
       <div class="settings">
-      <header><div class="head-left"><img data-head-face class="head-face" alt="" width="26" height="26" hidden><img data-head-brand-icon class="head-brand-icon" src="${logo}" alt="" width="26" height="26" draggable="false" onerror="this.remove()"><span class="head-title" data-head-title>MR.Camp</span><small data-head-meta hidden><span data-head-name></span><span data-head-level></span><span data-head-job></span><img data-head-coin class="head-coin" src="${testIconUrl('head-coin.webp')}" width="15" height="15" alt="" hidden onload="this.hidden=false" onerror="this.remove()"><span data-head-coins></span><img data-head-weight class="head-weight" src="${testIconUrl('head-weight.png')}" width="15" height="15" alt="" hidden onload="this.hidden=false" onerror="this.remove()"><span data-head-load></span></small><small data-helper-phrase>${pickHelperPhrase()}</small></div><div class="head-actions"><button type="button" class="min-btn" data-panel-side title="ย้ายแผงไปด้านขวา" aria-label="ย้ายแผงไปด้านขวา">⇥</button><button type="button" class="min-btn" data-minimize title="ย่อแผง" aria-label="ย่อแผง">−</button></div></header>
+      <header><div class="head-left"><img data-head-face class="head-face" alt="" width="34" height="34" hidden><img data-head-brand-icon class="head-brand-icon" src="${logo}" alt="" width="34" height="34" draggable="false" onerror="this.remove()"><span class="head-title" data-head-title>MR.Camp</span><small data-head-meta hidden><span data-head-name></span><span data-head-level></span><span data-head-job></span><img data-head-coin class="head-coin" src="${testIconUrl('head-coin.webp')}" width="15" height="15" alt="" hidden onload="this.hidden=false" onerror="this.remove()"><span data-head-coins></span><img data-head-weight class="head-weight" src="${testIconUrl('head-weight.png')}" width="15" height="15" alt="" hidden onload="this.hidden=false" onerror="this.remove()"><span data-head-load></span></small><small data-helper-phrase>${pickHelperPhrase()}</small></div><div class="head-actions"><button type="button" class="min-btn" data-panel-side title="ย้ายแผงไปด้านขวา" aria-label="ย้ายแผงไปด้านขวา">⇥</button><button type="button" class="min-btn" data-minimize title="พับ MR.Camp" aria-label="พับ MR.Camp">‹</button></div></header>
       <div class="tabs" role="tablist" aria-label="เมนู MR.Camp">
         <button type="button" class="is-active" data-helper-tab="main" role="tab" aria-selected="true">หลัก</button>
         <button type="button" data-helper-tab="settings" role="tab" aria-selected="false">ตั้งค่า</button>
@@ -712,7 +764,6 @@
       </div>
       <div class="tab-panel" data-helper-panel="main">
 <div class="opt-group">
-      <span class="section-title">เริ่มฟาร์ม</span>
       <div class="mode-head">
       <span class="section-title">โหมดการทำงาน</span>
         <select aria-label="โหมดการทำงาน" data-mode>
@@ -723,7 +774,7 @@
       </div>
       <div class="mode-row">
         <button type="button" data-map-picker aria-expanded="false" aria-controls="nightcamp-map-picker" class="map-picker-btn">แมพ</button>
-        <button type="button" data-toggle-farm-spot class="save-spot-btn">ปักหมุด</button>
+        <button type="button" data-toggle-farm-spot class="save-spot-btn" title="จำตำแหน่งตัวละครตอนนี้เป็นจุดฟาร์ม">ปักหมุด</button>
       </div>
       <div class="cb-grid">
         <label class="cb-row" title="ใช้เหรียญตามราคาที่เกมแสดง ถ้าวาร์ปไม่ได้จะเดิน"><input type="checkbox" data-farm-warp> วาร์ปเมื่อทำได้</label>
@@ -731,7 +782,7 @@
       </div>
       </div>
       <select aria-label="แผนที่ฟาร์ม" hidden></select>
-      <small data-farm-spot-label hidden></small>
+      <small class="farm-spot-label" data-farm-spot-label hidden></small>
       <div id="nightcamp-map-picker" class="map-picker-menu" data-map-menu hidden>
         <input type="search" data-map-search aria-label="ค้นหาแผนที่ฟาร์ม" aria-controls="nightcamp-map-results"
           placeholder="พิมพ์ชื่อแมพ…" autocomplete="off" spellcheck="false">
@@ -770,8 +821,15 @@
       </div>
       <p role="status" data-status-text data-status-state="ready"><img data-status-monster-img alt="" width="18" height="18" hidden><span data-status-text-value>พร้อม</span></p>
       <div class="tab-panel" data-helper-panel="settings" hidden>
+      <div class="settings-jump" role="group" aria-label="ไปยังหัวข้อตั้งค่า">
+        <button type="button" data-settings-jump="potions">ยา & พัก</button>
+        <button type="button" data-settings-jump="camp">ขาย & ซ่อม</button>
+        <button type="button" data-settings-jump="mine" hidden>ขุดแร่</button>
+        <button type="button" data-settings-jump="quest" hidden>เควส</button>
+        <button type="button" data-settings-jump="voice">เสียงเตือน</button>
+      </div>
       <section data-farm-settings>
-      <div class="opt-group">
+      <div class="opt-group" data-settings-section="potions">
         <span class="section-title">ยา & การพัก</span>
           <div class="potion-row">
             <label>ยาแดง <select data-hp-potion>${ratioOptions(1)}</select></label>
@@ -808,7 +866,7 @@
         <label class="cb-row buff-row"><input type="checkbox" data-buff0> <span>ปุ่ม 0 ใส่อะไรก็ได้ตามที่ต้องการ</span> <select data-buff0-kind aria-label="ชนิดของช่อง 0"><option value="exp">บัฟคูณ EXP</option><option value="job">บัฟคูณ Job</option><option value="buff">บัฟอื่น</option><option value="food">อาหาร</option><option value="potion">ยา</option></select><span>ทุก</span> <input type="number" data-buff0-minutes min="1" max="240" step="1" inputmode="numeric"> <span>นาที</span></label>
         </div>
       </div>
-      <div class="opt-group">
+      <div class="opt-group" data-settings-section="camp">
         <span class="section-title">ขาย & ซ่อม</span>
           <p class="tab-hint">ลากทั้งแถบของขั้นเพื่อสลับลำดับ · กดปุ่ม + / − ด้านขวาเพื่อเปิดค่าข้างใน (ทีละขั้น) · ขั้นขายวัสดุล็อกไว้ ย้ายไม่ได้</p>
           <div class="camp-flow" data-camp-flow><span class="camp-flow-arrow" data-camp-flow-arrow aria-hidden="true"></span>
@@ -837,7 +895,7 @@
             </div>
             <div class="camp-steps" data-camp-steps>
               <div class="camp-step" data-camp-step="sellEquip" draggable="true">
-                <div class="camp-step-head" title="ลากทั้งแถบเพื่อสลับลำดับ"><span class="camp-step-title">ขายอุปกรณ์</span><button type="button" class="camp-step-caret" data-camp-caret aria-expanded="false" title="เปิด/ปิดรายละเอียด" aria-label="เปิดรายละเอียด ขายอุปกรณ์">+</button></div>
+                <div class="camp-step-head" title="ลากทั้งแถบเพื่อสลับลำดับ หรือกดปุ่มลูกศรขึ้น–ลง"><span class="camp-step-title">ขายอุปกรณ์</span><button type="button" class="camp-step-move" data-camp-move="-1" title="เลื่อนขึ้น" aria-label="เลื่อน ขายอุปกรณ์ ขึ้น">↑</button><button type="button" class="camp-step-move" data-camp-move="1" title="เลื่อนลง" aria-label="เลื่อน ขายอุปกรณ์ ลง">↓</button><button type="button" class="camp-step-caret" data-camp-caret aria-expanded="false" title="เปิด/ปิดรายละเอียด" aria-label="เปิดรายละเอียด ขายอุปกรณ์">+</button></div>
                 <div class="camp-step-body">
                   <label class="camp-step-main" title="ทุกครั้งที่กลับค่ายไปขายของหรือซื้อยา ตอนอยู่ร้านลุงโกโก้และติ๊กช่องนี้ไว้ จะขายอุปกรณ์ตามเกรดที่ติ๊ก ไม่รอให้กระเป๋าหนักถึงเกณฑ์"><input type="checkbox" data-sell-equip> ขายอุปกรณ์ทุกครั้งที่กลับค่าย</label>
                   <div class="camp-step-detail">
@@ -848,19 +906,19 @@
                 </div>
               </div>
               <div class="camp-step" data-camp-step="depositEquip" draggable="true">
-                <div class="camp-step-head" title="ลากทั้งแถบเพื่อสลับลำดับ"><span class="camp-step-title">ฝากอุปกรณ์</span><button type="button" class="camp-step-caret" data-camp-caret aria-expanded="false" title="เปิด/ปิดรายละเอียด" aria-label="เปิดรายละเอียด ฝากอุปกรณ์">+</button></div>
+                <div class="camp-step-head" title="ลากทั้งแถบเพื่อสลับลำดับ หรือกดปุ่มลูกศรขึ้น–ลง"><span class="camp-step-title">ฝากอุปกรณ์</span><button type="button" class="camp-step-move" data-camp-move="-1" title="เลื่อนขึ้น" aria-label="เลื่อน ฝากอุปกรณ์ ขึ้น">↑</button><button type="button" class="camp-step-move" data-camp-move="1" title="เลื่อนลง" aria-label="เลื่อน ฝากอุปกรณ์ ลง">↓</button><button type="button" class="camp-step-caret" data-camp-caret aria-expanded="false" title="เปิด/ปิดรายละเอียด" aria-label="เปิดรายละเอียด ฝากอุปกรณ์">+</button></div>
                 <div class="camp-step-body">
                   <label class="camp-step-main" title="ทุกครั้งที่กลับค่ายไปขายของหรือซื้อยา ตอนอยู่ร้านลุงโกโก้และติ๊กช่องนี้ไว้ จะฝากอุปกรณ์ในกระเป๋า (ไม่รวมที่สวมอยู่) เข้าคลัง ไม่รอให้กระเป๋าหนักถึงเกณฑ์"><input type="checkbox" data-deposit-equip> ฝากอุปกรณ์ไม่ได้สวมทุกครั้งที่กลับค่าย</label>
                 </div>
               </div>
               <div class="camp-step" data-camp-step="depositMaterials" draggable="true">
-                <div class="camp-step-head" title="ลากทั้งแถบเพื่อสลับลำดับ"><span class="camp-step-title">ฝากวัสดุ</span><button type="button" class="camp-step-caret" data-camp-caret aria-expanded="false" title="เปิด/ปิดรายละเอียด" aria-label="เปิดรายละเอียด ฝากวัสดุ">+</button></div>
+                <div class="camp-step-head" title="ลากทั้งแถบเพื่อสลับลำดับ หรือกดปุ่มลูกศรขึ้น–ลง"><span class="camp-step-title">ฝากวัสดุ</span><button type="button" class="camp-step-move" data-camp-move="-1" title="เลื่อนขึ้น" aria-label="เลื่อน ฝากวัสดุ ขึ้น">↑</button><button type="button" class="camp-step-move" data-camp-move="1" title="เลื่อนลง" aria-label="เลื่อน ฝากวัสดุ ลง">↓</button><button type="button" class="camp-step-caret" data-camp-caret aria-expanded="false" title="เปิด/ปิดรายละเอียด" aria-label="เปิดรายละเอียด ฝากวัสดุ">+</button></div>
                 <div class="camp-step-body">
                   <label class="camp-step-main" title="ติ๊กไว้แล้ว ตอนอยู่ร้านลุงโกโก้จะฝากวัสดุเมื่อยังหนักถึงเกณฑ์ขาย หรือเงินสดถึงเกณฑ์ฝากแทนขาย · ไม่ติ๊กจะไม่ฝากวัสดุเลย"><input type="checkbox" data-deposit-materials> ฝากวัสดุเมื่อยังหนักถึงเกณฑ์</label>
                 </div>
               </div>
               <div class="camp-step" data-camp-step="repair" draggable="true">
-                <div class="camp-step-head" title="ลากทั้งแถบเพื่อสลับลำดับ"><span class="camp-step-title">ซ่อม</span><button type="button" class="camp-step-caret" data-camp-caret aria-expanded="false" title="เปิด/ปิดรายละเอียด" aria-label="เปิดรายละเอียด ซ่อม">+</button></div>
+                <div class="camp-step-head" title="ลากทั้งแถบเพื่อสลับลำดับ หรือกดปุ่มลูกศรขึ้น–ลง"><span class="camp-step-title">ซ่อม</span><button type="button" class="camp-step-move" data-camp-move="-1" title="เลื่อนขึ้น" aria-label="เลื่อน ซ่อม ขึ้น">↑</button><button type="button" class="camp-step-move" data-camp-move="1" title="เลื่อนลง" aria-label="เลื่อน ซ่อม ลง">↓</button><button type="button" class="camp-step-caret" data-camp-caret aria-expanded="false" title="เปิด/ปิดรายละเอียด" aria-label="เปิดรายละเอียด ซ่อม">+</button></div>
                 <div class="camp-step-body">
                   <label class="camp-step-main" title="ซ่อมเมื่อความทนของอาวุธเหลือถึงเปอร์เซ็นต์ที่ตั้งไว้"><input type="checkbox" data-auto-repair> ซ่อมเมื่ออาวุธเหลือ <select data-repair-at>${repairAtOptions}</select></label>
                   <label class="camp-step-main" title="ติ๊กแล้วทุกครั้งที่กลับค่ายจะเดินไปซ่อมทันที ไม่รอความทนต่ำกว่าที่ตั้งไว้ · ไม่มีอะไรต้องซ่อมจะข้ามเอง"><input type="checkbox" data-repair-every> ซ่อมทุกครั้งที่กลับค่าย</label>
@@ -876,7 +934,7 @@
       </div>
       </section>
       <section data-mine-settings hidden>
-      <div class="opt-group">
+      <div class="opt-group" data-settings-section="mine">
         <span class="section-title">ขุดแร่</span>
         <div class="cb-grid">
           <label>แร่ที่ต้องการขุด <select data-ore></select></label>
@@ -903,38 +961,59 @@
       </div>
       </section>
       <section data-quest-settings hidden>
-      <div class="opt-group">
+      <div class="opt-group" data-settings-section="quest">
         <span class="section-title">เควส</span>
         <p>ใช้ Quest AUTO ของเกม เมื่อเควสให้แจกแต้มจะรีเซ็ต แล้วลง STR ก่อน AGI</p>
       </div>
       </section>
+      <div class="opt-group voice-alert-group" data-settings-section="voice">
+        <span class="section-title">เสียงเตือน</span>
+        <label class="cb-row"><input type="checkbox" data-stop-voice> เปิดเสียงเตือนเมื่อบอทหยุดเอง</label>
+        <p data-voice-feedback role="status" hidden></p>
+        <div class="utility-row">
+          <button type="button" data-voice-preview>ทดสอบเสียง</button>
+        </div>
+      </div>
       </div>
 
       <div class="tab-panel" data-helper-panel="test" hidden>
         <span class="section-title">ทดสอบการทำงาน</span>
         <p class="tab-hint">ทดสอบการทำงานจริง 1 ครั้ง · ใช้เหรียญ/เวลาในเกมตามปกติ</p>
-        <div class="test-actions">
+        <div class="test-group">
+          <span class="test-group-title">ทดสอบในเกม</span>
+          <div class="test-actions">
           <button type="button" data-test-sell title="ทดสอบทำตามที่ติ๊กไว้ที่ร้านทันที 1 ครั้ง: ขายวัสดุเมื่อติ๊กขายวัสดุ, ฝากวัสดุเมื่อน้ำหนักถึงเกณฑ์, ขาย/ฝากอุปกรณ์ตามที่ติ๊ก"><img class="test-btn-icon" src="${testIconUrl('status-shop.png')}" width="18" height="18" alt="" hidden onload="this.hidden=false" onerror="this.remove()">กลับร้านตามที่ติ๊ก</button>
           <button type="button" data-test-sell-equip title="ทดสอบขายอุปกรณ์ตามเกรดที่ติ๊กไว้ทันที 1 ครั้ง (ยืนใกล้ร้านลุงโกโก้)"><img class="test-btn-icon" src="${testIconUrl('status-shop.png')}" width="18" height="18" alt="" hidden onload="this.hidden=false" onerror="this.remove()">ขายอุปกรณ์</button>
           <button type="button" data-test-deposit-equip title="ทดสอบฝากอุปกรณ์ที่ไม่ได้สวมเข้าคลังทันที 1 ครั้ง (“ฝากทั้งหมด” ฝากเฉพาะของในกระเป๋า เกมไม่แตะชิ้นที่สวมอยู่)"><img class="test-btn-icon" src="${testIconUrl('status-shop.png')}" width="18" height="18" alt="" hidden onload="this.hidden=false" onerror="this.remove()">ฝากอุปกรณ์</button>
           <button type="button" data-test-repair title="ทดสอบซ่อมอาวุธทันที 1 ครั้ง"><img class="test-btn-icon" src="${testIconUrl('status-repair.png')}" width="18" height="18" alt="" hidden onload="this.hidden=false" onerror="this.remove()">ซ่อมอาวุธ</button>
-          <button type="button" data-test-warp title="ทดสอบวาร์ปไปค่ายกลางป่า 1 ครั้ง">Warp</button>
-          <button type="button" data-test-restock title="ทดสอบเติมยาที่ค่าย 1 ครั้ง">Restock</button>
+          <button type="button" data-test-warp title="ทดสอบวาร์ปไปค่ายกลางป่า 1 ครั้ง">วาร์ป</button>
+          <button type="button" data-test-restock title="ทดสอบเติมยาที่ค่าย 1 ครั้ง">เติมยา</button>
           <button type="button" data-test-mine title="ทดสอบขุดแร่ 1 รอบ"><img class="test-btn-icon" src="${testIconUrl('status-ore.webp')}" width="18" height="18" alt="" hidden onload="this.hidden=false" onerror="this.remove()">ขุดแร่</button>
-          <button type="button" data-test-quest title="ทดสอบ Auto Quest เนื้อเรื่อง">Auto Quest</button>
-          <button type="button" data-test-snapshot title="ถ่ายจอของจอนี้ตอนนี้ เก็บไว้ศึกษาในโฟลเดอร์ logs ของโปรแกรม พร้อมจด log">ถ่ายจอ</button>
-          <button type="button" data-test-discord title="ส่ง DM ทดสอบด้วยค่าที่บันทึกไว้">Discord</button>
-          <button type="button" data-test-close-news title="ทดสอบปิดหน้าต่างที่ค้างของจอนี้เท่านั้น: ข่าวสาร, ขายหลายชิ้น/กระเป๋า/สวมใส่, สรุปฟาร์ม, แผนที่, Crafting/Repair, Life Skill, AUTO. ไม่วาร์ป ไม่ขายของ. หน้าร้าน/คลังให้ใช้ปุ่มปิดร้านและคลังแยกต่างหาก">ปิดจอที่ค้าง</button>
-          <button type="button" data-test-close-shop title="ทดสอบปิดหน้าร้านและหน้าต่างคลังของจอนี้เท่านั้น (shop/shopbag/store). ไม่ขายของ ไม่ฝากของ">ปิดร้านและคลัง</button>
+          <button type="button" data-test-quest title="ทดสอบ Quest อัตโนมัติของเกม">เควสอัตโนมัติ</button>
+          </div>
         </div>
-        <label class="discord-mute"><input type="checkbox" data-no-discord> ไม่ส่งข้อความ Discord</label>
-        <small>สถานะล่าสุด</small>
-        <p role="status" data-test-status>พร้อม</p>
-        <small>บันทึกทดสอบ (ล่าสุด 5 รายการ)</small>
-        <ul class="test-log" data-test-log></ul>
-        <div class="copy-row">
-          <button type="button" data-test-copy title="คัดลอกสถานะและบันทึกทดสอบทั้งหมด">คัดลอกบันทึก</button>
-          <button type="button" data-test-debug title="คัดลอกข้อมูลดีบัก (zone/weight/auto/level + log)">คัดลอก Debug Info</button>
+        <div class="test-group">
+          <span class="test-group-title">จัดการหน้าจอ</span>
+          <div class="test-actions">
+            <button type="button" data-test-snapshot class="is-secondary" title="ถ่ายจอของจอนี้ตอนนี้ เก็บไว้ศึกษาในโฟลเดอร์ logs ของโปรแกรม พร้อมจด log">ถ่ายจอ</button>
+            <button type="button" data-test-close-news class="is-secondary" title="ทดสอบปิดหน้าต่างที่ค้างของจอนี้เท่านั้น: ข่าวสาร, ขายหลายชิ้น/กระเป๋า/สวมใส่, สรุปฟาร์ม, แผนที่, Crafting/Repair, Life Skill, AUTO. ไม่วาร์ป ไม่ขายของ. หน้าร้าน/คลังให้ใช้ปุ่มปิดร้านและคลังแยกต่างหาก">ปิดจอที่ค้าง</button>
+            <button type="button" data-test-close-shop class="is-secondary" title="ทดสอบปิดหน้าร้านและหน้าต่างคลังของจอนี้เท่านั้น (shop/shopbag/store). ไม่ขายของ ไม่ฝากของ">ปิดร้านและคลัง</button>
+          </div>
+        </div>
+        <div class="test-group">
+          <span class="test-group-title">ส่งข้อความและบันทึก</span>
+          <div class="test-actions">
+            <button type="button" data-test-discord title="ส่ง DM ทดสอบด้วยค่าที่บันทึกไว้">ส่ง Discord</button>
+          </div>
+          <label class="discord-mute"><input type="checkbox" data-no-discord> ไม่ส่งข้อความ Discord</label>
+          <small>สถานะล่าสุด</small>
+          <p role="status" data-test-status>พร้อม</p>
+          <small>บันทึกทดสอบ (ล่าสุด 5 รายการ)</small>
+          <ul class="test-log" data-test-log></ul>
+          <div class="copy-row">
+            <button type="button" data-test-copy title="คัดลอกสถานะและบันทึกทดสอบทั้งหมด">คัดลอกบันทึก</button>
+            <button type="button" data-test-debug title="คัดลอกข้อมูลดีบัก (zone/weight/auto/level + log)">คัดลอกข้อมูลดีบัก</button>
+          </div>
         </div>
       </div>
       <div class="tab-panel" data-helper-panel="history" hidden>
@@ -960,11 +1039,6 @@
           <p data-loot-empty>ยังไม่ได้รับรูนหรือการ์ดระหว่างฟาร์ม</p>
           <ul class="farm-history farm-loot" data-loot-list hidden></ul>
         </section>
-        <label class="cb-row"><input type="checkbox" data-stop-voice> เปิดเสียงเตือนเมื่อบอทหยุดเอง</label>
-        <p data-voice-feedback role="status" hidden></p>
-        <div class="utility-row">
-          <button type="button" data-voice-preview>ทดสอบเสียง</button>
-        </div>
       </div>
       </div>
     </details>
@@ -1142,9 +1216,20 @@
     refreshCampPath();
   };
   const clearCampRunPath = () => { campRunState = {}; refreshCampPath(); };
+  const refreshCampMoveButtons = () => {
+    if (!campStepsBox) return;
+    const steps = [...campStepsBox.querySelectorAll('[data-camp-step]')];
+    steps.forEach((el, index) => {
+      const up = el.querySelector('[data-camp-move="-1"]');
+      const down = el.querySelector('[data-camp-move="1"]');
+      if (up) up.disabled = index === 0;
+      if (down) down.disabled = index === steps.length - 1;
+    });
+  };
   const refreshCampNumbers = () => {
     const all = campAllStepEls();
     all.forEach((el, index) => { el.dataset.campNum = String(index + 1); });
+    refreshCampMoveButtons();
     refreshCampPath();
     refreshCampLine();
   };
@@ -1245,6 +1330,21 @@
     refreshCampNumbers();
   };
   applyCampOrder();
+  const moveCampStep = (el, direction) => {
+    if (!campStepsBox || !el) return;
+    const steps = [...campStepsBox.querySelectorAll('[data-camp-step]')];
+    const from = steps.indexOf(el);
+    const to = from + direction;
+    if (from < 0 || to < 0 || to >= steps.length) return;
+    if (direction < 0) steps[to].before(el);
+    else steps[to].after(el);
+    campOrder = campStepOrder([...campStepsBox.querySelectorAll('[data-camp-step]')].map(node => node.dataset.campStep));
+    refreshCampNumbers();
+    saveSettings();
+    const sameDir = el.querySelector(`[data-camp-move="${direction}"]`);
+    const otherDir = el.querySelector(`[data-camp-move="${-direction}"]`);
+    (sameDir && !sameDir.disabled ? sameDir : otherDir)?.focus();
+  };
   // ตัวเลขในรายการกลับค่าย = ค่าที่ผู้เล่นตั้ง (ไม่รวมการสุ่ม ±5% ตอนเริ่มรอบ)
   const campStartNumbers = {
     sellat: root.querySelector('[data-camp-start-sellat]'),
@@ -1474,6 +1574,10 @@
   const testSnapshotButton = root.querySelector('[data-test-snapshot]');
   const testCloseNewsButton = root.querySelector('[data-test-close-news]');
   const testCloseShopButton = root.querySelector('[data-test-close-shop]');
+  const testActionButtons = [...root.querySelectorAll('[data-helper-panel="test"] .test-actions button')];
+  function setTestActionsDisabled(disabled) {
+    for (const button of testActionButtons) button.disabled = disabled;
+  }
   const goShopButton = root.querySelector('[data-go-shop]');
   const testLogEntries = [];
   const equipDebugEntries = [];
@@ -1648,7 +1752,6 @@
       farmSpots.delete(spot.map);
       updateFarmSpotLabel();
       saveSettings();
-      toggleFarmSpotButton.textContent = 'ปักหมุด';
       say('ลบจุดฟาร์มที่บันทึกแล้ว');
       return;
     }
@@ -1674,7 +1777,7 @@
     setMapMenu(false);
     fillMapPicker(name);
     saveSettings();
-    toggleFarmSpotButton.textContent = 'ลบหมุด';
+    updateFarmSpotLabel();
     say('บันทึกแมพและจุดฟาร์ม · ' + mapLabel(name));
   });
   hideFarmMapButton.addEventListener('click', () => {
@@ -1757,6 +1860,13 @@
     el.addEventListener('pointerdown', event => {
       el.draggable = !event.target.closest('input, select, textarea, label, button');
     });
+    for (const moveButton of el.querySelectorAll('[data-camp-move]')) {
+      moveButton.addEventListener('click', event => {
+        event.preventDefault();
+        event.stopPropagation();
+        moveCampStep(el, Number(moveButton.dataset.campMove));
+      });
+    }
     el.addEventListener('dragstart', event => {
       draggedCampStep = el;
       el.classList.add('dragging');
@@ -2041,7 +2151,14 @@
       if (panel.contains(event.target)) event.stopPropagation();
     }, true);
   }
+  const DOCK_HIDDEN_KEY = 'nightcamp-helper-dock-hidden-v1';
   let panelDockHidden = false;
+  function readDockHidden() {
+    try { return localStorage.getItem(DOCK_HIDDEN_KEY) === '1'; } catch { return false; }
+  }
+  function writeDockHidden(hidden) {
+    try { localStorage.setItem(DOCK_HIDDEN_KEY, hidden ? '1' : '0'); } catch {}
+  }
   document.body.append(panel);
   document.documentElement.classList.remove('nightcamp-helper-off');
   positionPanel(preferences.panelLeft, preferences.panelTop);
@@ -2066,6 +2183,7 @@
     panel.classList.remove('dock-left', 'dock-right', 'dock-apart');
     panelDockHidden = false;
     panel.classList.remove('dock-hidden');
+    writeDockHidden(false);
     positionPanel(drag.left + x, drag.top + y);
   });
   function endDrag(event) {
@@ -2095,6 +2213,7 @@
   function setDockHidden(hidden) {
     panelDockHidden = Boolean(hidden);
     panel.classList.toggle('dock-hidden', panelDockHidden);
+    writeDockHidden(panelDockHidden);
     const tab = root.querySelector('[data-dock-tab]');
     if (tab) {
       const label = panelDockHidden ? 'เปิด MR.Camp' : 'พับ MR.Camp';
@@ -2103,9 +2222,19 @@
       tab.setAttribute('aria-expanded', String(!panelDockHidden));
     }
   }
+  // กด Esc ในแผง = พับเก็บ (ข้ามถ้ามี dialog หรือช่องเลือกแผนที่เปิดอยู่ ซึ่ง Esc ต้องปิดอันนั้นก่อน)
+  panel.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || event.defaultPrevented) return;
+    if (root.querySelector('dialog[open]') || (mapMenu && !mapMenu.hidden)) return;
+    if (!panel.classList.contains('dock-apart') || panelDockHidden) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setDockHidden(true);
+    root.querySelector('[data-dock-tab]')?.focus({ preventScroll: true });
+  }, true);
   function applyDockApart(open) {
     panel.classList.toggle('dock-apart', open);
-    if (!open) { panelDockHidden = false; panel.classList.remove('dock-hidden'); return; }
+    if (!open) { setDockHidden(false); return; }
     const side = panelSide;
     panel.classList.toggle('dock-left', side === 'left');
     panel.classList.toggle('dock-right', side === 'right');
@@ -2143,7 +2272,11 @@
       button.classList.toggle('is-active', active);
       button.setAttribute('aria-selected', String(active));
     }
-    for (const tabPanel of tabPanels) if (tabPanel) tabPanel.hidden = tabPanel.dataset.helperPanel !== name;
+    for (const tabPanel of tabPanels) if (tabPanel) {
+      const active = tabPanel.dataset.helperPanel === name;
+      tabPanel.hidden = !active;
+      if (active) tabPanel.scrollTop = 0;
+    }
     if (name === 'history') {
       const view = historyLootView && !historyLootView.hidden ? true
         : (historySummaryView && !historySummaryView.hidden ? 'summary' : false);
@@ -2153,6 +2286,13 @@
   };
   for (const button of tabButtons) {
     button.addEventListener('click', () => showHelperTab(button.dataset.helperTab));
+  }
+  for (const button of root.querySelectorAll('[data-settings-jump]')) {
+    button.addEventListener('click', () => {
+      const section = root.querySelector(`[data-settings-section="${button.dataset.settingsJump}"]`);
+      if (!section) return;
+      section.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    });
   }
   // ปุ่ม "เพิ่มเติม" เปิด/ปิดกลุ่มตัวเลือกที่ไม่ใช้บ่อย (data-more-toggle) — ไม่แตะค่าหรือ listener เดิม
   for (const toggle of root.querySelectorAll('[data-more-toggle]')) {
@@ -2197,8 +2337,7 @@
   // แล้วค่อย translate ให้เหลือติ่งโผล่ — ค่า panelLeft/panelTop ที่บันทึกไว้ไม่ถูกแตะ
   function applyDockPosition(side) {
     panel.classList.remove('dock-apart');
-    panelDockHidden = false;
-    panel.classList.remove('dock-hidden');
+    setDockHidden(false);
     panel.classList.toggle('dock-left', side === 'left');
     panel.classList.toggle('dock-right', side === 'right');
     const left = side === 'left' ? 0 : Math.max(0, window.innerWidth - panel.offsetWidth);
@@ -2294,12 +2433,20 @@
     applyMinimized();
   }
   const panelSideButton = root.querySelector('[data-panel-side]');
+  function syncMinimizeButton() {
+    if (!minimizeButton) return;
+    const atRight = panelSide === 'right';
+    minimizeButton.textContent = atRight ? '›' : '‹';
+    minimizeButton.title = 'พับ MR.Camp';
+    minimizeButton.setAttribute('aria-label', minimizeButton.title);
+  }
   function syncPanelSideButton() {
     if (!panelSideButton) return;
     const atRight = panelSide === 'right';
     panelSideButton.textContent = atRight ? '⇤' : '⇥';
     panelSideButton.title = atRight ? 'ย้ายแผงไปด้านซ้าย' : 'ย้ายแผงไปด้านขวา';
     panelSideButton.setAttribute('aria-label', panelSideButton.title);
+    syncMinimizeButton();
   }
   syncPanelSideButton();
   panelSideButton?.addEventListener('click', (event) => {
@@ -2317,6 +2464,7 @@
   });
   disclosure.open = true;
   applyDockApart(true);
+  setDockHidden(readDockHidden());
   undockPanel();
 
   function fillMiningMaps(selected) {
@@ -2350,9 +2498,15 @@
   }
 
   function updateMode() {
-    if (farmSettings) farmSettings.hidden = modeSelect.value !== 'farm';
-    if (mineSettings) mineSettings.hidden = modeSelect.value !== 'mine';
-    if (questSettings) questSettings.hidden = modeSelect.value !== 'quest';
+    const mode = modeSelect.value;
+    if (farmSettings) farmSettings.hidden = mode !== 'farm';
+    if (mineSettings) mineSettings.hidden = mode !== 'mine';
+    if (questSettings) questSettings.hidden = mode !== 'quest';
+    for (const button of root.querySelectorAll('[data-settings-jump]')) {
+      const target = button.dataset.settingsJump;
+      const modeFor = target === 'potions' || target === 'camp' ? 'farm' : target;
+      button.hidden = ['farm', 'mine', 'quest'].includes(modeFor) && mode !== modeFor;
+    }
   }
 
   const mapSelector = '#sq [data-sq="map"]';
@@ -2530,7 +2684,10 @@
 
   function updateFarmSpotLabel() {
     const spot = savedFarmSpot(mapSelect.value);
-    if (toggleFarmSpotButton) toggleFarmSpotButton.textContent = spot ? 'ลบหมุด' : 'ปักหมุด';
+    if (toggleFarmSpotButton) {
+      toggleFarmSpotButton.textContent = spot ? 'ลบหมุด' : 'ปักหมุด';
+      toggleFarmSpotButton.title = spot ? 'ลบจุดฟาร์มที่บันทึกไว้ของแมพนี้' : 'จำตำแหน่งตัวละครตอนนี้เป็นจุดฟาร์ม';
+    }
     if (farmSpotLabel) farmSpotLabel.hidden = !spot;
     if (farmSpotLabel) farmSpotLabel.textContent = spot ? 'จุดที่บันทึก · ' + mapLabel(spot.zone || spot.name) : '';
   }

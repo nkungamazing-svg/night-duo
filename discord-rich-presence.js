@@ -104,7 +104,8 @@ function openPipe(id, index) {
     scheduleReconnect();
   });
   s.on('error', (e) => {
-    console.log('[rich-presence] pipe error:', e.code || e.message);
+    // Discord ที่ไม่เปิดอยู่ทำให้ทุก pipe ตอบ ENOENT — ลองช่องถัดไปเงียบ ๆ ไม่ต้องรบกวน cmd
+    if (e.code !== 'ENOENT') console.log('[rich-presence] pipe error:', e.code || e.message);
     if (socket === s) socket = null;
     ready = false;
     if (settled) {

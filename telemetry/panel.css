@@ -2164,3 +2164,56 @@ html, body { height: 100%; }
 .boss-race-card > .boss-race-foot { flex: none; }
 .boss-race-card .boss-race-list { flex: 1 1 auto; min-height: 0; max-height: none; }
 .boss-relics-card { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #3b4a66 transparent; }
+
+/* ===== Readability & empty-state polish ===== */
+html, body { font-size: 13px; line-height: 1.45; }
+.tab-picker-wrap .badge { flex: none; align-self: center; }
+.hero-meta-bar { margin-top: 3px; font-size: 11.5px; }
+.btn { min-height: 28px; padding: 5px 9px; font-size: 12px; }
+.btn.small { min-height: 24px; padding: 3px 8px; font-size: 11px; }
+.btn.icon-btn { padding: 5px 8px; }
+.nav-tab { min-height: 30px; padding: 5px 9px; font-size: 11.5px; }
+.kpi-strip { padding: 5px 6px; margin: 4px 0 3px; gap: 4px; }
+.strip-lbl, .strip-lbl small { font-size: 10.5px; }
+.strip-sub { font-size: 9.5px; }
+.strip-val { font-size: 13px; }
+.content { padding: 10px 12px 26px; }
+.tab-pane { gap: 10px; }
+.content .card { padding: 10px 12px; border-radius: 9px; }
+.card-hd { font-size: 12.5px; line-height: 1.4; }
+.kpi-grid { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.kpi-box { padding: 9px 11px; border-radius: 9px; }
+.kpi-title { font-size: 11.5px; line-height: 1.35; }
+.kpi-main { font-size: 17px; margin: 3px 0 2px; }
+.kpi-sub { font-size: 11px; line-height: 1.35; white-space: normal; }
+.seg { padding: 3px 8px; font-size: 11px; }
+.sub-hd, #tab-party .sub-hd { font-size: 11px; }
+.mini-grid { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 7px; }
+.mini-box { padding: 7px 9px; border-radius: 8px; }
+.content .mini-box .k, #tab-econ .mini-box .k, #tab-party .mini-box .k, #tab-boss .mini-box.mini-compact .k {
+  font-size: 10.5px; letter-spacing: 0.02em; text-transform: none; line-height: 1.3; white-space: normal;
+}
+.content .mini-box .v, #tab-party .mini-box .v { font-size: 13.5px; }
+#tab-party .mini-box.mini-compact { padding: 6px 8px; text-align: left; }
+#tab-party .mini-box.mini-compact .k-sub { font-size: 9.5px; }
+#tab-party .mini-box.mini-compact .v { font-size: 13px; white-space: nowrap; }
+#tab-boss .mini-box.mini-compact { padding: 6px 8px; }
+#tab-boss .mini-box.mini-compact .v { font-size: 12px; }
+.tbl { font-size: 11.5px; }
+.tbl th, .tbl td { padding: 5px 6px; }
+.content .tbl thead th, #tab-party .tbl thead th, #tab-econ #farmTable thead th, #tab-econ #farmTenTable thead th { font-size: 10.5px; letter-spacing: 0.03em; }
+.log-item { font-size: 11.5px; padding: 4px 6px; }
+.log-time { font-size: 10.5px; }
+.maplv-name { font-size: 13px; }
+.maplv-sub, .maplv-verdict, .maplv-score-lbl { font-size: 11px; }
+.empty-card { border-radius: 9px; }
+.empty-card.compact { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; text-align: left; padding: 12px 14px; margin-bottom: 0; }
+.empty-card.compact .empty-actions { margin-top: 0; justify-content: flex-start; }
+.empty-card.compact b { font-size: 12.5px; display: block; margin-bottom: 2px; }
+.empty-sub { font-size: 12px; line-height: 1.5; }
+@media (max-width: 640px) {
+  #tab-party #partySummaryBox { grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)) !important; }
+  #tab-party .mini-box.mini-compact .v { font-size: 12px; }
+  .strip-lbl, .strip-lbl small { font-size: 9.5px; }
+  .strip-val { font-size: 12px; }
+}

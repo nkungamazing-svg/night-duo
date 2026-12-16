@@ -67,17 +67,37 @@ test('dock-apart slide: hidden slides out with animation, 18px tab reopens', () 
 });
 test('dock-apart tab: hangs outside the open panel edge, stays in the strip when hidden', () => {
   const dock = dockCss();
-  assert.match(dock, /\.dock-right\) \.dock-tab \{ left: -10px;/);
-  assert.match(dock, /\.dock-right\.dock-hidden\) \.dock-tab \{ left: 0; \}/);
-  assert.match(dock, /\.dock-left\) \.dock-tab \{ right: -10px;/);
-  assert.match(dock, /\.dock-left\.dock-hidden\) \.dock-tab \{ right: 0; \}/);
+  assert.match(dock, /\.dock-right\) \.dock-tab \{ left: -16px; --tab-gold-left: 6px; \}/);
+  assert.match(dock, /\.dock-right\.dock-hidden\) \.dock-tab \{ left: -10px; --tab-gold-left: 10px; \}/);
+  assert.match(dock, /\.dock-left\) \.dock-tab \{ right: -16px; --tab-gold-left: 4px; \}/);
+  assert.match(dock, /\.dock-left\.dock-hidden\) \.dock-tab \{ right: -10px; --tab-gold-left: 0px; \}/);
 });
-test('dock-apart tab: small gold button with a dark arrow, not a dark strip', () => {
+test('dock-apart tab: 28px hit area with an 18px gold button and a dark arrow', () => {
   const dock = dockCss();
-  assert.match(dock, /width: 18px; height: 60px/);
-  assert.match(dock, /border: 1px solid #ffd184;\s*background: #ffd184; color: #1a1206; font-size: 18px; font-weight: 700/);
-  assert.match(dock, /\.dock-tab:hover \{ background: #ffdfa0; \}/);
-  assert.match(dock, /\.dock-tab:focus-visible \{ outline: 2px solid #ffd184/);
+  assert.match(dock, /width: 28px; height: 60px/);
+  assert.match(dock, /color: #1a1206; font-size: 18px; font-weight: 700/);
+  assert.match(dock, /\.dock-tab::after \{[^}]*width: 18px; height: 100%;[^}]*border: 1px solid #ffd184;\s*background: #ffd184;/);
+  assert.match(dock, /\.dock-tab:hover::after \{ background: #ffdfa0; \}/);
+  assert.match(dock, /\.dock-tab:focus-visible::after \{ outline: 2px solid #ffd184/);
+});
+test('dock-apart header fold button matches the tab arrow and side', () => {
+  assert.match(source, /data-minimize title="พับ MR\.Camp" aria-label="พับ MR\.Camp">‹<\/button>/);
+  assert.match(source, /function syncMinimizeButton\(\) \{[\s\S]{0,300}?minimizeButton\.textContent = atRight \? '›' : '‹';/);
+  assert.match(source, /minimizeButton\.title = 'พับ MR\.Camp';/);
+  assert.match(source, /function syncPanelSideButton\(\) \{[\s\S]{0,400}?syncMinimizeButton\(\);/);
+});
+test('dock-apart folded state persists across reloads', () => {
+  assert.match(source, /const DOCK_HIDDEN_KEY = 'nightcamp-helper-dock-hidden-v1';/);
+  assert.match(source, /function readDockHidden\(\) \{[\s\S]{0,200}?localStorage\.getItem\(DOCK_HIDDEN_KEY\) === '1'/);
+  assert.match(source, /function writeDockHidden\(hidden\) \{[\s\S]{0,160}?localStorage\.setItem\(DOCK_HIDDEN_KEY, hidden \? '1' : '0'\)/);
+  assert.match(source, /function setDockHidden\(hidden\) \{[\s\S]{0,220}?writeDockHidden\(panelDockHidden\);/);
+  assert.match(source, /applyDockApart\(true\);\s*setDockHidden\(readDockHidden\(\)\);/);
+  assert.match(source, /data-dock-tab title="พับ MR\.Camp" aria-label="พับ MR\.Camp" aria-expanded="true"/);
+});
+test('dock-apart Esc folds the panel from inside without stealing dialogs or map picker', () => {
+  assert.match(source, /panel\.addEventListener\('keydown', event => \{[\s\S]{0,400}?event\.key !== 'Escape'/);
+  assert.match(source, /root\.querySelector\('dialog\[open\]'\) \|\| \(mapMenu && !mapMenu\.hidden\)/);
+  assert.match(source, /setDockHidden\(true\);\s*root\.querySelector\('\[data-dock-tab\]'\)\?\.focus\(\{ preventScroll: true \}\);/);
 });
 test('dock-apart mouse: panel box is 420px wide and clicks pass through outside it', () => {
   const dock = dockCss();

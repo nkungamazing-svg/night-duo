@@ -76,11 +76,12 @@ the app window. It keeps a fixed copy of the palette below, scoped to `.settings
 | `--dash-panel` | `#10141c` | Top bar, bottom tabs |
 | `--dash-panel-2` | `#141926` | Rows, secondary buttons |
 | `--dash-line` / `--dash-line-soft` | `#1f2637` / `#171d29` | 1px borders |
-| `--dash-ink` / `--dash-muted` / `--dash-faint` | `#e9edf7` / `#8b95ab` / `#77839b` | Text steps (6.1:1 / 6.1:1 / 5.2:1) |
+| `--dash-ink` / `--dash-muted` / `--dash-faint` | `#e9edf7` / `#ccd7e8` / `#c0cce0` | Text steps (≥4.7:1 on frosted glass over white; ≥12.2:1 on `--dash-bg`) |
 | `--dash-gold` | `#ffd184` | Primary action, active tab, checked box, focus ring |
 | `--dash-green` / `--dash-red` | `#3ddc97` / `#ff5d73` | Run state, double-boss warning only |
 
 Panel-specific rules:
+- Surface: frosted glass — translucent dark-blue gradient (alpha 0.62→0.72) with `backdrop-filter: blur(22px) saturate(160%) brightness(.62)`, a 1px light edge and a soft inset highlight. Keep rows, fields and status boxes opaque so text stays readable; fall back to the opaque `--dash-bg` when backdrop-filter is unsupported or reduced transparency is requested.
 - Structure: status top bar, scrolling content, fixed bottom tabs. One border per box.
 - Radii: 9px rows and cards, 8px inputs and icon buttons, 16px dialogs, 10px panel.
 - Type: 13px body, 12px labels and status, 14px panel title, `line-height` 1.5.

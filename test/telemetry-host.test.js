@@ -463,3 +463,36 @@ test('bossonly: ลบชุดครบทุกจอ ปิดโหมด �
   await wait(1700);
   assert.equal(c.sent.filter(([ch]) => ch === 'telemetry:bossOnly').length, cAt, 'ลบชุดตอน capture เปิดอยู่แล้วโหลดใหม่ต้องไม่ส่งซ้ำค้าง');
 });
+
+test('telemetry panel: decluttered overview, compact empty states, clearer stop button and readable text', () => {
+  const read = (name) => fs.readFileSync(path.join(__dirname, '..', 'telemetry', name), 'utf8').replace(/\r\n/g, '\n');
+  const html = read('panel.html');
+  const js = read('panel.js');
+  const css = read('panel.css');
+  // overview hides zero-only cards and empty charts; compact hint explains what to do next
+  assert.match(html, /id="overviewHint" class="empty-card compact hidden"/);
+  assert.match(html, /id="overviewSparkCard"/);
+  assert.match(html, /id="overviewCompCard"/);
+  assert.match(html, /id="overviewTopSkillsCard"/);
+  assert.match(js, /const kpiCards = \[/);
+  assert.match(js, /\.filter\(\(x\) => x\.show\)/);
+  assert.match(js, /\$\('overviewHint'\)\?\.classList\.toggle\('hidden', activity\)/);
+  // combat and party show one compact empty state instead of empty tables/filters
+  assert.match(html, /id="combatEmpty" class="empty-card compact hidden"/);
+  assert.match(html, /id="partyEmpty" class="empty-card compact hidden"/);
+  assert.match(js, /function hasCombatData\(s\)/);
+  assert.match(js, /function hasPartyData\(s\)/);
+  assert.match(js, /const emptyCombat = !hasCombatData\(s\)/);
+  assert.match(js, /const emptyParty = !hasPartyData\(s\)/);
+  // action is labelled as stop collecting, not close window; RTT moves into row 1
+  assert.match(js, /btn\.innerHTML = stopIcon \+ 'หยุดเก็บ'/);
+  assert.match(js, /btn\.className = 'btn active-pause'/);
+  const rttAt = html.indexOf('id="rttBadge"');
+  const metaAt = html.indexOf('id="heroMetaBar"');
+  assert.ok(rttAt > 0 && metaAt > rttAt, 'RTT badge sits in row 1 before the standby meta bar');
+  assert.match(js, /\$\('heroMetaBar'\)\?\.classList\.toggle\('hidden', hasData\)/);
+  // readable base sizes and compact empty-state layout
+  assert.match(css, /html, body \{ font-size: 13px; line-height: 1\.45; \}/);
+  assert.match(css, /\.nav-tab \{ min-height: 30px; padding: 5px 9px; font-size: 11\.5px; \}/);
+  assert.match(css, /\.empty-card\.compact \{ display: flex;/);
+});

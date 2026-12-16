@@ -14,9 +14,10 @@
         <div class="tab-picker-wrap">
           <span id="liveDot" class="dot offline" title="สถานะการเชื่อมต่อ" aria-label="สถานะการเชื่อมต่อ"></span>
           <select id="tabSelect" class="select tab-select" title="เลือกแท็บเกม" aria-label="เลือกแท็บเกม"></select>
+          <span id="rttBadge" class="badge muted" title="ค่าความหน่วงของแท็บเกม">RTT —</span>
         </div>
         <div class="top-actions">
-          <button id="btnToggleCapture" class="btn start-btn" title="เปิด/ปิดการเก็บข้อมูลแท็บนี้"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><polygon points="7 4 20 12 7 20" fill="currentColor" /></svg>เปิด</button>
+          <button id="btnToggleCapture" class="btn start-btn" title="เปิด/หยุดเก็บข้อมูลแท็บนี้"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><polygon points="7 4 20 12 7 20" fill="currentColor" /></svg>เปิด</button>
           <button id="btnReset" class="btn icon-btn" title="รีเซ็ตสถิติรอบนี้" aria-label="รีเซ็ตสถิติรอบนี้"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.34-5.66" stroke-linecap="round" /><path d="M4 4v5h5" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
           <button id="btnSaveRun" class="btn accent-btn" title="บันทึก Snapshot ไว้เทียบ A/B"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 3h11l3 3v15H5z" /><path d="M8 3v6h7V3M8 21v-6h8v6" /></svg>บันทึกรอบ</button>
           <button id="btnCloseWindow" class="btn icon-btn" title="ปิดหน้าต่าง (ปิดจริง)" aria-label="ปิดหน้าต่าง" style="display:none"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6l-12 12" stroke-linecap="round" /></svg></button>
@@ -35,7 +36,6 @@
 
       <div id="heroMetaBar" class="hero-meta-bar">
         <span id="heroTitle" class="hero-title">รอเชื่อมต่อแท็บ https://play.nightcamp.app/?online ...</span>
-        <span id="rttBadge" class="badge muted">RTT —</span>
       </div>
 
       <div class="kpi-strip">
@@ -102,6 +102,11 @@
 
         <div id="overviewKpis" class="kpi-grid"></div>
 
+        <div id="overviewHint" class="empty-card compact hidden">
+          <div><b>ยังไม่มีการต่อสู้ในรอบนี้</b><div class="empty-sub">ออกไปตีมอนในเกมแล้วสถิติจะขึ้นที่นี่เอง · หน้านี้จะซ่อนการ์ดที่ยังเป็นศูนย์ไว้</div></div>
+          <div class="empty-actions"><button type="button" class="btn start-btn" data-empty-start>เปิดเก็บข้อมูล</button></div>
+        </div>
+
         <div class="card">
           <div class="card-hd">
             <span>ความคืบหน้า EXP ฐาน &amp; อาชีพ</span>
@@ -110,7 +115,7 @@
           <div id="expProgressBox" class="exp-box"></div>
         </div>
 
-        <div class="card">
+        <div class="card" id="overviewSparkCard">
           <div class="card-hd">
             <span>ดาเมจที่ทำ / โดน (120 วิล่าสุด)</span>
             <span id="sparkLegend" class="legend">
@@ -120,7 +125,7 @@
           <canvas id="sparkCanvas" class="spark-canvas" role="img" aria-label="กราฟดาเมจที่ทำและดาเมจที่โดน 120 วินาทีล่าสุด"></canvas>
         </div>
 
-        <div class="card">
+        <div class="card" id="overviewCompCard">
           <div class="card-hd">
             <span>ที่มาของดาเมจ</span>
             <span id="compTotal" class="muted">0 ดาเมจ</span>
@@ -137,7 +142,7 @@
           <div id="overviewStatusBars" class="mini-bars"></div>
         </div>
 
-        <div class="card">
+        <div class="card" id="overviewTopSkillsCard">
           <div class="card-hd">
             <span>สกิลที่ทำดาเมจสูงสุด</span>
             <span class="muted">กดดูละเอียดที่แท็บ การต่อสู้</span>
@@ -148,9 +153,13 @@
 
       <!-- TAB 2: COMBAT (SKILLS + ELEMENTS) -->
       <section id="tab-combat" class="tab-pane" role="tabpanel">
-        <div class="combat-nav" role="tablist" aria-label="มุมมองการต่อสู้">
+        <div class="combat-nav" id="combatNav" role="tablist" aria-label="มุมมองการต่อสู้">
           <button class="combat-tab active" data-combat="skills" role="tab" aria-selected="true" aria-controls="combat-skills">สกิล &amp; รูน</button>
           <button class="combat-tab" data-combat="elements" role="tab" aria-selected="false" aria-controls="combat-elements">ธาตุ &amp; มอน</button>
+        </div>
+        <div id="combatEmpty" class="empty-card compact hidden">
+          <div><b>ยังไม่มีข้อมูลการต่อสู้</b><div class="empty-sub">ออกไปตีมอนด้วยสกิลในเกม แล้วรายการสกิลและธาตุจะขึ้นที่นี่ · ถ้าเพิ่งเปิดเก็บข้อมูล รอสักครู่ให้เกมส่งข้อมูลมา</div></div>
+          <div class="empty-actions"><button type="button" class="btn start-btn" data-empty-start>เปิดเก็บข้อมูล</button></div>
         </div>
         <div id="combat-skills" class="combat-view">
         <div class="skills-toolbar">
@@ -236,6 +245,7 @@
             <label class="muted maplv-search-label">ค้นหาแมพ <input id="mapLvSearch" class="input" type="search" placeholder="ชื่อแมพ/มอน…" autocomplete="off"></label>
             <span class="seg-group" id="mapLvSortSeg" role="group" aria-label="เรียงแมพ">
               <button class="seg active" data-mapsort="score" type="button" aria-pressed="true">เหมาะสุด</button>
+              <button class="seg" data-mapsort="noelem" type="button" aria-pressed="false" title="เอาเฉพาะแมพที่เลเวลเหมาะกับเรา เรียงตามคะแนนเลเวล ไม่คิดธาตุ">ไม่สนธาตุ</button>
               <button class="seg" data-mapsort="lv" type="button" aria-pressed="false">ใกล้เลเวล</button>
               <button class="seg" data-mapsort="elem" type="button" aria-pressed="false">เข้ากับธาตุ</button>
               <button class="seg" data-mapsort="expmin" type="button" aria-pressed="false" title="เรียงตาม EXP/นาทีโดยประมาณจากเว็บวิกิ (ค่าประมาณ ไม่ใช่ตัวเลขจากเกม)">EXP/นาที</button>
@@ -243,7 +253,7 @@
           </div >
           <details class="maplv-help">
             <summary>วิธีอ่านคะแนนและค่าประมาณ</summary>
-            <div class="muted maplv-help-body">ขั้นแรกให้ลองใช้สกิลตีสักพักก่อน เพื่อให้โปรแกรมรู้ว่าตัวละครใช้ธาตุอะไร จากนั้นคะแนนจะจับคู่ธาตุสกิลกับธาตุมอนในแต่ละแมพให้ครับ · %EXP (ป้ายสีทอง) มาก่อนคือดีกว่า เมื่อตัวเลขตรงเลเวลปัจจุบัน · EXP/นาที (ป้ายเขียว) เป็นค่าประมาณจากเว็บวิกิ ไม่ใช่ตัวเลขสดจากเกม · โปรแกรมแค่อ่านข้อมูล ไม่ย้ายตัวละครให้</div>
+            <div class="muted maplv-help-body">ขั้นแรกให้ลองใช้สกิลตีสักพักก่อน เพื่อให้โปรแกรมรู้ว่าตัวละครใช้ธาตุอะไร จากนั้นคะแนนจะจับคู่ธาตุสกิลกับธาตุมอนในแต่ละแมพให้ครับ · เลือก “ไม่สนธาตุ” เพื่อดูเฉพาะแมพที่เลเวลเหมาะกับเราและไม่คิดธาตุ · %EXP (ป้ายสีทอง) มาก่อนคือดีกว่า เมื่อตัวเลขตรงเลเวลปัจจุบัน · EXP/นาที (ป้ายเขียว) เป็นค่าประมาณจากเว็บวิกิ ไม่ใช่ตัวเลขสดจากเกม · โปรแกรมแค่อ่านข้อมูล ไม่ย้ายตัวละครให้</div>
             <div id="mapLvFarmNote" class="muted maplv-help-body"></div>
           </details>
         </div>
@@ -310,7 +320,11 @@
 
       <!-- TAB 5: PARTY -->
       <section id="tab-party" class="tab-pane" role="tabpanel">
-        <div class="card">
+        <div id="partyEmpty" class="empty-card compact hidden">
+          <div><b>ยังไม่มีข้อมูลปาร์ตี้ในรอบนี้</b><div class="empty-sub">สถิติปาร์ตี้จะขึ้นเมื่อเริ่มต่อสู้หรือมีสมาชิกในปาร์ตี้ · ถ้ายังไม่เปิดเก็บข้อมูล กดปุ่มด้านขวาได้เลย</div></div>
+          <div class="empty-actions"><button type="button" class="btn start-btn" data-empty-start>เปิดเก็บข้อมูล</button></div>
+        </div>
+        <div class="card" id="partyMainCard">
           <div class="card-hd">
             <span>ปาร์ตี้ &amp; คนใกล้ตัว</span>
             <span id="partyBadge" class="muted">—</span>
@@ -321,7 +335,7 @@
           </div>
         </div>
 
-        <div class="card">
+        <div class="card" id="partyDetailCard">
           <div class="card-hd">
             <span>รายละเอียดรายมอน / บันทึกการต่อสู้ (ในปาร์ตี้)</span>
             <span id="partyLogBadge" class="muted">—</span>
