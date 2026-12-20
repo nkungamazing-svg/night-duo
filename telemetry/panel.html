@@ -250,16 +250,22 @@
           <div class="maplv-tools-toolbar">
             <label class="muted maplv-search-label">ค้นหาแมพ <input id="mapLvSearch" class="input" type="search" placeholder="ชื่อแมพ/มอน…" autocomplete="off"></label>
             <span class="seg-group" id="mapLvSortSeg" role="group" aria-label="เรียงแมพ">
-              <button class="seg active" data-mapsort="score" type="button" aria-pressed="true">เหมาะสุด</button>
-              <button class="seg" data-mapsort="noelem" type="button" aria-pressed="false" title="เอาเฉพาะแมพที่เลเวลเหมาะกับเรา เรียงตามคะแนนเลเวล ไม่คิดธาตุ">ไม่สนธาตุ</button>
-              <button class="seg" data-mapsort="lv" type="button" aria-pressed="false">ใกล้เลเวล</button>
-              <button class="seg" data-mapsort="elem" type="button" aria-pressed="false">เข้ากับธาตุ</button>
+              <button class="seg active" data-mapsort="score" type="button" aria-pressed="true">แนะนำ</button>
+              <button class="seg" data-mapsort="exp" type="button" aria-pressed="false" title="เรียงตาม EXP แมพจากสูตรเกม ณ เลเวลปัจจุบัน">EXP แมพ %</button>
               <button class="seg" data-mapsort="expmin" type="button" aria-pressed="false" title="เรียงตาม EXP/นาทีโดยประมาณจากเว็บวิกิ (ค่าประมาณ ไม่ใช่ตัวเลขจากเกม)">EXP/นาที</button>
+              <details class="maplv-sort-more" id="mapLvSortMore">
+                <summary id="mapLvSortMoreLabel">เพิ่มเติม</summary>
+                <span class="seg-group" role="group" aria-label="ตัวเลือกเรียงแมพเพิ่มเติม">
+                  <button class="seg" data-mapsort="noelem" type="button" aria-pressed="false" title="เอาเฉพาะแมพที่เลเวลเหมาะกับเรา เรียงตามคะแนนเลเวล ไม่คิดธาตุ">ไม่สนธาตุ</button>
+                  <button class="seg" data-mapsort="lv" type="button" aria-pressed="false">ใกล้เลเวล</button>
+                  <button class="seg" data-mapsort="elem" type="button" aria-pressed="false">เข้ากับธาตุ</button>
+                </span>
+              </details>
             </span>
           </div >
           <details class="maplv-help">
             <summary>วิธีอ่านคะแนนและค่าประมาณ</summary>
-            <div class="muted maplv-help-body">ขั้นแรกให้ลองใช้สกิลตีสักพักก่อน เพื่อให้โปรแกรมรู้ว่าตัวละครใช้ธาตุอะไร จากนั้นคะแนนจะจับคู่ธาตุสกิลกับธาตุมอนในแต่ละแมพให้ครับ · เลือก “ไม่สนธาตุ” เพื่อดูเฉพาะแมพที่เลเวลเหมาะกับเราและไม่คิดธาตุ · %EXP (ป้ายสีทอง) มาก่อนคือดีกว่า เมื่อตัวเลขตรงเลเวลปัจจุบัน · EXP/นาที (ป้ายเขียว) เป็นค่าประมาณจากเว็บวิกิ ไม่ใช่ตัวเลขสดจากเกม · โปรแกรมแค่อ่านข้อมูล ไม่ย้ายตัวละครให้</div>
+            <div class="muted maplv-help-body">คะแนนแนะนำรวมความเหมาะของเลเวลและธาตุ · EXP แมพ % มาจากสูตรเกมและตรงกับเลเวลที่แสดง · EXP/นาทีเป็นค่าประมาณจากจุดเกิดเว็บวิกิ ไม่ใช่ตัวเลขสดจากเกม · ใช้ปุ่ม “EXP แมพ %” เพื่อเรียงตามค่าในเกม · ปุ่ม “ไปแมพ” ทำงานตามสถานะ MR.Camp ในจอที่เลือก · ถ้าเปิด MR.Camp จะวาร์ป/เดินทางไปแมพนั้นและบันทึกเป็นแมพฟาร์มทันที · ถ้าปิด MR.Camp จะเปิดหน้าต่างแผนที่ในเกมอย่างเดียว</div>
             <div id="mapLvFarmNote" class="muted maplv-help-body"></div>
           </details>
         </div>

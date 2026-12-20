@@ -6457,6 +6457,34 @@ function registerIpc() {
       Promise.resolve(target.wc.executeJavaScript(script, true)).then(reply).catch(() => reply([]));
       return;
     }
+    if (msg && msg.cmd === 'openRecommendedMap') {
+      const mapId = String(msg.mapId || '').trim();
+      const index = Number(msg.tabId);
+      const target = Number.isInteger(index) ? slots[index] : null;
+      if (!mapId || !target || !target.wc || target.wc.isDestroyed()) {
+        dialog.showMessageBox(mainWindow, {
+          type: 'info', buttons: ['ตกลง'], title: 'NightCamp Dual',
+          message: 'เปิดแมพไม่ได้', detail: 'เลือกจอเกมที่เปิดอยู่ แล้วลองอีกครั้ง'
+        });
+        return;
+      }
+      const script = `(() => { try {
+        const N = window.NC || {};
+        const id = ${JSON.stringify(mapId)};
+        if (!N.MAPS || !N.MAPS[id] || !N.MapWin || typeof N.MapWin.open !== 'function' || typeof N.MapWin.select !== 'function') return false;
+        N.MapWin.open();
+        N.MapWin.select(id);
+        return true;
+      } catch (e) { return false; } })()`;
+      Promise.resolve(target.wc.executeJavaScript(script, true)).then((ok) => {
+        if (ok) return;
+        dialog.showMessageBox(mainWindow, {
+          type: 'info', buttons: ['ตกลง'], title: 'NightCamp Dual',
+          message: 'เปิดแมพในเกมไม่สำเร็จ', detail: 'จอเกมยังโหลดแผนที่ไม่พร้อม ลองเข้าเกมให้โหลดเสร็จแล้วกดอีกครั้ง'
+        });
+      }).catch(() => {});
+      return;
+    }
     if (msg && msg.cmd === 'openBossMap') {
       const mapId = String(msg.mapId || '').trim();
       const mon = String(msg.mon || '').trim();
@@ -6697,6 +6725,75 @@ function registerIpc() {
             detail: 'จอเกมที่เปิดอยู่ยังไม่พร้อมใช้งานแผนที่ — ลองเข้าเกมให้โหลดเสร็จแล้วกดอีกครั้ง'
           });
         });
+      return;
+    }
+    if (msg && msg.cmd === 'travelRecommendedMap') {
+      // ปุ่ม "ไปแมพ" จากการ์ดแนะนำใน telemetry: ใช้เส้นทางเดินทางเดิมของ MR.Camp (boss-travel)
+      // ส่งเฉพาะจอที่เลือก เพราะการ์ดแนะนำคิดจากตัวละครของจอนั้น และต้องเช็กว่า MR.Camp เปิดอยู่ในจอนั้นจริง
+      const mapId = String(msg.mapId || '').trim();
+      const index = Number(msg.tabId);
+      const target = Number.isInteger(index) ? slots[index] : null;
+      const fail = (message, detail) => {
+        dialog.showMessageBox(mainWindow, {
+          type: 'info', buttons: ['ตกลง'], title: 'NightCamp Dual', message, detail
+        });
+      };
+      if (!mapId || !target || !target.wc || target.wc.isDestroyed()) {
+        fail('ไปแมพไม่ได้', 'เลือกจอเกมที่เปิดอยู่ แล้วลองอีกครั้ง');
+        return;
+      }
+      const script = `(() => { try {
+        const N = window.NC || {};
+        const maps = N.MAPS || {};
+        const id = ${JSON.stringify(mapId)};
+        const raw = maps[id];
+        if (!raw || typeof raw !== 'object') return null;
+        const text = (v) => String(v == null ? '' : v).trim();
+        const path = [];
+        let cur = id;
+        while (typeof cur === 'string' && cur && maps[cur] && !path.includes(cur) && path.length < 12) {
+          path.unshift(cur);
+          cur = maps[cur].parent || '';
+        }
+        let region = '';
+        try { region = text(N.MapWin?.regOf?.(id) || ''); } catch (e) { region = ''; }
+        if (!region) region = text(raw.region || raw.area || '');
+        // เปิดหน้าต่างแผนที่ไว้เสมอ: ถ้า MR.Camp ปิดอยู่ ผู้ใช้จะได้แค่เปิดดูแผนที่ (เหมือนปุ่มแมพบอส)
+        let opened = false;
+        try {
+          if (N.MapWin && typeof N.MapWin.open === 'function') {
+            N.MapWin.open();
+            if (typeof N.MapWin.select === 'function') N.MapWin.select(id);
+            opened = true;
+          }
+        } catch (e) { opened = false; }
+        return { map: id, name: text(raw.name || id), region, path, opened };
+      } catch (e) { return null; } })()`;
+      Promise.resolve(target.wc.executeJavaScript(script, true)).then((found) => {
+        if (!found || !found.map) {
+          fail('ไปแมพในเกมไม่สำเร็จ', 'จอเกมยังโหลดแผนที่ไม่พร้อม ลองเข้าเกมให้โหลดเสร็จแล้วกดอีกครั้ง');
+          return;
+        }
+        if (!target.helperEnabled) {
+          // MR.Camp ปิดอยู่: เปิดได้แค่หน้าต่างแผนที่ ไม่วาร์ป/ไม่ย้ายตัวละคร
+          if (!found.opened) fail('เปิดแมพในเกมไม่สำเร็จ', 'จอเกมยังโหลดแผนที่ไม่พร้อม ลองเข้าเกมให้โหลดเสร็จแล้วกดอีกครั้ง');
+          return;
+        }
+        const payload = JSON.stringify({
+          source: 'telemetry',
+          purpose: 'map',
+          tabId: index,
+          mapId: found.map,
+          name: found.name || '',
+          region: found.region || '',
+          path: Array.isArray(found.path) ? found.path : [],
+          bossName: ''
+        });
+        const dispatch = `try { document.dispatchEvent(new CustomEvent('nightcamp-helper:boss-travel', { detail: ${JSON.stringify(payload)} })); } catch (e) {}`;
+        Promise.resolve(target.wc.executeJavaScript(dispatch, true)).catch(() => {});
+      }).catch(() => {
+        fail('ไปแมพไม่สำเร็จ', 'ติดต่อจอเกมไม่ได้ ลองอีกครั้ง');
+      });
       return;
     }
     void telemetryHost.handleCommand(event.sender, msg);

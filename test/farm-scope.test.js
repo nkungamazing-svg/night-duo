@@ -33,13 +33,14 @@ function bundleWithProbe() {
     'weight, renderFarmHistory, farmDailyEntry, renderFarmSummary, farmWatchTick, tickFarmDaily, ' +
     'checkAlive, loadMaps, refreshMapCatalog, requestBossTravel, travel, startFarming, ' +
     'waitForPostReviveWarp, warpToForestCamp, startHelper, runHelper, scheduleFarmRestart, testBlocked, dismissStuckWindowsForTest, ' +
+    'saveSettings, mapSelect, ' +
     'statusEl: status };\n';
   return body.slice(0, retAt) + probe + body.slice(retAt);
 }
 
 function makeEl(tag) {
   const el = {
-    tagName: (tag || 'div').toUpperCase(), children: [], dataset: {}, style: { setProperty() {} },
+    tagName: (tag || 'div').toUpperCase(), children: [], dataset: {}, style: { setProperty() {} }, options: [],
     value: '', textContent: '', innerText: '', disabled: false, hidden: false, checked: false, open: false,
     offsetWidth: 420, offsetHeight: 300, offsetLeft: 12, offsetTop: 166,
     classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
@@ -105,7 +106,7 @@ function runBundle() {
   sandbox.self = sandbox;
   vm.createContext(sandbox);
   vm.runInContext(bundleWithProbe(), sandbox, { filename: 'bundle.js' });
-  return { sandbox, body };
+  return { sandbox, body, storage };
 }
 
 test('bundle mounts and extracted functions see panel locals (scope step 1-6)', () => {
@@ -151,6 +152,18 @@ test('bundle mounts and extracted functions see panel locals (scope step 1-6)', 
   // panel state created inside the mount is visible to extracted farm-loop code
   assert.equal(probe.restockSettings.length, 2);
   assert.equal(probe.purchaseSettings.length, 2);
+});
+
+test('saveSettings is reachable after mount and persists the selected farm map', () => {
+  const { sandbox, storage } = runBundle();
+  const probe = sandbox.__scopeProbe;
+  assert.ok(probe, 'probe exposed');
+  assert.equal(typeof probe.saveSettings, 'function');
+  assert.ok(probe.mapSelect, 'mapSelect exposed');
+  probe.mapSelect.value = 'Pumpkin Patch';
+  probe.saveSettings();
+  const saved = JSON.parse(storage.get('nightcamp-farm-helper-settings-v1'));
+  assert.equal(saved.map, 'Pumpkin Patch');
 });
 
 test('step 6 entry points run against the stub DOM without ReferenceError (steps 1-6)', async () => {

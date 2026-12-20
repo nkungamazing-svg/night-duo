@@ -521,6 +521,8 @@
       .settings .boss-escape-group { gap:6px; margin-top:14px; padding:10px; border:1px solid #24382e;
         border-radius:var(--dash-radius); background:#0d1411; }
       .settings .boss-escape-map { color:#a3b8ab; font-size:12px; }
+      .settings .boss-escape-map [data-boss-escape-search] { display:block; width:100%; box-sizing:border-box; margin:5px 0; }
+      .settings .boss-escape-map [data-boss-escape-map] { display:block; width:100%; box-sizing:border-box; }
       .settings .boss-escape-suitability { color:var(--dash-green); font-size:12px; }
       .settings .mode-row button { min-height:32px; border-radius:var(--dash-radius); }
       .settings .map-picker-menu { padding:8px; border:1px solid var(--dash-line); border-radius:var(--dash-radius); background:var(--dash-panel); }
@@ -809,7 +811,7 @@
         <div class="more-body">
       <div class="boss-escape-group">
         <label class="cb-row boss-escape-toggle" title="เจอบอสเกิดตอนฟาร์ม: หยุด AUTO แล้ววาร์ปไปแมพสำรองที่เลือกไว้ในแชนแนลเดิม ฟาร์มต่อที่นั่น บอสหมดเวลาแล้วกลับจุดเดิม ไม่จอดค่าย"><input type="checkbox" data-boss-escape> <span>หนีบอสไปแมพสำรอง</span></label>
-        <label class="boss-escape-map" data-boss-escape-map-row hidden title="แมพสำรองตอนหนีบอส ต้องวาร์ปได้และไม่เป็นดัน เลือกจากแมพที่เหมาะกับเลเวล EXP ขึ้น เหมาะสมกับเวลา ใช้แมพเดียวกันทุกจอ (เก็บในไฟล์กลางของโปรแกรม)"><span>แมพสำรองหนีบอส</span> <select data-boss-escape-map aria-describedby="nightcamp-boss-suitability" aria-label="แมพสำรองหนีบอส"></select></label>
+        <label class="boss-escape-map" data-boss-escape-map-row hidden title="แมพสำรองตอนหนีบอส ต้องวาร์ปได้และไม่เป็นดัน เลือกจากแมพที่เหมาะกับเลเวล EXP ขึ้น เหมาะสมกับเวลา ใช้แมพเดียวกันทุกจอ (เก็บในไฟล์กลางของโปรแกรม)"><span>แมพสำรองหนีบอส</span><input type="search" data-boss-escape-search placeholder="ค้นหาแมพสำรอง…" autocomplete="off" aria-label="ค้นหาแมพสำรอง"><select data-boss-escape-map aria-describedby="nightcamp-boss-suitability" aria-label="แมพสำรองหนีบอส"></select></label>
         <small class="boss-escape-suitability" id="nightcamp-boss-suitability" data-boss-suitability hidden></small>
       </div>
         </div>
@@ -1382,6 +1384,7 @@
     if (bossEscapeMapRow) bossEscapeMapRow.hidden = !bossEscapeToggle.checked;
   };
   const bossEscapeMapSelect = root.querySelector('[data-boss-escape-map]');
+  const bossEscapeMapSearch = root.querySelector('[data-boss-escape-search]');
   // ค่ากลางจาก main: ใช้เฉพาะตอนช่องเลือกของจอนั้นว่าง (ประกาศตรงนี้เพราะ fillBossEscapeMaps เรียกตั้งแต่เปิดจอ)
   let bossEscapeMap = '';
   const bossEscapeSuitability = root.querySelector('[data-boss-suitability]');
@@ -2036,10 +2039,13 @@
     saveSettings();
   });
   bossEscapeMapSelect.addEventListener('change', () => {
+    if (bossEscapeMapSearch) bossEscapeMapSearch.value = '';
+    filterBossEscapeMaps();
     fillBossEscapeMaps(bossEscapeMapSelect.value);
     writeBossEscapeMap(bossEscapeMapSelect.value);
     saveSettings();
   });
+  bossEscapeMapSearch?.addEventListener('input', filterBossEscapeMaps);
   function showRestockMethod() {
     const buying = restockMethodSelect.value === 'buy';
     if (brewSettingsSection) brewSettingsSection.hidden = buying;
@@ -2711,8 +2717,15 @@
   function gameMapExp(mapId, heroLevel) {
     try {
       const value = farmSpotGame('map-exp', { map: mapId, level: heroLevel });
-      return Number.isFinite(value) ? value : null;
+      // NC.JobFit.mapExp returns a multiplier (e.g. 0.95), while MR.Camp labels expect percent.
+      return Number.isFinite(value) ? value * 100 : null;
     } catch { return null; }
+  }
+  function gameMapCatalog(heroLevel) {
+    try {
+      const value = farmSpotGame('map-catalog', { level: heroLevel });
+      return Array.isArray(value) ? value : [];
+    } catch { return []; }
   }
 
   // บอสเกิดในแมพปัจจุบัน: อ่านจากสแน็ปช็อตเกมผ่าน farm-spot-page (action 'boss')
@@ -2730,7 +2743,10 @@
   // มีเฉพาะตอนแคตตาล็อกตรงเลเวลปัจจุบันเท่านั้น ไม่งั้นตัดส่วนที่ไม่มีออก ไม่แต่งเลขเอง
   function bossEscapeOptionLabel(entry) {
     const hasStats = catalogLevel !== null && catalogLevel === farmCharacterLevel();
-    const parts = [entry.level, hasStats && Number.isFinite(entry.exp) ? 'EXP ' + entry.exp + '%' : '',
+    const approxExp = hasStats && !Number.isFinite(entry.exp) ? estimateFarmMapExp(entry.level, catalogLevel) : null;
+    const expLabel = hasStats && Number.isFinite(entry.exp) ? 'EXP ' + entry.exp + '%'
+      : Number.isFinite(approxExp) ? 'EXP ≈' + approxExp + '%' : '';
+    const parts = [entry.level, expLabel,
       hasStats && Object.hasOwn(mapFitStates, entry.fit) ? mapFitStates[entry.fit].text : '']
       .filter(Boolean);
     return mapLabel(entry.name) + (parts.length ? ' · ' + parts.join(' · ') : '');
@@ -2751,15 +2767,27 @@
     const picked = maps.get(bossEscapeMapSelect.value);
     bossEscapeSuitability.textContent = picked ? bossEscapeOptionLabel(picked) : '';
     bossEscapeSuitability.hidden = !picked;
+    filterBossEscapeMaps();
+  }
+  function filterBossEscapeMaps() {
+    if (!bossEscapeMapSelect) return;
+    const query = normalizeMapName(bossEscapeMapSearch?.value || '');
+    for (const option of bossEscapeMapSelect.options) {
+      if (!option.value) { option.hidden = false; continue; }
+      option.hidden = !!query && !normalizeMapName(option.textContent || '').includes(query);
+    }
   }
   function bossEscapeCandidate(entry) {
-    if (!entry || !entry.path?.length || !entry.group) return false;
+    if (!entry || !entry.path?.length) return false;
     if (entry.name === 'Forest Camp' || /camp/i.test(entry.path.at(-1) || '')) return false;
-    if (entry.fit === 'hard' || entry.fit === 'easy') return false;
-    if (!(Number(entry.exp) > 0)) return false;
-    // ไม่ใช่ดัน: path ของดันลึกหลายชั้นและต้องเลือกชั้นย่อยต่อ ใช้เฉพาะแมพตื้นที่วาร์ปตรงได้
-    if (entry.path.length > 3) return false;
+    // ใช้ map path จาก NC.MAPS ได้ทุกความลึก; ตัวเดินทางจะไล่เลือกแต่ละชั้นตาม path
     return true;
+  }
+  function estimateFarmMapExp(levelText, heroLevel) {
+    const levels = String(levelText || '').match(/\d+/g)?.map(Number) || [];
+    if (!levels.length || !Number(heroLevel)) return null;
+    const midpoint = levels.length > 1 ? (levels[0] + levels[1]) / 2 : levels[0];
+    return Math.round(Math.max(20, Math.min(95, 95 - Math.abs(Number(heroLevel) - midpoint) * 4)));
   }
 
   function atSavedFarmSpot(spot, position = farmSpotGame('read', spot)) {
@@ -2806,6 +2834,10 @@
     if (!entry || catalogLevel === null || catalogLevel !== farmCharacterLevel()) return null;
     const parts = [];
     if (Number.isFinite(entry.exp)) parts.push('EXP ' + entry.exp + '%');
+    else {
+      const estimate = estimateFarmMapExp(entry.level, catalogLevel);
+      if (Number.isFinite(estimate)) parts.push('EXP ≈' + estimate + '%');
+    }
     if (Object.hasOwn(mapFitStates, entry.fit)) parts.push(mapFitStates[entry.fit].text);
     return parts.length ? parts.join(' · ') : null;
   }
@@ -2821,9 +2853,12 @@
     if (selectedStats) {
       const expSpan = document.createElement('span');
       expSpan.className = 'map-picker-exp';
-      expSpan.textContent = Number.isFinite(selectedEntry.exp) ? 'EXP ' + selectedEntry.exp + '%' : '';
+      const estimate = estimateFarmMapExp(selectedEntry.level, catalogLevel);
+      expSpan.textContent = Number.isFinite(selectedEntry.exp) ? 'EXP ' + selectedEntry.exp + '%'
+        : Number.isFinite(estimate) ? 'EXP ≈' + estimate + '%' : '';
       expSpan.hidden = !Number.isFinite(selectedEntry.exp);
-      expSpan.title = 'EXP จากสูตรเกมที่เลเวลปัจจุบัน';
+      expSpan.hidden = !Number.isFinite(selectedEntry.exp) && !Number.isFinite(estimate);
+      expSpan.title = Number.isFinite(selectedEntry.exp) ? 'EXP จากสูตรเกมที่เลเวลปัจจุบัน' : 'ค่า EXP โดยประมาณจากช่วงเลเวลแมพ';
       mapPicker.append(expSpan);
       if (Object.hasOwn(mapFitStates, selectedEntry.fit)) {
         const fitSpan = document.createElement('span');

@@ -6,6 +6,8 @@
 
   // cache ฟังก์ชันสูตรที่พบครั้งแรก: undefined = ยังไม่ลอง, null = ไม่พบ, function = พบแล้ว
   let foundFn = undefined;
+  let nextDiscoveryAt = 0;
+  const DISCOVERY_RETRY_MS = 5000;
 
   // main world อ่านสูตร %EXP ของเกมเอง (NC.JobFit.mapExp) ตาม map id + เลเวลผู้เล่น
   // ตัวช่วย isolated world ไม่มีทางแตะ window.NC จึงขอผ่านอีเวนต์เดิมแบบ farm-spot
@@ -16,13 +18,45 @@
     try {
       if (event.target !== document || typeof event.detail !== 'string') return;
       const request = JSON.parse(event.detail);
-      if (request.action !== 'map-exp') return;
+      if (request.action !== 'map-exp' && request.action !== 'map-catalog') return;
       answered = true;
       const nc = window.NC;
       const heroLv = Number(request.level);
+      if (request.action === 'map-catalog') {
+        const mapTable = nc?.MAPS || {};
+        const jobFit = nc?.JobFit;
+        let source = null;
+        try { source = jobFit?.web?.() || null; } catch { source = null; }
+        if (!source || typeof jobFit?.mapExp !== 'function' || !Number.isFinite(heroLv) || heroLv < 1) {
+          response = [];
+        } else {
+          response = Object.entries(mapTable).flatMap(([id, map]) => {
+            if (!map || map.camp) return [];
+            let exp = null;
+            try {
+              const value = jobFit.mapExp(source, id, heroLv);
+              if (Number.isFinite(value)) exp = Math.round(value * 1000) / 10;
+            } catch { /* map has no game EXP result */ }
+            const path = [];
+            let current = id;
+            for (let depth = 0; current && mapTable[current] && depth < 12; depth += 1) {
+              path.unshift(current);
+              current = mapTable[current].parent || '';
+            }
+            let region = '';
+            try { region = String(nc?.MapWin?.regOf?.(id) || ''); } catch { region = ''; }
+            if (!region) region = String(map.region || map.area || '');
+            return [{ id, name: String(map.name || id), level: String(map.lvText || ''), region, path, exp }];
+          });
+        }
+        document.dispatchEvent(new CustomEvent('nightcamp-helper:farm-spot-result', { detail: JSON.stringify(response) }));
+        return;
+      }
       const mapId = typeof request.map === 'string' && request.map ? request.map : null;
       if (mapId && Number.isFinite(heroLv) && heroLv > 0) {
-        if (foundFn === null) {
+        // A previous miss can happen before JobFit finishes loading; retry discovery at a bounded rate.
+        const canDiscover = foundFn !== null || Date.now() >= nextDiscoveryAt;
+        if (!canDiscover) {
           response = null;
         } else if (typeof foundFn === 'function') {
           try {
@@ -30,12 +64,18 @@
             if (Number.isFinite(v)) response = v;
           } catch { /* ฟังก์ชันที่ cache ใช้ไม่ได้แล้ว รีเซ็ต */ foundFn = undefined; }
         } else {
+          nextDiscoveryAt = Date.now() + DISCOVERY_RETRY_MS;
           // ชื่อฟังก์ชัน/แหล่งข้อมูลของเกมอาจต่างกันตามเวอร์ชัน · ลองทุกชื่อที่เป็นไปได้
           const fnNames = ['mapExp', 'digest'];
           // ลอง nc.JobFit?.mapExp (src, mapId, heroLv) เป็นหลัก
           const owners = [nc?.JobFit, nc, nc?.game];
           // const sources = [null, nc.game, nc, nc.JobFit];
           const sources = [null, nc?.game, nc, nc?.JobFit];
+          // The in-game map picker passes JF.web() to JobFit.mapExp/best.
+          try {
+            const webSource = nc?.JobFit?.web?.();
+            if (webSource) sources.unshift(webSource);
+          } catch { /* try the other live game sources */ }
           let picked = null; // { fn, owner, src, order }
           outer: for (const name of fnNames) {
             for (const owner of owners) {

@@ -33,11 +33,12 @@ test('level-up refreshes %EXP from saved map ids without reloading the catalog',
   assert.doesNotMatch(travel, /level !== catalogLevel\) void loadMaps\(\)/);
   // first load only when no saved map ids exist; afterwards formula applies at any level without a catalog scan
   assert.match(travel, /!catalogLoaded && !hasMapIds/);
-  assert.match(travel, /if \(modeSelect\.value === 'farm'\) void loadMaps\(\); return;/);
+  assert.match(travel, /if \(!maps\.size && modeSelect\.value === 'farm'\) void loadMaps\(\);/);
   assert.match(travel, /refreshMapExpForLevel\(level\)/);
   // running outside farm mode is allowed for exp calculation; only first load is gated by farm mode
   assert.doesNotMatch(travel, /if \(modeSelect\.value !== 'farm' \|\| !hudAuto\(\)\) return;/);
   assert.match(travel, /if \(!hudAuto\(\)\) return;/);
+  assert.match(travel, /if \(level === null \|\| weight\(\) === null \|\| !currentZone\(\)\) return;/);
   // uncalculable maps keep their last known %EXP instead of erasing it
 });
 
@@ -45,7 +46,7 @@ test('helper passes level through farm-spot and hides non-finite exp', () => {
   const farm = read('helper/farm.js');
   assert.match(farm, /level: spot\?\.level/);
   assert.match(farm, /farmSpotGame\('map-exp'/);
-  assert.match(farm, /Number\.isFinite\(value\) \? value : null/);
+  assert.match(farm, /Number\.isFinite\(value\) \? value \* 100 : null/);
 });
 
 test('mapExp formula contract: level gap lowers exp, source weights average', () => {

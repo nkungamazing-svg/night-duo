@@ -17,7 +17,7 @@ test('maplv page guides the user to try skills first and shows readable cards', 
   assert.match(panel, /รู้ธาตุหลักแล้ว/);
   assert.match(panel, /ไปตีด้วยสกิลหลักสักครู่/);
   assert.match(panel, /maplv-exp/);
-  assert.match(panel, /EXP \+/);
+  assert.match(panel, /EXP แมพ/);
   assert.match(panel, /maplv-bar/);
   assert.match(panel, /maplv-vs strong/);
   assert.match(panel, /maplv-vs weak/);
@@ -29,7 +29,7 @@ test('maplv page guides the user to try skills first and shows readable cards', 
   assert.match(panel, /data-maplv-profile-toggle/);
   assert.match(panel, /state\.mapLvProfileOpen/);
   assert.match(css, /\.maplv-detail \{/);
-  assert.match(html, /ลองใช้สกิลตีสักพักก่อน/);
+  assert.match(html, /ปุ่ม “ไปแมพ” ทำงานตามสถานะ MR\.Camp/);
   // readable colors and visuals
   assert.match(css, /\.maplv-card \{/);
   assert.match(css, /\.maplv-mon\.vs-strong/);

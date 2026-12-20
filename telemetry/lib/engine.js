@@ -155,6 +155,30 @@ export function isMapLevelSuitable({ hasMons = false, minLv = 0, maxLv = 0, hero
   return verdict === 'เหมาะพอดีสำหรับเลเวลนี้' || verdict === 'น่าเวล';
 }
 
+// Approximate the game's map EXP from the map level range when mapExp is unavailable.
+// Observed calibration: Lv48 hero vs map Lv44-52 (midpoint 48) => 95%; Lv44-54 (midpoint 49) => 91%.
+function estimateMapExpPct(mons, heroLv, minLv = 0, maxLv = 0) {
+  if (Number(minLv) > 0 && Number(maxLv) >= Number(minLv)) {
+    const mapMidLv = (Number(minLv) + Number(maxLv)) / 2;
+    return Math.round(Math.max(20, Math.min(95, 95 - Math.abs((Number(heroLv) || 1) - mapMidLv) * 4)) * 10) / 10;
+  }
+  let weightedLevel = 0;
+  let totalWeight = 0;
+  const lv = Number(heroLv) || 1;
+  for (const mon of mons || []) {
+    const lo = Number(mon.lo) || 0;
+    const hi = Number(mon.hi) || lo;
+    const weight = Number(mon.w) > 0 ? Number(mon.w) : 1;
+    if (!lo || !hi || hi < lo) continue;
+    weightedLevel += weight * ((lo + hi) / 2);
+    totalWeight += weight;
+  }
+  if (!totalWeight) return null;
+  const averageLevel = weightedLevel / totalWeight;
+  const levelGap = Math.abs(lv - averageLevel);
+  return Math.round(Math.max(20, Math.min(95, 95 - levelGap * 4)) * 10) / 10;
+}
+
 // คะแนนแนะนำแมพLv: เลเวล (ช่วง Lv ของแมพเทียบเลเวลผู้เล่น) + ธาตุ (ธาตุหลักจากดาเมจจริง เทียบธาตุมอนถ่วงตามน้ำหนักเกิด)
 export function buildMapRecommendations({ maps = {}, monsters = {}, heroLv = 1, elementProfile = [], chart = null, known = false, currentMapId = '', killsByType = {}, observed = null } = {}) {
   const lv = Number(heroLv) > 0 ? Number(heroLv) : 1;
@@ -290,6 +314,7 @@ export function buildMapRecommendations({ maps = {}, monsters = {}, heroLv = 1, 
       mons: monRows.slice(0, 12),
       expPct: Number.isFinite(Number(mp.expPct)) && mp.expPct != null ? Number(mp.expPct) : null,
       expLv: Number(mp.expLv) || 0,
+      estimatedExpPct: estimateMapExpPct(monRows, lv, minLv, maxLv),
       farm,
       nearby: [],
     });

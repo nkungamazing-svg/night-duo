@@ -93,12 +93,12 @@ test('review #1: farm-spot-page still answers its own actions (read with no game
 
 test('review #1: static contract — spot page skips map-exp before dispatching any result', () => {
   const spot = read('helper/farm-spot-page.js');
-  const guardAt = spot.indexOf("if (request.action === 'map-exp') return;");
+  const guardAt = spot.indexOf("if (request.action === 'map-exp' || request.action === 'map-catalog') return;");
   const dispatchAt = spot.indexOf("document.dispatchEvent(new CustomEvent('nightcamp-helper:farm-spot-result'");
   assert.ok(guardAt > 0, 'map-exp guard missing in farm-spot-page.js');
   assert.ok(dispatchAt > guardAt, 'guard must run before the result dispatch');
   // the exp page remains the only owner of the map-exp formula call
-  assert.match(read('helper/farm-exp-page.js'), /if \(request\.action !== 'map-exp'\) return;/);
+  assert.match(read('helper/farm-exp-page.js'), /if \(request\.action !== 'map-exp' && request\.action !== 'map-catalog'\) return;/);
 });
 
 test('review #3: LowHpWarp handler closes the game-AUTO flag (forced) before stop/warp work', () => {

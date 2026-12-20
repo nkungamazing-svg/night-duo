@@ -100,7 +100,8 @@ test('maplv card shows per-minute EXP badge when farm estimate exists', () => {
   assert.match(css, /\.maplv-farm \{/);
   assert.match(panel, /ปรับเทียบจากแมพปัจจุบัน/, 'tooltip/detail must disclose calibration source');
   assert.match(panel, /DPS จริง/, 'tooltip must disclose observed DPS source');
-  assert.match(panel, /ไม่ใช่ค่าประมาณ/, 'observed card must distinguish real vs estimate');
+  assert.match(panel, /ไม่ใช่ค่าจากเกม/, 'estimated EXP must say it is not from the game formula');
+  assert.match(panel, /EXP\/นาทีจริง/, 'observed card labels real per-minute EXP');
   assert.match(panel, /mapLvFarmNote/, 'panel shows stale-data note element');
   assert.match(html, /id="mapLvFarmNote"/, 'html provides farm note container');
   assert.match(html, /data-mapsort="expmin"/, 'exp/min sort button exists');

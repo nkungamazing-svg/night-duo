@@ -486,6 +486,7 @@ const state = {
   labMeasureDraft: { type: 'def', defKind: 'phys', rawDef: 0, pierce: 0, before: 0, after: 0, measuredSec: 0, reaction: '', armor: 'heavy' },
   mapLvQuery: '',
   mapLvSort: 'score',
+  mapLvExtraOpen: false,
   mapLvOpen: new Set(),
   mapLvProfileOpen: false,
   mapLvFocusId: '',
@@ -1218,7 +1219,7 @@ function triggerDownload(filename, content, mime) {
 
 function updateTabs(tabs) {
   state.tabs = tabs;
-  const sig = JSON.stringify(tabs.map((t) => [t.tabId, t.heroName, t.lv, t.mapName, t.channelId, t.connected, t.enabled, t.autoStopped]));
+  const sig = JSON.stringify(tabs.map((t) => [t.tabId, t.heroName, t.lv, t.mapName, t.channelId, t.connected, t.enabled, t.autoStopped, t.helperEnabled, t.helperRunning]));
   if (sig === state.tabsSig) return;
   state.tabsSig = sig;
 
@@ -1921,6 +1922,13 @@ $('mapLvSortSeg')?.addEventListener('click', (e) => {
     x.classList.toggle('active', active);
     x.setAttribute('aria-pressed', String(active));
   }
+  const moreSorts = ['noelem', 'lv', 'elem'];
+  const moreDetails = $('mapLvSortMore');
+  const moreLabel = $('mapLvSortMoreLabel');
+  const usingMoreSort = moreSorts.includes(state.mapLvSort);
+  if (moreLabel) moreLabel.textContent = usingMoreSort ? 'เพิ่มเติม · ใช้งาน' : 'เพิ่มเติม';
+  moreDetails?.classList.toggle('is-active', usingMoreSort);
+  if (moreDetails && b.closest('#mapLvSortMore')) moreDetails.open = false;
   renderSafely();
 });
 
@@ -1939,6 +1947,12 @@ $('mapLvCards')?.addEventListener('pointerdown', () => { state.mapLvInteracting 
 $('mapLvCards')?.addEventListener('pointerup', () => { state.mapLvInteracting = false; });
 $('mapLvCards')?.addEventListener('pointercancel', () => { state.mapLvInteracting = false; });
 $('mapLvCards')?.addEventListener('click', (e) => {
+  const travelMap = e.target.closest('[data-maplv-travel-map]');
+  if (travelMap) {
+    e.stopPropagation();
+    try { window.telemetryBridge?.send({ cmd: 'travelRecommendedMap', mapId: travelMap.dataset.maplvTravelMap || '', tabId: state.selectedTabId }); } catch { /* ignore */ }
+    return;
+  }
   const goto = e.target.closest('[data-maplv-goto]');
   if (goto) {
     const rec = (state.summary?.mapRecs || []).find((r) => r.id === goto.dataset.maplvGoto);
@@ -1958,6 +1972,20 @@ $('mapLvCards')?.addEventListener('click', (e) => {
   else { state.mapLvOpen.clear(); state.mapLvOpen.add(id); state.mapLvFocusId = id; }
   renderSafely();
 });
+$('mapLvDetail')?.addEventListener('click', (e) => {
+  const travelMap = e.target.closest('[data-maplv-travel-map]');
+  if (travelMap) {
+    e.stopPropagation();
+    try { window.telemetryBridge?.send({ cmd: 'travelRecommendedMap', mapId: travelMap.dataset.maplvTravelMap || '', tabId: state.selectedTabId }); } catch { /* ignore */ }
+    return;
+  }
+});
+$('mapLvDetail')?.addEventListener('toggle', (e) => {
+  if (e.target.matches('.maplv-extra')) state.mapLvExtraOpen = e.target.open;
+}, true);
+$('mapLvCards')?.addEventListener('toggle', (e) => {
+  if (e.target.matches('.maplv-extra')) state.mapLvExtraOpen = e.target.open;
+}, true);
 
 $('skillSortSeg').addEventListener('click', (e) => {
   const b = e.target.closest('[data-sort]');
@@ -2169,6 +2197,11 @@ function renderMapLvCards() {
   const prof = s?.mapProfile;
   const recs = Array.isArray(s?.mapRecs) ? s.mapRecs : [];
   const badge = $('mapLvBadge');
+  const selTab = state.tabs.find((t) => t.tabId === state.selectedTabId);
+  const helperOn = Boolean(selTab?.helperEnabled);
+  const travelTitle = helperOn
+    ? 'ให้ MR.Camp ในจอที่เลือกวาร์ป/เดินทางไปแมพนี้ แล้วบันทึกเป็นแมพฟาร์ม'
+    : 'MR.Camp ปิดอยู่ในจอที่เลือก · กดแล้วจะเปิดแผนที่นี้ในเกมอย่างเดียว';
   const heroLv = prof?.heroLv || s?.hero?.lv || 1;
   const farmSrcTxt = (f) => !f ? '' : f.source === 'observed' ? 'จากเกมจริงในแมพนี้ (5 นาทีล่าสุด)' : f.source === 'calibrated' ? `ปรับเทียบจากแมพปัจจุบัน ×${f.calibRatio ?? 1}` : (f.dpsSource === 'observed' ? `ใช้ DPS จริง ${fmtNum(f.dpsUsed || 0)}` : 'ค่าประมาณเว็บวิกิ');
   const farmInfo = recs.find((r) => r.farm?.data)?.farm?.data || null;
@@ -2228,6 +2261,11 @@ function renderMapLvCards() {
   }
   else if (sort === 'lv') list = [...list].sort((a, b) => Math.abs(a.midLv - heroLv) - Math.abs(b.midLv - heroLv));
   else if (sort === 'elem') list = [...list].sort((a, b) => b.elemScore - a.elemScore || b.score - a.score);
+  else if (sort === 'exp') list = [...list].sort((a, b) => {
+    const expA = Number(a.expLv) === Number(heroLv) && Number.isFinite(Number(a.expPct)) ? Number(a.expPct) : Number(a.estimatedExpPct ?? -1);
+    const expB = Number(b.expLv) === Number(heroLv) && Number.isFinite(Number(b.expPct)) ? Number(b.expPct) : Number(b.estimatedExpPct ?? -1);
+    return expB - expA || b.score - a.score;
+  });
   else if (sort === 'expmin') list = [...list].sort((a, b) => ((b.farm?.perMin || 0) - (a.farm?.perMin || 0)) || b.score - a.score);
   else list = [...list].sort((a, b) => b.score - a.score);
   const byId = new Map(recs.map((r) => [r.id, r]));
@@ -2279,8 +2317,12 @@ function renderMapLvCards() {
     const shownVerdict = noElem ? levelOnlyVerdict(r) : r.verdict;
     const scoreTitle = noElem ? 'คะแนนเลเวล' : 'คะแนนเหมาะเวล';
     const lvTxt = r.lvText || (r.minLv && r.maxLv ? `Lv ${r.minLv}-${r.maxLv}` : (r.wAvgLv ? `มอนเฉลี่ย Lv ${r.wAvgLv}` : '—'));
-    const expTxt = r.expPct != null && Number(r.expLv) === Number(heroLv)
-      ? `<span class="maplv-exp" title="EXP จากสูตรเกมที่เลเวล ${heroLv} · ตัวเลขนี้ตรงเลเวลปัจจุบัน">EXP +${r.expPct}%</span>` : '';
+    const hasGameExp = r.expPct != null && Number.isFinite(Number(r.expPct)) && Number(r.expLv) === Number(heroLv);
+    const shownExpPct = hasGameExp ? Number(r.expPct) : r.estimatedExpPct;
+    const expTxt = hasGameExp
+      ? `<span class="maplv-exp" title="อัตรา EXP ของแมพจากสูตรเกมที่เลเวล ${heroLv}">EXP แมพ ${fmtNum(r.expPct)}%</span>` : '';
+    const estimatedExpTxt = !hasGameExp && Number.isFinite(Number(shownExpPct))
+      ? `<span class="maplv-exp maplv-exp-est" title="ค่าประมาณจากช่วงเลเวลมอนและจำนวนมอน ไม่ใช่ค่าจากเกม">≈ ${fmtNum(shownExpPct)}%</span>` : '';
     const farmDataTxt = r.farm?.data?.at ? ` · ข้อมูลจุดเกิดจากเว็บวิกิ ณ ${esc(r.farm.data.at)}${r.farm.data.farmVersion ? ` (เกม ${esc(r.farm.data.farmVersion)})` : ''}` : '';
     const farmTxt = r.farm && r.farm.perMin > 0
       ? `<span class="maplv-farm" title="EXP ต่อนาที · ${esc(farmSrcTxt(r.farm))} · ใช้จุดเกิดจริงและสูตรหน้า #farm · ธาตุหลัก ${esc(elName(r.farm.element || prof?.mainElement || 'neutral'))} · ฆ่า ${esc(String(r.farm.kpm))} ตัว/นาที · EXP ตีเฉลี่ย ${esc(String(r.farm.expPerKill))} · ติดเพดาน${r.farm.limit === 'dmg' ? 'ดาเมจ' : 'จุดเกิด'} · เดินกินเวลา ${esc(String(r.farm.walkShare))}%${farmDataTxt}">${r.farm.source === 'observed' ? '' : '≈'}${fmtNum(r.farm.perMin)} EXP/นาที</span>` : '';
@@ -2293,15 +2335,25 @@ function renderMapLvCards() {
       : (!r.hasMons ? 'ยังไม่มีรายชื่อมอนของแมพนี้' : (prof?.chartKnown ? `ชนะธาตุ ${r.strongShare}% · แพ้ธาตุ ${r.weakShare}%` : 'ธาตุ: ไม่ทราบทิศ'));
     const detailId = `maplv-detail-${String(r.id).replace(/[^a-zA-Z0-9_-]/g, '-')}`;
     const isOpen = state.mapLvOpen.has(r.id);
-    const farmDetail = r.farm && r.farm.perMin > 0 ? `<div class="maplv-detail-row"><span>EXP โดยประมาณ</span><b>${r.farm.source === 'observed' ? '' : '≈'}${fmtNum(r.farm.perMin)} EXP/นาที</b></div><div class="maplv-detail-row"><span>อัตราฆ่า</span><b>${esc(String(r.farm.kpm))} ตัว/นาที · เฉลี่ย ${esc(String(r.farm.expPerKill))} EXP/ตัว</b></div><div class="maplv-detail-row"><span>สิ่งที่จำกัดอัตรา</span><b>${r.farm.limit === 'dmg' ? 'ดาเมจของเรา' : 'จุดเกิดใหม่'} · เดิน ${esc(String(r.farm.walkShare))}% ของเวลา</b></div><div class="maplv-detail-row"><span>ธาตุที่ใช้คิด</span><b>${esc(elName(r.farm.element || prof?.mainElement || 'neutral'))}</b></div><div class="maplv-detail-note">${r.farm.source === 'observed' ? 'ตัวเลขนี้วัดจากเกมจริงในแมพปัจจุบัน ไม่ใช่ค่าประมาณ' : 'ค่าประมาณจากจุดเกิดเว็บวิกิ ปรับเทียบกับอัตราจริงในแมพปัจจุบันถ้ามีข้อมูล'}${farmDataTxt}</div>` : '';
+    const farmDetail = r.farm && r.farm.perMin > 0 ? `<div class="maplv-detail-row"><span>อัตราฆ่า</span><b>${esc(String(r.farm.kpm))} ตัว/นาที · เฉลี่ย ${esc(String(r.farm.expPerKill))} EXP/ตัว</b></div><div class="maplv-detail-row"><span>ข้อจำกัด</span><b>${r.farm.limit === 'dmg' ? 'ดาเมจของเรา' : 'จุดเกิดใหม่'} · เดิน ${esc(String(r.farm.walkShare))}% ของเวลา</b></div><div class="maplv-detail-row"><span>ธาตุที่ใช้คำนวณ</span><b>${esc(elName(r.farm.element || prof?.mainElement || 'neutral'))}</b></div><div class="maplv-detail-note">${r.farm.source === 'observed' ? 'EXP/นาทีวัดจากเกมจริงในแมพนี้' : 'EXP/นาทีเป็นค่าประมาณจากจุดเกิดเว็บวิกิ'}${farmDataTxt}</div>` : '<div class="maplv-detail-note">ยังไม่มีข้อมูลพอประเมิน EXP/นาทีของแมพนี้</div>';
     const detailHtml = `<div class="maplv-detail" id="${esc(detailId)}">
-      <div class="maplv-detail-grid">
-        <div class="maplv-detail-row"><span>คะแนนเลเวล</span><b>${r.levelScore}/100</b></div>
-        <div class="maplv-detail-row"><span>คะแนนธาตุ</span><b>${r.elemScore}/100</b></div>
-        <div class="maplv-detail-row"><span>ธาตุหลักของเรา</span><b>${esc(elName(prof?.mainElement || 'neutral'))}</b></div>
-        <div class="maplv-detail-row"><span>มอนเฉลี่ย</span><b>${r.wAvgLv ? `Lv ${r.wAvgLv}` : '—'}</b></div>
-        ${farmDetail}
+      <div class="maplv-detail-heading"><div><b>${esc(r.name)}</b><span>${esc(lvTxt)}${r.wAvgLv ? ` · มอนเฉลี่ย Lv ${r.wAvgLv}` : ''}</span></div><div class="maplv-detail-actions"><button class="maplv-travel" type="button" data-maplv-travel-map="${esc(r.id)}" title="${esc(travelTitle)}"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l19-9-9 19-2-8-8-2z"/></svg><span>ไปแมพ</span></button></div></div>
+      <div class="maplv-overview">
+        <div class="maplv-overview-stat maplv-overview-exp"><span>EXP แมพ</span><b>${hasGameExp ? `${fmtNum(r.expPct)}%` : (Number.isFinite(Number(shownExpPct)) ? `≈ ${fmtNum(shownExpPct)}%` : '—')}</b><small>${hasGameExp ? `จากเกม · เลเวล ${heroLv}` : (Number.isFinite(Number(shownExpPct)) ? 'ประมาณจากเลเวลและจำนวนมอน' : 'ไม่มีข้อมูลเลเวลมอนพอคำนวณ')}</small></div>
+        <div class="maplv-overview-stat"><span>คะแนนแนะนำ</span><b>${shownScore}<small>/100</small></b><small>${esc(shownVerdict)}</small></div>
+        <div class="maplv-overview-stat"><span>${r.farm?.source === 'observed' ? 'EXP/นาทีจริง' : 'EXP โดยประมาณ'}</span><b>${r.farm?.perMin > 0 ? `${r.farm.source === 'observed' ? '' : '≈'}${fmtNum(r.farm.perMin)}` : '—'}</b><small>${r.farm?.perMin > 0 ? (r.farm.source === 'observed' ? 'วัดจากเกมจริง' : 'ค่าประมาณจากจุดเกิด') : 'ยังประเมินไม่ได้'}</small></div>
       </div>
+      <details class="maplv-extra"${state.mapLvExtraOpen ? ' open' : ''}>
+        <summary>ดูรายละเอียดคะแนนและการคำนวณ</summary>
+        <div class="maplv-detail-grid">
+          <div class="maplv-detail-row"><span>EXP แมพ</span><b>${hasGameExp ? `${fmtNum(r.expPct)}% · จากเกม` : (Number.isFinite(Number(shownExpPct)) ? `≈ ${fmtNum(shownExpPct)}% · ค่าประมาณ` : 'ไม่มีข้อมูล')}</b></div>
+          <div class="maplv-detail-row"><span>คะแนนเลเวล</span><b>${r.levelScore}/100</b></div>
+          <div class="maplv-detail-row"><span>คะแนนธาตุ</span><b>${r.elemScore}/100</b></div>
+          <div class="maplv-detail-row"><span>เลเวลมอนเฉลี่ย</span><b>${r.wAvgLv ? `Lv ${r.wAvgLv}` : '—'}</b></div>
+          <div class="maplv-detail-row"><span>ธาตุหลักของเรา</span><b>${esc(elName(prof?.mainElement || 'neutral'))}</b></div>
+          ${farmDetail}
+        </div>
+      </details>
       ${r.farm?.cx != null && r.farm?.mapW > 0 && resolveMapImageUrl(r.id) ? `<div class="maplv-maprow">` + (() => {
         const W = r.farm.mapW, H = r.farm.mapH, R = FARM_DEFAULT_RING_PX;
         const cxPct = (r.farm.cx / W * 100).toFixed(1);
@@ -2349,7 +2401,7 @@ function renderMapLvCards() {
       <div class="maplv-head">
         ${mapThumb(r)}
         <div class="maplv-main">
-          <div class="maplv-name">${esc(r.name)} ${r.mons?.some((m) => m.boss) ? '<span class="badge bad">⚠ มีบอส</span>' : ''} ${r.isCurrent ? '<span class="badge good">อยู่แมพนี้</span>' : ''} ${r.camp ? '<span class="badge">ค่าย</span>' : ''} ${expTxt} ${farmTxt}</div>
+          <div class="maplv-name"><div class="maplv-title-row"><span class="maplv-title">${esc(r.name)}</span>${r.mons?.some((m) => m.boss) ? '<span class="badge bad">⚠ มีบอส</span>' : ''} ${r.isCurrent ? '<span class="badge good">อยู่แมพนี้</span>' : ''} ${r.camp ? '<span class="badge">ค่าย</span>' : ''}</div><div class="maplv-metrics">${expTxt || estimatedExpTxt}${farmTxt}</div></div>
           <div class="maplv-sub">${esc(lvTxt)}${r.wAvgLv ? ` · มอนเฉลี่ย Lv ${r.wAvgLv}` : ''}</div>
           <div class="maplv-verdict">${esc(shownVerdict)} · ${vsLine}</div>
         </div>

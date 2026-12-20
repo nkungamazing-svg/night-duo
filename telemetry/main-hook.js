@@ -62,6 +62,10 @@
 
     catalogDone: null,
 
+    catalogSends: 0,
+
+    catalogHeroLv: 0,
+
 
   };
 
@@ -778,31 +782,37 @@
   // แหล่งข้อมูล (src) ที่อาร์กิวเมนต์แรกของสูตรเกมต้องการ: ลอง null ก่อน แล้วจึงค่าเกมจริงตามลำดับ
   // อ่านอย่างเดียว ไม่แก้ไขค่าใด ๆ ของเกม · ใช้ร่วมกันทุกจุดที่เรียก JobFit.digest/mapExp
   function jobFitSources(NC) {
-
-    return [null, NC?.game, NC, NC?.JobFit];
+    const sources = [];
+    try {
+      // The game's own map picker uses JF.web() as the source for JobFit.best/mapExp.
+      if (typeof NC?.JobFit?.web === 'function') {
+        const webSource = NC.JobFit.web();
+        if (webSource) sources.push(webSource);
+      }
+    } catch (_) {}
+    sources.push(NC?.game, NC, NC?.JobFit, null);
+    return sources;
 
   }
 
 
 
   function gameMapExp(NC, id, heroLv) {
-
-    const fn = NC?.JobFit?.mapExp;
-
-    if (typeof fn !== 'function') return null;
-
-    for (const src of jobFitSources(NC)) {
-
-      try {
-
-        const v = fn(src, id, heroLv);
-
-        if (Number.isFinite(Number(v))) return Number(v);
-
-      } catch (_) {}
-
+    const owners = [NC?.JobFit, NC, NC?.game];
+    const sources = jobFitSources(NC);
+    for (const owner of owners) {
+      const fn = owner?.mapExp;
+      if (typeof fn !== 'function') continue;
+      for (const src of sources) {
+        for (const args of [[src, id, heroLv], [id, heroLv], [heroLv, id]]) {
+          try {
+            const value = fn.apply(owner, args);
+            // null/undefined mean the game has no result for this signature; do not turn null into 0%.
+            if (Number.isFinite(value)) return value;
+          } catch (_) {}
+        }
+      }
     }
-
     return null;
 
   }
@@ -866,6 +876,16 @@
 
   function collectMapCatalog(patch, heroLv) {
 
+    const currentHeroLv = Number(heroLv) || 1;
+    if (sentMeta.catalogHeroLv && sentMeta.catalogHeroLv !== currentHeroLv) {
+      // The game EXP formula depends on the hero level. Re-read completed maps after a level-up.
+      sentMeta.catalog = false;
+      sentMeta.catalogAt = 0;
+      sentMeta.catalogDone = null;
+      sentMeta.catalogSends = 0;
+    }
+    sentMeta.catalogHeroLv = currentHeroLv;
+
     if (sentMeta.catalog) return;
 
     const now = Date.now();
@@ -902,7 +922,9 @@
       // จำสถานะที่ engine เก็บไว้แล้วใน sentMeta.catalogDone (ไม่ใช่ patch ชั่วคราวรอบนี้)
       if (sentMeta.catalogDone && sentMeta.catalogDone.has(id)) continue;
 
-      const expPct = gameMapExp(NC, id, heroLv);
+      const gameExpMul = gameMapExp(NC, id, currentHeroLv);
+      // JobFit.mapExp returns a multiplier (e.g. 0.95); Wikimer renders it as percent via * 100.
+      const expPct = gameExpMul != null ? gameExpMul * 100 : null;
 
       // แค้มป์/แมพพักไม่มีมอนประจำแมพ: ไม่ต้องรอ %EXP ซ้ำ (ส่งครั้งเดียวจบ ไม่มีทางครบ)
       const campLike = !!mp.camp;
@@ -931,7 +953,7 @@
 
         expPct,
 
-        expLv: expPct != null ? (Number(heroLv) || 0) : 0,
+        expLv: expPct != null ? currentHeroLv : 0,
 
       };
 
@@ -1837,6 +1859,8 @@
     sentMeta.catalogDone = null;
 
     sentMeta.catalogSends = 0;
+
+    sentMeta.catalogHeroLv = 0;
 
 
     lastSnapSentAt = 0;

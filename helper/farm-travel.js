@@ -2,6 +2,9 @@
 /* SPDX-License-Identifier: LicenseRef-Androidmodthai-Proprietary */
 /* Written authorization from the rights holder is required to modify, bypass licensing, or redistribute this software. See LICENSE.txt. */
 // เส้นทางวาร์ป/โหลดแคตตาล็อกแมพ/คำขอไปหาบอส — แยกจาก farm.js ขั้น 6
+let lastMapCatalogProbeAt = 0;
+let lastCompleteMapCatalogRefreshAt = 0;
+const MAP_CATALOG_REFRESH_MS = 30000;
 
 function checkAlive() {
   if (returnToCamp()) throw new CharacterDown('ตัวละครล้ม');
@@ -251,29 +254,53 @@ async function loadMaps(request) {
 function refreshMapExpForLevel(level) {
   if (!level) return false;
   let changed = false;
-  let computed = false;
   const levelChanged = level !== catalogLevel;
+  const gameCatalog = gameMapCatalog(level);
+  const selectedMap = mapSelect.value;
+  const catalogById = new Map();
+  for (const row of gameCatalog) {
+    if (!row?.id || !row.name || !Array.isArray(row.path) || !row.path.length) continue;
+    catalogById.set(row.id, row);
+    const existing = [...maps.values()].find(entry => entry.path?.at(-1) === row.id);
+    if (!existing) {
+      maps.set(row.name, {
+        name: row.name,
+        level: row.level,
+        group: row.region || 'เกม',
+        region: row.region || 'เกม',
+        path: row.path,
+        exp: Number.isFinite(row.exp) ? row.exp : undefined,
+        expTried: !Number.isFinite(row.exp),
+      });
+      changed = true;
+    }
+  }
   for (const entry of maps.values()) {
     if (levelChanged) entry.expTried = false;
     const mapId = entry.path?.at(-1);
     if (!mapId) continue;
-    if (entry.expTried) continue; // คำนวณไม่ได้แล้ว ไม่ลองซ้ำทุก 1 วิ
-    const exp = gameMapExp(mapId, level);
+    const catalogRow = catalogById.get(mapId);
+    // A previously unavailable map may appear in NC.MAPS later; trust this fresh catalog result.
+    if (entry.expTried && !Number.isFinite(catalogRow?.exp)) continue; // ไม่ลองซ้ำทุก 1 วิ
+    const exp = Number.isFinite(catalogRow?.exp) ? catalogRow.exp : gameMapExp(mapId, level);
     if (Number.isFinite(exp)) {
       if (entry.exp !== exp) changed = true;
       entry.exp = exp;
-      computed = true;
     } else {
       // ค่าที่คำนวณไม่ได้เก็บเดิมไว้ (ไม่ลบ) แต่ไม่ถือเป็นค่าปัจจุบัน
       entry.expTried = true;
     }
     if (Object.hasOwn(entry, 'fit')) { delete entry.fit; changed = true; }
   }
-  catalogLoaded = true;
+  if (gameCatalog.length || [...maps.values()].some(entry => entry.path?.at(-1))) catalogLoaded = true;
   if (typeof updateLoadButton === 'function') updateLoadButton();
-  if (computed) catalogLevel = level;
-  fillBossEscapeMaps(bossEscapeMapSelect.value);
-  renderMapSearch();
+  // Mark this level attempted even when the game has no result, so we don't probe every HUD tick.
+  // A later level-up clears expTried and retries with the same saved map IDs.
+  catalogLevel = catalogLoaded ? level : null;
+  lastCompleteMapCatalogRefreshAt = Date.now();
+  // NC.MAPS is the complete source of map IDs. Rebuild both pickers after merging it,
+  // including when the user has never opened the in-game map list in MR.Camp.
+  fillMapPicker(selectedMap);
   saveSettings();
   return changed;
 }
@@ -285,8 +312,25 @@ function refreshMapExpForLevel(level) {
 function refreshMapCatalog() {
   if (!hudAuto()) return;
   const level = farmCharacterLevel();
+  // Wait until the live HUD has populated its stable character fields before probing JobFit.
+  if (level === null || weight() === null || !currentZone()) return;
   const hasMapIds = [...maps.values()].some(entry => entry.path?.at(-1));
-  if (!catalogLoaded && !hasMapIds) { if (modeSelect.value === 'farm') void loadMaps(); return; }
+  if (!catalogLoaded && !hasMapIds) {
+    // Retry if NC.MAPS / JobFit is still booting, but don't scan it on every HUD tick.
+    if (Date.now() - lastMapCatalogProbeAt >= 5000) {
+      lastMapCatalogProbeAt = Date.now();
+      refreshMapExpForLevel(level);
+      // If game data is not ready yet, keep the existing first-load path as a fallback.
+      if (!maps.size && modeSelect.value === 'farm') void loadMaps();
+    }
+    return;
+  }
+  // The game may populate NC.MAPS lazily after startup/map navigation. Refresh its full
+  // catalog at a low cadence so newly available map IDs enter both pickers at this level.
+  if (Date.now() - lastCompleteMapCatalogRefreshAt >= MAP_CATALOG_REFRESH_MS) {
+    refreshMapExpForLevel(level);
+    return;
+  }
   // เห็นเลเวลปัจจุบันแล้วและยังไม่อยู่โหมดฟาร์ม: คำนวณ %EXP ของปุ่มแมพที่เลือกและรายการไว้ล่วงหน้า
   // ไม่ต้องรอผู้ใช้กดโหมดแมพหรือเปิดรายการก่อน
   if (level !== null && level !== catalogLevel) refreshMapExpForLevel(level);
@@ -312,12 +356,16 @@ function bossDestinationEntry(payload) {
   let entry = [...maps.values()].find(byPath) ||
     [...maps.values()].find(e => e.path?.at(-1) === payload.mapId);
   if (!entry) {
-    if (!payload.name || !payload.region || !pathIds.length) return null;
-    entry = { name: payload.name, region: payload.region, path: [...pathIds] };
+    if (!payload.name || (!payload.region && payload.purpose !== 'map') || !pathIds.length) return null;
+    entry = { name: payload.name, region: payload.region || '', path: [...pathIds] };
   }
   if (entry.path?.at(-1) !== payload.mapId) return null;
   if (Array.isArray(entry.path) && entry.path.length && !byPath(entry)) {
     entry = { ...entry, path: [...pathIds] };
+  }
+  // ภาคจาก main (MapWin.regOf) ชนะภาคในแคตตาล็อกที่อาจว่าง/ไม่ตรง: ไม่งั้นเลือกแท็บภาคผิดแล้วหาหมุดไม่เจอ
+  if (payload.region && entry.region !== payload.region) {
+    entry = { ...entry, region: payload.region };
   }
   return entry;
 }
@@ -327,13 +375,15 @@ function requestBossTravel(payload) {
   if (!Number.isInteger(payload.tabId)) return;
   if (typeof payload.mapId !== 'string' || !payload.mapId) return;
   if (!nightCampLicense.allowed()) return say('ยังใช้งานไม่ได้ · ตรวจไลเซนส์ก่อน');
+  // ปุ่ม "ไปแมพ" จากการ์ดแนะนำใน telemetry ใช้เส้นทางเดิม แต่ข้อความต่างจากไปหาบอส
+  const forMap = payload.purpose === 'map';
   // งานปัจจุบันกำลังวิ่ง: หยุดให้เองเหมือนผู้ใช้กดปุ่ม "หยุด" แล้วรอให้จบจริงก่อนไปหาบอส
   // (เดิมปฏิเสธทันที ผู้ใช้ต้องกดหยุดแล้วกดแมพบอสซ้ำเอง)
-  if (scanning) return say('กำลังอ่านแผนที่ · รอสักครู่แล้วกดแมพบอสอีกครั้ง');
+  if (scanning) return say(forMap ? 'กำลังอ่านแผนที่ · รอสักครู่แล้วกดไปแมพอีกครั้ง' : 'กำลังอ่านแผนที่ · รอสักครู่แล้วกดแมพบอสอีกครั้ง');
   if (recording) return say('กำลังจำรูปสายแร่ · กดยกเลิกก่อน');
   const entry = bossDestinationEntry(payload);
   const destination = entry?.name;
-  if (!destination) return say('แมพบอสจาก telemetry ไม่ตรงกับเกม · ไม่เดินทาง');
+  if (!destination) return say(forMap ? 'แมพจาก telemetry ไม่ตรงกับเกม · ไม่เดินทาง' : 'แมพบอสจาก telemetry ไม่ตรงกับเกม · ไม่เดินทาง');
   if (bossTravelController) bossTravelController.abort();
   const controller = new AbortController();
   bossTravelController = controller;
@@ -344,7 +394,7 @@ function requestBossTravel(payload) {
   void (async () => {
     try {
       if (run) {
-        say('หยุดงานปัจจุบันแล้วไปหาบอส · ' + mapLabel(entry.name));
+        say(forMap ? 'หยุดงานปัจจุบันแล้วไปแมพ · ' + mapLabel(entry.name) : 'หยุดงานปัจจุบันแล้วไปหาบอส · ' + mapLabel(entry.name));
         run.userStop = true;
         run.abort();
         // รอให้ runHelper จบและปล่อย UI จริงก่อนแตะหน้าจอเกม ไม่งั้นสองงานชนกัน
@@ -352,39 +402,50 @@ function requestBossTravel(payload) {
         while (run && !controller.signal.aborted) {
           await new Promise(resolve => setTimeout(resolve, 200));
           waited += 200;
-          if (waited >= 30000) throw new Error('งานปัจจุบันยังไม่หยุด · ไม่ไปหาบอส');
+          if (waited >= 30000) throw new Error(forMap ? 'งานปัจจุบันยังไม่หยุด · ไม่ไปแมพ' : 'งานปัจจุบันยังไม่หยุด · ไม่ไปหาบอส');
         }
         if (controller.signal.aborted) return;
       }
       const runStep = farmStepRunner(controller.signal);
       await runStep(async () => {
-        await stopAutoBefore(controller.signal, runStep, 'เกมยังไม่หยุด AUTO ก่อนไปหาบอส');
+        if (forMap) await stopAutoBefore(controller.signal, runStep, 'เกมยังไม่หยุด AUTO ก่อนไปแมพ');
+        else await stopAutoBefore(controller.signal, runStep, 'เกมยังไม่หยุด AUTO ก่อนไปหาบอส');
       });
-      const label = payload.bossName ? 'บอส ' + payload.bossName : 'แมพบอส';
-      say('กำลังไปหา' + label + ' · ' + mapLabel(destination) + ' · จาก telemetry');
+      const label = forMap ? 'แมพ' : (payload.bossName ? 'บอส ' + payload.bossName : 'แมพบอส');
+      say(forMap
+        ? 'กำลังไปแมพ · ' + mapLabel(destination) + ' · จาก telemetry'
+        : 'กำลังไปหา' + label + ' · ' + mapLabel(destination) + ' · จาก telemetry');
+      if (!farmWarpToggle.checked) say('ไม่ได้ติ๊ก "วาร์ปเมื่อทำได้" · จะเดินไปแทน');
       maps.set(destination, entry);
       mapSelect.value = destination;
+      if (forMap) {
+        // ไปแมพจากการ์ดแนะนำ: จำแมพนี้เป็นแมพฟาร์มทันที ให้ MR.Camp ทำงานแมพนี้ต่อ
+        // ห้าม fillMapPicker กลางเส้นทาง: การสร้าง options ใหม่ทำให้ travel พัง
+        saveSettings();
+      }
       const warpPlan = farmWarpToggle.checked ? { revivedAt: null, sent: false } : null;
       await runStep(() => travel(controller.signal, destination, null, warpPlan, null));
       if (controller.signal.aborted) return;
       const liveAfter = farmSpotGame('read');
       const bossMapId = entry.path?.at(-1);
       if (bossMapId && liveAfter?.map && liveAfter.map !== bossMapId) {
-        return say('ยังไม่ถึงแมพบอส · อยู่ ' + (liveAfter.map || 'ไม่ทราบแมพ'));
+        return say((forMap ? 'ยังไม่ถึงแมพ · อยู่ ' : 'ยังไม่ถึงแมพบอส · อยู่ ') + (liveAfter.map || 'ไม่ทราบแมพ'));
       }
-      // ถึงแมพบอสแล้ว: เปิด AUTO ทันทีด้วยทางเดิมของสายฟาร์ม (Whole Map + มอนทั้งหมด)
+      // ถึงแมพแล้ว: เปิด AUTO ทันทีด้วยทางเดิมของสายฟาร์ม (Whole Map + มอนทั้งหมด)
       // เช็ก map id จริงก่อน: อ่านได้แต่ไม่ตรง = ยังไม่เปิดเด็ดขาด
       if (bossMapId && liveAfter?.map === bossMapId) {
-        say('map id ตรงแมพบอส · ถึง ' + mapLabel(destination) + ' แล้ว · กำลังเปิด AUTO');
+        say((forMap ? 'map id ตรงแมพ · ถึง ' : 'map id ตรงแมพบอส · ถึง ') + mapLabel(destination) + ' แล้ว · กำลังเปิด AUTO');
       } else {
-        say('ถึงแมพของ' + label + 'แล้ว · กำลังเปิด AUTO');
+        say(forMap ? 'ถึง' + mapLabel(destination) + 'แล้ว · กำลังเปิด AUTO' : 'ถึงแมพของ' + label + 'แล้ว · กำลังเปิด AUTO');
       }
       if (!autoOn()) {
         await runStep(() => startFarming(controller.signal, null, null));
       }
-      say('กำลังฟาร์มที่ ' + mapLabel(destination) + ' · แมพบอส · ไม่กลับไปฟาร์มเดิม');
+      say(forMap
+        ? 'กำลังฟาร์มที่ ' + mapLabel(destination) + ' · ไปแมพจาก telemetry'
+        : 'กำลังฟาร์มที่ ' + mapLabel(destination) + ' · แมพบอส · ไม่กลับไปฟาร์มเดิม');
     } catch (error) {
-      if (!controller.signal.aborted) say('ไปหาบอสไม่สำเร็จ · ' + (error?.message || error));
+      if (!controller.signal.aborted) say((forMap ? 'ไปแมพไม่สำเร็จ · ' : 'ไปหาบอสไม่สำเร็จ · ') + (error?.message || error));
     } finally {
       clearInterval(giveWay);
       if (bossTravelController === controller) bossTravelController = null;

@@ -243,6 +243,8 @@ function tabsSnapshot() {
       title: slot.headerName || `จอ #${slot.index + 1}`,
       connected: Boolean(entry && entry.connected),
       enabled: Boolean(entry && entry.enabled),
+      helperEnabled: Boolean(slot.helperEnabled),
+      helperRunning: Boolean(slot.helperRunning),
       autoStopped: Boolean(entry && entry.autoStopped),
       pinned: Boolean(entry && entry.pinned),
       bossOnly: Boolean(entry && !entry.enabled && entry.bossOnlyActive),

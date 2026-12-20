@@ -19,12 +19,13 @@ test('boss escape toggle and spare map select exist and save to preferences', ()
   assert.match(farm, /bossEscapeMap: bossEscapeMapSelect\.value/);
 });
 
-test('spare map candidates require positive EXP, suitable fit, not camp, not deep dungeon path', () => {
+test('spare map candidates allow any map path except camp (deep dungeon maps included)', () => {
   assert.match(farm, /function bossEscapeCandidate\(entry\)/);
-  assert.match(farm, /entry\.fit === 'hard' \|\| entry\.fit === 'easy'/);
-  assert.match(farm, /Number\(entry\.exp\) > 0/);
-  assert.match(farm, /entry\.path\.length > 3/);
+  assert.match(farm, /if \(!entry \|\| !entry\.path\?\.length\) return false;/);
   assert.match(farm, /Forest Camp/);
+  assert.match(farm, /\/camp\/i\.test\(entry\.path\.at\(-1\) \|\| ''\)/);
+  assert.doesNotMatch(farm, /entry\.fit === 'hard' \|\| entry\.fit === 'easy'/);
+  assert.doesNotMatch(farm, /entry\.path\.length > 3/);
 });
 
 test('boss detection in spot page excludes elite/champ and uses game boss flags only', () => {

@@ -7,9 +7,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const Module = require('node:module');
 
+const TMP_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'nightcamp-farm-test-'));
+const FARM_FILE = path.join(TMP_DIR, 'farm-state.json');
 const originalLoad = Module._load;
 Module._load = function patchedLoad(request, parent, isMain) {
-  if (request === 'electron') return { app: { getPath: () => os.tmpdir() } };
+  if (request === 'electron') return { app: { getPath: () => TMP_DIR } };
   return originalLoad.call(this, request, parent, isMain);
 };
 const host = require('../telemetry/host');
@@ -99,7 +101,7 @@ test('farm: keeps only the latest 200 ten-minute laps in saved history', async (
   e.farm.tenMin.laps = Array.from({ length: 205 }, (_, index) => ({ lapNumber: index + 1 }));
   host._saveFarmFile();
 
-  const fp = path.join(os.tmpdir(), 'farm-state.json');
+  const fp = FARM_FILE;
   const saved = JSON.parse(fs.readFileSync(fp, 'utf8'))['13'].tenMin.laps;
   assert.equal(saved.length, 200);
   assert.equal(saved[0].lapNumber, 6);
@@ -107,7 +109,7 @@ test('farm: keeps only the latest 200 ten-minute laps in saved history', async (
 });
 
 test('farm: prunes old ten-minute laps when loading existing history', async () => {
-  const fp = path.join(os.tmpdir(), 'farm-state.json');
+  const fp = FARM_FILE;
   fs.writeFileSync(fp, JSON.stringify({
     '14': { tenMin: { laps: Array.from({ length: 205 }, (_, index) => ({ lapNumber: index + 1 })) } }
   }));
@@ -124,7 +126,7 @@ test('farm: persists to file', async () => {
   host._ensureEntry(4);
   host._farmTickSlot(4, summary({ kpis: { totalDmgDealt: 100 }, activeCombatMs: 500 }));
   host._farmTickSlot(4, summary({ kpis: { totalDmgDealt: 100 }, activeCombatMs: 500, hero: { loadPct: 30 }, econ: { coinsDelta: 1900 } }));
-  const fp = path.join(os.tmpdir(), 'farm-state.json');
+  const fp = FARM_FILE;
   assert.ok(fs.existsSync(fp));
   const raw = JSON.parse(fs.readFileSync(fp, 'utf8'));
   assert.ok(raw['4']);

@@ -718,7 +718,7 @@ test('review #4: incomplete catalog is resent after the retry gap, complete maps
 
 
 
-  assert.equal(patch2.maps['map-a'].expPct, 5);
+  assert.equal(patch2.maps['map-a'].expPct, 1100);
 
 
 
@@ -1014,7 +1014,8 @@ test('review #2/#4: static contract — hook never calls JobFit with only null',
 
 
 
-  assert.match(hook, /fn\(src, id, heroLv\)/);
+  assert.match(hook, /const args of \[\[src, id, heroLv\]/);
+  assert.match(hook, /fn\.apply\(owner, args\)/);
 
 
 

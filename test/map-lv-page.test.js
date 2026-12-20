@@ -14,7 +14,9 @@ test('telemetry hook sends the whole map catalog with bounded retries (read-only
   assert.match(hook, /function collectMapCatalog\(patch, heroLv\)/);
   assert.match(hook, /NC\.mapInfo/);
   assert.match(hook, /NC\.JobFit\?\.digest\?\.\(src, id\)/);
-  assert.match(hook, /NC\?\.JobFit\?\.mapExp/);
+  assert.match(hook, /gameMapExp\(NC, id, currentHeroLv\)/);
+  assert.match(hook, /JobFit\?\.web/);
+  assert.match(hook, /NC\.JobFit\.web\(\)/);
   assert.doesNotMatch(hook, /probeElementChart/);
   assert.doesNotMatch(hook, /dumpElementInfoRaw/);
   assert.match(hook, /normalizeSpawnList/);
