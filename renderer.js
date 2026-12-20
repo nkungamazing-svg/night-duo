@@ -59,7 +59,7 @@ function loadUi() {
       windows,
       mode: ['split', 'left', 'right', 'free'].includes(raw.mode) ? raw.mode : 'split',
       muted: Array.from({ length: SLOT_COUNT }, (_, i) => Boolean(raw.muted?.[i])),
-      selectedTool: ['wiki', 'planner', 'manual', 'help', 'telemetry', 'pricebook'].includes(raw.selectedTool) ? raw.selectedTool : 'wiki',
+      selectedTool: ['wiki', 'planner', 'manual', 'help', 'telemetry', 'pricebook'].includes(raw.selectedTool) ? raw.selectedTool : 'telemetry',
       detachedTools: { wiki: Boolean(raw.detachedTools?.wiki), planner: Boolean(raw.detachedTools?.planner), manual: Boolean(raw.detachedTools?.manual), help: Boolean(raw.detachedTools?.help), telemetry: Boolean(raw.detachedTools?.telemetry), pricebook: Boolean(raw.detachedTools?.pricebook) },
       toolWindows: raw.toolWindows && typeof raw.toolWindows === 'object' ? raw.toolWindows : null,
       initialized: raw.initialized === true,
@@ -106,7 +106,8 @@ const state = {
   helpOpen: false,
   overlayDrag: null,
   tools: { wiki: false, planner: false, manual: false, help: false, telemetry: false, pricebook: false },
-  selectedTool: savedUi.selectedTool || 'wiki',
+  // เปิดหน้าต่างหลักด้วยเทเลเมทรีเสมอ ไม่ให้ค่าที่บันทึกจากรุ่นเก่าพากลับไปวิกิ
+  selectedTool: 'telemetry',
   detachedTools: { wiki: false, planner: false, manual: false, help: false, telemetry: false, pricebook: false, ...(savedUi.detachedTools || {}) },
   toolWindows: {
     wiki: { x: 0.08, y: 0.08, w: 0.48, h: 0.72 },
@@ -117,7 +118,7 @@ const state = {
     pricebook: { x: 0.08, y: 0.06, w: 0.6, h: 0.86 },
     ...(savedUi.toolWindows || {})
   },
-  frontTool: 'wiki',
+  frontTool: 'telemetry',
   toolOverlayDrag: null,
   pin: false,
   update: {
@@ -745,8 +746,8 @@ function renderHelper(index, slot) {
     list.replaceChildren(empty);
     return;
   }
-  // Night Mode: ให้เห็น 3 log ล่าสุดเท่านั้น การ์ดจะได้ไม่ยาวและไม่ล้นจอครับ
-  list.replaceChildren(...history.slice(0, 3).map((entry) => {
+  // Night Mode: โชว์แค่ 2 เหตุการณ์ล่าสุด ให้เห็นสถานะโดยไม่ทำให้การ์ดรก
+  list.replaceChildren(...history.slice(0, 2).map((entry) => {
     const item = document.createElement('li');
     const time = document.createElement('time');
     const at = entry && entry.at ? new Date(entry.at) : null;
@@ -928,6 +929,13 @@ function renderNight() {
     renderPower(index);
     renderHelper(index, slot);
     renderNightStats(index);
+    const emptyInfo = card.querySelector('[data-night-empty]');
+    if (emptyInfo) {
+      const hasTelemetry = card.querySelector('[data-night-stats]') && !card.querySelector('[data-night-stats]').hidden;
+      const hasPower = card.querySelector('[data-night-power]') && !card.querySelector('[data-night-power]').hidden;
+      const hasHelper = card.querySelector('[data-night-helper]') && !card.querySelector('[data-night-helper]').hidden;
+      emptyInfo.hidden = hasTelemetry || hasPower || hasHelper;
+    }
   });
   updateTelemetryCaptureButtons();
 
@@ -1569,14 +1577,14 @@ function renderEmptyState() {
       btn.classList.remove('primary', 'wake', 'opened');
       if (awake) {
         btn.classList.add('opened');
-        btn.textContent = `● เปิดแล้ว จอ${idx + 1}`;
+        btn.textContent = `● เปิดแล้ว · จอ ${idx + 1}`;
         btn.disabled = true;
       } else if (sleeping) {
         btn.classList.add('wake');
-        btn.textContent = `☀ ปลุกจอ${idx + 1}`;
+        btn.textContent = `☀ ปลุกจอ ${idx + 1}`;
       } else {
         btn.classList.add('primary');
-        btn.textContent = `เปิดจอ${idx + 1}`;
+        btn.textContent = `เปิดจอ ${idx + 1}`;
       }
     });
     if (subtitle) {
@@ -2031,7 +2039,7 @@ if (toolsButton) {
     event.stopPropagation();
     const target = state.selectedTool && Array.isArray(state.openTools) && state.openTools.includes(state.selectedTool)
       ? state.selectedTool
-      : 'wiki';
+      : 'telemetry';
     bridge.openTool(target);
   });
 }
@@ -2794,6 +2802,12 @@ document.addEventListener('keydown', (event) => {
   renderAll();
   renderNight();
   scheduleLayout();
+  // เปิดเทเลเมทรีเป็นหน้าเครื่องมือแรกทุกครั้งที่เปิดหน้าต่างหลัก
+  // หน้าต่าง helper ใช้ renderer ไฟล์เดียวกัน แต่ไม่ควรสั่งเปิดเครื่องมือเพิ่ม
+  if (!helperPanelMode) {
+    state.selectedTool = 'telemetry';
+    bridge.openTool('telemetry');
+  }
 })();
 
 // ข้อความสถานะที่ถูกตัดด้วย ... ให้ชี้เมาส์แล้วเห็นข้อความเต็ม

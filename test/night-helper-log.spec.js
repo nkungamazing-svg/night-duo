@@ -52,8 +52,8 @@ test('history rows are single truncated lines with a fixed time column', () => {
   assert.match(debugText, /text-overflow:\s*ellipsis;/, 'latest-debug line truncates too');
 });
 
-test('renderer and snapshot send only the latest 3 log lines', () => {
-  assert.match(renderer, /history\.slice\(0, 3\)/, 'Night Mode card renders the newest 3 entries');
+test('Night Mode shows two log lines while snapshots retain at most three', () => {
+  assert.match(renderer, /history\.slice\(0, 2\)/, 'Night Mode card renders the newest 2 entries');
   assert.doesNotMatch(renderer, /history\.slice\(0, 8\)/, 'old 8-entry render removed');
   assert.match(main, /slot\.helperHistory\.slice\(0, 3\)/, 'snapshot only carries the 3 shown lines');
   // full text remains available on hover so truncation loses nothing

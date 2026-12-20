@@ -7,13 +7,13 @@ const { buildPresence, jobIcon, xpPctFor, expText, clipText } = require('../lib/
 
 const slot = (index, sleeping = false) => ({ index, sleeping });
 
-test('idle presence shows sleep state and screen count', () => {
+test('idle presence shows sleep state without game title or app version', () => {
   const presence = buildPresence({ activeSlots: [], version: '2.0.2', screenCount: 2 });
 
   assert.equal(presence.details, 'พักอยู่');
-  assert.equal(presence.state, '⚙️2.0.2 · 2 🖥️');
+  assert.equal(presence.state, '2 จอหลับ');
   assert.equal(presence.smallImageKey, 'status_sleep');
-  assert.equal(presence.sig, 'idle|2');
+  assert.equal(presence.sig, 'idle|2|normal');
 });
 
 test('single screen shows hero, levels, EXP percentages and map', () => {
@@ -34,8 +34,9 @@ test('single screen shows hero, levels, EXP percentages and map', () => {
     screenCount: 1
   });
 
-  assert.equal(presence.details, 'YasuoSobig Lv.83 (17) · EXP 42% · Job 85%');
-  assert.equal(presence.state, '📌Marshmallow · 1 🖥️');
+  assert.equal(presence.details, 'กำลังเล่น · ⚔️ Lv.83');
+  assert.equal(presence.state, '📍Marshmallow · EXP 42% · Job 85%');
+  assert.equal(presence.largeImageText, 'Marshmallow');
   assert.equal(presence.smallImageKey, 'status_playing');
 });
 
@@ -47,7 +48,8 @@ test('single screen falls back to levels when EXP data is unavailable', () => {
     screenCount: 1
   });
 
-  assert.equal(presence.details, 'A Lv.10 (2)');
+  assert.equal(presence.details, 'กำลังเล่น · ⚔️ Lv.10');
+  assert.equal(presence.state, '📍กำลังโหลดข้อมูลแมพ');
 });
 
 test('EXP percentages handle maxed levels and missing counters', () => {
@@ -82,7 +84,8 @@ test('night mode keeps the first hero and EXP even with two sleeping screens', (
     screenCount: 2
   });
 
-  assert.equal(presence.details, 'A Lv.83 (17) · EXP 42% · Job 85%');
+  assert.equal(presence.details, '🌙 Night Mode · 2 จอ · ⚔️ 83 | ⚔️ 41');
+  assert.equal(presence.state, '📍Marshmallow');
   assert.equal(presence.smallImageKey, 'status_nightmode');
 });
 
@@ -97,8 +100,8 @@ test('two screens show job icon and level joined with a bar', () => {
     screenCount: 3
   });
 
-  assert.equal(presence.details, '🛡️ 83 | 🏹 41');
-  assert.equal(presence.state, '⚙️2.0.2 · 3 🖥️');
+  assert.equal(presence.details, 'กำลังเล่น · 2/3 จอ · 🛡️ 83 | 🏹 41');
+  assert.equal(presence.state, '📍กำลังโหลดข้อมูลแมพ');
 });
 
 test('multiple screens on different maps keep the state line short', () => {
@@ -112,8 +115,8 @@ test('multiple screens on different maps keep the state line short', () => {
     screenCount: 2
   });
 
-  assert.equal(presence.details, '🔮 90 | ✨ 88');
-  assert.equal(presence.state, '📌ค่ายกลางป่า +1 · 2 🖥️');
+  assert.equal(presence.details, 'กำลังเล่น · 2 จอ · 🔮 90 | ✨ 88');
+  assert.equal(presence.state, '📍ค่ายกลางป่า +อีก 1 แมพ');
   assert.equal(presence.largeImageText, 'ค่ายกลางป่า | ป่าดึกดำบรรพ์');
 });
 
@@ -138,7 +141,7 @@ test('night mode swaps the status image key', () => {
   });
 
   assert.equal(presence.smallImageKey, 'status_nightmode');
-  assert.match(presence.sig, /status_nightmode$/);
+  assert.match(presence.sig, /\|status_nightmode\|1$/);
 });
 
 test('job icons fall back through name rules and default', () => {

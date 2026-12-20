@@ -63,17 +63,36 @@
         </div>
       </div>
 
-      <nav class="nav-tabs" id="navTabs" role="tablist" aria-label="หมวดเทเลเมทรี">
-        <button class="nav-tab active" data-tab="overview" role="tab" aria-selected="true" aria-controls="tab-overview">ภาพรวม</button>
-        <button class="nav-tab" data-tab="combat" role="tab" aria-selected="false" aria-controls="tab-combat">การต่อสู้</button>
-        <button class="nav-tab" data-tab="boss" role="tab" aria-selected="false" aria-controls="tab-boss">บอส</button>
-        <button class="nav-tab" data-tab="party" role="tab" aria-selected="false" aria-controls="tab-party">ปาร์ตี้</button>
-        <button class="nav-tab" data-tab="econ" role="tab" aria-selected="false" aria-controls="tab-econ">เศรษฐกิจ</button>
-        <button class="nav-tab" data-tab="compare" role="tab" aria-selected="false" aria-controls="tab-compare">เทียบรอบ</button>
-        <button class="nav-tab" id="navTabAlerts" data-tab="alerts" role="tab" aria-selected="false" aria-controls="tab-alerts">เตือน <span id="alertTabBadge" class="nav-tab-badge" hidden>0</span></button>
-        <button class="nav-tab" data-tab="lab" role="tab" aria-selected="false" aria-controls="tab-lab">แล็บ</button>
-        <button class="nav-tab" data-tab="maplv" role="tab" aria-selected="false" aria-controls="tab-maplv">แมพLv</button>
-        <button class="nav-tab" data-tab="summary7" role="tab" aria-selected="false" aria-controls="tab-summary7">สรุป 7 วัน</button>
+      <nav class="nav-tabs" id="navTabs" aria-label="หมวดเทเลเมทรี">
+        <div id="navGroupTabs" class="nav-group-tabs" aria-label="กลุ่มเมนู">
+          <button class="nav-group-tab active" type="button" data-nav-group="status" aria-pressed="true" aria-expanded="false" aria-controls="navPagesStatus">สถานะ</button>
+          <button class="nav-group-tab" type="button" data-nav-group="combat" aria-pressed="false" aria-expanded="false" aria-controls="navPagesCombat">ต่อสู้</button>
+          <button class="nav-group-tab" type="button" data-nav-group="farm" aria-pressed="false" aria-expanded="false" aria-controls="navPagesFarm">ฟาร์ม</button>
+          <button class="nav-group-tab" type="button" data-nav-group="plan" aria-pressed="false" aria-expanded="false" aria-controls="navPagesPlan">บิลด์ / แมพ</button>
+          <button class="nav-group-tab" type="button" data-nav-group="history" aria-pressed="false" aria-expanded="false" aria-controls="navPagesHistory">ประวัติ</button>
+        </div>
+        <div class="nav-page-groups">
+          <div class="nav-page-group hidden" id="navPagesStatus" data-nav-pages="status" role="tablist" aria-label="สถานะ">
+            <button class="nav-tab active" data-tab="overview" role="tab" aria-selected="true" aria-controls="tab-overview">ภาพรวม</button>
+            <button class="nav-tab" id="navTabAlerts" data-tab="alerts" role="tab" aria-selected="false" aria-controls="tab-alerts">เตือน <span id="alertTabBadge" class="nav-tab-badge" hidden>0</span></button>
+          </div>
+          <div class="nav-page-group hidden" id="navPagesCombat" data-nav-pages="combat" role="tablist" aria-label="ต่อสู้">
+            <button class="nav-tab" data-tab="combat" role="tab" aria-selected="false" aria-controls="tab-combat">การต่อสู้</button>
+            <button class="nav-tab" data-tab="boss" role="tab" aria-selected="false" aria-controls="tab-boss">บอส</button>
+            <button class="nav-tab" data-tab="party" role="tab" aria-selected="false" aria-controls="tab-party">ปาร์ตี้</button>
+          </div>
+          <div class="nav-page-group hidden" id="navPagesFarm" data-nav-pages="farm" role="tablist" aria-label="ฟาร์ม">
+            <button class="nav-tab" data-tab="econ" role="tab" aria-selected="false" aria-controls="tab-econ">กำไรและทรัพยากร</button>
+          </div>
+          <div class="nav-page-group hidden" id="navPagesPlan" data-nav-pages="plan" role="tablist" aria-label="บิลด์และแผนที่">
+            <button class="nav-tab" data-tab="lab" role="tab" aria-selected="false" aria-controls="tab-lab">แล็บบิลด์</button>
+            <button class="nav-tab" data-tab="maplv" role="tab" aria-selected="false" aria-controls="tab-maplv">เลือกแมพ</button>
+          </div>
+          <div class="nav-page-group hidden" id="navPagesHistory" data-nav-pages="history" role="tablist" aria-label="ประวัติ">
+            <button class="nav-tab" data-tab="compare" role="tab" aria-selected="false" aria-controls="tab-compare">เทียบรอบ / บันทึก</button>
+            <button class="nav-tab" data-tab="summary7" role="tab" aria-selected="false" aria-controls="tab-summary7">สรุป 7 วัน</button>
+          </div>
+        </div>
       </nav>
     </header>
 
@@ -100,11 +119,25 @@
           </div>
         </div>
 
-        <div id="overviewKpis" class="kpi-grid"></div>
-
         <div id="overviewHint" class="empty-card compact hidden">
           <div><b>ยังไม่มีการต่อสู้ในรอบนี้</b><div class="empty-sub">ออกไปตีมอนในเกมแล้วสถิติจะขึ้นที่นี่เอง · หน้านี้จะซ่อนการ์ดที่ยังเป็นศูนย์ไว้</div></div>
           <div class="empty-actions"><button type="button" class="btn start-btn" data-empty-start>เปิดเก็บข้อมูล</button></div>
+        </div>
+
+        <div id="overviewNextStep" class="overview-next-step card hidden"></div>
+
+        <div class="card" id="overviewSparkCard">
+          <div class="card-hd">
+            <span>ดาเมจที่ทำ / โดน <span id="sparkRangeLabel" class="muted">(120 วิล่าสุด)</span></span>
+            <div class="spark-head-actions">
+              <span id="sparkLegend" class="legend"><i class="leg-cyan">●</i> ดาเมจ &nbsp; <i class="leg-red">●</i> โดน</span>
+              <span class="seg-group spark-range" id="sparkRangeSeg" role="group" aria-label="ช่วงเวลากราฟ">
+                <button type="button" class="seg" data-spark-range="60" aria-pressed="false">1 นาที</button>
+                <button type="button" class="seg active" data-spark-range="120" aria-pressed="true">2 นาที</button>
+              </span>
+            </div>
+          </div>
+          <canvas id="sparkCanvas" class="spark-canvas" role="img" aria-label="กราฟดาเมจที่ทำและดาเมจที่โดน 120 วินาทีล่าสุด"></canvas>
         </div>
 
         <div class="card">
@@ -115,40 +148,6 @@
           <div id="expProgressBox" class="exp-box"></div>
         </div>
 
-        <div class="card" id="overviewSparkCard">
-          <div class="card-hd">
-            <span>ดาเมจที่ทำ / โดน (120 วิล่าสุด)</span>
-            <span id="sparkLegend" class="legend">
-              <i class="leg-cyan">●</i> ดาเมจ &nbsp; <i class="leg-red">●</i> โดน
-            </span>
-          </div>
-          <canvas id="sparkCanvas" class="spark-canvas" role="img" aria-label="กราฟดาเมจที่ทำและดาเมจที่โดน 120 วินาทีล่าสุด"></canvas>
-        </div>
-
-        <div class="card" id="overviewCompCard">
-          <div class="card-hd">
-            <span>ที่มาของดาเมจ</span>
-            <span id="compTotal" class="muted">0 ดาเมจ</span>
-          </div>
-          <div id="compBar" class="stacked-bar"></div>
-          <div id="compLegend" class="comp-legend"></div>
-        </div>
-
-        <div id="overviewStatusCard" class="card hidden">
-          <div class="card-hd">
-            <span>สถานะ DoT &amp; ปฏิกิริยาธาตุ</span>
-            <span id="overviewStatusBadge" class="muted">—</span>
-          </div>
-          <div id="overviewStatusBars" class="mini-bars"></div>
-        </div>
-
-        <div class="card" id="overviewTopSkillsCard">
-          <div class="card-hd">
-            <span>สกิลที่ทำดาเมจสูงสุด</span>
-            <span class="muted">กดดูละเอียดที่แท็บ การต่อสู้</span>
-          </div>
-          <div id="overviewTopSkills" class="mini-bars"></div>
-        </div>
       </section>
 
       <!-- TAB 2: COMBAT (SKILLS + ELEMENTS) -->
@@ -177,8 +176,15 @@
         </div>
 
         <div id="skillsSourceLegend" class="src-legend"></div>
+        <div class="card combat-rank-card">
+          <div class="card-hd"><span>สกิลที่ทำดาเมจสูงสุด</span><span class="muted">เทียบสัดส่วนดาเมจในรอบนี้</span></div>
+          <div id="combatTopSkills" class="mini-bars"></div>
+        </div>
 
-        <div id="skillsContainer" class="skills-list"></div>
+        <details class="combat-skill-details">
+          <summary>ดูสกิลทั้งหมดและรายละเอียดรูน</summary>
+          <div id="skillsContainer" class="skills-list"></div>
+        </details>
 
         <div class="card">
           <div class="card-hd">
@@ -281,22 +287,32 @@
       <section id="tab-econ" class="tab-pane" role="tabpanel">
         <div class="card">
           <div class="card-hd">
-            <span>ความอยู่รอด &amp; การฮีล</span>
-            <span id="survivalBadge" class="muted">ตาย: 0</span>
+            <span>กำไรและทรัพยากร</span>
+            <span id="crowdBadge" class="muted">แมพ: —</span>
           </div>
-          <div id="survivalGrid" class="mini-grid"></div>
+          <div id="econHeadline" class="econ-headline"></div>
+          <div class="econ-group-title">เงินและวัตถุดิบในรอบนี้</div>
+          <div id="econFlow" class="econ-flow"></div>
+          <div class="econ-evidence-row">
+            <div class="econ-evidence"><span>ค่ายาโดยประมาณ</span><b id="econPotCostHeadline">—</b><small>ต่อชั่วโมง</small></div>
+            <div class="econ-evidence"><span>ดาเมจต่อยา</span><b id="econDpsPotHeadline">—</b><small>ใช้เทียบประสิทธิภาพยา</small></div>
+          </div>
+          <details class="econ-details">
+            <summary>ดูรายละเอียดยาและประสิทธิภาพ</summary>
+            <div class="econ-group-title">การใช้ยา</div>
+            <div id="econIncomeGrid" class="mini-grid"></div>
+            <div class="econ-group-title">ประสิทธิภาพ</div>
+            <div id="econEffGrid" class="mini-grid"></div>
+            <div id="potsBreakdown" class="pots-breakdown"></div>
+          </details>
         </div>
 
         <div class="card">
           <div class="card-hd">
-            <span>เศรษฐกิจ &amp; ยา</span>
-            <span id="crowdBadge" class="muted">แมพ: —</span>
+            <span>ความอยู่รอดและการฮีล</span>
+            <span id="survivalBadge" class="muted">ตาย: 0</span>
           </div>
-          <div id="econGrid" class="mini-grid"></div>
-          <div id="econIncomeGrid" class="mini-grid"></div>
-          <div id="econEffGrid" class="mini-grid"></div>
-          <div id="econLoadRow" class="pots-breakdown"></div>
-          <div id="potsBreakdown" class="pots-breakdown"></div>
+          <div id="survivalGrid" class="mini-grid"></div>
         </div>
 
         <div class="card">
@@ -305,7 +321,10 @@
             <span id="dryStreakBadge" class="muted">—</span>
           </div>
           <div id="dropSummary" class="pots-breakdown"></div>
-          <div id="dropsContainer"></div>
+          <details class="econ-details econ-drop-details">
+            <summary>ดูรายการดรอปล่าสุด</summary>
+            <div id="dropsContainer"></div>
+          </details>
         </div>
 
         <div class="card">
@@ -336,20 +355,23 @@
         </div>
 
         <div class="card" id="partyDetailCard">
-          <div class="card-hd">
-            <span>รายละเอียดรายมอน / บันทึกการต่อสู้ (ในปาร์ตี้)</span>
-            <span id="partyLogBadge" class="muted">—</span>
-          </div>
-          <div class="party-split" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-            <div style="overflow:hidden">
-              <div class="sub-hd" style="margin:4px 0">รายละเอียดรายมอน</div>
-              <div id="partyMonstersContainer"></div>
+          <details class="party-more-details">
+            <summary>ดูมอนสเตอร์ที่พบและบันทึกการต่อสู้</summary>
+            <div class="card-hd">
+              <span>รายละเอียดเพิ่มเติมในปาร์ตี้</span>
+              <span id="partyLogBadge" class="muted">—</span>
             </div>
-            <div style="overflow:hidden;max-height:230px">
-              <div class="sub-hd" style="margin:4px 0">บันทึกการต่อสู้</div>
-              <div id="partyLogContainer" class="log-list" style="max-height:210px;overflow:hidden"></div>
+            <div class="party-split" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+              <div style="overflow:hidden">
+                <div class="sub-hd" style="margin:4px 0">รายละเอียดรายมอน</div>
+                <div id="partyMonstersContainer"></div>
+              </div>
+              <div style="overflow:hidden;max-height:230px">
+                <div class="sub-hd" style="margin:4px 0">บันทึกการต่อสู้</div>
+                <div id="partyLogContainer" class="log-list" style="max-height:210px;overflow:hidden"></div>
+              </div>
             </div>
-          </div>
+          </details>
         </div>
       </section>
 
@@ -391,22 +413,22 @@
       <section id="tab-farm" class="tab-pane" role="tabpanel">
         <div class="card">
           <div class="card-hd">
-            <span><svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22V12"/><path d="M12 12C12 8 9 5 5 5c0 4 3 7 7 7Z"/><path d="M12 12c0-4 3-7 7-7 0 4-3 7-7 7Z"/></svg>Farm Spot Tracker</span>
-            <span class="muted">ดึงข้อมูลจากเกมอัตโนมัติ · เริ่มอัตโนมัติเมื่อมีการทำดาเมจ · ขายของเพื่อตัดรอบ</span>
+            <span><svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22V12"/><path d="M12 12C12 8 9 5 5 5c0 4 3 7 7 7Z"/><path d="M12 12c0-4 3-7 7-7 0 4-3 7-7 7Z"/></svg>รอบฟาร์ม (ตัดรอบเมื่อขายของ)</span>
+            <span class="muted">เริ่มนับเมื่อทำดาเมจ · คำนวณ Gold/ชม. จากเวลาฟาร์มและ Gold ที่เพิ่ม</span>
           </div>
           <div id="farmStatus" class="farm-status"></div>
           <div class="actions" style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
             <button id="farmBtnExport" class="btn" type="button">ส่งออก CSV</button>
             <button id="farmBtnClear" class="btn danger" type="button">ล้างประวัติ</button>
           </div>
-          <div class="muted" style="font-size:11px;margin-top:4px">เริ่มอัตโนมัติเมื่อมีการทำดาเมจ · เก็บแค่ 10 รอบล่าสุด · ตัดรอบอัตโนมัติเมื่อขายของ</div>
+          <div class="muted" style="font-size:11px;margin-top:4px">เก็บ 10 รอบล่าสุด · ขายของแล้วระบบปิดรอบนี้และเริ่มรอบใหม่เมื่อทำดาเมจอีกครั้ง</div>
           <div id="farmNotice" class="muted" style="font-size:11px;margin-top:6px"></div>
         </div>
 
         <div class="card">
-          <div class="card-hd"><span>สรุป</span></div>
+          <div class="card-hd"><span>ภาพรวมรอบที่ขายแล้ว</span></div>
           <div id="farmSummary" class="mini-grid"></div>
-          <div class="card-hd" style="margin-top:8px"><span>ตารางเปรียบเทียบ (แต่ละรอบ)</span></div>
+          <div class="card-hd" style="margin-top:8px"><span>เปรียบเทียบผลแต่ละรอบ</span></div>
           <div style="overflow-x:auto">
             <table class="tbl farm-tbl" id="farmTable">
               <colgroup>
@@ -439,10 +461,10 @@
 
         <div class="card">
           <div class="card-hd">
-            <span><svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>กำไรทุก 10 นาที</span>
+            <span><svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>สรุปฟาร์มทุก 10 นาที</span>
             <button id="farmTenBtnClear" class="btn small danger" type="button">ล้างประวัติ 10 นาที</button>
           </div>
-          <div class="muted" style="font-size:11px;margin-bottom:6px">นับกำไรทุก 10 นาทีอัตโนมัติ (ไม่ต้องขายของ) · เก็บ 10 รอบล่าสุด</div>
+          <div class="muted" style="font-size:11px;margin-bottom:6px">แยกจากรอบด้านบน: บันทึก Gold เป็นช่วงละ 10 นาที ไม่ต้องขายของ · เก็บ 200 รอบล่าสุด และลบรอบเก่าสุดอัตโนมัติ</div>
           <div id="farmTenStatus" class="farm-status"></div>
           <div id="farmTenSummary" class="mini-grid"></div>
           <div style="overflow-x:auto;margin-top:6px">
@@ -506,24 +528,19 @@
 
       <!-- TAB 9: LAB -->
       <section id="tab-lab" class="tab-pane" role="tabpanel">
-        <div class="lab-hero">
-          <div class="lab-hero-copy">
-            <div class="lab-eyebrow">JAMESMER LAB · EXTERNAL BUILD LAB</div>
-            <h2 class="lab-title">แล็บทดลองบิลด์</h2>
-            <p class="lab-lead">สรุปบิลด์จากเทเลเมทรีของเรา แล้วส่งต่อเข้าห้องแล็บภายนอกเพื่อทดลองปรับสกิล/รูนแบบละเอียด</p>
-            <div class="lab-hero-actions">
-              <button id="labOpen" class="btn accent-btn" type="button">เปิด Lab เต็ม</button>
-              <button id="labExport" class="btn" type="button">ส่งบิลด์จอนี้เข้า Lab</button>
-            </div>
-            <div class="lab-source">เปิดใช้ฟรีที่เว็บ JAMESMER Lab (ฟีเจอร์ “ส่งเข้าซิม” ต้องสมัครสมาชิก) · เราให้ลิงก์/ส่งบิลด์เท่านั้น ไม่คัดลอกข้อมูลหรือรูปจากเว็บมาเก็บ</div>
+        <div class="lab-topbar">
+          <div class="lab-topbar-copy">
+            <b class="lab-topbar-title">ห้องแล็บบิลด์</b>
+            <span class="muted">NIGHTCAMP DUAL · BUILD LAB · ใช้ได้ทั้งเครื่องคิดและบิลด์จากเกม</span>
           </div>
-          <div class="lab-hero-mark" aria-hidden="true">LAB</div>
+          <button id="labExport" class="btn" type="button">ส่งบิลด์จอนี้เข้า Lab</button>
         </div>
         <div id="labContainer"></div>
       </section>
     </main>
   </div>
   <script src="panel-shim.js"></script>
+  <script type="module" src="lib/lab-calc.js"></script>
   <script type="module" src="panel.js"></script>
 </body>
 </html>

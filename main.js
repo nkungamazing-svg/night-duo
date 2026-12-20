@@ -296,6 +296,64 @@ async function exportSlotBuild(slot, target = 'lab') {
   }
 }
 
+// ส่งบิลด์ที่ดึงจากเกม (buildFull) เข้าแผงเทเลเมทรีในแอป เพื่อให้หน้าแล็บใช้จำลองบิลด์
+function forwardLabGrab(pack, tabId, auto) {
+  try {
+    const telViews = [toolViews.telemetry?.view, telemetryPopoutWindow].filter(Boolean);
+    for (const v of telViews) {
+      if (v.webContents && !v.webContents.isDestroyed()) {
+        v.webContents.send('telemetry:panel:msg', { type: 'labBuild', tabId, pack, auto: !!auto });
+      }
+    }
+  } catch (err) {
+    appendLog('metrics.log', `labBuild forward failed: ${(err && err.message) || err}`);
+  }
+}
+
+// ดึงบิลด์ทุกอย่างจากเกม (เสื้อผ้าที่สวม การ์ด สกิล รูน บอร์ด เรลิก สเตตัส) เข้าหน้าแล็บในแอป
+async function grabSlotBuild(slot, auto) {
+  if (!slot || !slot.wc || slot.wc.isDestroyed()) return;
+  if (slot.sleeping) {
+    sendToMain('toast:inline', 'จอหลับอยู่ · ปลุกจอก่อนดึงบิลด์');
+    return;
+  }
+  const source = readBuildExportSource();
+  if (!source) {
+    sendToMain('toast:inline', 'ดึงบิลด์ไม่สำเร็จ · ไม่พบสคริปต์อ่านข้อมูลบิลด์');
+    return;
+  }
+  const script = '(() => {\n'
+    + 'try {' + source + '\n} catch (error) {}\n'
+    + 'let result = null;\n'
+    + 'const receive = event => { try { result = JSON.parse(event.detail); } catch {} };\n'
+    + "document.addEventListener('nightcamp-helper:build-result', receive, { once: true });\n"
+    + "document.dispatchEvent(new CustomEvent('nightcamp-helper:build-request'));\n"
+    + "document.removeEventListener('nightcamp-helper:build-result', receive);\n"
+    + 'return result;\n'
+    + '})()';
+  try {
+    const result = await slot.wc.executeJavaScript(script, true);
+    if (!result || !result.ok || !result.code) {
+      const message = (result && result.message) || 'อ่านข้อมูลบิลด์ไม่ได้ · เข้าเกมด้วยตัวละครก่อน';
+      appendLog('slots.log', `slot${slot.index + 1} build grab: ${message}`);
+      sendToMain('toast:inline', message);
+      return;
+    }
+    let pack = null;
+    try { pack = JSON.parse(Buffer.from(result.code, 'base64url').toString('utf8')); } catch { pack = null; }
+    if (!pack || !pack.buildFull) {
+      sendToMain('toast:inline', 'ดึงบิลด์ไม่สำเร็จ · อ่านข้อมูลไม่ครบ');
+      return;
+    }
+    forwardLabGrab(pack, slot.index, auto);
+    appendLog('slots.log', `slot${slot.index + 1} build grab: ${result.name || ''}`);
+    sendToMain('toast:inline', `ดึงบิลด์จากเกมแล้ว${result.name ? ' · ' + result.name : ''}`);
+  } catch (error) {
+    appendLog('slots.log', `slot${slot.index + 1} build grab failed: ${error && error.message}`);
+    sendToMain('toast:inline', 'ดึงบิลด์ไม่สำเร็จ · ลองรีเฟรชจอเกม');
+  }
+}
+
 /* ------------------------------------------------------------------ */
 /* จอเกมสูงสุด 3 จอ (แยก Session)                                      */
 /* ------------------------------------------------------------------ */
@@ -1267,6 +1325,12 @@ function discordRemoteResultLine(slot, action, result) {
     const auto = result.auto === null || result.auto === undefined ? ' · AUTO อ่านไม่ได้' : result.auto ? ' · AUTO เปิด' : ' · AUTO ปิด';
     const modeNames = { farm: 'ฟาร์ม', mine: 'ขุดแร่', quest: 'เควส' };
     const runText = num(result.runSeconds, ' วินาที');
+    const level = num(result.level);
+    const jobLevel = num(result.jobLv);
+    const levelText = [
+      level !== null ? `Lv.${level}` : '',
+      result.jobName && jobLevel !== null ? `${result.jobName} Lv.${jobLevel}` : jobLevel !== null ? `อาชีพ Lv.${jobLevel}` : ''
+    ].filter(Boolean).join(' · ');
     const hpText = num(result.hpPct, '%');
     const chText = num(result.channel);
     const potText = (typeof result.pot1 === 'number' && typeof result.pot2 === 'number')
@@ -1291,6 +1355,7 @@ function discordRemoteResultLine(slot, action, result) {
     const shortDebug = debugLine ? shortDiscordDebug(debugLine) : '';
     const lines = [
       `${head} — ${stateIcon}${sleepTag}${auto}`,
+      line('🎚️ เลเวล:', levelText),
       machineLine,
       line('🏃 รันมาแล้ว:', runText),
       line('🎛️ โหมด:', modeNames[result.mode] || (result.mode || '')),
@@ -1533,14 +1598,15 @@ async function discordBotSendDmMessage(channelId, body) {
 async function fillDiscordSlotFromMain(slot, action, result) {
   if (action !== 'status' || !result || !result.ok) return result;
   const filled = { ...result };
-  if (!filled.zone) {
-    try {
-      const tabs = (typeof telemetryHost.tabsSnapshot === 'function') ? telemetryHost.tabsSnapshot() : [];
-      // tabId คือเลขจอโดยตรง และ tabsSnapshot ให้ mapName (ไม่มี map.name)
-      const tab = tabs.find((t) => t.tabId === slot.index);
-      if (tab?.mapName) filled.zone = tab.mapName;
-    } catch { /* ignore */ }
-  }
+  try {
+    const tabs = (typeof telemetryHost.tabsSnapshot === 'function') ? telemetryHost.tabsSnapshot() : [];
+    // tabId คือเลขจอโดยตรง และ tabsSnapshot ให้ mapName (ไม่มี map.name)
+    const tab = tabs.find((t) => t.tabId === slot.index);
+    if (!filled.zone && tab?.mapName) filled.zone = tab.mapName;
+    if (tab?.connected && Number.isFinite(Number(tab.lv)) && Number(tab.lv) > 0) filled.level = Number(tab.lv);
+    if (tab?.connected && Number.isFinite(Number(tab.jobLv)) && Number(tab.jobLv) > 0) filled.jobLv = Number(tab.jobLv);
+    if (tab?.connected && tab.jobName) filled.jobName = String(tab.jobName);
+  } catch { /* ignore */ }
   // helperRunning แปลแค่ว่า MR.Camp กำลังทำงาน ไม่ใช่สถานะ AUTO ของเกม
   // ไม่เติม AUTO จากตรงนี้: ถ้าอ่าน AUTO ของเกมไม่ได้ ให้โชว์ว่างไว้ตามจริง
   return filled;
@@ -2125,10 +2191,11 @@ function maybeNotifyHelperStop(slot, data) {
     if (info.hp) lines.push(`HP ${info.hp.cur}/${info.hp.max}`);
     if (info.stayText) lines.push(`อยู่ในโหมดนี้ ${info.stayText}`);
   }
+  lines.push('🤖 MR.Camp: หยุดทำงาน');
   const at = data.at ? new Date(data.at).toLocaleTimeString('th-TH', { hour12: false }) : '';
   lines.push(`เวลา: ${at || new Date(now).toLocaleTimeString('th-TH', { hour12: false })}`);
-  lines.push(discordRemoteHint(slot.index));
-  sendDiscordDM(lines.join('\n'), { slotIndex: slot.index }).then((result) => {
+  if (slot.helperEnabled) lines.push(discordRemoteHint(slot.index));
+  sendDiscordDM(lines.join('\n'), { slotIndex: slot.index, buttons: Boolean(slot.helperEnabled) }).then((result) => {
     appendLog('slots.log', `slot${slot.index + 1} MR.Camp stop notify: ${result.message}`);
     if (!result.ok) notifyOnce('discord-dm', 'แจ้งเตือน Discord ไม่สำเร็จ', result.message);
   });
@@ -2147,13 +2214,18 @@ function maybeNotifyPowerSave(slot, data) {
   if (data.name) lines.push(`${data.name}${data.level ? ` · Lv ${data.level}` : ''}`);
   if (data.hp) lines.push(`HP ${data.hp.cur}/${data.hp.max}`);
   if (data.stayText) lines.push(`อยู่ในโหมดนี้ ${data.stayText}`);
+  if (slot.helperEnabled) {
+    lines.push(slot.helperRunning
+      ? '🤖 MR.Camp: กำลังทำงาน'
+      : '🤖 MR.Camp: เปิดใช้อยู่ แต่หยุดทำงาน');
+  }
   const engineLabel = data.engine === 'online'
     ? `Typhoon OCR${data.engineModel ? ` (${data.engineModel})` : ''}`
     : 'OCR ในเครื่อง';
   const readAt = data.at ? new Date(data.at).toLocaleTimeString('th-TH', { hour12: false }) : '';
   lines.push(`อ่านสถานะ: ${engineLabel}${readAt ? ` · ${readAt}` : ''}`);
-  lines.push(discordRemoteHint(slot.index));
-  sendDiscordDM(lines.join('\n'), { slotIndex: slot.index }).then((result) => {
+  if (slot.helperEnabled) lines.push(discordRemoteHint(slot.index));
+  sendDiscordDM(lines.join('\n'), { slotIndex: slot.index, buttons: Boolean(slot.helperEnabled) }).then((result) => {
     appendLog('slots.log', `slot${slot.index + 1} discord notify: ${result.message}`);
     if (!result.ok) notifyOnce('discord-dm', 'แจ้งเตือน Discord ไม่สำเร็จ', result.message);
   });
@@ -3538,6 +3610,27 @@ function createMainWindow() {
   setTimeout(() => { try { maybeShowWelcome(); } catch { /* ignore */ } }, 1500);
 }
 
+function updateNotesForVersion(version) {
+  try {
+    const changelog = fs.readFileSync(path.join(app.getAppPath(), 'CHANGELOG.md'), 'utf8');
+    const lines = changelog.split(/\r?\n/);
+    const headerIndex = lines.findIndex((line) => {
+      const match = line.match(/^##\s+v?(.+?)\s*$/);
+      return match && match[1].trim() === String(version);
+    });
+    if (headerIndex < 0) return 'เวอร์ชันนี้มีการปรับปรุงและแก้ไขข้อผิดพลาด';
+    const notes = [];
+    for (let index = headerIndex + 1; index < lines.length && !/^##\s+/.test(lines[index]); index += 1) {
+      const line = lines[index].trim();
+      if (!line || /ชุดเทสต์ทั้งหมดผ่าน|ทดสอบทั้งหมดผ่าน/.test(line)) continue;
+      notes.push(line.replace(/^-\s*/, '• '));
+    }
+    return notes.join('\n') || 'เวอร์ชันนี้มีการปรับปรุงและแก้ไขข้อผิดพลาด';
+  } catch {
+    return 'เวอร์ชันนี้มีการปรับปรุงและแก้ไขข้อผิดพลาด';
+  }
+}
+
 // แสดงการ์ดต้อนรับ/มีอะไรใหม่ด้วย native dialog (อยู่เหนือ WebContentsView ของจอเกม)
 function maybeShowWelcome() {
   if (!mainWindow || mainWindow.isDestroyed()) return;
@@ -3556,7 +3649,7 @@ function maybeShowWelcome() {
     type: 'info',
     title: 'อัปเดตแล้ว',
     message: `มีอะไรใหม่ใน v${version}`,
-    detail: '• เทเลเมทรี: รวมแท็บเป็นภาพรวม/การต่อสู้/เศรษฐกิจ พร้อมแท็บเตือนและแล็บ\n• เทเลเมทรี: แถบเตือนย้ายไปแท็บ เตือน และมีตัวเลขแจ้งบนแท็บ\n• แล็บ: สรุปบิลด์จากเทเลเมทรีและส่งบิลด์เข้าห้องแล็บภายนอกได้',
+    detail: updateNotesForVersion(version),
     buttons: ['เปิดคู่มือ', 'รับทราบ'],
     defaultId: 1,
     cancelId: 1,
@@ -4326,10 +4419,12 @@ async function scrollWikiToItem(webContents, url, itemName, sequence) {
 function showToolsMenu() {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   const labels = { wiki: 'วิกิเกม', planner: 'จำลองบิ้ว', manual: 'คู่มือ by JAMESMER', help: 'คู่มือการใช้งาน', telemetry: 'เทเลเมทรี', pricebook: 'สมุดราคาตลาด', lab: 'แล็บ 1', lab2: 'แล็บ 2', lab3: 'แล็บ 3' };
-  Menu.buildFromTemplate(TOOL_NAMES.map((name) => ({
-    label: labels[name] || name,
-    click: () => sendToMain('tool:tab-select', name)
-  }))).popup({ window: mainWindow });
+  const menuItem = (name) => ({ label: labels[name] || name, click: () => sendToMain('tool:tab-select', name) });
+  Menu.buildFromTemplate([
+    ...['wiki', 'planner', 'manual', 'pricebook', 'help'].map(menuItem),
+    { type: 'separator' },
+    ...['lab', 'lab2', 'lab3'].map(menuItem),
+  ]).popup({ window: mainWindow });
 }
 
 function openTool(tool, targetUrl) {
@@ -6179,6 +6274,15 @@ function registerIpc() {
         return;
       }
       void exportSlotBuild(slot, 'lab');
+    },
+    grabBuild: (tabId, auto) => {
+      const index = tabId === null || tabId === undefined ? NaN : Number(tabId);
+      const slot = Number.isFinite(index) ? slots[index] : null;
+      if (!slot) {
+        if (!auto) sendToMain('toast:inline', 'ยังไม่พบจอเกมสำหรับดึงบิลด์ · เปิดแท็บเกมก่อน');
+        return;
+      }
+      void grabSlotBuild(slot, auto);
     }
   });
   // Rich Presence: อัปเดตสถานะทุก 10s (throttle 15s ภายใน) เพื่อให้แมพ/hero เปลี่ยนแล้วตามทัน
@@ -6882,6 +6986,10 @@ function registerIpc() {
     const entry = toolViews[tool];
     if (!TOOL_NAMES.includes(tool) || !entry || !entry.headerView || event.sender !== entry.headerView.webContents) return;
     const action = String(payload.action || '');
+    if (action === 'tools-menu') {
+      showToolsMenu();
+      return;
+    }
     const tabMatch = action.match(/^tab:(wiki|planner|manual|help|telemetry|pricebook)$/);
     if (tabMatch) {
       sendToMain('tool:tab-select', tabMatch[1]);
@@ -7078,7 +7186,14 @@ function onReady() {
     if (filePath !== root && !filePath.startsWith(root + path.sep)) {
       return new Response('Not found', { status: 404 });
     }
-    return net.fetch(pathToFileURL(filePath).toString());
+    if (!fs.existsSync(filePath)) {
+      appendLog('session.log', `telemetry resource missing: ${rel}`);
+      return new Response('', { status: 404 });
+    }
+    return net.fetch(pathToFileURL(filePath).toString()).catch((error) => {
+      appendLog('session.log', `telemetry resource failed: ${rel} · ${error && error.message}`);
+      return new Response('', { status: 404 });
+    });
   });
   registerIpc();
   globalShortcut.register('F9', () => {

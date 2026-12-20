@@ -92,6 +92,32 @@ test('farm: trim to 10 laps', async () => {
   assert.equal(e.farm.laps.length, 10);
 });
 
+test('farm: keeps only the latest 200 ten-minute laps in saved history', async () => {
+  const { slot } = makeSlot(13);
+  host.init({ getSlots: () => [slot] });
+  const e = host._ensureEntry(13);
+  e.farm.tenMin.laps = Array.from({ length: 205 }, (_, index) => ({ lapNumber: index + 1 }));
+  host._saveFarmFile();
+
+  const fp = path.join(os.tmpdir(), 'farm-state.json');
+  const saved = JSON.parse(fs.readFileSync(fp, 'utf8'))['13'].tenMin.laps;
+  assert.equal(saved.length, 200);
+  assert.equal(saved[0].lapNumber, 6);
+  assert.equal(saved[199].lapNumber, 205);
+});
+
+test('farm: prunes old ten-minute laps when loading existing history', async () => {
+  const fp = path.join(os.tmpdir(), 'farm-state.json');
+  fs.writeFileSync(fp, JSON.stringify({
+    '14': { tenMin: { laps: Array.from({ length: 205 }, (_, index) => ({ lapNumber: index + 1 })) } }
+  }));
+  const saved = host._loadFarmFile()['14'].tenMin.laps;
+  const persisted = JSON.parse(fs.readFileSync(fp, 'utf8'))['14'].tenMin.laps;
+  assert.equal(saved.length, 200);
+  assert.equal(saved[0].lapNumber, 6);
+  assert.equal(persisted.length, 200);
+});
+
 test('farm: persists to file', async () => {
   const { slot } = makeSlot(4);
   host.init({ getSlots: () => [slot] });

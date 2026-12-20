@@ -71,7 +71,9 @@ test('MR.Camp answers start stop status only with discord source and requestId',
 test('status fill uses the real telemetry shape and never guesses auto from helperRunning', () => {
   // tabsSnapshot ให้ mapName + tabId ตรงเลขจอ ไม่ใช่ map.name หรือลำดับ fallback
   assert.match(main, /const tab = tabs\.find\(\(t\) => t\.tabId === slot\.index\);/);
-  assert.match(main, /if \(tab\?\.mapName\) filled\.zone = tab\.mapName;/);
+  assert.match(main, /if \(!filled\.zone && tab\?\.mapName\) filled\.zone = tab\.mapName;/);
+  assert.match(main, /if \(tab\?\.connected && Number\.isFinite\(Number\(tab\.lv\)\)/);
+  assert.match(main, /filled\.jobName = String\(tab\.jobName\)/);
   assert.doesNotMatch(main, /tab\?\.map\?\.name/);
   assert.doesNotMatch(main, /filled\.auto = Boolean\(slot\.helperRunning\)/);
 });

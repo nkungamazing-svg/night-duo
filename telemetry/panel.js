@@ -11,12 +11,19 @@ import WIKI_MAP_MM from './lib/wiki-map-mm.js';
 import { farmRingSpawns, FARM_DEFAULT_RING_PX } from './lib/map-farm-calc.js';
 import { BOSSES } from './lib/boss-art.js';
 import { bossArtOf } from './lib/boss-art.js';
-import { BOSS_DETAIL_BY_ID } from './lib/boss-details.js';
+import { BOSS_DETAIL_BY_ID, BOSS_DETAILS } from './lib/boss-details.js';
 import { relicOf, RELICS, RELIC_ORDER } from './lib/boss-relics.js';
 import { bossWatchKey, bossWatchName, bossIsWatched, bossIsSpawned, bossEdgeNewlySpawned, bossToastDestMap } from './lib/boss-watch.js';
+import LabStore from './lib/lab-store.js';
+import LabFarm from './lib/lab-farm.js';
+import LabFit from './lib/lab-fit.js';
+import LabConsts from './lib/lab-consts.js';
+import { LAB_JOBS } from './lib/lab-jobs.js';
+import { jobPath } from './lib/lab-skill-plan.js';
 
 const params = new URLSearchParams(location.search);
 const isPopout = params.get('popout') === '1';
+document.body.classList.toggle('telemetry-popout', isPopout);
 const rawPreferredTabId = params.get('tabId');
 const requestedTabId = rawPreferredTabId === null ? NaN : Number(rawPreferredTabId);
 const preferTabId = Number.isFinite(requestedTabId) ? requestedTabId : null;
@@ -411,6 +418,10 @@ const state = {
   summary: null,
   savedRuns: [],
   activeTab: 'overview',
+  navGroup: 'status',
+  navOpenGroup: '',
+  navLastPages: { status: 'overview' },
+  sparkRangeSeconds: 120,
   combatView: 'skills',
   skillSort: 'dmg',
   skillQuery: '',
@@ -448,6 +459,31 @@ const state = {
   deathSeen: new Map(),
   partyLeft: null,
   labData: null,
+  labIngame: null,
+  labAutoGrabSent: false,
+  labCalcEdited: false,
+  labSimOpen: null,
+  labSimQuery: '',
+  labSimFilter: '',
+  labCalc: { level: 50, str: 30, agi: 10, vit: 20, int: 50, dex: 30, luk: 10, jobId: 'traveler', skillId: 'q', skillLv: 10, runeId: '', runeTier: 0, jobLv: 0, skillLevels: {}, skillRunes: {}, skillOrder: [], weaponAtk: 0, weaponMatk: 0, weaponName: '', critDmgPct: 0, castRedPct: 0, gear: {}, cardIds: [], coating: '', targetEl: '', partyMode: 'single', board: { dot: 0, runes: 0, rhythm: 0, pierce: 0 }, relics: [], buffAtkPct: 0, buffMatkPct: 0, buffCastPct: 0, buffCritPct: 0, buffCritDmgPct: 0, targetDefPct: 0, targetMdefPct: 0, targetArmor: '', targetLv: 0, targetPreset: '', piercePct: 0, otherDelaySec: 0, reactionId: '', reactionPct: 0 },
+  labAb: { a: null, b: null },
+  labTab: 'build',
+  labWtFilter: '',
+  labCardSearch: '',
+  labCardEl: '',
+  labCardBoss: false,
+  labBossSlot: '',
+  labBoardSteps: { dot: 0, runes: 0, rhythm: 0, pierce: 0 },
+  labCalcAuto: false,
+  labJob: '',
+  labJobSort: 'dps',
+  labItemDetail: null,
+  labMeasureLog: [],
+  labFarmLog: { version: 1, samples: [] },
+  labFarmAutoAt: 0,
+  labCalib: LabStore.defaultCalib(),
+  labConsts: LabConsts.sanitizeLabConsts(null),
+  labMeasureDraft: { type: 'def', defKind: 'phys', rawDef: 0, pierce: 0, before: 0, after: 0, measuredSec: 0, reaction: '', armor: 'heavy' },
   mapLvQuery: '',
   mapLvSort: 'score',
   mapLvOpen: new Set(),
@@ -457,6 +493,83 @@ const state = {
   mapLvInteracting: false,
 };
 
+const LAB_TABS = [
+  ['build', 'บิลด์ & DPS', 'build'], ['equip', 'ของสวมใส่', 'build'], ['settings', 'ตั้งค่า', 'build'], ['jobs', 'อาชีพ', 'build'], ['runes', 'รูน', 'build'], ['board', 'บอร์ด & ของบอส', 'build'], ['cards', 'การ์ดมอน', 'build'],
+  ['detail', 'คำนวณละเอียด', 'analyze'], ['ab', 'เทียบ A/B', 'analyze'], ['formula', 'สูตร', 'analyze'], ['gear', 'แนะนำของ', 'analyze'], ['measure', 'ผลวัดจริง', 'analyze'], ['overview', 'ภาพรวม', 'analyze'],
+];
+const LAB_MEASURE_TYPES = [['def', 'ป้องกัน DEF/MDEF'], ['delay', 'ดีเลย์ท่าอื่น'], ['reaction', 'ปฏิกิริยาธาตุ'], ['armor', 'ตัวคูณเกราะ']];
+const LAB_ARMOR_NAMES = { heavy: 'เกราะหนัก', spirit: 'วิญญาณ', hide: 'หนัง', flesh: 'เนื้อ' };
+const LAB_DMG_TYPE_NAMES = { blunt: 'ทุบ', pierce: 'แทง/ยิง', slash: 'ฟัน', magic: 'เวท' };
+const LAB_STORE_KEY = 'nc.lab.v1';
+const LAB_MEASURE_KEY = 'nc.lab.measure.v1';
+const LAB_FARM_KEY = 'nc.lab.farm.v1';
+const LAB_FARM_AUTO_MS = 60000;
+function loadLabStored() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(LAB_STORE_KEY) || '{}');
+    return raw && typeof raw === 'object' ? raw : {};
+  } catch (_) { return {}; }
+}
+function labStorePayload() {
+  return {
+    labCalc: state.labCalc, labCalib: state.labCalib, labConsts: state.labConsts, labAb: state.labAb, labTab: state.labTab, labBoardSteps: state.labBoardSteps,
+    labCalcEdited: state.labCalcEdited, labJob: state.labJob, labJobSort: state.labJobSort,
+    labCardEl: state.labCardEl, labCardBoss: state.labCardBoss, labWtFilter: state.labWtFilter,
+  };
+}
+let labSaveTimer = 0;
+let lastLabStoreSig = '';
+function labStoreSig() {
+  try { return JSON.stringify(labStorePayload()); } catch (_) { return ''; }
+}
+function saveLabStore() {
+  try {
+    const sig = labStoreSig();
+    localStorage.setItem(LAB_STORE_KEY, JSON.stringify(labStorePayload()));
+    lastLabStoreSig = sig;
+  } catch (_) { /* ignore */ }
+}
+// Save at most once per 350ms, and only when something actually changed.
+function scheduleLabSave() {
+  if (labSaveTimer || labStoreSig() === lastLabStoreSig) return;
+  labSaveTimer = setTimeout(() => { labSaveTimer = 0; saveLabStore(); }, 350);
+}
+function loadLabMeasureLog() {
+  try { return LabStore.sanitizeMeasureLog(JSON.parse(localStorage.getItem(LAB_MEASURE_KEY) || '[]')); }
+  catch (_) { return []; }
+}
+function saveLabMeasureLog() {
+  try { localStorage.setItem(LAB_MEASURE_KEY, JSON.stringify((state.labMeasureLog || []).slice(0, 100))); } catch (_) { /* ignore */ }
+}
+function loadLabFarmLog() {
+  try { return LabFarm.sanitizeFarmLog(JSON.parse(localStorage.getItem(LAB_FARM_KEY) || '{}')); }
+  catch (_) { return { version: 1, samples: [] }; }
+}
+function saveLabFarmLog() {
+  try { localStorage.setItem(LAB_FARM_KEY, JSON.stringify(LabFarm.sanitizeFarmLog(state.labFarmLog))); } catch (_) { /* ignore */ }
+}
+(function restoreLabStore() {
+  const s = loadLabStored();
+  if (s.labCalc && typeof s.labCalc === 'object') {
+    state.labCalc = LabStore.sanitizeLabCalc(s.labCalc, state.labCalc);
+    state.labCalcAuto = true;
+  }
+  if (s.labCalcEdited) state.labCalcEdited = true;
+  if (s.labCalib && typeof s.labCalib === 'object') state.labCalib = LabStore.sanitizeCalib(s.labCalib);
+  if (s.labConsts && typeof s.labConsts === 'object') state.labConsts = LabConsts.sanitizeLabConsts(s.labConsts);
+  if (s.labAb && typeof s.labAb === 'object') state.labAb = LabStore.sanitizeLabAb(s.labAb);
+  if (typeof s.labTab === 'string' && LAB_TABS.some((t) => t[0] === s.labTab)) state.labTab = s.labTab;
+  if (s.labBoardSteps && typeof s.labBoardSteps === 'object') state.labBoardSteps = LabStore.sanitizeBoardSteps(s.labBoardSteps, state.labBoardSteps);
+  if (typeof s.labJob === 'string') state.labJob = s.labJob;
+  if (s.labJobSort === 'lv') state.labJobSort = 'lv';
+  if (typeof s.labCardEl === 'string') state.labCardEl = s.labCardEl;
+  if (s.labCardBoss) state.labCardBoss = true;
+  if (typeof s.labWtFilter === 'string') state.labWtFilter = s.labWtFilter;
+})();
+state.labMeasureLog = loadLabMeasureLog();
+state.labFarmLog = loadLabFarmLog();
+lastLabStoreSig = labStoreSig();
+
 // รวมแท็บฟาร์มเข้ากับเศรษฐกิจ: ย้ายการ์ดเดิมทั้งก้อนโดยไม่แตะ id ภายใน
 state.bossWatch = new Set(Array.isArray(state.alertSettings.bossWatch) ? state.alertSettings.bossWatch : []);
 state.bossWatchNames = (state.alertSettings.bossWatchNames && typeof state.alertSettings.bossWatchNames === 'object') ? { ...state.alertSettings.bossWatchNames } : {};
@@ -464,7 +577,11 @@ function mergeFarmIntoEcon() {
   const farmPane = $('tab-farm');
   const econPane = $('tab-econ');
   if (!farmPane || !econPane) return;
-  while (farmPane.firstChild) econPane.appendChild(farmPane.firstChild);
+  const section = document.createElement('div');
+  section.className = 'econ-farm-section';
+  section.innerHTML = '<div class="econ-section-hd"><b>ติดตามผลฟาร์ม</b><span>เลือกดูได้ 2 แบบ: จบรอบเมื่อขายของ หรือสรุปเป็นช่วงละ 10 นาที</span></div>';
+  while (farmPane.firstChild) section.appendChild(farmPane.firstChild);
+  econPane.appendChild(section);
   farmPane.remove();
 }
 mergeFarmIntoEcon();
@@ -1035,6 +1152,11 @@ function connect() {
       if (msg.summary && !state.selectedTabId) state.selectedTabId = msg.summary.tabId;
       if (msg.summary?.enabled) state.captureError = '';
       state.summary = msg.summary;
+      if (state.summary && state.summary.hero && !state.labCalcAuto && !state.labCalcEdited) {
+        state.labCalcAuto = true;
+        state.labCalc = labBuildFromSummary(state.summary, state.labCalc);
+      }
+      recordLabFarmSample(false);
       syncBossOnlyWatch();
       refreshOpenBossMapPicker();
       scheduleRender();
@@ -1061,6 +1183,8 @@ function connect() {
       triggerDownload(msg.filename, msg.data, msg.format === 'csv' ? 'text/csv;charset=utf-8' : 'application/json;charset=utf-8');
         } else if (msg.type === 'bossMaps') {
       handleBossMaps(msg);
+    } else if (msg.type === 'labBuild') {
+      handleLabBuild(msg.pack, msg.tabId, !!msg.auto);
     } else if (msg.type === 'lab:data') {
       handleLabData(msg.data || {});
     }
@@ -1202,16 +1326,97 @@ $('exportMenu').addEventListener('click', (e) => {
   $('exportMenu').classList.add('hidden');
 });
 
+function activateNavGroup(group) {
+  state.navGroup = group;
+  for (const btn of $('navGroupTabs')?.querySelectorAll('.nav-group-tab') || []) {
+    const active = btn.dataset.navGroup === group;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  }
+}
+
+function closeNavMenu() {
+  state.navOpenGroup = '';
+  for (const btn of $('navGroupTabs')?.querySelectorAll('.nav-group-tab') || []) btn.setAttribute('aria-expanded', 'false');
+  for (const pages of $('navTabs')?.querySelectorAll('.nav-page-group') || []) pages.classList.add('hidden');
+}
+
+$('navGroupTabs').addEventListener('click', (e) => {
+  const btn = e.target.closest('.nav-group-tab');
+  if (!btn) return;
+  const group = btn.dataset.navGroup;
+  const pageGroup = $('navTabs').querySelector(`.nav-page-group[data-nav-pages="${group}"]`);
+  const pages = Array.from(pageGroup?.querySelectorAll('.nav-tab') || []);
+  if (pages.length === 1) {
+    pages[0].click();
+    return;
+  }
+  if (state.navOpenGroup === group) {
+    closeNavMenu();
+    return;
+  }
+  closeNavMenu();
+  state.navOpenGroup = group;
+  btn.setAttribute('aria-expanded', 'true');
+  pageGroup?.classList.remove('hidden');
+  if (pageGroup) {
+    const navRect = $('navTabs').getBoundingClientRect();
+    const buttonRect = btn.getBoundingClientRect();
+    const desiredLeft = buttonRect.left - navRect.left;
+    const maxLeft = Math.max(0, navRect.width - pageGroup.getBoundingClientRect().width);
+    pageGroup.style.left = `${Math.max(0, Math.min(desiredLeft, maxLeft))}px`;
+    pageGroup.querySelector('.nav-tab')?.focus();
+  }
+});
+
 $('navTabs').addEventListener('click', (e) => {
   const btn = e.target.closest('.nav-tab');
   if (!btn) return;
+  const pageGroup = btn.closest('.nav-page-group');
+  const groupButton = pageGroup?.dataset.navPages
+    ? $('navGroupTabs').querySelector(`[data-nav-group="${pageGroup.dataset.navPages}"]`)
+    : null;
+  closeNavMenu();
+  if (pageGroup?.dataset.navPages) activateNavGroup(pageGroup.dataset.navPages);
   state.activeTab = btn.dataset.tab;
+  if (pageGroup?.dataset.navPages) state.navLastPages[pageGroup.dataset.navPages] = state.activeTab;
   for (const b of ($('navTabs')?.querySelectorAll('.nav-tab') || [])) b.classList.toggle('active', b === btn);
   for (const p of document.querySelectorAll('.tab-pane')) p.classList.toggle('active', p.id === 'tab-' + state.activeTab);
   for (const tab of ($('navTabs')?.querySelectorAll('.nav-tab') || [])) tab.setAttribute('aria-selected', String(tab === btn));
+  groupButton?.focus();
   updateCombatView();
   send({ cmd: 'setActiveTab', activeTab: state.activeTab });
   renderSafely();
+});
+
+document.addEventListener('click', (e) => {
+  if (state.navOpenGroup && !e.target.closest('#navTabs')) closeNavMenu();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || !state.navOpenGroup) return;
+  const openButton = $('navGroupTabs').querySelector(`[data-nav-group="${state.navOpenGroup}"]`);
+  closeNavMenu();
+  openButton?.focus();
+});
+
+$('overviewNextStep').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-overview-route]');
+  if (!btn) return;
+  $('navTabs').querySelector(`[data-tab="${btn.dataset.overviewRoute}"]`)?.click();
+});
+
+$('sparkRangeSeg').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-spark-range]');
+  if (!btn) return;
+  state.sparkRangeSeconds = Number(btn.dataset.sparkRange) === 60 ? 60 : 120;
+  for (const option of $('sparkRangeSeg').querySelectorAll('[data-spark-range]')) {
+    const active = option === btn;
+    option.classList.toggle('active', active);
+    option.setAttribute('aria-pressed', String(active));
+  }
+  $('sparkRangeLabel').textContent = `(${state.sparkRangeSeconds} วิล่าสุด)`;
+  const points = state.summary?.sparkline || [];
+  drawSparkline(points.slice(-state.sparkRangeSeconds));
 });
 
 $('tab-combat').addEventListener('click', (e) => {
@@ -1222,9 +1427,6 @@ $('tab-combat').addEventListener('click', (e) => {
   renderSafely();
 });
 
-$('labOpen').addEventListener('click', () => {
-  send({ cmd: 'openLab', tabId: state.selectedTabId });
-});
 $('labExport').addEventListener('click', () => {
   const btn = $('labExport');
   btn.disabled = true;
@@ -1232,21 +1434,466 @@ $('labExport').addEventListener('click', () => {
   send({ cmd: 'exportBuild', tabId: state.selectedTabId });
   setTimeout(() => { btn.disabled = false; btn.textContent = 'ส่งบิลด์จอนี้เข้า Lab'; }, 2500);
 });
+
 $('labContainer').addEventListener('click', (e) => {
+  const itemEl = e.target.closest('[data-item-id]');
+  if (itemEl) {
+    state.labItemDetail = state.labItemDetail === itemEl.dataset.itemId ? null : itemEl.dataset.itemId;
+    renderLab();
+    return;
+  }
+  if (e.target.classList && e.target.classList.contains('lab-sim-modal')) {
+    state.labSimOpen = null;
+    state.labSimQuery = ''; state.labSimFilter = '';
+    renderLab();
+    return;
+  }
   const btn = e.target.closest('[data-lab-action]');
   if (!btn) return;
   const action = btn.dataset.labAction;
+  if (action === 'closeItem') { state.labItemDetail = null; renderLab(); return; }
   if (action === 'save') $('btnSaveRun')?.click();
   else if (action === 'compare') $('navTabs').querySelector('[data-tab="compare"]')?.click();
   else if (action === 'start') toggleCapture();
     else if (action === 'export') $('labExport')?.click();
-  else if (action === 'openLabUrl') {
-    const url = btn.dataset.url;
-    if (url) {
-      try { window.open(url, '_blank'); } catch {}
-      send({ cmd: 'openLab', tabId: state.selectedTabId });
+  else if (action === 'labTab') {
+    state.labTab = btn.dataset.tab === 'sim' ? 'equip' : (btn.dataset.tab || 'build');
+    state.labItemDetail = null;
+    state.labSimOpen = null;
+    state.labSimQuery = ''; state.labSimFilter = '';
+    renderLab();
+  }
+  else if (action === 'applyUpgrade') {
+    const kind = btn.dataset.kind || '';
+    const value = btn.dataset.value || '';
+    if (!value) return;
+    const next = Object.assign({}, state.labCalc || {});
+    if (kind === 'weapon') { next.weaponName = value; next.weaponAtk = 0; next.weaponMatk = 0; }
+    else if (kind === 'rune') { next.runeId = value; next.runeTier = Math.max(0, Math.min(2, Number(btn.dataset.tier) || 0)); }
+    else if (kind === 'skill') { next.skillId = value; }
+    else return;
+    state.labCalc = next;
+    state.labCalcEdited = true;
+    renderLab();
+    send({ cmd: 'toast:inline', message: kind === 'weapon' ? 'เปลี่ยนอาวุธในเครื่องคิดแล้ว' : kind === 'rune' ? 'เปลี่ยนรูนในเครื่องคิดแล้ว' : 'เปลี่ยนสกิลหลักแล้ว' });
+  }
+  else if (action === 'calcOpen') {
+    const kind = btn.dataset.kind || '';
+    const key = btn.dataset.key || '';
+    const cur = state.labSimOpen && state.labSimOpen.kind === kind && String(state.labSimOpen.key) === String(key);
+    state.labSimOpen = cur ? null : { kind, key };
+    state.labSimQuery = ''; state.labSimFilter = '';
+    renderLab();
+  }
+  else if (action === 'calcPick') {
+    const kind = btn.dataset.kind || '';
+    const key = btn.dataset.key || '';
+    const value = btn.dataset.value || '';
+    if (kind === 'calcgear') {
+      state.labCalc = labCalcWithGear(state.labCalc, key, value);
+    } else if (kind === 'calccard') {
+      const next = Object.assign({}, state.labCalc || {});
+      const arr = Array.isArray(next.cardIds) ? next.cardIds.slice(0, 3) : [];
+      while (arr.length < 3) arr.push('');
+      const idx = Math.max(0, Math.min(2, Number(key) || 0));
+      arr[idx] = value === '__none__' ? '' : value;
+      next.cardIds = arr.filter(Boolean);
+      state.labCalc = next;
+    } else return;
+    state.labCalcEdited = true;
+    state.labSimOpen = null;
+    state.labSimQuery = ''; state.labSimFilter = '';
+    renderLab();
+  }
+  else if (action === 'abSet') {
+    const slot = btn.dataset.slot === 'b' ? 'b' : 'a';
+    const ab = Object.assign({ a: null, b: null }, state.labAb || {});
+    ab[slot] = labCalcSnapshot(state.labCalc || {});
+    state.labAb = ab;
+    renderLab();
+  }
+  else if (action === 'abUse') {
+    const slot = btn.dataset.slot === 'b' ? 'b' : 'a';
+    const snap = state.labAb && state.labAb[slot];
+    if (!snap) return;
+    state.labCalc = labCalcSnapshot(snap);
+    state.labCalcEdited = true;
+    renderLab();
+    send({ cmd: 'toast:inline', message: `โหลดบิลด์ ${slot.toUpperCase()} เข้าเครื่องคิดแล้ว` });
+  }
+  else if (action === 'abSwap') {
+    const ab = Object.assign({ a: null, b: null }, state.labAb || {});
+    state.labAb = { a: ab.b, b: ab.a };
+    renderLab();
+  }
+  else if (action === 'abClear') {
+    state.labAb = { a: null, b: null };
+    renderLab();
+  }
+  else if (action === 'labJobSort') {
+    state.labJobSort = btn.dataset.sort === 'lv' ? 'lv' : 'dps';
+    renderLab();
+  }
+  else if (action === 'labJobPick') {
+    const jid = btn.dataset.job || '';
+    if (jid && JOBS[jid]) {
+      state.labJob = jid;
+      renderLab();
     }
   }
+  else if (action === 'labJobLv') {
+    const LC = window.LabCalc;
+    const id = btn.dataset.skill || '';
+    const jobId = btn.dataset.job || '';
+    const lc = state.labCalc || {};
+    if (LC && id && jobId && lc.jobId === jobId && SKILLS[id]) {
+      const max = Math.max(1, Number(SKILLS[id].max) || 10);
+      const cur = Math.max(0, Math.min(max, Number(btn.dataset.cur) || 0));
+      const next = Math.max(0, Math.min(max, cur + (Number(btn.dataset.delta) || 0)));
+      const levels = Object.assign({}, lc.skillLevels || {});
+      if (next > 0) levels[id] = next;
+      else delete levels[id];
+      lc.skillLevels = levels;
+      if (id === lc.skillId) lc.skillLv = Math.max(1, next);
+      state.labCalcEdited = true;
+      scheduleLabSave();
+      renderLab();
+      labRefocus('.lab-step-btn', { skill: id, job: jobId }, 'delta', Number(btn.dataset.delta) || 0);
+    }
+  }
+  else if (action === 'labOrderMove') {
+    const id = btn.dataset.skill || '';
+    const dir = Number(btn.dataset.dir) < 0 ? -1 : 1;
+    const lc = state.labCalc || {};
+    const visible = labAutoOrderIds(lc, lc.jobId || '');
+    const i = visible.indexOf(id);
+    if (labMoveAutoOrder(id, i + dir)) labRefocus('.lab-order-btn', { skill: id }, 'dir', dir);
+  }
+  else if (action === 'bossSlot') {
+    state.labBossSlot = btn.dataset.slot || '';
+    renderLab();
+  }
+  else if (action === 'boardStep') {
+    const LC = window.LabCalc;
+    const key = btn.dataset.branch || '';
+    if (LC && key) {
+      const max = LC.boardInfo((state.labCalc || {}).level).most;
+      const curBoard = Object.assign({ dot: 0, runes: 0, rhythm: 0, pierce: 0 }, (state.labCalc || {}).board || state.labBoardSteps || {});
+      const nextVal = Math.max(0, Math.min(max, (Number(curBoard[key]) || 0) + (Number(btn.dataset.delta) || 0)));
+      const next = Object.assign({}, curBoard, { [key]: nextVal });
+      state.labBoardSteps = next;
+      state.labCalc = Object.assign({}, state.labCalc || {}, { board: next });
+      state.labCalcEdited = true;
+      renderLab();
+    }
+  }
+  else if (action === 'boardReset') {
+    const zero = { dot: 0, runes: 0, rhythm: 0, pierce: 0 };
+    state.labBoardSteps = zero;
+    state.labCalc = Object.assign({}, state.labCalc || {}, { board: Object.assign({}, zero) });
+    state.labCalcEdited = true;
+    renderLab();
+  }
+  else if (action === 'relicToggle') {
+    const key = btn.dataset.key || '';
+    if (!key) return;
+    const LC = window.LabCalc;
+    const cap = Number((LC && LC.bossRelics && LC.bossRelics().wear) || 2);
+    const cur = Array.isArray((state.labCalc || {}).relics) ? state.labCalc.relics.slice() : [];
+    let next;
+    if (cur.includes(key)) next = cur.filter((k) => k !== key);
+    else if (cur.length >= cap) { send({ cmd: 'toast:inline', message: `ใส่เรลิกได้สูงสุด ${cap} ชิ้น` }); return; }
+    else next = cur.concat([key]);
+    state.labCalc = Object.assign({}, state.labCalc || {}, { relics: next });
+    state.labCalcEdited = true;
+    renderLab();
+  }
+  else if (action === 'partyMode') {
+    const mode = btn.dataset.mode === 'multi' ? 'multi' : 'single';
+    state.labCalc = Object.assign({}, state.labCalc || {}, { partyMode: mode });
+    state.labCalcEdited = true;
+    renderLab();
+    send({ cmd: 'toast:inline', message: mode === 'multi' ? 'ตั้งค่าเป็นโหมดฝูง 5' : 'ตั้งค่าเป็นโหมดตัวเดียว' });
+  }
+  else if (action === 'settingsReset') {
+    state.labCalc = Object.assign({}, state.labCalc || {}, { coating: '', targetEl: '', partyMode: 'single', buffAtkPct: 0, buffMatkPct: 0, buffCastPct: 0, buffCritPct: 0, buffCritDmgPct: 0, targetDefPct: 0, targetMdefPct: 0, targetArmor: '', targetLv: 0, targetPreset: '', piercePct: 0, otherDelaySec: 0, reactionId: '', reactionPct: 0 });
+    state.labCalcEdited = true;
+    renderLab();
+    send({ cmd: 'toast:inline', message: 'ล้างค่าตั้งแล้ว' });
+  }
+  else if (action === 'labMeasureSave') {
+    const rec = labMeasureRecord();
+    if (!rec) { send({ cmd: 'toast:inline', message: 'กรอกตัวเลขให้ครบ (ดาเมจก่อน > 0 และค่าอื่นไม่ติดลบ)' }); return; }
+    state.labMeasureLog = [rec, ...(state.labMeasureLog || [])].slice(0, 100);
+    saveLabMeasureLog();
+    renderLab();
+    send({ cmd: 'toast:inline', message: 'บันทึกผลวัดแล้ว' });
+  }
+  else if (action === 'labMeasureDelete') {
+    const id = btn.dataset.id || '';
+    state.labMeasureLog = (state.labMeasureLog || []).filter((r) => r && r.id !== id);
+    saveLabMeasureLog();
+    renderLab();
+  }
+  else if (action === 'labMeasureApply') {
+    const id = btn.dataset.id || '';
+    const rec = (state.labMeasureLog || []).find((r) => r && r.id === id);
+    if (!rec || !rec.result || !rec.result.ok) return;
+    const lc = state.labCalc || {};
+    const r = rec.result;
+    const inp = rec.input || {};
+    const cal = state.labCalib || (state.labCalib = LabStore.defaultCalib());
+    let msg = 'ใช้ค่าจากผลวัดในเครื่องคิดแล้ว';
+    if (rec.type === 'def') {
+      const rawDef = Number(inp.rawDef) || 0;
+      if (rawDef <= 0) { send({ cmd: 'toast:inline', message: 'ต้องมี DEF/MDEF% ของมอน > 0 เพื่อปรับสเกลสูตร' }); return; }
+      const scale = Math.max(0.1, Math.min(10, Number(r.impliedDefPct) / rawDef));
+      const isMagic = inp.defKind === 'magic';
+      if (isMagic) cal.defMagicScale = Math.round(scale * 1000) / 1000;
+      else cal.defPhysScale = Math.round(scale * 1000) / 1000;
+      lc[isMagic ? 'targetMdefPct' : 'targetDefPct'] = rawDef;
+      lc.targetPreset = '';
+      labCalibAdd('def', `${isMagic ? 'MDEF' : 'DEF'} ${rawDef}% → ลดจริง ${Number(r.observedReductionPct).toFixed(1)}% (สเกล ×${scale.toFixed(3)})`);
+      msg = 'ปรับสเกลสูตร DEF/MDEF จากผลวัดแล้ว';
+    } else if (rec.type === 'delay') {
+      lc.otherDelaySec = Number(r.otherDelaySec) || 0;
+      labCalibAdd('delay', `ท่าอื่นต่อรอบ ${lc.otherDelaySec.toFixed(2)} วิ`);
+    } else if (rec.type === 'reaction') {
+      lc.reactionPct = Number(r.gainPct) || 0;
+      if (inp.reaction && REACTION_META[inp.reaction]) lc.reactionId = inp.reaction;
+      labCalibAdd('reaction', `ปฏิกิริยา${inp.reaction && REACTION_META[inp.reaction] ? ' ' + REACTION_META[inp.reaction].name : ''} +${lc.reactionPct.toFixed(1)}%`);
+    } else if (rec.type === 'armor') {
+      const armor = inp.armor || lc.targetArmor || '';
+      const dmg = inp.dmgType || '';
+      if (!armor || !dmg || !LabStore.ARMOR_KEYS.includes(armor) || !LabStore.DMG_TYPES.includes(dmg)) { send({ cmd: 'toast:inline', message: 'ผลวัดเกราะไม่มีชนิดเกราะ/ดาเมจพอจะปรับสูตร' }); return; }
+      cal.armorOverrides = cal.armorOverrides || {};
+      cal.armorOverrides[`${armor}|${dmg}`] = Math.round(Number(r.measuredMult) * 1000) / 1000;
+      lc.targetArmor = armor;
+      labCalibAdd('armor', `${LAB_ARMOR_NAMES[armor] || armor}/${LAB_DMG_TYPE_NAMES[dmg] || dmg} ×${Number(r.measuredMult).toFixed(2)}`);
+      msg = 'ปรับตัวคูณเกราะจากผลวัดแล้ว';
+    }
+    state.labCalcEdited = true;
+    scheduleLabSave();
+    renderLab();
+    send({ cmd: 'toast:inline', message: msg });
+  }
+  else if (action === 'labCalibReset') {
+    state.labCalib = LabStore.defaultCalib();
+    scheduleLabSave();
+    renderLab();
+    send({ cmd: 'toast:inline', message: 'ล้างค่าคาลิเบรตจากผลวัดแล้ว (ผลวัดยังอยู่)' });
+  }
+  else if (action === 'labFitApply') {
+    const r = applyLabFit(btn.dataset.kind || '', btn.dataset.key || '');
+    send({ cmd: 'toast:inline', message: r.msg || '' });
+  }
+  else if (action === 'labConstReset') {
+    state.labConsts = LabConsts.resetConst(state.labConsts, btn.dataset.key || '');
+    scheduleLabSave();
+    renderLab();
+    send({ cmd: 'toast:inline', message: 'คืนค่าเริ่มต้นของค่าคงที่นี้แล้ว' });
+  }
+  else if (action === 'labConstResetAll') {
+    state.labConsts = LabConsts.resetAllConsts();
+    scheduleLabSave();
+    renderLab();
+    send({ cmd: 'toast:inline', message: 'คืนค่าคงที่ทั้งหมดเป็นค่าเริ่มต้นแล้ว' });
+  }
+  else if (action === 'labFarmRecord') {
+    const r = recordLabFarmSample(true);
+    send({ cmd: 'toast:inline', message: r.msg || 'บันทึกผลเทียบแล้ว' });
+  }
+  else if (action === 'labFarmApply') {
+    const scope = btn.dataset.scope === 'job' ? 'job' : 'build';
+    const key = btn.dataset.key || '';
+    const factor = Math.max(0.1, Math.min(10, Number(btn.dataset.factor) || 0));
+    if (!key || !(factor > 0)) return;
+    const cal = state.labCalib || (state.labCalib = LabStore.defaultCalib());
+    if (scope === 'job') {
+      cal.farmByJob = cal.farmByJob || {};
+      cal.farmByJob[key] = Math.round(factor * 1000) / 1000;
+      labCalibAdd('farm', `ตัวคูณฟาร์มอาชีพ ${JOBS[key] || key} ×${factor.toFixed(2)}`);
+    } else {
+      cal.farmByBuild = cal.farmByBuild || {};
+      cal.farmByBuild[key] = Math.round(factor * 1000) / 1000;
+      labCalibAdd('farm', `ตัวคูณฟาร์มบิลด์ ×${factor.toFixed(2)}`);
+    }
+    scheduleLabSave();
+    renderLab();
+    send({ cmd: 'toast:inline', message: `ใช้ตัวคูณจากฟาร์ม ×${factor.toFixed(2)} กับ${scope === 'job' ? 'อาชีพนี้' : 'บิลด์นี้'}แล้ว` });
+  }
+  else if (action === 'labFarmClear') {
+    state.labFarmLog = { version: 1, samples: [] };
+    state.labFarmAutoAt = 0;
+    saveLabFarmLog();
+    renderLab();
+    send({ cmd: 'toast:inline', message: 'ล้างประวัติเทียบกับเกมแล้ว (ตัวคูณที่ใช้อยู่ยังคงอยู่)' });
+  }
+  else if (action === 'labBackupExport') {
+    const data = LabStore.makeLabBackup({
+      labCalc: state.labCalc, labCalib: state.labCalib, labAb: state.labAb,
+      labBoardSteps: state.labBoardSteps, labTab: state.labTab, labMeasureLog: state.labMeasureLog, labFarmLog: state.labFarmLog, labConsts: state.labConsts,
+    });
+    triggerDownload('nightcamp-lab-backup.json', JSON.stringify(data, null, 2), 'application/json;charset=utf-8');
+    send({ cmd: 'toast:inline', message: `ส่งออกข้อมูลแล็บแล้ว (ผลวัด ${data.labMeasureLog.length} รายการ)` });
+  }
+  else if (action === 'labBackupImport') {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'application/json,.json';
+    input.addEventListener('change', () => {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        let parsed;
+        try { parsed = LabStore.parseLabBackup(JSON.parse(String(reader.result || '')), state.labCalc); }
+        catch (_) { parsed = { ok: false }; }
+        if (!parsed.ok) { send({ cmd: 'toast:inline', message: 'ไฟล์สำรองแล็บไม่ถูกต้องหรืออ่านไม่ได้' }); return; }
+        state.labCalc = parsed.labCalc;
+        state.labCalib = parsed.labCalib;
+        state.labConsts = parsed.labConsts;
+        state.labAb = parsed.labAb;
+        state.labMeasureLog = parsed.labMeasureLog;
+        state.labFarmLog = parsed.labFarmLog;
+        if (parsed.labBoardSteps) state.labBoardSteps = parsed.labBoardSteps;
+        if (parsed.labTab && LAB_TABS.some((t) => t[0] === parsed.labTab)) state.labTab = parsed.labTab;
+        state.labCalcEdited = true;
+        state.labCalcAuto = true;
+        saveLabMeasureLog();
+        saveLabFarmLog();
+        saveLabStore();
+        renderLab();
+        send({ cmd: 'toast:inline', message: `นำเข้าข้อมูลแล็บแล้ว (ผลวัด ${state.labMeasureLog.length} รายการ)` });
+      };
+      reader.readAsText(file);
+    });
+    input.click();
+  }
+  else if (action === 'grabBuild') {
+    send({ cmd: 'grabBuild', tabId: state.selectedTabId });
+    send({ cmd: 'toast:inline', message: 'กำลังดึงบิลด์จากเกม…' });
+  }
+  else if (action === 'simClose') {
+    state.labSimOpen = null;
+    state.labSimQuery = ''; state.labSimFilter = '';
+    renderLab();
+  }
+  else if (action === 'simFilter') {
+    state.labSimFilter = btn.dataset.filter || '';
+    document.querySelectorAll('.lab-sim-filter').forEach((c) => {
+      const on = (c.dataset.filter || '') === state.labSimFilter;
+      c.classList.toggle('active', on);
+      c.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    applyLabSimFilter();
+  }
+  else if (action === 'useRune') {
+    state.labCalc = Object.assign({}, state.labCalc, {
+      skillId: btn.dataset.skill || state.labCalc.skillId,
+      runeId: btn.dataset.rune || '',
+      runeTier: Number(btn.dataset.tier) || 0,
+    });
+    state.labCalcEdited = true;
+    renderLab();
+    send({ cmd: 'toast:inline', message: 'เปลี่ยนรูนในเครื่องคิดแล้ว' });
+  }
+  else if (action === 'fillFromBuild') {
+    const summary = state.summary;
+    const h = summary && summary.hero;
+    if (!h) { send({ cmd: 'toast:inline', message: 'ยังไม่มีข้อมูลบิลด์' }); return; }
+    state.labCalc = labBuildFromSummary(summary, state.labCalc);
+    state.labCalcEdited = true;
+    renderLab();
+    send({ cmd: 'toast:inline', message: 'ดึงบิลด์จอนี้มาแล้ว' });
+  }
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || !state.labSimOpen) return;
+  state.labSimOpen = null;
+  state.labSimQuery = ''; state.labSimFilter = '';
+  renderLab();
+});
+
+$('labContainer').addEventListener('change', (e) => {
+  const el = e.target;
+  if (!el || !el.id) return;
+  if (el.id === 'lcWt') { state.labWtFilter = el.value; renderLab(); return; }
+  if (el.id === 'labJobSel') { state.labJob = el.value; renderLab(); return; }
+  if (el.id === 'labCardEl') { state.labCardEl = el.value; updateLabCardGrid(); return; }
+  if (el.id === 'labCardBoss') { state.labCardBoss = !!el.checked; updateLabCardGrid(); return; }
+  if (/^lm/.test(el.id)) { updateLabMeasureDraft(el); renderLab(); return; }
+  if (/^lk/.test(el.id)) { updateLabConst(el); return; }
+  if (!/^lc/.test(el.id)) return;
+  const lc = state.labCalc;
+  if (el.id === 'lcJob') {
+    lc.jobId = el.value;
+    lc.skillLevels = {};
+    lc.skillRunes = {};
+    lc.skillOrder = [];
+    lc.jobLv = 0;
+    const ids = labSkillIds(lc.jobId);
+    if (ids.length && !ids.includes(lc.skillId)) lc.skillId = ids[0];
+  } else if (el.id === 'lcTargetPreset') {
+    const preset = el.value || '';
+    const boss = preset ? BOSS_DETAIL_BY_ID.get(preset) : null;
+    lc.targetPreset = boss ? preset : '';
+    if (boss) {
+      lc.targetDefPct = Number(boss.def) || 0;
+      lc.targetMdefPct = Number(boss.mdef) || 0;
+      lc.targetArmor = boss.armKey || '';
+      lc.targetLv = Number(boss.lv) || 0;
+      lc.targetEl = boss.el || '';
+    }
+  } else if (el.id === 'lcTargetArmor') {
+    lc.targetArmor = el.value || '';
+  } else if (el.id === 'lcReaction') {
+    lc.reactionId = el.value || '';
+  } else if (el.id === 'lcSkill') {
+    lc.skillId = el.value;
+    const max = Number((SKILLS[lc.skillId] || {}).max) || 10;
+    lc.skillLv = Math.max(1, Math.min(max, Number(lc.skillLv) || max));
+  }
+  else if (el.id === 'lcSkillLv') lc.skillLv = Math.max(1, Math.min(Number((SKILLS[lc.skillId] || {}).max) || 10, Math.round(Number(el.value) || 1)));
+  else if (el.id === 'lcCoating') lc.coating = el.value || '';
+  else if (el.id === 'lcTargetEl') lc.targetEl = el.value || '';
+  else if (el.id === 'lcRune') { lc.runeId = el.value; lc.runeTier = 0; }
+  else if (el.id === 'lcRuneTier') lc.runeTier = Math.max(0, Number(el.value) || 0);
+  else if (el.id === 'lcWAtk' || el.id === 'lcWMatk') lc.weaponName = '';
+  state.labCalcEdited = true;
+  renderLab();
+});
+
+$('labContainer').addEventListener('input', (e) => {
+  const el = e.target;
+  if (!el || !el.id) return;
+  if (el.id === 'labCardSearch') { state.labCardSearch = el.value; updateLabCardGrid(); return; }
+  if (el.id === 'labSimSearch') {
+    state.labSimQuery = el.value;
+    applyLabSimFilter();
+    return;
+  }
+  if (/^lm/.test(el.id)) { updateLabMeasureDraft(el); return; }
+  if (!/^lc/.test(el.id)) return;
+  const LC = window.LabCalc;
+  if (!LC) return;
+  const fields = { lcLevel: 'level', lcStr: 'str', lcAgi: 'agi', lcVit: 'vit', lcInt: 'int', lcDex: 'dex', lcLuk: 'luk', lcWAtk: 'weaponAtk', lcWMatk: 'weaponMatk', lcCritDmg: 'critDmgPct', lcCastRed: 'castRedPct', lcBuffAtk: 'buffAtkPct', lcBuffMatk: 'buffMatkPct', lcBuffCast: 'buffCastPct', lcBuffCrit: 'buffCritPct', lcBuffCritDmg: 'buffCritDmgPct', lcTargetLv: 'targetLv', lcTargetDef: 'targetDefPct', lcTargetMdef: 'targetMdefPct', lcPiercePct: 'piercePct', lcOtherDelay: 'otherDelaySec', lcReactionPct: 'reactionPct' };
+  const pairs = { lcStrR: 'lcStr', lcAgiR: 'lcAgi', lcVitR: 'lcVit', lcIntR: 'lcInt', lcDexR: 'lcDex', lcLukR: 'lcLuk' };
+  const id = pairs[el.id] || el.id;
+  const field = fields[id];
+  if (!field) return;
+  const val = Math.max(0, Number(el.value) || 0);
+  state.labCalc[field] = el.id === 'lcLevel' ? Math.max(1, val) : val;
+  state.labCalcEdited = true;
+  scheduleLabSave();
+  if (id === 'lcWAtk' || id === 'lcWMatk') state.labCalc.weaponName = '';
+  const twin = $(id === el.id ? el.id + 'R' : id);
+  if (twin && twin !== el) twin.value = state.labCalc[field];
+  const out = $('labCalcResult');
+  if (out) out.innerHTML = renderLabCalcOutput(LC, state.labCalc);
+  const side = document.querySelector('.lab-side-dps-num');
+  if (side) side.textContent = fmtNum(labCalcMetricsFor(LC, state.labCalc).dps);
 });
 
 $('dpsModeSeg').addEventListener('click', (e) => {
@@ -1424,12 +2071,11 @@ function renderCaptureControls() {
 
 const SUMMARY_CONTAINER_IDS = [
   'alertsBar',
-  'overviewKpis',
+  'overviewNextStep',
   'expProgressBox',
-  'overviewStatusBars',
-  'overviewTopSkills',
   'skillsSourceLegend',
   'skillsContainer',
+  'combatTopSkills',
   'runesSummaryContainer',
   'elementsContainer',
   'reactionsRow',
@@ -1440,6 +2086,12 @@ const SUMMARY_CONTAINER_IDS = [
   'monstersContainer',
   'survivalGrid',
   'econGrid',
+  'econIncomeGrid',
+  'econEffGrid',
+  'econHeadline',
+  'econFlow',
+  'econPotCostHeadline',
+  'econDpsPotHeadline',
   'potsBreakdown',
   'dropsContainer',
   'buffsContainer',
@@ -1448,8 +2100,6 @@ const SUMMARY_CONTAINER_IDS = [
   'partySummaryBox',
   'compareContainer',
   'logContainer',
-  'compBar',
-  'compLegend'
 ];
 
 function clearSparkline() {
@@ -1466,8 +2116,9 @@ function clearDynamicView() {
     const el = $(id);
     if (el) el.innerHTML = '';
   }
-  for (const id of ['overviewStatusCard', 'bossSection']) $(id)?.classList.add('hidden');
+  $('bossSection')?.classList.add('hidden');
   $('overviewHint')?.classList.add('hidden');
+  $('overviewNextStep')?.classList.add('hidden');
   $('#alertsBar')?.classList.add('hidden');
   $('alertsEmpty')?.classList.remove('hidden');
   updateAlertBadge(0);
@@ -1479,7 +2130,6 @@ function clearDynamicView() {
   $('dpsModeBadge').textContent = '';
   $('sessionTimer').textContent = 'เวลาเก็บ — · ต่อสู้จริง —';
   $('expSessionBadge').textContent = 'รอบนี้ +0 / +0';
-  $('compTotal').textContent = '—';
   $('statusReactBadge').textContent = '—';
   $('survivalBadge').textContent = 'ตาย: —';
   $('crowdBadge').textContent = 'แมพ: —';
@@ -1833,7 +2483,13 @@ function render(force = true) {
       renderLog();
     }
     else if (state.activeTab === 'lab') {
-      renderLab();
+      // Grab the in-game build once on first open; the buttons still allow manual refresh.
+      if (!state.labAutoGrabSent && state.selectedTabId) {
+        state.labAutoGrabSent = true;
+        send({ cmd: 'grabBuild', tabId: state.selectedTabId, auto: true });
+      }
+      // Do not rebuild the lab while the user is scrolling or clicking; live summaries arrive often.
+      if (force || (!state.labSimOpen && Date.now() - labTouchedAt > LAB_IDLE_MS)) renderLab();
     }
     else if (state.activeTab === 'summary7') {
       recordSummary7(s);
@@ -1847,11 +2503,40 @@ function render(force = true) {
   }
 }
 
+function renderOverviewNextStep(s) {
+  const box = $('overviewNextStep');
+  if (!box) return;
+  const h = s.hero || {};
+  const k = s.kpis || {};
+  const ec = s.econ || {};
+  const gap = Number(s.map?.lvGap) || 0;
+  let tip;
+
+  if (ec.hpPotEtaMin != null && ec.hpPotEtaMin < 10) {
+    tip = { title: 'ยา HP เหลือน้อย', body: `คาดว่าเหลือประมาณ ${Math.max(0, Math.round(ec.hpPotEtaMin))} นาที · เช็กของก่อนออกฟาร์มต่อ`, route: 'econ', action: 'เช็กยาและของดรอป' };
+  } else if (Number(h.minDur) > 0 && Number(h.minDur) <= 20) {
+    tip = { title: 'อุปกรณ์ใกล้พัง', body: `ความทนทานต่ำสุด ${Number(h.minDur).toFixed(0)}% · ซ่อมก่อนเทียบผล DPS รอบถัดไป`, route: 'econ', action: 'ดูสถานะอุปกรณ์' };
+  } else if (Number(ec.netProfitPerHr) < 0) {
+    tip = { title: 'ฟาร์มรอบนี้ขาดทุน', body: `ประมาณ ${fmtNum(ec.netProfitPerHr)} เหรียญ/ชม. · ตรวจค่ายาและมูลค่าของที่ได้`, route: 'econ', action: 'ดูรายรับและค่ายา' };
+  } else if (Math.abs(gap) >= 4) {
+    tip = { title: 'เลเวลแมพอาจไม่เหมาะ', body: `เลเวลต่างจากมอน ${gap > 0 ? '+' : ''}${gap} · ลองเทียบแมพที่เลเวลใกล้กัน`, route: 'maplv', action: 'เลือกแมพแนะนำ' };
+  } else if ((s.skills || []).some((sk) => Number(sk.sharePct) >= 60)) {
+    const top = s.skills.slice().sort((a, b) => (Number(b.totalDmg) || 0) - (Number(a.totalDmg) || 0))[0];
+    tip = { title: 'ดาเมจกระจุกที่สกิลหลัก', body: `${skillName(top)} ทำดาเมจ ${Number(top.sharePct).toFixed(1)}% · ลองเทียบบิลด์ก่อนเปลี่ยนหลายอย่าง`, route: 'lab', action: 'ทดลองบิลด์' };
+  } else if ((Number(k.deaths) || 0) > 0) {
+    tip = { title: 'มีการตายในรอบนี้', body: `${k.deaths} ครั้ง · เช็กดาเมจที่ได้รับและการฮีลเพื่อหาสาเหตุ`, route: 'econ', action: 'ดูการอยู่รอด' };
+  } else {
+    tip = { title: 'ดูสกิลที่สร้างดาเมจ', body: 'อันดับสกิลและรายละเอียดรูนช่วยบอกได้ว่าควรเริ่มปรับตรงไหน', route: 'combat', action: 'เปิดอันดับสกิล' };
+  }
+
+  box.innerHTML = `<div class="overview-next-copy"><span class="overview-next-eyebrow">แนะนำจากรอบนี้</span><b>${esc(tip.title)}</b><span>${esc(tip.body)}</span></div><button class="btn overview-next-action" type="button" data-overview-route="${esc(tip.route)}">${esc(tip.action)} <span aria-hidden="true">→</span></button>`;
+  box.classList.toggle('hidden', !hasCombatData(s));
+}
+
 function renderOverview() {
   const s = state.summary;
   const k = s.kpis;
   const h = s.hero;
-  const ec = s.econ;
 
   $('sessionTimer').textContent = `เวลาเก็บ ${fmtDurMs(s.elapsedMs)} · ต่อสู้จริง ${fmtDurMs(s.activeCombatMs)}`;
   for (const b of $('dpsModeSeg').querySelectorAll('.seg')) {
@@ -1861,21 +2546,15 @@ function renderOverview() {
   }
 
   const activity = hasCombatData(s);
-  const kpiCards = [
-    { show: true, t: 'DPS เฉลี่ยทั้งรอบ', m: `${fmtNum(k.dpsTotal)}`, s: `5 วิ: ${fmtNum(k.dps5)} · สูงสุด: ${fmtNum(k.peakDps5)}`, cls: 'cyan' },
-    { show: (k.totalHits || 0) > 0 || (k.critRate || 0) > 0, t: 'อัตราคริติคอล', m: `${(k.critRate ?? 0).toFixed(1)}%`, s: `สัดส่วนคริ: ${(k.critShare ?? 0).toFixed(0)}% · ${k.totalHits ?? 0} ครั้ง`, cls: 'gold' },
-    { show: true, t: 'EXP ฐาน / อาชีพ ต่อนาที', mHtml: `<span class="gold">${esc(fmtNum(k.xpPerMin))}</span> <span class="muted">/</span> <span class="green">${esc(fmtNum(k.jobXpPerMin))}</span>`, s: `ฐาน ${k.baseMaxed ? 'MAX' : fmtEtaSec(k.xpEtaSec)} · อาชีพ ${k.jobMaxed ? 'MAX' : fmtEtaSec(k.jobXpEtaSec)}`, cls: '' },
-    { show: (k.killsOwn ?? k.kills ?? 0) > 0 || (k.killsPerMinOwn ?? k.killsPerMin ?? 0) > 0, t: 'ฆ่ามอนของเรา (5 นาทีล่าสุด)', m: `${(k.killsPerMinOwn ?? k.killsPerMin ?? 0).toFixed(1)}/นาที`, s: `ของเรา ${k.killsOwn ?? 0} ตัว · ทั้งแมพ ${k.kills ?? 0} ตัว`, cls: '' },
-    { show: (k.dtpsTotal || 0) > 0 || (k.hps60 || 0) > 0, t: 'ดาเมจที่ได้รับ', m: `${fmtNum(k.dtpsTotal)}/วิ`, s: `ฮีล: ${fmtNum(k.hps60)}/วิ · หลบ ${(k.dodgeRate ?? 0).toFixed(0)}%`, cls: 'red' },
-    { show: ec.netProfitPerHr !== 0 || (ec.potCostPerHr || 0) > 0, t: 'กำไรสุทธิ / ชม.', m: `${ec.netProfitPerHr >= 0 ? '+' : ''}${fmtNum(ec.netProfitPerHr)} เหรียญ`, s: `ค่ายา ${fmtNum(ec.potCostPerHr)}/ชม. · ดาเมจ/ยา ${fmtNum(ec.dpsPerPot)}`, cls: ec.netProfitPerHr >= 0 ? 'green' : 'red' },
-  ].filter((x) => x.show);
-  $('overviewKpis').innerHTML = kpiCards
-    .map((x) => `<div class="kpi-box"><div class="kpi-title">${esc(x.t)}</div><div class="kpi-main ${x.cls}">${x.mHtml || esc(x.m)}</div><div class="kpi-sub">${esc(x.s)}</div></div>`)
-    .join('');
   $('overviewHint')?.classList.toggle('hidden', activity);
-  for (const id of ['overviewSparkCard', 'overviewCompCard', 'overviewTopSkillsCard']) {
-    $(id)?.classList.toggle('hidden', !activity);
+  $('overviewSparkCard')?.classList.toggle('hidden', !activity);
+  $('sparkRangeLabel').textContent = `(${state.sparkRangeSeconds} วิล่าสุด)`;
+  for (const option of $('sparkRangeSeg').querySelectorAll('[data-spark-range]')) {
+    const active = Number(option.dataset.sparkRange) === state.sparkRangeSeconds;
+    option.classList.toggle('active', active);
+    option.setAttribute('aria-pressed', String(active));
   }
+  renderOverviewNextStep(s);
 
   $('expSessionBadge').innerHTML = `รอบนี้ <span class="gold">+${esc(fmtNum(k.totalXp))} EXP ฐาน</span> · <span class="green">+${esc(fmtNum(k.totalJobXp))} EXP อาชีพ</span>`;
   const baseValTxt = k.baseMaxed ? 'MAX' : `${fmtNum(h.xp)}/${fmtNum(h.xpNext)} (${(k.xpPct ?? 0).toFixed(1)}%)`;
@@ -1907,117 +2586,9 @@ function renderOverview() {
     </div>
   `;
 
-  if (activity) drawSparkline(s.sparkline);
+  if (activity) drawSparkline((s.sparkline || []).slice(-state.sparkRangeSeconds));
   else clearSparkline();
 
-  // Composition bar: 7 Damage Sources (Skill / Rune Proc / Rune Mod / Card / Gear / DoT / Reaction)
-  const tot = Math.max(1, k.totalDmgDealt);
-  const srcAll = s.sources || {
-    skill: k.directDmg,
-    runeProc: k.procDmg,
-    runeMod: 0,
-    card: 0,
-    gear: 0,
-    dot: k.dotDmg,
-    reaction: k.reactionDmg || 0,
-  };
-  $('compTotal').textContent = `${fmtNum(k.totalDmgDealt)} ดาเมจ`;
-  $('compBar').innerHTML = buildStackedSegments(srcAll, tot);
-  $('compLegend').innerHTML = SOURCE_PARTS
-    .filter((p) => (srcAll[p.key] || 0) > 0.5 || p.key === 'skill')
-    .map((p) => {
-      const v = srcAll[p.key] || 0;
-      const pct = k.totalDmgDealt > 0 ? (v / tot) * 100 : 0;
-      const tag = sourceModeTag(p, srcAll);
-      return `<span><i style="color:${p.color};font-style:normal">■</i> ${esc(p.label)} <span class="muted" style="font-size:9px">[${esc(tag)}]</span> <b>${pct.toFixed(1)}%</b> (${fmtNum(v)})</span>`;
-    })
-    .join('');
-
-  // Status DoT & Elemental Reactions summary card on Overview
-  const dotsList = s.dots || [];
-  const rxList = s.reactions || [];
-  const statusCard = $('overviewStatusCard');
-  if (statusCard) {
-    const hasStatusOrRx = dotsList.length > 0 || rxList.length > 0;
-    statusCard.classList.toggle('hidden', !hasStatusOrRx);
-    if (hasStatusOrRx) {
-      const dotPct = k.totalDmgDealt > 0 ? ((srcAll.dot || 0) / tot) * 100 : 0;
-      const rxPct = k.totalDmgDealt > 0 ? ((srcAll.reaction || 0) / tot) * 100 : 0;
-      $('overviewStatusBadge').textContent = `DoT ${dotPct.toFixed(1)}% · ปฏิกิริยา ${rxPct.toFixed(1)}%`;
-
-      const items = [
-        ...dotsList.map((d) => ({
-          kind: 'dot',
-          id: d.id,
-          name: d.name,
-          iconHtml: statusIcon(d.id, 16),
-          color: d.color || elColor(d.element),
-          dmg: d.dmg || 0,
-          sharePct: d.sharePct || 0,
-          dps: d.dps || 0,
-          sub: `${d.ticks} ครั้ง`,
-          tagHtml: d.sourceBucket === 'runeProc'
-            ? '<span class="muted" style="font-size:9px">[รูนสุ่มผล]</span>'
-            : d.inferred
-              ? '<span class="est-tag">~est</span>'
-              : '<span class="exact-tag">จริง</span>',
-        })),
-        ...rxList.map((r) => ({
-          kind: 'rx',
-          key: r.key,
-          name: r.name,
-          iconHtml: reactionIcon(r.key, 16),
-          color: r.color || '#ff6b4a',
-          dmg: r.dmg || 0,
-          sharePct: r.sharePct || 0,
-          dps: r.dps || 0,
-          sub: `×${r.count}`,
-          tagHtml: r.exactDmg > 0 && r.estDmg > 0
-            ? '<span class="est-tag">จริง+est</span>'
-            : r.exactDmg > 0
-              ? '<span class="exact-tag">จริง</span>'
-              : r.estDmg > 0
-                ? '<span class="est-tag">~est</span>'
-                : `<span class="muted" style="font-size:9px">[${r.mode === 'spread' ? 'กระจายเผา' : 'CC'}]</span>`,
-        })),
-      ]
-        .sort((a, b) => b.dmg - a.dmg)
-        .slice(0, 8);
-
-      $('overviewStatusBars').innerHTML = items
-        .map((it) => {
-          const w = it.dmg > 0 ? Math.max(2, Math.min(100, it.sharePct)).toFixed(1) : '0.0';
-          const rightTxt = it.dmg > 0
-            ? `${fmtNum(it.dmg)} (${it.sharePct.toFixed(1)}%) · ${fmtNum(it.dps)}/s`
-            : `${it.sub} (ไม่มีดาเมจตรง)`;
-          return `<div class="bar-row">
-            <div class="bar-row-top">
-              <span><span style="display:inline-block;vertical-align:middle;margin-right:5px">${it.iconHtml || `<i class="el-dot" style="display:inline-block;background:${esc(it.color)}"></i>`}</span>${esc(it.name)} <span class="muted">(${esc(it.sub)})</span> ${it.tagHtml}</span>
-              <span class="mono">${esc(rightTxt)}</span>
-            </div>
-            <div class="bar-track"><div class="bar-fill" style="width:${w}%;background:${esc(it.color)}"></div></div>
-          </div>`;
-        })
-        .join('');
-    }
-  }
-
-  // Top 5 Skills
-  const top = s.skills.filter((sk) => sk.totalDmg > 0).slice(0, 5);
-  $('overviewTopSkills').innerHTML = top.length
-    ? top
-        .map((sk) => {
-          const c = elColor(sk.element);
-          return `<div class="bar-row">
-            <div class="bar-row-top">
-              <span class="sk-line">${skillIcon(sk, 22)}<i class="el-dot" style="display:inline-block;background:${c};margin-right:5px"></i>${esc(skillName(sk))}</span>
-              <span class="mono">${fmtNum(sk.totalDmg)} (${sk.sharePct.toFixed(1)}%) · ${fmtNum(sk.dps)}/s</span>
-            </div>
-            <div class="bar-track"><div class="bar-fill" style="width:${sk.sharePct.toFixed(1)}%;background:${c}"></div></div>
-          </div>`;
-        })
-        .join('')
-    : '<div class="muted">ยังไม่มีดาเมจที่บันทึก</div>';
 }
 
 function drawSparkline(points) {
@@ -2037,17 +2608,21 @@ function drawSparkline(points) {
   const w = rect.width;
   const h = rect.height;
   ctx.clearRect(0, 0, w, h);
+  const chartStyle = getComputedStyle(canvas);
+  const chartColor = (token, fallback) => chartStyle.getPropertyValue(token).trim() || fallback;
 
   let maxVal = 10;
   for (const p of points) maxVal = Math.max(maxVal, p.dps, p.dtps);
 
   // Subtle horizontal grid
-  ctx.strokeStyle = 'rgba(148,163,184,0.12)';
+  ctx.strokeStyle = chartColor('--chart-grid', 'rgba(151,176,205,.15)');
   ctx.lineWidth = 1;
+  ctx.setLineDash([2, 4]);
   for (const f of [0.25, 0.5, 0.75]) {
     const y = h - f * (h - 14) - 4;
     ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
   }
+  ctx.setLineDash([]);
 
   const xAt = (i) => (i / Math.max(1, points.length - 1)) * w;
   const yAt = (v) => h - 4 - (v / maxVal) * (h - 18);
@@ -2058,7 +2633,7 @@ function drawSparkline(points) {
   for (let i = 0; i < points.length; i++) ctx.lineTo(xAt(i), yAt(points[i].dtps));
   ctx.lineTo(w, h - 4);
   ctx.closePath();
-  ctx.fillStyle = 'rgba(248, 113, 113, 0.25)';
+  ctx.fillStyle = chartColor('--chart-dtps-fill', 'rgba(255,119,127,.18)');
   ctx.fill();
 
   // DPS cyan line
@@ -2067,12 +2642,12 @@ function drawSparkline(points) {
     const x = xAt(i), y = yAt(points[i].dps);
     if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
   }
-  ctx.strokeStyle = '#38bdf8';
-  ctx.lineWidth = 1.8;
+  ctx.strokeStyle = chartColor('--chart-dps', '#56d7f5');
+  ctx.lineWidth = 2;
   ctx.stroke();
 
   // Max label
-  ctx.fillStyle = '#8b9bb4';
+  ctx.fillStyle = chartColor('--muted', '#91a2bd');
   ctx.font = '10px monospace';
   ctx.fillText(`Max ${fmtNum(maxVal)}/s`, 4, 11);
 }
@@ -2100,6 +2675,22 @@ function renderSkills() {
     avg: (a, b) => b.avgHit - a.avgHit,
   };
   list.sort(sorters[state.skillSort] || sorters.dmg);
+
+  const rankedSkills = list.filter((sk) => Number(sk.totalDmg) > 0).slice().sort((a, b) => b.totalDmg - a.totalDmg).slice(0, 5);
+  $('combatTopSkills').innerHTML = rankedSkills.length
+    ? rankedSkills.map((sk, i) => {
+        const color = elColor(sk.element);
+        const share = Math.max(0, Math.min(100, Number(sk.sharePct) || 0));
+        return `<div class="combat-rank-row">
+          <span class="combat-rank-no">${i + 1}</span>
+          <span class="combat-rank-icon">${skillIcon(sk, 20)}</span>
+          <div class="combat-rank-main"><div class="combat-rank-head"><b>${esc(skillName(sk))}</b><span>${fmtNum(sk.totalDmg)} <small>(${share.toFixed(1)}%)</small></span></div><div class="bar-track"><div class="bar-fill" style="width:${share}%;background:${color}"></div></div></div>
+        </div>`;
+      }).join('')
+    : '<div class="muted">ยังไม่มีสกิลที่ทำดาเมจ</div>';
+  const skillDetails = document.querySelector('.combat-skill-details');
+  const detailSummary = skillDetails?.querySelector('summary');
+  if (detailSummary) detailSummary.textContent = `ดูสกิลทั้งหมดและรายละเอียดรูน (${list.length} รายการ)`;
 
   // ลิสต์สกิลมีได้หลายร้อยแถว: ถ้าข้อมูลที่ใช้แสดงไม่เปลี่ยน ไม่ต้องสร้าง DOM ใหม่ทุก heartbeat
   const skillSig = JSON.stringify({
@@ -2529,13 +3120,28 @@ function renderEcon() {
     .join('');
 
   $('crowdBadge').textContent = `ผู้เล่น: ${s.map.players} · มอน: ${s.map.mobs}`;
-  $('econGrid').innerHTML = [
-    { k: 'กำไรสุทธิ / ชม.', v: `${ec.netProfitPerHr >= 0 ? '+' : ''}${fmtNum(ec.netProfitPerHr)} เหรียญ`, c: ec.netProfitPerHr >= 0 ? 'green' : 'red' },
-    { k: 'ค่ายา / ชม.', v: `${fmtNum(ec.potCostPerHr)} เหรียญ`, c: 'amber' },
-    { k: 'เหรียญที่ได้ / วัตถุดิบที่ได้', v: `${fmtNum(ec.coinsDelta)} / ${fmtNum(ec.matValDelta)} เหรียญ`, c: '' },
-    { k: 'ดาเมจ/ยา · ดาเมจต่อ 1 เหรียญ', v: `${fmtNum(ec.dpsPerPot)} · ${fmtNum(ec.dmgPerCoin)}`, c: 'cyan' },
-    { k: 'ยา HP จะหมดใน', v: ec.hpPotEtaMin != null ? `${ec.hpPotEtaMin.toFixed(0)} นาที` : 'ไม่จำกัด', c: '' },
-    { k: 'ยา SP จะหมดใน', v: ec.spPotEtaMin != null ? `${ec.spPotEtaMin.toFixed(0)} นาที` : 'ไม่จำกัด', c: '' },
+  const profit = Number(ec.netProfitPerHr) || 0;
+  $('econHeadline').innerHTML = `<div class="econ-net-label">กำไรสุทธิโดยประมาณ</div><div class="econ-net-value ${profit >= 0 ? 'green' : 'red'}">${profit >= 0 ? '+' : ''}${fmtNum(profit)} <small>เหรียญ / ชม.</small></div><div class="econ-net-note">คำนวณจากข้อมูลเศรษฐกิจของรอบปัจจุบัน · ใช้ดูแนวโน้ม ไม่ใช่ยอดขายจริง</div>`;
+  const coinDelta = Number(ec.coinsDelta) || 0;
+  const materialGain = Math.max(0, Number(ec.matValDelta) || 0);
+  const flowMax = Math.max(1, Math.abs(coinDelta), materialGain);
+  $('econFlow').innerHTML = [
+    { label: 'เหรียญเปลี่ยนแปลง', value: coinDelta, color: coinDelta < 0 ? 'var(--red)' : 'var(--gold)' },
+    { label: 'มูลค่าวัตถุดิบ', value: materialGain, color: 'var(--cyan)' },
+  ].map((x) => `<div class="econ-flow-row"><div class="econ-flow-top"><span>${x.label}</span><b>${x.value > 0 ? '+' : ''}${fmtNum(x.value)} <small>เหรียญ</small></b></div><div class="econ-flow-track"><i style="width:${Math.max(0, Math.min(100, (Math.abs(x.value) / flowMax) * 100)).toFixed(1)}%;background:${x.color}"></i></div></div>`).join('');
+  $('econPotCostHeadline').textContent = `${fmtNum(ec.potCostPerHr)} เหรียญ`;
+  $('econDpsPotHeadline').textContent = fmtNum(ec.dpsPerPot);
+  $('econIncomeGrid').innerHTML = [
+    { k: 'ค่ายารวม / ชม.', v: `${fmtNum(ec.potCostPerHr)} เหรียญ`, c: 'amber' },
+    { k: 'ยา HP เหลือเวลา', v: ec.hpPotEtaMin != null ? `${ec.hpPotEtaMin.toFixed(0)} นาที` : 'ไม่จำกัด', c: '' },
+    { k: 'ยา SP เหลือเวลา', v: ec.spPotEtaMin != null ? `${ec.spPotEtaMin.toFixed(0)} นาที` : 'ไม่จำกัด', c: '' },
+  ]
+    .map((x) => `<div class="mini-box"><div class="k">${esc(x.k)}</div><div class="v ${x.c}">${esc(x.v)}</div></div>`)
+    .join('');
+
+  $('econEffGrid').innerHTML = [
+    { k: 'ดาเมจต่อการใช้ยา', v: fmtNum(ec.dpsPerPot), c: 'cyan' },
+    { k: 'ดาเมจต่อ 1 เหรียญ', v: fmtNum(ec.dmgPerCoin), c: 'cyan' },
   ]
     .map((x) => `<div class="mini-box"><div class="k">${esc(x.k)}</div><div class="v ${x.c}">${esc(x.v)}</div></div>`)
     .join('');
@@ -3933,6 +4539,47 @@ function handleLabData(data) {
   } catch (e) {}
 }
 
+function handleLabBuild(pack, tabId, auto) {
+  if (!pack || !pack.buildFull) return;
+  // Auto grab must not overwrite a build the user already changed by hand.
+  if (auto && state.labCalcEdited) return;
+  const LC = window.LabCalc;
+  state.labIngame = { pack, tabId: Number.isFinite(Number(tabId)) ? Number(tabId) : state.selectedTabId, at: Date.now() };
+  if (LC) {
+    state.labCalc = Object.assign({}, state.labCalc, LC.labBuildFromGame(pack));
+    state.labCalcAuto = true;
+    state.labCalcEdited = false;
+    scheduleLabSave();
+  }
+  const bl = pack.buildFull.buildLoot || {};
+  const steps = { dot: 0, runes: 0, rhythm: 0, pierce: 0 };
+  if (bl.keystone && typeof bl.keystone === 'object') {
+    for (const k of Object.keys(steps)) steps[k] = Math.max(0, Math.min(3, Number(bl.keystone[k]) || 0));
+  }
+  state.labBoardSteps = steps;
+  if (state.activeTab === 'lab') renderLab();
+}
+
+function labBuildFromSummary(summary, base) {
+  const h = summary && summary.hero;
+  if (!h) return base;
+  const nextJob = h.job || base.jobId;
+  const next = Object.assign({}, base, { level: Number(h.lv) || base.level, jobId: nextJob, gear: {} });
+  if (nextJob !== base.jobId) { next.skillLevels = {}; next.skillRunes = {}; next.skillOrder = []; next.jobLv = 0; }
+  else if (Number(h.jobLv) > 0) next.jobLv = Math.min(50, Number(h.jobLv));
+  const topRune = (summary.runes || [])[0];
+  if (topRune && topRune.name) {
+    const hit = Object.keys(RUNES).find((id) => (RUNES[id].n || '') === topRune.name);
+    if (hit) { next.runeId = hit; next.runeTier = 0; }
+  }
+  const own = labSkillIds(next.jobId).filter((id) => SKILLS[id].job === next.jobId);
+  if (own.length && !own.includes(next.skillId)) next.skillId = own[0];
+  const LC = window.LabCalc;
+  const weapon = LC?.findItemByName?.(h.weaponName);
+  next.weaponName = weapon && weapon.atk != null ? weapon.n : '';
+  return next;
+}
+
 function renderLabDataCard() {
   const ld = state.labData;
   if (!ld) return '';
@@ -3975,62 +4622,161 @@ function renderLabDataCard() {
       <div class="lab-build-line"><span class="lab-k">สกิล</span><b>${skillCount} สกิล</b></div>
     </div>
     ${farmHtml}
-    <div class="lab-actions" style="margin-top:8px">
-      <button class="btn" type="button" data-lab-action="openLabUrl" data-url="${esc(data.url || '')}">เปิดใน Lab เต็ม</button>
-    </div>
   </div>`;
 }
+
+// Card slots of the calculator build (3 passive slots, same rule as in-game).
+function labCalcCardSlotsHtml() {
+  const lc = state.labCalc || {};
+  const map = labCardMap();
+  const cards = Array.isArray(lc.cardIds) ? lc.cardIds.slice(0, 3) : [];
+  return [0, 1, 2].map((i) => {
+    const c = cards[i] ? map[cards[i]] : null;
+    return `<button class="lab-sim-card lab-sim-click${c ? '' : ' is-empty'}" type="button" data-lab-action="calcOpen" data-kind="calccard" data-key="${i}">
+      ${c ? labCardFace(c.id, 26) : '<span class="lab-sim-noic">+</span>'}
+      <span class="lab-sim-card-tx"><span class="lab-k">ช่อง ${i + 1}${c ? '' : ' · ว่าง'}</span> ${c ? `<b>${esc(c.n)}</b>` : '<span class="muted">กดเพื่อใส่การ์ด</span>'}</span>
+    </button>`;
+  }).join('');
+}
+
+// Calculator-only build used as the lab summary when no game session exists yet.
+function labFallbackSummary() {
+  const lc = state.labCalc || {};
+  const job = lc.jobId || 'traveler';
+  const map = labCardMap();
+  const pas = (Array.isArray(lc.cardIds) ? lc.cardIds : []).map((id) => ({ name: (map[id] && map[id].n) || id }));
+  return {
+    hero: { name: 'บิลด์ในเครื่องคิด', job, jobName: JOBS[job] || job, lv: Number(lc.level) || 50, weaponName: lc.weaponName || '', pas },
+    kpis: { dpsTotal: 0, dps5: 0, critRate: 0, critShare: 0, killsPerMin: 0, dtpsTotal: 0, deaths: 0 },
+    econ: {},
+    map: {},
+    skills: [],
+    enabled: false,
+  };
+}
+
+// Calculator build with one gear slot changed (weapon uses weaponName, other slots live in lc.gear).
+function labCalcWithGear(lc, slot, value) {
+  const LC = window.LabCalc;
+  const next = Object.assign({}, lc || {});
+  if (slot === 'weapon') {
+    if (!value || value === '__none__') next.weaponName = '';
+    else {
+      const it = LC && LC.findItemById(value);
+      next.weaponName = it ? it.n : '';
+      next.weaponAtk = 0;
+      next.weaponMatk = 0;
+    }
+  } else {
+    const gear = Object.assign({}, lc.gear || {});
+    if (!value || value === '__none__') delete gear[slot];
+    else gear[slot] = value;
+    next.gear = gear;
+  }
+  return next;
+}
+
+function labCalcMetricsFor(LC, lc) {
+  const eff = labEffectiveBuild(LC, lc, labRawBuild(lc));
+  const stats = LC.calcStats(eff);
+  const res = LC.calcDps(eff, stats);
+  const all = LC.calcAllSkills ? LC.calcAllSkills(eff, stats) : null;
+  return { eff, stats, res, all, dps: all && all.count > 1 ? all.totalDps : res.dps };
+}
+
+const LAB_IDLE_MS = 1500;
+let labTouchedAt = 0;
+let labLiveTimer = 0;
+// Mark lab as in use and refresh live data once the user stops.
+function noteLabTouch() {
+  labTouchedAt = Date.now();
+  if (labLiveTimer) clearTimeout(labLiveTimer);
+  labLiveTimer = setTimeout(() => {
+    labLiveTimer = 0;
+    if (state.activeTab === 'lab' && !state.labSimOpen) renderLab();
+  }, LAB_IDLE_MS + 100);
+}
+for (const ev of ['pointerdown', 'input', 'change', 'focusin']) $('labContainer').addEventListener(ev, noteLabTouch, true);
+
+// Drag the auto-order grip to reorder skills (▲ ▼ buttons stay as the keyboard/touch alternative).
+let labDragOrderId = '';
+const labOrderRowOf = (t) => (t && t.closest ? t.closest('.lab-order-row') : null);
+const labClearOrderDrag = () => {
+  labDragOrderId = '';
+  for (const r of document.querySelectorAll('#labContainer .lab-order-row.is-dragging, #labContainer .lab-order-row.is-over')) r.classList.remove('is-dragging', 'is-over');
+};
+const labFocusOrderRow = (id) => {
+  for (const r of document.querySelectorAll('#labContainer .lab-order-row')) if (r.dataset.orderId === id) { r.focus(); return; }
+};
+$('labContainer').addEventListener('dragstart', (e) => {
+  const grip = e.target.closest && e.target.closest('.lab-order-grip');
+  const row = grip && labOrderRowOf(grip);
+  labDragOrderId = (row && row.dataset.orderId) || '';
+  if (!labDragOrderId) return;
+  if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('application/x-lab-order', labDragOrderId); } catch {} }
+  row.classList.add('is-dragging');
+});
+$('labContainer').addEventListener('dragover', (e) => {
+  if (!labDragOrderId) return;
+  const row = labOrderRowOf(e.target);
+  if (!row) return;
+  e.preventDefault();
+  if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+  if (row.dataset.orderId === labDragOrderId || row.classList.contains('is-over')) return;
+  for (const r of document.querySelectorAll('#labContainer .lab-order-row.is-over')) r.classList.remove('is-over');
+  row.classList.add('is-over');
+});
+$('labContainer').addEventListener('drop', (e) => {
+  if (!labDragOrderId) return;
+  const row = labOrderRowOf(e.target);
+  const id = labDragOrderId;
+  labClearOrderDrag();
+  if (!row) return;
+  e.preventDefault();
+  const lc = state.labCalc || {};
+  const to = labAutoOrderIds(lc, lc.jobId || '').indexOf(row.dataset.orderId || '');
+  if (to >= 0 && labMoveAutoOrder(id, to)) labFocusOrderRow(id);
+});
+$('labContainer').addEventListener('dragend', labClearOrderDrag);
+const labContentEl = $('labContainer').closest('.content');
+for (const ev of ['wheel', 'touchmove']) labContentEl?.addEventListener(ev, noteLabTouch, { passive: true });
 
 function renderLab() {
   const box = $('labContainer');
   if (!box) return;
-  const s = state.summary;
-  if (!s || !s.hero) {
-    box.innerHTML = `<div class="card lab-empty">
-      <div>
-        <b>ยังไม่มีข้อมูลรอบนี้ให้วิเคราะห์</b>
-        <div class="muted">เปิดเก็บข้อมูลในแท็บเกมก่อน 1 รอบ แล้วกลับมาแท็บนี้เพื่อดูบิลด์และจุดที่ควรทดลอง</div>
-      </div>
-      <div class="lab-empty-actions">
-        <button class="btn accent-btn" type="button" data-lab-action="start">เปิดเก็บข้อมูลแท็บนี้</button>
-        <button class="btn" type="button" data-lab-action="compare">ไปแท็บเทียบรอบ</button>
-      </div>
-    </div>`;
-    return;
-  }
+  const live = !!(state.summary && state.summary.hero);
+  const s = live ? state.summary : labFallbackSummary();
 
-  const h = s.hero;
   const k = s.kpis || {};
   const ec = s.econ || {};
-  const top = (s.skills || [])[0];
-  const runes = (s.runes || []).slice(0, 4);
-  const pas = (h.pas || []).map((p) => p.name).filter(Boolean);
   const metric = (label, value, note = '') => `<div class="lab-metric"><span class="lab-metric-k">${esc(label)}</span><b>${esc(value)}</b>${note ? `<small>${esc(note)}</small>` : ''}</div>`;
   const potEta = ec.hpPotEtaMin != null ? fmtEtaSec(ec.hpPotEtaMin * 60) : '—';
   const tips = labSuggestions(s);
   const toneClass = { bad: 'is-bad', warn: 'is-warn', good: 'is-good', info: 'is-info' };
+  const labDataCard = renderLabDataCard();
+  if (state.labTab === 'sim') state.labTab = 'equip';
+  const tab = state.labTab || 'overview';
 
-    const labDataCard = renderLabDataCard();
-  box.innerHTML = `
-    ${labDataCard}
-    <div class="lab-grid">
-      <div class="card">
-        <div class="card-hd"><span>บิลด์ที่กำลังวัด</span><span class="badge good">LIVE</span></div>
-        <div class="lab-build-name">${esc(h.name || 'ตัวละคร')} <span class="muted">Lv${esc(h.lv)} · ${esc(jobName(h))}</span></div>
-        <div class="lab-build-line"><span class="lab-k">อาวุธ</span><b>${esc(h.weaponName || '—')}</b></div>
-        <div class="lab-build-line"><span class="lab-k">พาสซีฟ</span><span>${pas.length ? pas.map(esc).join(' · ') : '—'}</span></div>
-        <div class="lab-build-line"><span class="lab-k">รูนเด่น</span><span>${runes.length ? runes.map((r) => `${esc(r.name)} <span class="muted">${Number(r.sharePct || 0).toFixed(1)}%</span>`).join(' · ') : '—'}</span></div>
+  const overviewHtml = !live ? `
+    <div class="card">
+      <div class="card-hd"><span>โหมดเครื่องคิด</span><span class="muted">ใช้ได้โดยไม่ต้องเปิดเกม</span></div>
+      <p class="muted lab-overview-note">แล็บใช้คำนวณบิลด์ได้ทันทีจากแท็บ “บิลด์ &amp; DPS”, “ของสวมใส่”, “สกิล/รูน” และ “การ์ดมอน” · ถ้าต้องการลองบิลด์จริงจากจอเกม ให้กด “ดึงบิลด์จากเกม” ในแท็บ “ทดลองบิลด์”</p>
+      <div class="lab-actions">
+        <button class="btn accent-btn" type="button" data-lab-action="labTab" data-tab="build">ไปบิลด์ &amp; DPS</button>
+        <button class="btn" type="button" data-lab-action="labTab" data-tab="equip">ใส่ของสวมใส่</button>
+        <button class="btn" type="button" data-lab-action="labTab" data-tab="sim">ทดลองบิลด์จากเกม</button>
+        <button class="btn" type="button" data-lab-action="start">เปิดเก็บข้อมูลแท็บนี้</button>
       </div>
-      <div class="card">
-        <div class="card-hd"><span>ตัวเลขหลัก</span><span class="muted">${esc(s.map?.name || '')}</span></div>
-        <div class="lab-metrics">
-          ${metric('DPS รวม', fmtNum(k.dpsTotal), `5 วิ ${fmtNum(k.dps5)}`)}
-          ${metric('Crit', `${(Number(k.critRate) || 0).toFixed(1)}%`, `คิดเป็น ${(Number(k.critShare) || 0).toFixed(1)}% ของดาเมจ`)}
-          ${metric('Kills/นาที', fmtNum(k.killsPerMin))}
-          ${metric('DTPS', fmtNum(k.dtpsTotal), `ตาย ${k.deaths || 0}`)}
-          ${metric('กำไร/ชม.', `${(ec.netProfitPerHr || 0) >= 0 ? '+' : ''}${fmtNum(ec.netProfitPerHr || 0)}`)}
-          ${metric('ยา HP พอใช้', potEta)}
-        </div>
+    </div>` : `
+    <div class="card">
+      <div class="card-hd"><span>ตัวเลขหลัก</span><span class="muted">${esc(s.map?.name || '')}</span></div>
+      <div class="lab-metrics">
+        ${metric('DPS รวม', fmtNum(k.dpsTotal), `5 วิ ${fmtNum(k.dps5)}`)}
+        ${metric('Crit', `${(Number(k.critRate) || 0).toFixed(1)}%`, `คิดเป็น ${(Number(k.critShare) || 0).toFixed(1)}% ของดาเมจ`)}
+        ${metric('Kills/นาที', fmtNum(k.killsPerMin))}
+        ${metric('DTPS', fmtNum(k.dtpsTotal), `ตาย ${k.deaths || 0}`)}
+        ${metric('กำไร/ชม.', `${(ec.netProfitPerHr || 0) >= 0 ? '+' : ''}${fmtNum(ec.netProfitPerHr || 0)}`)}
+        ${metric('ยา HP พอใช้', potEta)}
       </div>
     </div>
     <div class="card">
@@ -4053,12 +4799,1831 @@ function renderLab() {
     </div>
     <div class="card lab-external">
       <div>
-        <div class="lab-external-title">ต่อยอดกับ JAMESMER Lab</div>
-        <p class="muted">มี simulator/คำแนะนำการอัปเกรดและคลังข้อมูลเกมละเอียด เปิดใช้ฟรีที่ <code>wikimer.pages.dev/lab</code> (ฟีเจอร์ “ส่งเข้าซิม” ต้องสมัครสมาชิก) — เราไม่คัดลอกข้อมูลหรือรูปมาเก็บ จึงเปิดเป็นเครื่องมือภายนอกและส่งบิลด์ของจอนี้ให้โดยตรง</p>
+        <div class="lab-external-title">ต่อยอดกับ wikimer lab</div>
+        <p class="muted">ข้อมูลไอเทม/เซ็ต/บอส/การ์ดวิชามอนดึงจากวิกิเกม (play.nightcamp.app) และ wikimer lab มาแสดงในแอป · ส่วนจำลองและคำแนะนำละเอียดเปิดใช้ฟรีที่ <code>wikimer.pages.dev/lab</code> (ฟีเจอร์ “ส่งเข้าซิม” ต้องสมัครสมาชิก) · ปุ่ม “ส่งบิลด์จอนี้เข้า Lab” ด้านบนส่งบิลด์ของจอนี้ไปที่นั่น</p>
       </div>
-      <div class="lab-actions">
-        <button class="btn" type="button" data-lab-action="export">ส่งบิลด์จอนี้เข้า Lab</button>
+    </div>`;
+
+  const missing = '<div class="card"><div class="muted">ไม่พบโมดูลคำนวณ</div></div>';
+  const content = !window.LabCalc ? missing
+    : tab === 'build' ? renderLabBuildTab()
+      : tab === 'equip' ? renderLabEquipTab()
+        : tab === 'settings' ? renderLabSettingsTab()
+          : tab === 'gear' ? renderLabGearTab()
+            : tab === 'runes' ? renderLabRuneTab()
+              : tab === 'board' ? renderLabBoardTab()
+                : tab === 'cards' ? renderLabCardsTab()
+                  : tab === 'jobs' ? renderLabJobTab()
+                    : tab === 'ab' ? renderLabAbTab()
+                      : tab === 'detail' ? renderLabDetailTab()
+                        : tab === 'formula' ? renderLabFormulaTab()
+                          : tab === 'measure' ? renderLabMeasureTab()
+                            : overviewHtml;
+  const detailHtml = state.labItemDetail ? renderLabItemDetail(state.labItemDetail) : '';
+  const tabBtn = ([id, label]) => `<button class="lab-tab ${tab === id ? 'active' : ''}" type="button" role="tab" aria-selected="${tab === id ? 'true' : 'false'}" data-lab-action="labTab" data-tab="${id}">${label}</button>`;
+  const labGroups = [
+    ['สร้างบิลด์', LAB_TABS.filter(([id]) => ['build', 'equip', 'settings', 'jobs', 'runes', 'board', 'cards'].includes(id))],
+    ['วิเคราะห์', LAB_TABS.filter(([id]) => ['detail', 'ab', 'formula', 'measure'].includes(id))],
+    ['ภาพรวม / แนะนำ', LAB_TABS.filter(([id]) => ['overview', 'gear'].includes(id))],
+  ];
+  const tabsHtml = `<nav class="lab-tabgroups" aria-label="เมนูห้องแล็บ">${labGroups.map(([title, list]) =>
+    `<div class="lab-tabgroup"><span class="lab-tabgroup-t">${title}</span><div class="lab-tabs" role="tablist" aria-label="${title}">${list.map(tabBtn).join('')}</div></div>`
+  ).join('')}</nav>`;
+  const upgradeHtml = renderLabUpgradeStrip();
+  const guideHtml = `<div class="lab-guide">
+    <span class="lab-guide-step"><b>1</b> ปรับสเตตัส/ของ/สกิลในแท็บด้านล่าง</span><span class="lab-guide-sep">→</span><span class="lab-guide-step"><b>2</b> ดู DPS เปลี่ยนทันที</span><span class="lab-guide-sep">→</span><span class="lab-guide-step"><b>3</b> กดชิป “ทำอะไรได้แรงขึ้น” เพื่อใส่ทันที</span>
+    <button class="btn small accent-btn lab-guide-btn" type="button" data-lab-action="grabBuild">${live ? 'ดึงบิลด์จากเกม' : 'ดึงบิลด์จริงจากเกม'}</button>
+  </div>`;
+  const calcModal = state.labSimOpen ? renderLabCalcPicker(window.LabCalc) : '';
+  const scrollEl = box.closest('.content');
+  const keepScroll = scrollEl ? scrollEl.scrollTop : 0;
+  box.innerHTML = `${labDataCard}<div class="lab-shell"><aside class="lab-side" aria-label="สรุปตัวละคร">${labSidebarHtml(s)}</aside><div class="lab-main">${guideHtml}${tabsHtml}${upgradeHtml}${detailHtml}${content}</div></div>${calcModal}`;
+  if (scrollEl && keepScroll) scrollEl.scrollTop = keepScroll;
+  if (state.labSimOpen) applyLabSimFilter();
+  scheduleLabSave();
+}
+
+// Skills per job, built once so job views never scan all 460 skills.
+const LAB_JOB_SKILLS = {};
+const LAB_JOB_DAMAGE_SKILLS = {};
+for (const [id, meta] of Object.entries(SKILLS)) {
+  if (!meta) continue;
+  (LAB_JOB_SKILLS[meta.job] ||= []).push(id);
+  if (labIsDamageSkill(id)) (LAB_JOB_DAMAGE_SKILLS[meta.job] ||= []).push(id);
+}
+const labJobDpsCache = new Map();
+// Per-job skill DPS for one build, cached by every input calcStats/calcDps read.
+// skillId is not in the key: the map overrides it for each candidate skill.
+function labJobDpsFor(LC, build, jobId) {
+  const key = [jobId, build.level, build.str, build.agi, build.vit, build.int, build.dex, build.luk, build.weaponAtk, build.weaponMatk, build.critDmgPct, build.castRedPct, build.gearAtkPct, build.gearSpdPct, build.gearSkillPct, build.gearCritPct, build.gearCdrPct, build.runeId, build.runeTier, build.skillLv, (build.cardIds || []).join(','), JSON.stringify(build.skillLevels || {}), JSON.stringify(build.skillRunes || {})].join('|');
+  let entry = labJobDpsCache.get(key);
+  if (!entry) {
+    const stats = LC.calcStats(build);
+    const map = new Map();
+    for (const id of LAB_JOB_DAMAGE_SKILLS[jobId] || []) {
+      const lv = Number((build.skillLevels || {})[id]) || 0;
+      const codes = Array.isArray((build.skillRunes || {})[id]) ? build.skillRunes[id] : [];
+      const r = codes.length ? LC.runeCodeInfo(codes[0]) : null;
+      const sub = Object.assign({}, build, { skillId: id, skillLv: lv || build.skillLv, runeId: r && RUNES[r.id] ? r.id : '', runeTier: r ? r.tier : 0 });
+      map.set(id, LC.calcDps(sub, stats).dps);
+    }
+    entry = { map, stats };
+    if (labJobDpsCache.size >= 24) labJobDpsCache.clear();
+    labJobDpsCache.set(key, entry);
+  }
+  return entry;
+}
+
+// Top strip like wikimer lab: the 3 biggest DPS gains for the current calculator build.
+// Each chip is a button that applies the change to the calculator build.
+function renderLabUpgradeStrip() {
+  const LC = window.LabCalc;
+  if (!LC) return '';
+  const lc = state.labCalc || {};
+  const raw = labRawBuild(lc);
+  const build = labEffectiveBuild(LC, lc, raw);
+  const items = [];
+  const wt = LC.JOB_WT[build.jobId] || '';
+  const w = LC.recommendWeapons(raw, 1, wt)[0];
+  if (w && w.gainPct > 0.05) items.push({ icon: wikiItemIcon(w.item.id, 22), label: `อาวุธ: ${w.item.n}`, pct: w.gainPct, kind: 'weapon', value: w.item.n });
+  const r = LC.compareRunes(build, 1, build.skillId)[0];
+  if (r && r.gainPct > 0.05) items.push({ icon: runeIcon(r.runeId, r.tier + 1, 22), label: `รูน: ${r.name} T${r.tier + 1}`, pct: r.gainPct, kind: 'rune', value: r.runeId, tier: r.tier });
+  const jobDps = labJobDpsFor(LC, build, build.jobId);
+  const baseDps = LC.calcDps(build, jobDps.stats).dps;
+  let bestSk = null;
+  for (const [id, dps] of jobDps.map) {
+    const pct = baseDps > 0 ? (dps / baseDps - 1) * 100 : 0;
+    if (!bestSk || pct > bestSk.pct) bestSk = { id, pct };
+  }
+  if (bestSk && bestSk.pct > 0.05) items.push({ icon: skillIcon({ id: bestSk.id }, 22), label: `สกิล: ${labSkillLabel(bestSk.id)}`, pct: bestSk.pct, kind: 'skill', value: bestSk.id });
+  items.sort((a, b) => b.pct - a.pct);
+  if (!items.length) return '';
+  return `<div class="lab-upstrip"><span class="lab-upstrip-t">ทำอะไรได้แรงขึ้น</span>${items.slice(0, 3).map((it) => `<button class="lab-upstrip-item" type="button" data-lab-action="applyUpgrade" data-kind="${esc(it.kind)}" data-value="${esc(it.value)}"${it.tier != null ? ` data-tier="${it.tier}"` : ''} title="กดเพื่อใช้กับบิลด์ในเครื่องคิด">${it.icon}<span>${esc(it.label)}</span><b class="is-up">+${it.pct.toFixed(1)}%</b></button>`).join('')}<button class="btn small" type="button" data-lab-action="labTab" data-tab="gear">ดูทั้งหมด</button></div>`;
+}
+const LAB_STAT_LABELS = { def: 'DEF', mdef: 'MDEF', hp: 'HP', sp: 'SP', str: 'STR', agi: 'AGI', vit: 'VIT', int: 'INT', dex: 'DEX', luk: 'LUK', atk: 'ATK', hit: 'HIT', flee: 'FLEE', spd: 'SPD', skill: 'ดาเมจสกิล', crit: 'คริติคอล', cdr: 'ลดคูลดาวน์' };
+const LAB_PCT_STATS = new Set(['skill', 'crit', 'cdr', 'atk', 'spd']);
+const LAB_RARITY = { common: 'ธรรมดา', rare: 'หายาก', epic: 'มหากาพย์', legend: 'ตำนาน', fashion: 'แฟชั่น' };
+
+function labStatChips(st) {
+  return Object.entries(st || {}).map(([key, v]) => {
+    const label = LAB_STAT_LABELS[key] || key;
+    const val = LAB_PCT_STATS.has(key) ? `+${Math.round(Number(v) * 100)}%` : `+${v}`;
+    return `<span class="lab-chip">${esc(label)} ${esc(val)}</span>`;
+  }).join('');
+}
+
+function labItemCard(it, detailId, usesMatk, extra = '') {
+  const icon = wikiItemIcon(it.id, 34);
+  return `<div class="lab-item lab-item--click r-${esc(it.r || 'common')}${detailId === it.id ? ' is-selected' : ''}" data-item-id="${esc(it.id)}" role="button" tabindex="0" title="คลิกดูรายละเอียด">
+    <div class="lab-item-ic">${icon || '<span class="lab-item-noic">?</span>'}</div>
+    <div class="lab-item-body">
+      <div class="lab-item-name">${esc(it.n)} <span class="muted">Lv${esc(it.lv)}</span></div>
+      <div class="lab-item-stats">${labStatChips(it.st)}${it.atk != null ? `<span class="lab-chip">${usesMatk ? 'MATK' : 'ATK'} ${esc(it.atk)}</span>` : ''}${extra}</div>
+    </div>
+  </div>`;
+}
+
+function labSidebarHtml(s) {
+  const h = s.hero;
+  const k = s.kpis || {};
+  const LC = window.LabCalc;
+  const lc = state.labCalc || {};
+  let raw = null;
+  let eff = null;
+  let stats = null;
+  let res = null;
+  if (LC) {
+    raw = labRawBuild(lc);
+    eff = labEffectiveBuild(LC, lc, raw);
+    stats = LC.calcStats(eff);
+    res = LC.calcDps(eff, stats);
+  }
+  const used = LC && raw ? LC.totalStatCost(raw) : 0;
+  const have = LC && raw ? LC.statusPointsAt(raw.level) : 0;
+  const over = used > have;
+  const actual = Number(k.dps5) || 0;
+  const all = res && LC.calcAllSkills ? LC.calcAllSkills(eff, stats) : null;
+  const multi = !!(all && all.count > 1);
+  const approx = res ? (multi ? all.totalDps : res.dps) : 0;
+  const factor = actual > 0 && approx > 0 ? actual / approx : 0;
+  const mainSkillId = eff ? eff.skillId : (lc.skillId || (SKILLS.q ? 'q' : ''));
+  const mainSkill = SKILLS[mainSkillId];
+  const runeIdNow = eff ? eff.runeId : lc.runeId;
+  const runeTierIdx = eff ? Math.max(0, Math.min(2, Number(eff.runeTier) || 0)) : Math.min(2, Number(lc.runeTier) || 0);
+  const rune = runeIdNow && RUNES[runeIdNow] ? RUNES[runeIdNow] : null;
+  const runeTier = rune ? runeTierIdx + 1 : 0;
+  const weapon = (eff && eff.weaponName) || lc.weaponName || h.weaponName || '—';
+  const jobId = (raw && raw.jobId) || lc.jobId || h.job || 'traveler';
+  const pas = (h.pas || []).map((x) => x.name).filter(Boolean);
+  const row = (label, value, cls = '') => `<div class="lab-side-row"><span>${esc(label)}</span><b class="${cls}">${esc(value)}</b></div>`;
+  const statRows = res ? [
+    row('ATK', fmtNum(stats.atk)),
+    row('MATK', fmtNum(stats.matk)),
+    row('คริติคอล', `${res.critRate.toFixed(1)}% · ×${res.critMult.toFixed(2)}`),
+    row('ดาเมจ/ฮิต', fmtNum(res.expectedHit)),
+    row('เวลาร่าย', `${res.castTime.toFixed(2)} วิ`),
+    row('ความเร็วตี', `×${res.attackSpeedMult.toFixed(2)} · ${res.attackInterval.toFixed(2)} วิ`),
+    row('ความแม่น', `${res.accuracyPct.toFixed(1)}%`),
+    row('ตีปกติ', `${fmtNum(multi ? all.normalDps : res.normalDps)} DPS`),
+    row('HP', fmtNum(stats.hp)),
+    row('ลดดาเมจ', `${stats.dmgReduction.toFixed(1)}%`),
+    row('DPS ประมาณ', fmtNum(approx), 'is-gold'),
+    actual > 0 ? row('DPS จริง (5 วิ)', fmtNum(actual), 'is-gold') : '',
+    factor > 0 ? row('ตัวคูณ', `×${factor.toFixed(2)}`) : '',
+  ].join('') : '';
+  const fromGame = !!(state.summary && state.summary.hero);
+  const sideDiffPct = actual > 0 && approx > 0 ? (actual / approx - 1) * 100 : 0;
+  const base0 = window.LabCalc || null;
+  const settingChips = [];
+  if (base0) {
+    const relList = (base0.bossRelics().list) || {};
+    const stepsNow = Object.assign({ dot: 0, runes: 0, rhythm: 0, pierce: 0 }, lc.board || state.labBoardSteps || {});
+    const stepSum = Object.values(stepsNow).reduce((a, v) => a + (Number(v) || 0), 0);
+    if (lc.coating) settingChips.push(['settings', `เคลือบ ${elName(lc.coating) || lc.coating}`]);
+    if (lc.targetEl) settingChips.push(['settings', `ธาตุเป้า ${elName(lc.targetEl) || lc.targetEl}`]);
+    if (lc.partyMode === 'multi') settingChips.push(['settings', 'ฝูง 5']);
+    const buffCount = ['buffAtkPct', 'buffMatkPct', 'buffCastPct', 'buffCritPct', 'buffCritDmgPct'].filter((f) => Number(lc[f]) > 0).length;
+    if (buffCount) settingChips.push(['settings', `บัฟ ${buffCount} อย่าง`]);
+    if (stepSum > 0) settingChips.push(['board', `บอร์ด ${stepSum} ขั้น`]);
+    if (Array.isArray(lc.relics) && lc.relics.length) settingChips.push(['board', `เรลิก ${lc.relics.map((k) => relList[k]?.n || k).join(', ')}`]);
+    const tgtParts = [];
+    if (lc.targetArmor) tgtParts.push(({ heavy: 'เกราะหนัก', spirit: 'วิญญาณ', hide: 'หนัง', flesh: 'เนื้อ' })[lc.targetArmor] || lc.targetArmor);
+    if (Number(lc.targetDefPct) > 0 || Number(lc.targetMdefPct) > 0) tgtParts.push(`DEF ${Number(lc.targetDefPct) || 0}/${Number(lc.targetMdefPct) || 0}%`);
+    if (tgtParts.length) settingChips.push(['settings', `เป้า ${tgtParts.join(' ')}`]);
+    if (Number(lc.piercePct) > 0) settingChips.push(['settings', `เจาะ ${lc.piercePct}%`]);
+    if (Number(lc.otherDelaySec) > 0) settingChips.push(['settings', `ท่าอื่น ${lc.otherDelaySec} วิ`]);
+    if (lc.reactionId && REACTION_META[lc.reactionId]) settingChips.push(['settings', `ปฏิกิริยา ${REACTION_META[lc.reactionId].name}${Number(lc.reactionPct) > 0 ? ` +${lc.reactionPct}%` : ''}`]);
+  }
+  return `<div class="lab-side-card">
+      <div class="lab-side-head">
+        <div class="lab-side-ava"><img class="lab-side-job" src="assets/jobs/${esc(jobId)}.webp" width="46" height="46" alt="" loading="lazy" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display=''"><span class="lab-side-ava-fb" style="display:none">${skillIcon({ id: mainSkillId }, 38)}</span></div>
+        <div class="lab-side-id">
+          <div class="lab-side-name">${esc(h.name || 'ตัวละคร')}</div>
+          <div class="lab-side-sub">${esc(jobName(h) || '—')} · Lv${esc(h.lv)}</div>
+          <span class="lab-side-badge">${fromGame ? 'จากเกม' : 'บิลด์ในเครื่องคิด'}</span>
+        </div>
       </div>
+      <div class="lab-side-dps">
+        <div class="lab-side-k">${multi ? `ดาเมจต่อวินาที · รวม ${all.count} สกิล` : 'ดาเมจต่อวินาที (ประมาณ)'}</div>
+        <div class="lab-side-dps-num">${fmtNum(approx)}</div>
+        <div class="lab-side-dps-sub">${multi ? `ตามลำดับออโต้ · สกิล ${fmtNum(all.skillDps)} + ตีปกติ ${fmtNum(all.normalDps)} · ค่าประมาณ` : 'คำนวณจากสูตรในเครื่องคิด'}${actual > 0 ? ` · จริง 5 วิ ${fmtNum(actual)} (${sideDiffPct >= 0 ? '+' : '−'}${Math.abs(sideDiffPct).toFixed(0)}%)` : ''}</div>
+      </div>
+      <div class="lab-side-sec">
+        <div class="lab-side-sec-t">อาวุธ</div>
+        <div class="lab-side-val">${esc(weapon)}</div>
+      </div>
+      <div class="lab-side-sec">
+        <div class="lab-side-sec-t">สกิลหลัก &amp; รูน</div>
+        <div class="lab-side-skill">${skillIcon({ id: mainSkillId }, 20)} <span>${esc(mainSkill?.n || mainSkillId || '—')}</span></div>
+        <div class="lab-side-rune">${rune ? `${runeIcon(runeIdNow, runeTier, 16)} <span>${esc(rune.n || runeIdNow)} T${runeTier}</span>` : '<span class="muted">ไม่ใส่รูน</span>'}</div>
+      </div>
+      ${pas.length ? `<div class="lab-side-sec"><div class="lab-side-sec-t">พาสซีฟ</div><div class="lab-side-val">${pas.map(esc).join(' · ')}</div></div>` : ''}
+      ${settingChips.length ? `<div class="lab-side-sec"><div class="lab-side-sec-t">ค่าที่ตั้งไว้</div><div class="lab-side-chips">${settingChips.map(([tabId, label]) => `<button class="lab-chip lab-chip-btn" type="button" data-lab-action="labTab" data-tab="${tabId}">${esc(label)}</button>`).join('')}</div></div>` : ''}
+      <div class="lab-side-budget${over ? ' is-over' : ''}">แต้มสเตตัส ${used} / ${have}${over ? ` (เกิน ${used - have})` : ` · เหลือ ${have - used}`}</div>
+      <details class="lab-side-details"><summary>ดูค่าสเตตัสทั้งหมด</summary><div class="lab-side-stats">${statRows}</div></details>
+      <div class="lab-side-actions">
+        <button class="btn small accent-btn" type="button" data-lab-action="grabBuild">ดึงบิลด์จากเกม</button>
+        ${state.summary && state.summary.hero ? '<button class="btn small" type="button" data-lab-action="fillFromBuild" title="โหลดค่าบิลด์จากเกมเข้าหน้า บิลด์ & DPS">ใช้บิลด์จอนี้ในเครื่องคิด</button>' : ''}
+      </div>
+    </div>`;
+}
+
+function labIsDamageSkill(id) {
+  const v = SKILLS[id];
+  return !!(v && v.active && /%/.test(v.d || '') && ['phys', 'magic', 'hybrid', 'best'].includes(v.type));
+}
+
+function labAutoOrderIds(lc, jobId) {
+  const l = lc || {};
+  const job = jobId || l.jobId || 'traveler';
+  if (l.jobId && jobId && l.jobId !== jobId) return [];
+  const ing = state.labIngame;
+  const pack = ing && ing.pack ? ing.pack : null;
+  const bf = (pack && pack.buildFull) || {};
+  const levels = l.skillLevels && typeof l.skillLevels === 'object' ? l.skillLevels : {};
+  const hasSaved = Object.keys(levels).length > 0;
+  const lvOf = (id) => {
+    if (hasSaved) { const n = Number(levels[id]); return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0; }
+    if (!pack || bf.job !== job) return 0;
+    const v = (bf.skills || {})[id];
+    return typeof v === 'number' ? v : ((v && v.lv) || 0);
+  };
+  const valid = (id) => !!id && !!SKILLS[id] && SKILLS[id].active && labIsDamageSkill(id) && lvOf(id) > 0;
+  const out = [];
+  const seen = new Set();
+  const push = (id) => { if (typeof id === 'string' && valid(id) && !seen.has(id)) { seen.add(id); out.push(id); } };
+  for (const id of Array.isArray(l.skillOrder) ? l.skillOrder : []) push(id);
+  // Learned damage skills that are not in the saved order go at the end (same order as calcAllSkills).
+  for (const id of Object.keys(levels)) push(id);
+  return out;
+}
+
+// Move one skill in the auto order to a new index. Persists the full visible order and re-renders.
+function labMoveAutoOrder(id, toIndex) {
+  const lc = state.labCalc || {};
+  const visible = labAutoOrderIds(lc, lc.jobId || '');
+  const from = visible.indexOf(id);
+  if (from < 0 || toIndex < 0 || toIndex >= visible.length || toIndex === from) return false;
+  const order = visible.slice();
+  order.splice(from, 1);
+  order.splice(toIndex, 0, id);
+  const rest = (Array.isArray(lc.skillOrder) ? lc.skillOrder : []).filter((x) => typeof x === 'string' && !order.includes(x));
+  lc.skillOrder = order.concat(rest);
+  state.labCalcEdited = true;
+  scheduleLabSave();
+  renderLab();
+  return true;
+}
+
+// After renderLab() replaces the DOM, put keyboard focus back on the same control (or its opposite step) if it is still enabled.
+function labRefocus(selector, match, dirKey, dirVal) {
+  const list = Array.from(document.querySelectorAll('#labContainer ' + selector));
+  const same = (el) => Object.keys(match).every((k) => el.dataset[k] === String(match[k]));
+  const pick = (v) => list.find((x) => same(x) && Number(x.dataset[dirKey]) === v);
+  let el = pick(dirVal);
+  if (!el || el.disabled) el = pick(-dirVal);
+  if (el && !el.disabled) el.focus();
+}
+
+function labSkillIds(jobId) {
+  return Object.keys(SKILLS).filter((id) => labIsDamageSkill(id) && (!jobId || SKILLS[id].job === jobId || SKILLS[id].job === 'traveler'));
+}
+
+function labSkillIssuesHtml(plan) {
+  if (!plan) return '';
+  const rows = [];
+  const names = (id) => (SKILLS[id] && SKILLS[id].n) || id;
+  for (const it of plan.issues || []) {
+    if (it.type === 'missing-req') rows.push(`<div class="lab-skill-issue is-bad">${esc(names(it.skillId))}: ต้องมี ${esc(names(it.reqId))} Lv ${it.need} (มี Lv ${it.have})</div>`);
+    else if (it.type === 'over-budget') rows.push(`<div class="lab-skill-issue is-bad">ใช้แต้มสกิลเกิน ${it.over} (ใช้ ${it.spent} / มี ${it.available})</div>`);
+    else if (it.type === 'overmax') rows.push(`<div class="lab-skill-issue is-bad">${esc(names(it.skillId))} เกินเลเวลสูงสุด Lv ${it.max} (มี Lv ${it.lv})</div>`);
+    else if (it.type === 'order-req') rows.push(`<div class="lab-skill-issue is-warn">${esc(names(it.skillId))} อยู่ในลำดับก่อน ${esc(names(it.reqId))} ที่เป็นเงื่อนไขก่อนหน้า</div>`);
+    else if (it.type === 'unknown-req') rows.push(`<div class="lab-skill-issue is-warn">${esc(names(it.skillId))}: วิกิยังไม่มีข้อมูลเงื่อนไขสกิลก่อนหน้า</div>`);
+    else if (it.type === 'unknown') rows.push(`<div class="lab-skill-issue is-warn">ไม่รู้จักสกิล ${esc(it.skillId)}</div>`);
+  }
+  return rows.length ? `<div class="lab-skill-issues">${rows.slice(0, 12).join('')}${rows.length > 12 ? `<div class="lab-skill-issue is-warn">… อีก ${rows.length - 12} รายการ</div>` : ''}</div>` : '';
+}
+
+function updateLabCardGrid() {
+  const w = $('labCardWrap');
+  if (w) w.innerHTML = renderLabCardsGridHtml();
+}
+
+function labRawBuild(lc) {
+  return {
+    level: Number(lc.level) || 50, str: Number(lc.str) || 0, agi: Number(lc.agi) || 0, vit: Number(lc.vit) || 0,
+    int: Number(lc.int) || 0, dex: Number(lc.dex) || 0, luk: Number(lc.luk) || 0,
+    jobId: lc.jobId || 'traveler', skillId: lc.skillId || 'q', runeId: lc.runeId || '', runeTier: Number(lc.runeTier) || 0,
+    jobLv: Number(lc.jobLv) || 0,
+    skillLevels: lc.skillLevels && typeof lc.skillLevels === 'object' ? lc.skillLevels : {},
+    skillRunes: lc.skillRunes && typeof lc.skillRunes === 'object' ? lc.skillRunes : {},
+    skillOrder: Array.isArray(lc.skillOrder) ? lc.skillOrder : [],
+    weaponAtk: Number(lc.weaponAtk) || 0, weaponMatk: Number(lc.weaponMatk) || 0, weaponName: lc.weaponName || '',
+    critDmgPct: Number(lc.critDmgPct) || 0, castRedPct: Number(lc.castRedPct) || 0,
+    cardIds: Array.isArray(lc.cardIds) ? lc.cardIds.slice(0, 3) : [],
+    skillLv: Number(lc.skillLv) || 10,
+    coating: lc.coating || '',
+    targetEl: lc.targetEl || '',
+    partyMode: lc.partyMode === 'multi' ? 'multi' : 'single',
+    board: Object.assign({ dot: 0, runes: 0, rhythm: 0, pierce: 0 }, lc.board || {}),
+    relics: Array.isArray(lc.relics) ? lc.relics.slice(0, 2) : [],
+    buffAtkPct: Number(lc.buffAtkPct) || 0,
+    buffMatkPct: Number(lc.buffMatkPct) || 0,
+    buffCastPct: Number(lc.buffCastPct) || 0,
+    buffCritPct: Number(lc.buffCritPct) || 0,
+    buffCritDmgPct: Number(lc.buffCritDmgPct) || 0,
+    targetDefPct: Number(lc.targetDefPct) || 0,
+    targetMdefPct: Number(lc.targetMdefPct) || 0,
+    targetArmor: lc.targetArmor || '',
+    targetLv: Number(lc.targetLv) || 0,
+    piercePct: Number(lc.piercePct) || 0,
+    otherDelaySec: Number(lc.otherDelaySec) || 0,
+    reactionId: lc.reactionId || '',
+    reactionPct: Number(lc.reactionPct) || 0,
+    calibDefPhysScale: (state.labCalib && state.labCalib.defPhysScale) || 1,
+    calibDefMagicScale: (state.labCalib && state.labCalib.defMagicScale) || 1,
+    calibArmorOverrides: (state.labCalib && state.labCalib.armorOverrides) || {},
+    calibFarmFactor: labFarmFactorFor(lc),
+    consts: state.labConsts,
+  };
+}
+
+function labFarmAppliedFactor(lc, cal) {
+  const c = cal || state.labCalib || {};
+  const b = LabFarm.buildKey(lc || {});
+  const byBuild = c.farmByBuild || {};
+  const byJob = c.farmByJob || {};
+  const v = byBuild[b.key] != null ? byBuild[b.key] : byJob[b.jobId];
+  return Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : 1;
+}
+
+function labFarmFactorFor(lc) {
+  return labFarmAppliedFactor(lc, state.labCalib);
+}
+
+function labFarmBaseCalc(lc) {
+  const LC = window.LabCalc;
+  if (!LC) return null;
+  const eff = labEffectiveBuild(LC, lc, labRawBuild(lc));
+  const stats = LC.calcStats(eff);
+  const res = LC.calcDps(eff, stats);
+  return { res, baseCalc: res.dps / (res.farmFactor || 1) };
+}
+
+// Save one calculator-vs-game comparison. Auto calls are throttled; manual clicks always add.
+function recordLabFarmSample(manual) {
+  const LC = window.LabCalc;
+  const s = state.summary;
+  const lc = state.labCalc || {};
+  if (!LC || !s || !s.hero) return { ok: false, msg: 'ยังไม่มีข้อมูลจากเกมให้เทียบ' };
+  if (state.labCalcEdited) return { ok: false, msg: 'บิลด์ในแล็บถูกแก้แล้ว ไม่ตรงกับบิลด์ในเกม' };
+  if (!state.labCalcAuto) return { ok: false, msg: 'ยังไม่ได้ดึงบิลด์จากเกม' };
+  if (String(lc.jobId || '') !== String(s.hero.job || '') || Number(lc.level) !== Number(s.hero.lv)) return { ok: false, msg: 'บิลด์ในแล็บไม่ตรงกับตัวละครในเกม' };
+  if (Number.isFinite(Number(s.tabId)) && Number.isFinite(Number(state.selectedTabId)) && Number(s.tabId) !== Number(state.selectedTabId)) return { ok: false, msg: 'ข้อมูลเกมคนละจอกับบิลด์นี้' };
+  const k = s.kpis || {};
+  const actual = Number(k.dps5) || 0;
+  if (!(actual > 0)) return { ok: false, msg: 'ยังไม่มี DPS จริงจากเกม' };
+  const calc = labFarmBaseCalc(lc);
+  if (!calc || !(calc.baseCalc > 0)) return { ok: false, msg: 'คำนวณ DPS ของบิลด์นี้ไม่ได้' };
+  const now = Date.now();
+  const log = state.labFarmLog || { version: 1, samples: [] };
+  const last = log.samples.length ? log.samples[log.samples.length - 1] : null;
+  if (!manual) {
+    if (now - (state.labFarmAutoAt || 0) < LAB_FARM_AUTO_MS) return { ok: false, auto: true };
+    if (last && last.buildKey === LabFarm.buildKey(lc).key && Math.abs(last.actualDps - actual) < 0.01) return { ok: false, auto: true };
+  }
+  const sample = LabFarm.makeSample({ build: lc, calcDps: calc.baseCalc, actualDps: actual, actualTotalDps: k.dpsTotal, map: s.map && s.map.name, mode: 'farm', tabId: s.tabId, at: now });
+  if (!sample) return { ok: false, msg: 'ข้อมูล DPS ไม่ถูกต้อง' };
+  state.labFarmLog = LabFarm.appendSample(log, sample);
+  if (!manual) state.labFarmAutoAt = now;
+  saveLabFarmLog();
+  if (state.activeTab === 'lab') renderLab();
+  return { ok: true, msg: manual ? 'บันทึกผลเทียบกับเกมแล้ว' : '' };
+}
+
+function labEffectiveBuild(LC, lc, raw) {
+  const build = Object.assign({}, raw || labRawBuild(lc));
+  const weapon = lc.weaponName ? LC.findItemByName(lc.weaponName) : null;
+  const items = [];
+  if (weapon) items.push(weapon);
+  const gear = lc.gear && typeof lc.gear === 'object' ? lc.gear : {};
+  for (const sl of Object.keys(gear)) {
+    if (sl === 'weapon' || !gear[sl] || gear[sl] === '__none__') continue;
+    const it = LC.findItemById(gear[sl]);
+    if (it && it.s !== 'weapon') items.push(it);
+  }
+  if (!items.length) return build;
+  const usesMatk = LC.parseSkill(SKILLS[build.skillId] || SKILLS.q || {}).usesMatk;
+  let eff = Object.assign({}, build);
+  if (weapon) { eff.weaponAtk = 0; eff.weaponMatk = 0; }
+  for (const it of items) eff = LC.applyItem(eff, it, usesMatk);
+  return eff;
+}
+
+function renderLabCalcOutput(LC, lc) {
+  const raw = labRawBuild(lc || {});
+  const eff = labEffectiveBuild(LC, lc || {}, raw);
+  const stats = LC.calcStats(eff);
+  const res = LC.calcDps(eff, stats);
+  const all = LC.calcAllSkills ? LC.calcAllSkills(eff, stats) : null;
+  const multi = !!(all && all.count > 1);
+  const plan = all ? all.plan : null;
+  const used = LC.totalStatCost(raw);
+  const have = LC.statusPointsAt(raw.level);
+  const over = used > have;
+  const k = (state.summary && state.summary.kpis) || {};
+  const actual = Number(k.dps5) || 0;
+  const factor = actual > 0 && res.dps > 0 ? actual / res.dps : 0;
+  const cell = (label, value, note = '') => `<div class="lab-metric"><span class="lab-metric-k">${esc(label)}</span><b>${esc(value)}</b>${note ? `<small>${esc(note)}</small>` : ''}</div>`;
+  return `
+    <div class="lab-metrics lab-sheet">
+      ${cell('ATK / MATK', `${fmtNum(stats.atk)} / ${fmtNum(stats.matk)}`)}
+      ${cell('Crit', `${res.critRate.toFixed(1)}%`, `x${res.critMult.toFixed(2)}`)}
+      ${cell('HP / ลดดาเมจ', `${fmtNum(stats.hp)} / ${stats.dmgReduction.toFixed(1)}%`)}
+      ${cell('ดาเมจ/ฮิต', fmtNum(res.expectedHit), `base ${fmtNum(res.baseDmg)}`)}
+      ${cell('เวลาร่าย', `${res.castTime.toFixed(2)} วิ`, `${res.hitsPerCast.toFixed(2)} ฮิต/ร่าย`)}
+      ${cell('DPS ประมาณ', fmtNum(res.dps))}
+      ${multi ? cell('DPS ทุกสกิล (ออโต้)', fmtNum(all.totalDps), `${all.count} สกิล · สกิล ${fmtNum(all.skillDps)} + ตีปกติ ${fmtNum(all.normalDps)}`) : ''}
+      ${actual > 0 ? cell('DPS จริง (5 วิ)', fmtNum(actual), factor > 0 ? `ประมาณ ×${factor.toFixed(2)}` : '') : ''}
+      ${cell('DPS รวม', fmtNum(Number(k.dpsTotal) || 0), 'ทั้งรอบ')}
+    </div>
+    ${multi ? `<div class="lab-allskills"><div class="lab-sim-t">ทุกสกิลตามลำดับออโต้ที่ตั้งไว้ (${all.count} สกิล) · ค่าประมาณ</div>${all.skills.map((r, i) => `<div class="lab-allskill-row"><span class="lab-allskill-i">${i + 1}</span>${skillIcon({ id: r.id }, 20)}<b>${esc(skillNameShort(r.id))}</b><span class="lab-allskill-lv">Lv ${r.lv}${r.runeId ? ' · ' + esc((RUNES[r.runeId] && RUNES[r.runeId].n) || r.runeId) : ''}</span><span class="lab-allskill-dps">${fmtNum(r.dps)} DPS <small>${r.sharePct.toFixed(1)}%</small></span></div>`).join('')}${all.skills.some((r) => r.casts === 0) ? `<div class="lab-skill-issue is-warn">ลำดับนี้ทำให้ ${all.skills.filter((r) => r.casts === 0).map((r) => esc(skillNameShort(r.id))).join(', ')} ไม่ได้ร่ายในช่วง 120 วิ — ลองเลื่อนขึ้น</div>` : ''}<div class="lab-allskill-foot">ตีปกติช่วงเวลาว่าง ${fmtNum(all.normalDps)} DPS · ใช้เวลาร่ายรวม ${((1 - all.idleFraction) * 100).toFixed(0)}% · ${esc(all.note)}</div></div>` : ''}
+    <div class="lab-build-line"><span class="lab-k">สกิล</span><b>${esc(res.skill)} · ${res.damagePct}% ของ ${res.usesMatk ? 'MATK' : 'ATK'}</b></div>
+    <div class="lab-build-line"><span class="lab-k">รูน</span><b>${esc(res.rune)}${res.runeText ? ' · ' + esc(res.runeText) : ''}</b></div>
+    <div class="lab-budget ${over ? 'is-over' : ''}">แต้มสเตตัสที่ใช้ <b>${used}</b> / ${have}${over ? ' (เกิน ' + (used - have) + ')' : ' · เหลือ ' + (have - used)}</div>
+    ${plan && (plan.learned.length || plan.hasJobLv) ? `<div class="lab-budget ${plan.over > 0 ? 'is-over' : ''}">แต้มสกิล${plan.hasJobLv ? ` (Job Lv ${lc.jobLv})` : ''} ใช้ <b>${plan.spent}</b>${plan.hasJobLv ? ` / ${plan.available}${plan.over > 0 ? ` (เกิน ${plan.over})` : ` · เหลือ ${plan.remaining}`}` : ''} <span class="muted">${esc(plan.rule)}</span></div>${labSkillIssuesHtml(plan)}` : ''}`;
+}
+
+function renderLabBoardTab() {
+  const LC = window.LabCalc;
+  const lc = state.labCalc || {};
+  const stepsNow = Object.assign({ dot: 0, runes: 0, rhythm: 0, pierce: 0 }, lc.board || state.labBoardSteps || {});
+  const sim = LC.boardSim(stepsNow, lc.level);
+  const curDps = labCalcMetricsFor(LC, lc).dps;
+  const curRelics = Array.isArray(lc.relics) ? lc.relics : [];
+  const relics = LC.bossRelics();
+  const wearCap = relics.wear || 2;
+  const items = LC.listBossItems();
+  const detailId = state.labItemDetail || '';
+  const usesMatk = LC.parseSkill(SKILLS[lc.skillId] || SKILLS.q || {}).usesMatk;
+  const branchHtml = sim.rows.map((b) => `<div class="lab-board-item${b.steps > 0 ? ' is-on' : ''}${b.full ? ' is-full' : ''}">
+      <div class="lab-board-hd"><b>${esc(b.n)}</b><span class="lab-board-stars" aria-label="${b.steps} / ${sim.max} ขั้น">${'★'.repeat(b.steps)}${'☆'.repeat(sim.max - b.steps)}</span></div>
+      <div class="lab-board-line is-step"><span>ขั้นละ</span>${esc(b.small || '—')}</div>
+      <div class="lab-board-line is-gain"><span>ครบ ${sim.max} ได้</span>${esc(b.gain || '—')}</div>
+      <div class="lab-board-line is-price"><span>ครบ ${sim.max} เสีย</span>${esc(b.price || '—')}</div>
+      <div class="lab-board-ctrl">
+        <button class="btn small lab-board-btn" type="button" data-lab-action="boardStep" data-branch="${esc(b.key)}" data-delta="-1"${b.steps <= 0 ? ' disabled' : ''} aria-label="ลดขั้น ${esc(b.n)}">−</button>
+        <span class="lab-board-cur"><b>${b.steps}</b> / ${sim.max} ขั้น</span>
+        <button class="btn small lab-board-btn" type="button" data-lab-action="boardStep" data-branch="${esc(b.key)}" data-delta="1"${b.steps >= sim.max ? ' disabled' : ''} aria-label="เพิ่มขั้น ${esc(b.n)}">+</button>
+      </div>
+    </div>`).join('');
+  const onRows = sim.rows.filter((r) => r.steps > 0);
+  const gainLines = [];
+  const priceLines = [];
+  for (const r of onRows) {
+    if (r.stepTotal) gainLines.push(`${esc(r.n)} ${r.steps}/${sim.max} ขั้น: <b>${esc(r.stepTotal)}</b>`);
+    if (r.full) {
+      gainLines.push(`${esc(r.n)} ครบ ${sim.max} ขั้น: <b>${esc(r.gain)}</b>`);
+      priceLines.push(`${esc(r.n)}: <b>${esc(r.price)}</b>`);
+    }
+  }
+  const warnHtml = sim.over > 0
+    ? `<div class="lab-board-warn" role="status">ใช้เกินแต้มที่มี ${sim.over} แต้ม — Lv ${esc(lc.level)} ได้ ${sim.points} แต้ม${sim.nextLv ? ` · เลเวลถัดไปที่ได้แต้ม: Lv ${esc(sim.nextLv)}` : ''} · ลดขั้นหรือเลเวลสูงขึ้น</div>`
+    : `<div class="muted">เหลือ ${sim.left} แต้ม${sim.nextLv ? ` · แต้มถัดไปที่ Lv ${esc(sim.nextLv)}` : ''}</div>`;
+  const sumHtml = onRows.length
+    ? `<div class="lab-board-sum-cols">
+        <div><div class="lab-board-sum-t">ผลได้รวม</div>${gainLines.map((l) => `<div class="lab-board-sum-line is-gain">${l}</div>`).join('')}</div>
+        <div><div class="lab-board-sum-t">ผลเสียรวม</div>${priceLines.length ? priceLines.map((l) => `<div class="lab-board-sum-line is-price">${l}</div>`).join('') : '<div class="muted">ยังไม่มี</div>'}</div>
+      </div>`
+    : '<div class="muted lab-board-empty">ยังไม่ได้อัปแต้มบอร์ด — กด + ที่กิ่งเพื่อจำลอง</div>';
+  const relicHtml = relics.list.map((r) => {
+    const on = curRelics.includes(r.key);
+    const full = !on && curRelics.length >= wearCap;
+    return `<div class="lab-relic-item${on ? ' is-on' : ''}">
+      <div class="lab-relic-hd">
+        <div class="lab-relic-ic"><img src="assets/boss-relics/${esc(r.key)}.webp" width="30" height="30" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></div>
+        <div class="lab-relic-name">${esc(r.n || r.key)} <span class="lab-chip lab-card-el" style="color:${elColor(r.el)}">${esc(elName(r.el))}</span></div>
+        <button class="btn small lab-relic-toggle${on ? ' is-active' : ''}" type="button" data-lab-action="relicToggle" data-key="${esc(r.key)}"${full ? ' disabled' : ''}>${on ? 'ถอด' : 'ใส่'}</button>
+      </div>
+      <div class="lab-board-line is-gain"><span>ได้</span>${esc(r.gain || '—')}</div>
+      <div class="lab-board-line is-price"><span>เสีย</span>${esc(r.price || '—')}</div>
+    </div>`;
+  }).join('');
+  const slotOrder = ['weapon', 'hat', 'robe', 'top', 'pants', 'cape', 'acc'];
+  const counts = {};
+  for (const it of items) counts[it.s] = (counts[it.s] || 0) + 1;
+  const present = slotOrder.filter((sl) => counts[sl]);
+  const curSlot = present.includes(state.labBossSlot) ? state.labBossSlot : '';
+  const filtered = (curSlot ? items.filter((it) => it.s === curSlot) : items.slice())
+    .sort((a, b) => (Number(b.lv) || 0) - (Number(a.lv) || 0) || String(a.n).localeCompare(String(b.n)));
+  const slotBtns = [['', `ทั้งหมด ${items.length}`], ...present.map((sl) => [sl, `${LC.SLOT_LABELS[sl] || sl} ${counts[sl]}`])]
+    .map(([sl, label]) => `<button class="lab-tab ${curSlot === sl ? 'active' : ''}" type="button" data-lab-action="bossSlot" data-slot="${sl}">${esc(label)}</button>`).join('');
+  const itemHtml = filtered.map((it) => labItemCard(it, detailId, usesMatk)).join('');
+  return `
+    <div class="card lab-board">
+      <div class="card-hd"><span>บอร์ด (Keystone) · จำลองการอัปแต้ม</span><span class="lab-board-count${sim.over > 0 ? ' is-over' : ''}">Lv ${esc(lc.level)} · ใช้ ${sim.used} / ${sim.points} แต้ม${sim.over > 0 ? ` · เกิน ${sim.over}` : ''} · DPS ประมาณ ${fmtNum(curDps)}</span></div>
+      <div class="muted lab-board-note">ได้แต้มบอร์ดที่ Lv ${sim.lv.join(' ')} · กิ่งละไม่เกิน ${sim.max} ขั้น · ล้างบอร์ด ${fmtNum(sim.reset)} เหรียญ · บอร์ด/เรลิกมีผลกับ DPS ประมาณในเครื่องคิดแล้ว (ดูรายละเอียดในแท็บ “คำนวณละเอียด”)</div>
+      <div class="lab-board-summary">
+        <div class="lab-board-sum-hd"><b>ผลรวมตอนนี้</b><span class="lab-board-count${sim.over > 0 ? ' is-over' : ''}">ใช้ ${sim.used} / ${sim.points} แต้ม</span><button class="btn small" type="button" data-lab-action="boardReset"${sim.used ? '' : ' disabled'}>ล้างบอร์ด</button></div>
+        ${warnHtml}
+        ${sumHtml}
+      </div>
+      <div class="lab-board-grid">${branchHtml}</div>
+    </div>
+    <div class="card lab-relics">
+      <div class="card-hd"><span>ของบอส (เรลิก)</span><span class="muted">${relics.list.length} ชิ้น · ใส่ได้ ${relics.wear} ช่อง · ใส่แล้ว ${curRelics.length}/${relics.wear} · พื้นฐานบางอย่างมีผลกับ DPS ประมาณ</span></div>
+      <div class="lab-relic-grid">${relicHtml}</div>
+    </div>
+    <div class="card lab-boss-items">
+      <div class="card-hd"><span>ไอเทมของบอส</span><span class="muted">${items.length} ชิ้น · ดรอปจากบอส · คลิกการ์ดดูรายละเอียด</span></div>
+      <div class="lab-tabs lab-slot-tabs" role="group" aria-label="กรองช่องไอเทม">${slotBtns}</div>
+      <div class="lab-items">${itemHtml || '<div class="muted">ไม่พบไอเทม</div>'}</div>
+    </div>`;
+}
+
+function renderLabCardsGridHtml() {
+  const all = window.LabCalc.listCards();
+  const q = String(state.labCardSearch || '').trim().toLowerCase();
+  const elFilter = state.labCardEl || '';
+  const bossOnly = !!state.labCardBoss;
+  const list = all.filter((c) => (!elFilter || c.el === elFilter) && (!bossOnly || c.boss) && (!q || `${c.n} ${c.sk} ${c.d} ${c.id}`.toLowerCase().includes(q)));
+  const bossCount = all.filter((c) => c.boss).length;
+  const grid = list.map((c) => {
+    // Variant cards use the base monster art with a hue shift, same as the map page.
+    const art = monsterArtOf(c.id);
+    const face = MONSTER_IMAGE_IDS.has(art.id)
+      ? `<img class="lab-card-img" src="assets/m/${esc(art.id)}.webp" width="36" height="36" alt="" loading="lazy"${art.hue ? ` style="filter:hue-rotate(${art.hue}deg)"` : ''} onerror="this.style.visibility='hidden'">`
+      : `<span class="lab-card-noic">${esc((c.n || '?').slice(0, 1))}</span>`;
+    return `<div class="lab-card-item${c.boss ? ' is-boss' : ''}">
+      <div class="lab-card-hd">
+        <div class="lab-card-face">${face}</div>
+        <div class="lab-card-id">
+          <div class="lab-card-name">${esc(c.n)}${c.boss ? ' <span class="lab-rune-badge">บอส</span>' : ''}</div>
+          <div class="lab-card-chips">
+            <span class="lab-chip lab-card-el" style="color:${elColor(c.el)}">${esc(elName(c.el))}</span>
+            ${c.lv ? `<span class="lab-chip">Lv ${esc(c.lv)}</span>` : ''}
+            ${c.cd ? `<span class="lab-chip">คูลดาวน์ ${esc(c.cd)} วิ</span>` : ''}
+          </div>
+        </div>
+      </div>
+      ${(c.sk || c.d) ? `<div class="lab-card-sk"><b>${esc(c.sk || 'ทักษะการ์ด')}</b><span>${esc(c.d || '—')}</span></div>` : ''}
+      ${c.rows && c.rows.length ? `<div class="lab-card-rows">${c.rows.map((r) => `<div class="lab-card-row">${esc(r)}</div>`).join('')}</div>` : ''}
+    </div>`;
+  }).join('');
+  return `<div class="lab-card-count muted">แสดง ${list.length} / ${all.length} การ์ด · การ์ดบอส ${bossCount} ใบ · ไอคอนใช้รูปมอนจากเกม</div>${grid ? `<div class="lab-card-grid">${grid}</div>` : '<div class="muted lab-card-empty">ไม่พบการ์ดที่ตรงกับตัวกรอง</div>'}`;
+}
+
+function renderLabCardsTab() {
+  const all = window.LabCalc.listCards();
+  const present = new Set(all.map((c) => c.el));
+  const options = '<option value="">ทุกธาตุ</option>' + Object.keys(ELEMENT_META).filter((e) => present.has(e)).map((e) => `<option value="${esc(e)}" ${state.labCardEl === e ? 'selected' : ''}>${esc(elName(e))}</option>`).join('');
+  return `<div class="card lab-cards">
+    <div class="card-hd"><span>การ์ดในบิลด์ (พาสซีฟ)</span><span class="muted">3 ช่อง · กดช่องเพื่อเลือกการ์ดที่มีผลกับ DPS</span></div>
+    <div class="lab-equip-cards">${labCalcCardSlotsHtml()}</div>
+  </div>
+  <div class="card lab-cards">
+    <div class="card-hd"><span>การ์ดวิชามอน</span><span class="muted">${all.length} การ์ด · ข้อมูลจาก wikimer lab (ภาษาไทย)</span></div>
+    <div class="lab-cards-tools">
+      <label class="muted">ค้นหา <input id="labCardSearch" class="input" type="search" placeholder="ชื่อการ์ด/สกิล/เอฟเฟกต์…" value="${esc(state.labCardSearch || '')}" autocomplete="off"></label>
+      <label class="muted">ธาตุ <select id="labCardEl" class="select">${options}</select></label>
+      <label class="lab-cards-check"><input id="labCardBoss" type="checkbox" ${state.labCardBoss ? 'checked' : ''}> เฉพาะการ์ดบอส</label>
+    </div>
+    <div id="labCardWrap">${renderLabCardsGridHtml()}</div>
+  </div>`;
+}
+
+function renderLabBuildTab() {
+  const LC = window.LabCalc;
+  const lc = state.labCalc || {};
+  const eff = labEffectiveBuild(LC, lc, labRawBuild(lc));
+  const stats = LC.calcStats(eff);
+  const statInfo = (key, label, hint) => {
+    const v = Number(lc[key]) || 0;
+    return `<div class="lab-stat-row">
+      <span class="lab-stat-k">${label}</span>
+      <input class="lab-stat-range" id="lc${key[0].toUpperCase()}${key.slice(1)}R" type="range" min="0" max="99" value="${v}" aria-label="${label}">
+      <input class="input lab-stat-num" id="lc${key[0].toUpperCase()}${key.slice(1)}" type="number" min="0" max="99" value="${v}" aria-label="${label}">
+      <small class="muted">${hint}</small>
+    </div>`;
+  };
+  const runeTiers = RUNES[lc.runeId] && Array.isArray(RUNES[lc.runeId].t) ? RUNES[lc.runeId].t.length : 1;
+  const curTier = Math.min(Number(lc.runeTier) || 0, Math.max(runeTiers - 1, 0));
+  return `
+    <div class="card lab-calc">
+      <div class="card-hd"><span>บิลด์ & DPS (คำนวณสด)</span><span class="muted">สกิล/รูน/ไอเทมจากข้อมูลเกม · สูตรสเตตัสจากเกม</span></div>
+      <div class="lab-calc-row">
+        <label>อาชีพ <select id="lcJob" class="select">${Object.entries(JOBS).map(([id, name]) => `<option value="${esc(id)}" ${id === lc.jobId ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select></label>
+        <label>สกิล <select id="lcSkill" class="select">${labSkillIds(lc.jobId).map((id) => `<option value="${esc(id)}" ${id === lc.skillId ? 'selected' : ''}>${esc(SKILLS[id].n || id)}</option>`).join('')}</select></label>
+        <label>รูน <select id="lcRune" class="select"><option value="" ${!lc.runeId ? 'selected' : ''}>ไม่ใส่</option>${Object.entries(RUNES).map(([id, v]) => `<option value="${esc(id)}" ${id === lc.runeId ? 'selected' : ''}>${esc(v.n || id)}</option>`).join('')}</select></label>
+        <label>ระดับรูน <select id="lcRuneTier" class="select">${Array.from({ length: runeTiers }, (_, i) => `<option value="${i}" ${i === curTier ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label>
+      </div>
+      <div class="lab-calc-row">
+        <label>เลเวล <input id="lcLevel" class="input lab-stat-num" type="number" min="1" max="99" value="${esc(lc.level)}"></label>
+        <label>ATK อาวุธ <input id="lcWAtk" class="input lab-stat-num" type="number" min="0" max="9999" value="${esc(lc.weaponAtk)}"></label>
+        <label>MATK อาวุธ <input id="lcWMatk" class="input lab-stat-num" type="number" min="0" max="9999" value="${esc(lc.weaponMatk)}"></label>
+        <label>Crit DMG % <input id="lcCritDmg" class="input lab-stat-num" type="number" min="0" max="200" value="${esc(lc.critDmgPct)}"></label>
+        <label>ลดเวลาร่าย % <input id="lcCastRed" class="input lab-stat-num" type="number" min="0" max="60" value="${esc(lc.castRedPct)}"></label>
+        <button class="btn" type="button" data-lab-action="fillFromBuild">ดึงจากบิลด์จอนี้</button>
+      </div>
+      <div class="lab-stat-list">
+        ${statInfo('str', 'STR', `ATK +${fmtNum(1.6 * stats.effStr)}`)}
+        ${statInfo('agi', 'AGI', '')}
+        ${statInfo('vit', 'VIT', `HP ×${(1 + stats.effVit / 100).toFixed(2)} · ลดดาเมจ ${stats.dmgReduction.toFixed(1)}%`)}
+        ${statInfo('int', 'INT', `MATK +${fmtNum(1.6 * stats.effInt)}`)}
+        ${statInfo('dex', 'DEX', `ลดเวลาร่าย ${(stats.castReduction * 100).toFixed(1)}%`)}
+        ${statInfo('luk', 'LUK', `Crit +${(0.3 * stats.effLuk).toFixed(1)}% · Crit DMG +${(0.4 * stats.effLuk).toFixed(1)}%`)}
+      </div>
+      <div class="lab-calc-cards">
+        <span class="lab-k">การ์ดพาสซีฟ</span>
+        <div class="lab-equip-cards">${labCalcCardSlotsHtml()}</div>
+      </div>
+      <div id="labCalcResult" class="lab-calc-result">${renderLabCalcOutput(LC, lc)}</div>
+      <div class="lab-calc-note muted">ATK/MATK, Crit, HP, ลดดาเมจ และเวลาร่าย ใช้สูตรจากเกม · DPS เป็นค่าประมาณ (ร่ายฐาน 1 วิ ไม่รวมคูลดาวน์ หลายฮิต DoT บัฟ) — เทียบกับ DPS จริงจากเทเลเมทรีด้านบนเพื่อดูสัดส่วน</div>
+    </div>`;
+}
+
+const LAB_GEAR_SLOTS = ['weapon', 'shield', 'hat', 'glasses', 'top', 'robe', 'pants', 'cape', 'acc'];
+
+function labSkillLabel(id) { return (SKILLS[id] && SKILLS[id].n) || id || '—'; }
+
+function labRuneLabel(id, tier) {
+  if (!id || !RUNES[id]) return 'ไม่ใส่';
+  const max = Array.isArray(RUNES[id].t) ? RUNES[id].t.length : 1;
+  const t = Math.max(0, Math.min(max - 1, Number(tier) || 0));
+  return `${RUNES[id].n || id} T${t + 1}`;
+}
+
+function labCardMap() {
+  const m = {};
+  for (const c of window.LabCalc.listCards()) m[c.id] = c;
+  return m;
+}
+
+function labCardFace(id, size = 26) {
+  const art = monsterArtOf(id);
+  if (!MONSTER_IMAGE_IDS.has(art.id)) return '';
+  return `<img class="lab-sim-card-img" src="assets/m/${esc(art.id)}.webp" width="${size}" height="${size}" alt="" loading="lazy"${art.hue ? ` style="filter:hue-rotate(${art.hue}deg)"` : ''} onerror="this.style.visibility='hidden'">`;
+}
+
+// Build the simulated build from the in-game pack + simulator overrides, then compute stats/DPS.
+// All worn items (game gear + simulator picks) are applied on top of the in-game base stats.
+// Text of what an item adds/subtracts compared with the item in the same slot now.
+function labItemDiffHtml(cur, cand) {
+  const parts = [];
+  const fmt = (d, pct) => `${d >= 0 ? '+' : '−'}${Math.abs(Math.round((pct ? d * 100 : d) * 10) / 10)}${pct ? '%' : ''}`;
+  const ca = (cur && cur.st) || {};
+  const cb = (cand && cand.st) || {};
+  if (cand && cand.s === 'weapon' && cand.atk != null) {
+    const d = (Number(cand.atk) || 0) - (cur && cur.s === 'weapon' && cur.atk != null ? Number(cur.atk) : 0);
+    if (Math.abs(d) > 1e-9) parts.push(`<span class="lab-sim-diff ${d >= 0 ? 'is-up' : 'is-down'}">ATK ${fmt(d, false)}</span>`);
+  }
+  const keys = new Set([...Object.keys(ca), ...Object.keys(cb)]);
+  for (const k of keys) {
+    if (k === 'def' || k === 'mdef' || k === 'hp' || k === 'sp') {
+      const d = (Number(cb[k]) || 0) - (Number(ca[k]) || 0);
+      if (Math.abs(d) > 1e-9) parts.push(`<span class="lab-sim-diff ${d >= 0 ? 'is-up' : 'is-down'}">${esc(LAB_STAT_LABELS[k] || k.toUpperCase())} ${fmt(d, false)}</span>`);
+      continue;
+    }
+    const pct = LAB_PCT_STATS.has(k);
+    const d = (Number(cb[k]) || 0) - (Number(ca[k]) || 0);
+    if (Math.abs(d) > 1e-9) parts.push(`<span class="lab-sim-diff ${d >= 0 ? 'is-up' : 'is-down'}">${esc(LAB_STAT_LABELS[k] || k.toUpperCase())} ${fmt(d, pct)}</span>`);
+  }
+  if (cand && cand.ab) parts.push(`<span class="lab-sim-ab">${esc(cand.ab)}</span>`);
+  return parts.join(' ') || '<span class="muted">ค่าเท่าเดิม</span>';
+}
+
+function labSimCardEffectText(c) {
+  const parts = [];
+  for (const el in c.amp || {}) parts.push(`ดาเมจ${elName(el)} +${c.amp[el]}%`);
+  if (c.critDmg) parts.push(`คริติคอลแรง +${c.critDmg}%`);
+  if (c.bossDmg) parts.push(`ดาเมจบอส +${c.bossDmg}%`);
+  return parts.join(' · ');
+}
+
+// DPS % badge: option dps vs the current simulated build dps.
+function labSimPctHtml(baseDps, dps) {
+  if (!(baseDps > 0)) return '';
+  const p = (dps / baseDps - 1) * 100;
+  const cls = p > 0.05 ? 'is-up' : (p < -0.05 ? 'is-down' : '');
+  return `<b class="lab-sim-pct ${cls}">${p >= 0 ? '+' : ''}${p.toFixed(1)}%</b>`;
+}
+
+function applyLabSimFilter() {
+  const q = String(state.labSimQuery || '').trim().toLowerCase();
+  const f = String(state.labSimFilter || '');
+  let shown = 0;
+  document.querySelectorAll('#labSimPicklist .lab-sim-opt').forEach((row) => {
+    const okQ = !q || (row.dataset.search || '').includes(q);
+    const okF = !f || row.dataset.always === '1' || (row.dataset.tags || '').split(' ').includes(f);
+    const show = okQ && okF;
+    row.style.display = show ? '' : 'none';
+    if (show) shown += 1;
+  });
+  const empty = $('labSimEmpty');
+  if (empty) empty.style.display = shown ? 'none' : '';
+}
+
+function renderLabItemDetail(itemId) {
+  const LC = window.LabCalc;
+  const item = LC && LC.findItemById ? LC.findItemById(itemId) : null;
+  if (!item) return '';
+  const lc = state.labCalc || {};
+  const usesMatk = LC.parseSkill(SKILLS[lc.skillId] || SKILLS.q || {}).usesMatk;
+  const statRows = Object.entries(item.st || {}).map(([k, v]) => `<div class="lab-detail-stat"><span>${esc(LAB_STAT_LABELS[k] || k)}</span><b>${LAB_PCT_STATS.has(k) ? `+${Math.round(Number(v) * 100)}%` : `+${esc(v)}`}</b></div>`).join('');
+  const atkRow = item.atk != null ? `<div class="lab-detail-stat"><span>${usesMatk ? 'MATK' : 'ATK'} อาวุธ</span><b>+${esc(item.atk)}</b></div>` : '';
+  const typeRow = item.wt ? `<div class="lab-detail-stat"><span>ประเภทอาวุธ</span><b>${esc(LC.WT_LABELS[item.wt] || item.wt)}</b></div>` : '';
+  const elRow = item.el ? `<div class="lab-detail-stat"><span>ธาตุ</span><b>${esc(elName(item.el))}</b></div>` : '';
+  const set = LC.setOfItem(item.id);
+  const bossSet = set ? null : LC.bossSetOfItem(item.id);
+  let setHtml = '<div class="muted">ไอเทมนี้ไม่ได้อยู่ในเซ็ตหรือเซ็ตบอส</div>';
+  if (bossSet) {
+    const piece = (it) => (it ? `<span class="lab-chip${it.id === item.id ? ' is-current' : ''}">${esc(it.n)}</span>` : '');
+    setHtml = `
+      <div class="lab-detail-set-hd"><b>เซ็ตบอส: ${esc(bossSet.n)}</b> <span class="muted">${bossSet.w.length} อาวุธ</span></div>
+      <div class="lab-detail-pieces">${piece(bossSet.hatItem)}${piece(bossSet.accItem)}</div>
+      <div class="lab-detail-special"><span>ข้อความพิเศษของบอส</span><p>${esc(bossSet.text)}</p></div>`;
+  } else if (set) {
+    const pieces = LC.setPieces(set);
+    setHtml = `
+      <div class="lab-detail-set-hd"><b>${esc(set.n)}</b> <span class="muted">Lv${esc(set.lv)} · ${pieces.length} ชิ้น</span></div>
+      <div class="lab-detail-pieces">${pieces.map((pc) => `<span class="lab-chip${pc.id === item.id ? ' is-current' : ''}">${esc(pc.n)}</span>`).join('')}</div>
+      <div class="lab-detail-set-line"><span>เซ็ต 2 ชิ้น</span><b>${esc(set.b2 || '—')}</b></div>
+      <div class="lab-detail-set-line"><span>เซ็ต 3 ชิ้น</span><b>${esc(set.b3 || '—')}</b></div>
+      <div class="lab-detail-special"><span>ข้อความพิเศษของเซ็ต</span><p>${esc((set.pas || '').trim() || '—')}</p></div>`;
+  }
+  const abHtml = item.ab ? `<div class="lab-detail-special"><span>ข้อความพิเศษ</span><p>${esc(item.ab)}</p></div>` : '';
+  return `<div class="card lab-item-detail">
+    <div class="card-hd"><span>รายละเอียดไอเทม</span><button class="btn lab-detail-close" type="button" data-lab-action="closeItem">ปิด</button></div>
+    <div class="lab-detail-head">
+      <div class="lab-item-ic">${wikiItemIcon(item.id, 44) || '<span class="lab-item-noic">?</span>'}</div>
+      <div>
+        <div class="lab-detail-name">${esc(item.n)}</div>
+        <div class="muted">${esc(LAB_RARITY[item.r] || item.r || '')} · ${esc(LC.SLOT_LABELS[item.s] || item.s)} · Lv${esc(item.lv)}</div>
+      </div>
+    </div>
+    <div class="lab-detail-grid">${statRows}${atkRow}${typeRow}${elRow}</div>
+    ${abHtml}
+    <div class="lab-detail-set">${setHtml}</div>
+  </div>`;
+}
+
+function renderLabJobTab() {
+  const LC = window.LabCalc;
+  const lc = state.labCalc || {};
+  const ing = state.labIngame;
+  const pack = ing && ing.pack ? ing.pack : null;
+  const bf = (pack && pack.buildFull) || {};
+  const heroJob = (state.summary && state.summary.hero && state.summary.hero.job) || '';
+  const jobId = (state.labJob && JOBS[state.labJob] && state.labJob) || (heroJob && JOBS[heroJob] && heroJob) || lc.jobId || 'traveler';
+  const jobSkillIds = LAB_JOB_SKILLS[jobId] || [];
+  const treeJob = LAB_JOBS[jobId] || null;
+  const pathIds = jobPath(jobId);
+  const pathHtml = pathIds.length > 1 ? `<div class="lab-job-path" aria-label="สายอาชีพ">${pathIds.map((jid, i) => `${i ? '<span>→</span>' : ''}<button class="lab-chip lab-chip-btn${jid === jobId ? ' is-current' : ''}" type="button" data-lab-action="labJobPick" data-job="${esc(jid)}">${esc(JOBS[jid] || (LAB_JOBS[jid] && LAB_JOBS[jid].n) || jid)}</button>`).join('')}</div>` : '';
+  const activeIds = jobSkillIds.filter((id) => SKILLS[id].active);
+  const passiveIds = jobSkillIds.filter((id) => !SKILLS[id].active);
+  const raw = Object.assign(labRawBuild(lc), { jobId });
+  const eff = labEffectiveBuild(LC, Object.assign({}, lc, { jobId }), raw);
+  const bare = Object.assign({}, eff, { runeId: '', runeTier: 0 });
+  const isDamage = (id) => labIsDamageSkill(id);
+  const jobDps = labJobDpsFor(LC, bare, jobId);
+  const dpsFor = jobDps.map;
+  const baseSkill = lc.skillId && SKILLS[lc.skillId] ? lc.skillId : ((LAB_JOB_DAMAGE_SKILLS[jobId] || [])[0] || activeIds[0] || 'q');
+  const baseDps = dpsFor.has(baseSkill) ? dpsFor.get(baseSkill) : LC.calcDps(Object.assign({}, bare, { skillId: baseSkill }), jobDps.stats).dps;
+  const sameJob = lc.jobId === jobId;
+  const savedLevels = sameJob && lc.skillLevels && typeof lc.skillLevels === 'object' ? lc.skillLevels : null;
+  const lvOf = (id) => {
+    if (savedLevels && Object.keys(savedLevels).length) {
+      const n = Number(savedLevels[id]);
+      return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+    }
+    if (!pack || bf.job !== jobId) return 0;
+    const v = (bf.skills || {})[id];
+    return typeof v === 'number' ? v : ((v && v.lv) || 0);
+  };
+  const opts = Object.entries(JOBS).map(([id, name]) => `<option value="${esc(id)}"${id === jobId ? ' selected' : ''}>${esc(name)}</option>`).join('');
+  const advFor = new Map();
+  const adviceOf = (id) => {
+    if (!advFor.has(id)) advFor.set(id, LC.runeAdviceForSkill(Object.assign({}, bare, { skillId: id }), id, null));
+    return advFor.get(id);
+  };
+  const gainPctOf = (id) => {
+    const dps = dpsFor.get(id) || 0;
+    return baseDps > 0 ? (dps / baseDps - 1) * 100 : 0;
+  };
+  const runeHtml = (id) => {
+    if (!isDamage(id)) return '';
+    const advice = adviceOf(id);
+    const best = advice && advice.best;
+    if (!best) return '';
+    const cls = best.gainPct >= 0.05 ? 'is-up' : (best.gainPct <= -0.05 ? 'is-down' : '');
+    return `<div class="lab-job-rune"><span class="lab-k">รูนที่แนะนำ</span>${runeIcon(best.runeId, best.tier + 1, 18)}<b>${esc(best.name)} T${best.tier + 1}</b><b class="lab-job-pct ${cls}">${best.gainPct >= 0 ? '+' : ''}${best.gainPct.toFixed(1)}%</b><span class="muted">${esc(best.text || '')}</span></div>`;
+  };
+  const skillRow = (id, withDps) => {
+    const meta = SKILLS[id];
+    const dmg = withDps && isDamage(id);
+    const dps = dmg ? (dpsFor.get(id) || 0) : 0;
+    const pct = dmg ? gainPctOf(id) : 0;
+    const cls = pct > 0.05 ? 'is-up' : (pct < -0.05 ? 'is-down' : '');
+    const row = treeJob && treeJob.sk ? treeJob.sk[id] : null;
+    const lvNow = lvOf(id);
+    const max = Math.max(1, Number(meta.max) || 10);
+    const req = row && Array.isArray(row.req) ? row.req : [];
+    const reqHtml = req.length
+      ? `<span class="lab-job-req">ต้องมี: ${req.map(([rid, need]) => `<b>${esc((SKILLS[rid] && SKILLS[rid].n) || rid)} Lv ${need}</b>${sameJob && savedLevels ? (lvOf(rid) >= need ? ' ✓' : ` (มี Lv ${lvOf(rid)})`) : ''}`).join(' · ')}</span>`
+      : (row && row.reqUnknown ? '<span class="lab-job-req is-warn">วิกิยังไม่มีข้อมูลเงื่อนไขสกิลก่อนหน้า</span>' : '');
+    const stepHtml = sameJob ? `<span class="lab-job-step"><button type="button" class="lab-step-btn" data-lab-action="labJobLv" data-job="${esc(jobId)}" data-skill="${esc(id)}" data-cur="${lvNow}" data-delta="-1"${lvNow <= 0 ? ' disabled' : ''} aria-label="ลดเลเวล ${esc(meta.n || id)}">−</button><button type="button" class="lab-step-btn" data-lab-action="labJobLv" data-job="${esc(jobId)}" data-skill="${esc(id)}" data-cur="${lvNow}" data-delta="1"${lvNow >= max ? ' disabled' : ''} aria-label="เพิ่มเลเวล ${esc(meta.n || id)}">+</button></span>` : '';
+    return `<div class="lab-job-skill">
+      <div class="lab-job-skill-hd">
+        <span class="lab-job-skill-ic">${skillIcon({ id }, 32)}</span>
+        <span class="lab-job-skill-tx"><b>${esc(meta.n || id)}</b><span class="lab-job-lvline">${lvBadge(id)}${stepHtml}</span><span class="lab-job-skill-d">${esc(meta.d || '')}</span>${reqHtml}</span>
+        ${withDps ? `<span class="lab-job-skill-r">${dmg ? `<b>${fmtNum(dps)}</b><small class="lab-job-pct ${cls}">${dps > 0 ? `${pct >= 0 ? '+' : ''}${pct.toFixed(1)}%` : '—'}</small>` : '<small class="muted">ไม่ใช่สกิลตี</small>'}${dmg ? '<small class="muted">DPS</small>' : ''}</span>` : ''}
+      </div>
+      ${runeHtml(id)}
+    </div>`;
+  };
+  const sortMode = state.labJobSort === 'lv' ? 'lv' : 'dps';
+  const hasLv = !!((savedLevels && Object.keys(savedLevels).length) || (pack && bf.job === jobId && bf.skills && typeof bf.skills === 'object' && Object.keys(bf.skills).length > 0));
+  const upgraded = activeIds.concat(passiveIds).filter((id) => lvOf(id) > 0).length;
+  const spent = jobSkillIds.reduce((sum, id) => sum + lvOf(id), 0);
+  const lvBadge = (id) => {
+    const max = (SKILLS[id] && SKILLS[id].max) || '?';
+    if (!hasLv) return `<span class="lab-job-lv is-none">Lv ?/${esc(max)}</span>`;
+    const lv = lvOf(id);
+    return `<span class="lab-job-lv${lv > 0 ? '' : ' is-none'}">Lv ${lv}/${esc(max)}</span>${lv > 0 ? ' <span class="lab-chip is-current">อัพแล้ว</span>' : ''}`;
+  };
+  const lvSummaryHtml = hasLv
+    ? `<div class="lab-job-sum">อัพแล้ว <b>${upgraded}/${jobSkillIds.length}</b> สกิล · ใช้ไป <b>${spent}</b> แต้ม <span class="muted">(จากบิลด์เกม)</span></div>`
+    : '<div class="lab-job-miss">ไม่พบข้อมูลเลเวลสกิลจากบิลด์เกม — กด “ดึงบิลด์จากเกม” ก่อนเพื่อดูเลเวลที่อัพ</div>';
+  const activeRows = activeIds.slice().sort((a, b) => {
+    if (sortMode === 'lv') {
+      const dl = lvOf(b) - lvOf(a);
+      if (dl) return dl;
+    }
+    return (dpsFor.has(b) ? dpsFor.get(b) : -1) - (dpsFor.has(a) ? dpsFor.get(a) : -1);
+  });
+  const activeHtml = activeRows.map((id) => skillRow(id, true)).join('') || '<div class="muted">ไม่พบสกิลตีของอาชีพนี้</div>';
+  const passiveRows = sortMode === 'lv' ? passiveIds.slice().sort((a, b) => lvOf(b) - lvOf(a)) : passiveIds;
+  const passiveHtml = passiveRows.map((id) => skillRow(id, false)).join('') || '<div class="muted">ไม่พบสกิลพาสซีฟของอาชีพนี้</div>';
+  const sortBtns = `<span class="lab-job-sort"><button class="lab-tab${sortMode === 'dps' ? ' active' : ''}" type="button" data-lab-action="labJobSort" data-sort="dps">DPS มาก→น้อย</button><button class="lab-tab${sortMode === 'lv' ? ' active' : ''}" type="button" data-lab-action="labJobSort" data-sort="lv">อัพแล้วก่อน</button></span>`;
+  const sortHint = hasLv ? `อัพแล้ว ${upgraded}/${jobSkillIds.length} สกิล · ${spent} แต้ม` : 'ต้องดึงบิลด์จากเกมก่อนเพื่อดูเลเวลที่อัพ';
+  const upIds = hasLv ? activeIds.filter((id) => isDamage(id) && lvOf(id) > 0).sort((a, b) => (dpsFor.has(b) ? dpsFor.get(b) : -1) - (dpsFor.has(a) ? dpsFor.get(a) : -1)) : [];
+  const upHtml = upIds.map((id) => {
+    const meta = SKILLS[id];
+    const dps = dpsFor.get(id) || 0;
+    const pct = gainPctOf(id);
+    const cls = pct > 0.05 ? 'is-up' : (pct < -0.05 ? 'is-down' : '');
+    return `<div class="lab-job-skill lab-job-up">
+      <div class="lab-job-skill-hd">
+        <span class="lab-job-skill-ic">${skillIcon({ id }, 28)}</span>
+        <span class="lab-job-skill-tx"><b>${esc(meta.n || id)}</b><span class="lab-job-lvline">${lvBadge(id)}</span></span>
+        <span class="lab-job-skill-r"><b>${fmtNum(dps)}</b><small class="lab-job-pct ${cls}">${dps > 0 ? `${pct >= 0 ? '+' : ''}${pct.toFixed(1)}%` : '—'}</small><small class="muted">DPS</small></span>
+      </div>
+      ${runeHtml(id)}
+    </div>`;
+  }).join('') || (hasLv ? '<div class="muted">ยังไม่มีสกิลตีที่อัพในอาชีพนี้</div>' : '<div class="muted">ต้องดึงบิลด์จากเกมก่อน</div>');
+  const plan = LC.checkSkillBuild ? LC.checkSkillBuild(jobId, savedLevels || (sameJob ? lc.skillLevels : {}) || {}, sameJob ? (lc.jobLv || 0) : 0, sameJob ? lc.skillOrder : null) : null;
+  const autoIds = labAutoOrderIds(lc, jobId);
+  const orderAll = sameJob && autoIds.length ? labCalcMetricsFor(LC, lc).all : null;
+  const castsById = {};
+  if (orderAll) for (const r of orderAll.skills || []) castsById[r.id] = r.casts;
+  const orderReqWarn = {};
+  for (const it of (plan && plan.issues) || []) {
+    if (it.type === 'order-req') (orderReqWarn[it.skillId] = orderReqWarn[it.skillId] || []).push(it.reqId);
+  }
+  const orderBtn = (id, dir, label, glyph, off) => `<button type="button" class="lab-order-btn" data-lab-action="labOrderMove" data-skill="${esc(id)}" data-dir="${dir}"${off ? ' disabled' : ''} aria-label="${esc(label)}" title="${esc(label)}">${glyph}</button>`;
+  const orderRows = autoIds.map((id, i) => {
+    const meta = SKILLS[id] || {};
+    const name = meta.n || id;
+    const reqs = orderReqWarn[id] || [];
+    const warns = [];
+    if (reqs.length) warns.push(`<span class="lab-order-warn">⚠ อยู่ก่อน ${reqs.map((rid) => esc((SKILLS[rid] && SKILLS[rid].n) || rid)).join(', ')} ที่เป็นเงื่อนไขก่อนหน้า</span>`);
+    if (multiOrder && castsById[id] === 0) warns.push('<span class="lab-order-warn">⚠ ไม่ได้ร่ายในช่วง 120 วิ — ลองเลื่อนขึ้น</span>');
+    return `<li class="lab-order-row${warns.length ? ' is-warn' : ''}" data-order-id="${esc(id)}" tabindex="-1">
+      <span class="lab-order-grip" draggable="true" aria-hidden="true" title="ลากเพื่อสลับลำดับ">⠿</span>
+      <span class="lab-order-rank" aria-hidden="true">${i + 1}</span>
+      ${skillIcon({ id }, 22)}
+      <span class="lab-order-name"><b>${esc(name)}</b><small>Lv ${lvOf(id)}</small>${warns.join('')}</span>
+      <span class="lab-order-move">${orderBtn(id, -1, `เลื่อน ${name} ขึ้น (ก่อนหน้า)`, '▲', i === 0)}${orderBtn(id, 1, `เลื่อน ${name} ลง (ถัดไป)`, '▼', i === autoIds.length - 1)}</span>
+    </li>`;
+  }).join('');
+  const multiOrder = !!(orderAll && orderAll.count > 1);
+  const autoOrderHtml = autoIds.length
+    ? `${multiOrder ? `<div class="lab-order-total" role="status"><span>DPS รวมตามลำดับนี้</span><b>${fmtNum(orderAll.totalDps)}</b><small>สกิล ${fmtNum(orderAll.skillDps)} + ตีปกติ ${fmtNum(orderAll.normalDps)} · ใช้เวลาร่ายรวม ${((1 - orderAll.idleFraction) * 100).toFixed(0)}% · ค่าประมาณ</small></div>` : ''}<ol class="lab-order-list" aria-label="ลำดับสกิลออโต้">${orderRows}</ol><div class="muted lab-job-hint">ลากที่จุดจับ ⠿ หรือกด ▲ ▼ เพื่อสลับลำดับ · สกิลที่พร้อมก่อนได้ร่ายก่อน ถ้าพร้อมพร้อมกันตัวที่อยู่ก่อนได้ร่ายก่อน · DPS รวมและคำเตือนเงื่อนไขจะเปลี่ยนตามลำดับ · บันทึกในเครื่องคิดนี้</div>`
+    : (hasLv ? '<div class="muted">ไม่พบลำดับออโต้ของสกิลตีจากบิลด์เกม — ใช้ลำดับรายการสกิลแทน</div>' : '');
+  const planSummary = plan && (plan.learned.length || plan.hasJobLv)
+    ? `<div class="lab-job-sum">แต้มสกิล${plan.hasJobLv ? ` (Job Lv ${esc(lc.jobLv)})` : ''}: ใช้ <b>${plan.spent}</b>${plan.hasJobLv ? ` / ${plan.available}${plan.over > 0 ? ` · <span class="is-bad">เกิน ${plan.over}</span>` : ` · เหลือ ${plan.remaining}`}` : ''} <span class="muted">· ${esc(plan.rule)}</span></div>${labSkillIssuesHtml(plan)}`
+    : '';
+  const planCardHtml = hasLv ? `<div class="card lab-job">
+      <div class="card-hd"><span>ลำดับออโต้ &amp; เงื่อนไขสกิล</span><span class="muted">${autoIds.length ? `${autoIds.length} สกิลตีในออโต้` : 'จากบิลด์เกม'}</span></div>
+      ${autoOrderHtml}
+      ${planSummary || '<div class="muted">ยังไม่พบเลเวลสกิลจากบิลด์เกม</div>'}
+    </div>` : '';
+  return `
+    <div class="card lab-job">
+      <div class="card-hd"><span>อาชีพ · สกิลและรูนที่แนะนำ</span><span class="muted">${esc(jobSkillIds.length)} สกิล</span></div>
+      ${pathHtml}
+      <div class="lab-calc-row">
+        <label>เลือกอาชีพ <select id="labJobSel" class="select">${opts}</select></label>
+        <div class="lab-job-id"><img class="lab-job-img" src="assets/jobs/${esc(jobId)}.webp" width="46" height="46" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><span class="muted">ใช้สเตตัส/อาวุธจากบิลด์ในเครื่องคิด (${esc(JOBS[lc.jobId] || lc.jobId || '—')}) · % เทียบกับสกิลที่ใช้คำนวณ (${esc(labSkillLabel(baseSkill))}) · ค่าแบบไม่ใส่รูน</span></div>
+      </div>
+      ${lvSummaryHtml}
+    </div>
+    ${planCardHtml}
+    <div class="card lab-job">
+      <div class="card-hd"><span>อัพอะไรได้แรงขึ้น</span><span class="muted">${esc(upIds.length)} สกิลที่อัพแล้ว · เรียงตาม DPS gain +%</span></div>
+      <div class="lab-job-up-list">${upHtml}</div>
+    </div>
+    <div class="card lab-job">
+      <div class="card-hd"><span>สกิลตี</span>${sortBtns}</div>
+      <div class="muted lab-job-hint">${esc(sortHint)} · ${sortMode === 'dps' ? 'เรียงจาก DPS มาก → น้อย · อัพอะไรได้แรงขึ้น +%' : 'เรียงจากเลเวลที่อัพแล้วมาก → น้อย'}</div>
+      <div class="lab-job-list">${activeHtml}</div>
+    </div>
+    <div class="card lab-job">
+      <div class="card-hd"><span>พาสซีฟ</span><span class="muted">บัฟติดตัวถาวรของอาชีพ${sortMode === 'lv' ? ' · เรียงตามเลเวลที่อัพ' : ''}</span></div>
+      <div class="lab-job-list">${passiveHtml}</div>
+    </div>`;
+}
+
+function renderLabGearTab() {
+  const LC = window.LabCalc;
+  const lc = state.labCalc || {};
+  const raw = labRawBuild(lc);
+  const build = labEffectiveBuild(LC, lc, raw);
+  const jobWt = LC.JOB_WT[build.jobId] || null;
+  const wtFilter = state.labWtFilter === '__all__' ? '' : (state.labWtFilter || jobWt || '');
+  const weapons = LC.recommendWeapons(raw, 5, wtFilter);
+  const slots = ['top', 'pants', 'robe', 'cape', 'hat', 'glasses', 'shield', 'acc'];
+  const armor = {};
+  for (const sl of slots) armor[sl] = LC.recommendArmor(build, sl, 2);
+  const usesMatk = LC.parseSkill(SKILLS[build.skillId]).usesMatk;
+  const detailId = state.labItemDetail || '';
+  const itemCard = (it, extra = '') => labItemCard(it, detailId, usesMatk, extra);
+  const wtOptions = `<option value="" ${!state.labWtFilter ? 'selected' : ''}>ตามอาชีพ</option><option value="__all__" ${state.labWtFilter === '__all__' ? 'selected' : ''}>ทุกประเภท</option>` + LC.listWeaponTypes().map((w) => `<option value="${esc(w)}" ${w === state.labWtFilter ? 'selected' : ''}>${esc(LC.WT_LABELS[w] || w)}</option>`).join('');
+  const weaponHtml = weapons.map((w) => itemCard(w.item, `<span class="lab-gain ${w.gainPct >= 0 ? 'up' : 'down'}">${fmtNum(w.dps)} DPS · ${w.gainPct >= 0 ? '+' : ''}${w.gainPct.toFixed(1)}%</span>`)).join('') || '<div class="muted">ไม่พบอาวุธที่เลเวลถึง</div>';
+  const armorHtml = slots.map((sl) => {
+    const list = armor[sl];
+    if (!list.length) return '';
+    return `<div class="lab-armor-slot"><div class="lab-armor-hd">${esc(LC.SLOT_LABELS[sl] || sl)}</div>${list.map((a) => itemCard(a.item)).join('')}</div>`;
+  }).join('');
+  const bossSets = LC.listBossSets();
+  const bossHtml = bossSets.map((b) => {
+    const chip = (it) => (it ? `<span class="lab-chip lab-chip--click" data-item-id="${esc(it.id)}">${wikiItemIcon(it.id, 16)} ${esc(it.n)}</span>` : '');
+    return `<div class="lab-boss-item">
+      <div class="lab-boss-hd"><b>${esc(b.n)}</b> <span class="muted">${b.w.length} อาวุธ</span></div>
+      <div class="lab-boss-text">${esc(b.text)}</div>
+      <div class="lab-boss-pieces">${chip(b.hatItem)}${chip(b.accItem)}</div>
+    </div>`;
+  }).join('');
+  return `
+    <div class="card lab-gear">
+      <div class="card-hd"><span>แนะนำอาวุธ</span><span class="muted">เรียงตาม DPS · เลเวล ≤ ${esc(build.level)} · คลิกการ์ดดูรายละเอียด</span></div>
+      <div class="lab-calc-row"><label>ประเภทอาวุธ <select id="lcWt" class="select">${wtOptions}</select></label><button class="btn" type="button" data-lab-action="fillFromBuild">ดึงจากบิลด์จอนี้</button></div>
+      <div class="lab-items">${weaponHtml}</div>
+    </div>
+    <div class="card lab-gear">
+      <div class="card-hd"><span>แนะนำเกราะ/เครื่องประดับ</span><span class="muted">คะแนนรวม defensive + offensive · คลิกการ์ดดูรายละเอียด</span></div>
+      <div class="lab-armor-grid">${armorHtml}</div>
+    </div>
+    <div class="card lab-boss">
+      <div class="card-hd"><span>เซ็ตบอส</span><span class="muted">6 บอส · คลิกชิ้นส่วนดูรายละเอียด</span></div>
+      <div class="lab-boss-grid">${bossHtml}</div>
+    </div>`;
+}
+
+// Equipment tab for the calculator: pick gear for all 9 slots without needing the game.
+function renderLabEquipTab() {
+  const LC = window.LabCalc;
+  const lc = state.labCalc || {};
+  const weaponItem = lc.weaponName ? LC.findItemByName(lc.weaponName) : null;
+  const gear = lc.gear || {};
+  const open = state.labSimOpen || {};
+  const rows = LAB_GEAR_SLOTS.map((sl) => {
+    const id = sl === 'weapon' ? (weaponItem ? weaponItem.id : '') : (gear[sl] || '');
+    const it = id ? LC.findItemById(id) : null;
+    const isOpen = open.kind === 'calcgear' && open.key === sl;
+    return `<button class="lab-sim-gear lab-sim-click${it ? '' : ' is-empty'}${isOpen ? ' is-open' : ''}" type="button" data-lab-action="calcOpen" data-kind="calcgear" data-key="${esc(sl)}">
+      ${it ? wikiItemIcon(it.id, 26) : '<span class="lab-sim-noic">+</span>'}
+      <span class="lab-sim-gear-tx"><span class="lab-k">${esc(LC.SLOT_LABELS[sl] || sl)}</span>${esc(it ? it.n : 'ว่าง — กดเพื่อเลือก')}</span>
+    </button>`;
+  }).join('');
+  const equipped = LAB_GEAR_SLOTS.filter((sl) => (sl === 'weapon' ? weaponItem : (gear[sl] || ''))).length;
+  const cur = labCalcMetricsFor(LC, lc);
+  const ing = state.labIngame;
+  const fromGame = ing
+    ? `<div class="lab-sim-toolbar"><span class="muted">บิลด์จากเกม · ดึงเมื่อ ${esc(new Date(ing.at).toLocaleTimeString('th-TH'))} · แก้ช่องด้านล่างได้เลย ไม่กระทบตัวเกม</span><button class="btn small accent-btn" type="button" data-lab-action="grabBuild">ดึงใหม่</button></div>`
+    : '';
+  return `<div class="card">
+    <div class="card-hd"><span>ของสวมใส่</span><span class="muted">${equipped}/${LAB_GEAR_SLOTS.length} ช่อง · DPS ประมาณ ${fmtNum(cur.dps)}</span></div>
+    ${fromGame}
+    <div class="muted lab-board-note">คลิกช่องเพื่อเลือกของ · รายการเรียงตาม DPS ที่จะได้กับบิลด์นี้ · มีช่องค้นหาและตัวกรองประเภท/เซ็ต/ธาตุ</div>
+    <div class="lab-sim-gears lab-equip-grid">${rows}</div>
+  </div>
+  <div class="card">
+    <div class="card-hd"><span>การ์ดพาสซีฟ</span><span class="muted">3 ช่อง · มีผลกับ DPS</span></div>
+    <div class="lab-equip-cards">${labCalcCardSlotsHtml()}</div>
+  </div>`;
+}
+
+// Picker dialog for the calculator gear and card slots (same markup/filters as the game build picker).
+function renderLabCalcPicker(LC) {
+  const open = state.labSimOpen || {};
+  const kind = open.kind || '';
+  const key = open.key || '';
+  if (kind !== 'calcgear' && kind !== 'calccard') return '';
+  const lc = state.labCalc || {};
+  const curDps = labCalcMetricsFor(LC, lc).dps;
+  let title = '';
+  const rows = [];
+  const filters = [{ id: '', label: 'ทั้งหมด' }];
+  const addFilter = (id, label) => { if (id && !filters.some((f) => f.id === id)) filters.push({ id, label }); };
+  const opt = (o) => {
+    const hay = `${String(o.name || '')} ${String(o.diff || '').replace(/<[^>]*>/g, ' ')}`.toLowerCase();
+    const tags = o.tags || [];
+    return {
+      dps: o.dps,
+      html: `<button type="button" class="lab-sim-opt${o.current ? ' is-cur' : ''}" data-lab-action="calcPick" data-kind="${esc(kind)}" data-key="${esc(key)}" data-value="${esc(o.value)}" data-search="${esc(hay)}" data-tags="${esc(tags.join(' '))}"${o.always ? ' data-always="1"' : ''}>
+      <span class="lab-sim-opt-ic">${o.icon || ''}</span>
+      <span class="lab-sim-opt-tx"><b>${esc(o.name)}</b>${o.diff ? `<span class="lab-sim-opt-diff">${o.diff}</span>` : ''}</span>
+      <span class="lab-sim-opt-r">${o.current ? '<span class="lab-chip">ใช้อยู่</span>' : ''}${labSimPctHtml(curDps, o.dps)}</span>
+    </button>`,
+    };
+  };
+  if (kind === 'calcgear') {
+    const slot = key;
+    title = `เปลี่ยน${LC.SLOT_LABELS[slot] || slot}`;
+    const curId = slot === 'weapon'
+      ? ((lc.weaponName && LC.findItemByName(lc.weaponName) ? LC.findItemByName(lc.weaponName).id : '') || '')
+      : (((lc.gear || {})[slot]) || '');
+    const curItem = curId ? LC.findItemById(curId) : null;
+    rows.push(opt({ value: '__none__', name: 'ไม่ใส่', diff: '<span class="muted">ถอดช่องนี้ออก</span>', always: true, current: !curId, dps: labCalcMetricsFor(LC, labCalcWithGear(lc, slot, '__none__')).dps }));
+    let list = slot === 'weapon' ? LC.listSimWeapons(lc.level, lc.jobId) : LC.listSimArmor(slot, lc.level);
+    if (curItem && !list.some((it) => it.id === curItem.id)) list = [curItem, ...list];
+    const seen = new Set();
+    for (const it of list) {
+      const typeLabel = slot === 'weapon' ? (LC.WT_LABELS[it.wt] || it.wt || 'อื่น') : (LAB_RARITY[it.r] || it.r || 'ธรรมดา');
+      const tag = slot === 'weapon' ? `wtg:${typeLabel}` : `r:${it.r || 'common'}`;
+      if (!seen.has(tag)) {
+        seen.add(tag);
+        addFilter(tag, typeLabel);
+      }
+      const tags = [tag];
+      if (slot !== 'weapon' && (LC.setOfItem(it.id) || LC.bossSetOfItem(it.id))) { tags.push('set'); addFilter('set', 'อยู่ในเซ็ต'); }
+      rows.push(opt({
+        value: it.id,
+        name: `Lv${it.lv} ${it.n}`,
+        icon: wikiItemIcon(it.id, 24),
+        diff: labItemDiffHtml(curItem, it),
+        current: curId === it.id,
+        tags,
+        dps: labCalcMetricsFor(LC, labCalcWithGear(lc, slot, it.id)).dps,
+      }));
+    }
+  } else {
+    const idx = Math.max(0, Math.min(2, Number(key) || 0));
+    title = `เปลี่ยนการ์ดช่อง ${idx + 1}`;
+    const cards = Array.isArray(lc.cardIds) ? lc.cardIds.slice(0, 3) : [];
+    const curId = cards[idx] || '';
+    const withCard = (val) => {
+      const next = Object.assign({}, lc);
+      const arr = cards.slice();
+      while (arr.length < 3) arr.push('');
+      arr[idx] = val === '__none__' ? '' : val;
+      next.cardIds = arr.filter(Boolean);
+      return next;
+    };
+    rows.push(opt({ value: '__none__', name: 'ไม่ใส่', diff: '<span class="muted">ถอดการ์ดช่องนี้ออก</span>', always: true, current: !curId, dps: labCalcMetricsFor(LC, withCard('__none__')).dps }));
+    const skillEl = (SKILLS[lc.skillId] || {}).el || '';
+    if (skillEl) addFilter('compat', 'ตรงธาตุกับสกิล');
+    const elSeen = new Set();
+    for (const c of LC.cardSimList()) {
+      const tagEl = `el:${c.el || 'neutral'}`;
+      if (!elSeen.has(tagEl)) { elSeen.add(tagEl); addFilter(tagEl, elName(c.el)); }
+      const tags = [tagEl];
+      if (skillEl && c.el === skillEl) tags.push('compat');
+      rows.push(opt({
+        value: c.id,
+        name: c.n,
+        icon: labCardFace(c.id, 24),
+        diff: `<span>${esc(labSimCardEffectText(c))}</span>`,
+        current: curId === c.id,
+        tags,
+        dps: labCalcMetricsFor(LC, withCard(c.id)).dps,
+      }));
+    }
+  }
+  const sortedFilters = [filters[0], ...filters.slice(1).sort((a, b) => String(a.label).localeCompare(String(b.label), 'th'))];
+  const filter = sortedFilters.some((f) => f.id === state.labSimFilter) ? state.labSimFilter : '';
+  const sorted = rows.sort((a, b) => (a.dps > b.dps ? -1 : a.dps < b.dps ? 1 : 0));
+  const listHtml = sorted.map((r) => r.html).join('');
+  const chipsHtml = sortedFilters.length > 1
+    ? `<div class="lab-sim-filters" role="group" aria-label="ตัวกรอง">${sortedFilters.map((f) => `<button class="lab-sim-filter${filter === f.id ? ' active' : ''}" type="button" data-lab-action="simFilter" data-filter="${esc(f.id)}" aria-pressed="${filter === f.id ? 'true' : 'false'}">${esc(f.label)}</button>`).join('')}</div>`
+    : '';
+  return `<div class="lab-sim-modal">
+    <div class="lab-sim-picker card" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+      <div class="card-hd"><span>${esc(title)}</span><button class="btn small" type="button" data-lab-action="simClose">ปิด</button></div>
+      <input class="input lab-sim-search" id="labSimSearch" type="search" placeholder="ค้นหาชื่อ..." value="${esc(state.labSimQuery || '')}" autocomplete="off" aria-label="ค้นหาในรายการ">
+      ${chipsHtml}
+      <div class="lab-sim-opt-hint muted">เทียบกับของที่ใช้อยู่ตอนนี้ · ตัวเลข % คือ DPS ที่จะเปลี่ยนถ้าเลือกอันนี้</div>
+      <div class="lab-sim-picklist" id="labSimPicklist">${listHtml}<div class="muted lab-sim-empty" id="labSimEmpty" style="display:none">ไม่พบรายการที่ตรงกับคำค้นหาหรือตัวกรอง</div></div>
+    </div>
+  </div>`;
+}
+
+// Settings for the calculator build: weapon coating, target element, party mode, skill level.
+function renderLabSettingsTab() {
+  const LC = window.LabCalc;
+  const lc = state.labCalc || {};
+  const skill = SKILLS[lc.skillId] || SKILLS.q || {};
+  const res = labCalcMetricsFor(LC, lc).res;
+  const els = ['neutral', 'fire', 'water', 'wind', 'earth', 'holy', 'shadow', 'poison', 'ghost', 'undead'];
+  const elOptions = (cur, emptyLabel) => `<option value=""${!cur ? ' selected' : ''}>${emptyLabel}</option>` + els.map((e) => `<option value="${e}"${cur === e ? ' selected' : ''}>${esc(elName(e))}</option>`).join('');
+  const lvMax = Math.max(1, Number(skill.max) || 10);
+  const lvNow = Math.max(1, Math.min(lvMax, Number(lc.skillLv) || lvMax));
+  const mode = lc.partyMode === 'multi' ? 'multi' : 'single';
+  return `<div class="card lab-settings">
+    <div class="card-hd"><span>ตั้งค่าการคำนวณ</span><span class="muted">มีผลกับ DPS ประมาณในเครื่องคิด <button class="btn small" type="button" data-lab-action="settingsReset">ล้างค่าตั้ง</button></span></div>
+    <div class="lab-calc-row">
+      <label>เคลือบอาวุธ <select id="lcCoating" class="select">${elOptions(lc.coating || '', 'ไม่เคลือบ (ตามธาตุสกิล)')}</select></label>
+      <label>ธาตุเป้าหมาย <select id="lcTargetEl" class="select">${elOptions(lc.targetEl || '', 'ไม่ระบุ (ไม่คูณธาตุ)')}</select></label>
+    </div>
+    <div class="lab-sim-sec">
+      <div class="lab-sim-t">โหมดการตี</div>
+      <div class="lab-ab-actions">
+        <button class="btn small lab-tab${mode === 'single' ? ' active' : ''}" type="button" data-lab-action="partyMode" data-mode="single">ตัวเดียว</button>
+        <button class="btn small lab-tab${mode === 'multi' ? ' active' : ''}" type="button" data-lab-action="partyMode" data-mode="multi">ฝูง 5</button>
+        <span class="muted">โหมดฝูง 5: สกิลพื้นที่ตีถูก 5 ตัว (ประมาณ)</span>
+      </div>
+    </div>
+    <div class="lab-calc-row">
+      <label>เลเวลสกิลหลัก (${esc(skill.n || lc.skillId || '—')}) <input id="lcSkillLv" class="input lab-stat-num" type="number" min="1" max="${lvMax}" value="${lvNow}"></label>
+      <span class="muted lab-settings-hint">ดาเมจสกิลตอนนี้ ${esc(res.damagePct)}% ของ ${res.usesMatk ? 'MATK' : 'ATK'} · เปลี่ยนเลเวลแล้วดาเมจ % เปลี่ยนตามข้อมูลเกม</span>
+    </div>
+    <div class="lab-sim-sec">
+      <div class="lab-sim-t">เป้าหมายที่ตี (ค่าประมาณ: DEF/MDEF เป็น % ลดดาเมจ)</div>
+      <div class="lab-calc-row">
+        <label>บอส preset <select id="lcTargetPreset" class="select"><option value="">กำหนดเอง / ไม่เลือกบอส</option>${BOSS_DETAILS.slice().sort((a, b) => (Number(a.lv) || 0) - (Number(b.lv) || 0)).map((b) => `<option value="${esc(b.id)}"${lc.targetPreset === b.id ? ' selected' : ''}>Lv${esc(b.lv || '?')} ${esc(b.name)} · DEF ${esc(b.def ?? '—')} / MDEF ${esc(b.mdef ?? '—')}${b.armKey ? ` · ${({ heavy: 'เกราะหนัก', spirit: 'วิญญาณ', hide: 'หนัง', flesh: 'เนื้อ' })[b.armKey] || b.armKey}` : ''}</option>`).join('')}</select></label>
+        <label>เลเวลเป้า <input id="lcTargetLv" class="input lab-stat-num" type="number" min="0" max="120" value="${Number(lc.targetLv) || 0}"></label>
+      </div>
+      <div class="lab-calc-row lab-buff-grid">
+        <label>DEF % <input id="lcTargetDef" class="input lab-stat-num" type="number" min="0" max="90" value="${Math.max(0, Math.min(90, Number(lc.targetDefPct) || 0))}"></label>
+        <label>MDEF % <input id="lcTargetMdef" class="input lab-stat-num" type="number" min="0" max="90" value="${Math.max(0, Math.min(90, Number(lc.targetMdefPct) || 0))}"></label>
+        <label>เกราะเป้า <select id="lcTargetArmor" class="select">
+          <option value=""${!lc.targetArmor ? ' selected' : ''}>ไม่ระบุ</option>
+          <option value="heavy"${lc.targetArmor === 'heavy' ? ' selected' : ''}>เกราะหนัก</option>
+          <option value="spirit"${lc.targetArmor === 'spirit' ? ' selected' : ''}>วิญญาณ</option>
+          <option value="hide"${lc.targetArmor === 'hide' ? ' selected' : ''}>หนัง</option>
+          <option value="flesh"${lc.targetArmor === 'flesh' ? ' selected' : ''}>เนื้อ</option>
+        </select></label>
+        <label>เจาะ % <input id="lcPiercePct" class="input lab-stat-num" type="number" min="0" max="60" value="${Math.max(0, Math.min(60, Number(lc.piercePct) || 0))}"></label>
+      </div>
+      <div class="muted lab-calc-note">เกราะเป้าเลือกธาตุเป้าที่แถวเคลือบอาวุธด้านบน · ค่า DEF/MDEF และเกราะดูได้จากหน้าวิกิ/หน้าเป้าในเกม · สูตรลดดาเมจเป็นค่าประมาณ: DEF% ลดตรง, คริโดนลดผลป้องกันครึ่งหนึ่ง, มอนที่สู้สูงกว่า 10 เลเวลรับดาเมจ 1/10</div>
+    </div>
+    <div class="lab-sim-sec">
+      <div class="lab-sim-t">ดีเลย์ท่าอื่น &amp; ปฏิกิริยาธาตุ (ประมาณ)</div>
+      <div class="lab-calc-row lab-buff-grid">
+        <label>ท่าอื่นใช้เวลา (วิ) <input id="lcOtherDelay" class="input lab-stat-num" type="number" min="0" max="10" step="0.1" value="${Number(lc.otherDelaySec) || 0}"></label>
+        <label>ปฏิกิริยาธาตุ <select id="lcReaction" class="select"><option value=""${!lc.reactionId ? ' selected' : ''}>ไม่คิด</option>${Object.entries(REACTION_META).map(([k, v]) => `<option value="${k}"${lc.reactionId === k ? ' selected' : ''}>${esc(v.name)} (${esc(v.combo)})</option>`).join('')}</select></label>
+        <label>ดาเมจปฏิกิริยา +% <input id="lcReactionPct" class="input lab-stat-num" type="number" min="0" max="500" value="${Number(lc.reactionPct) || 0}"></label>
+      </div>
+      <div class="muted lab-calc-note">ท่าอื่นใช้เวลาถูกบวกเข้าทุกรอบร่าย (เช่น ร่ายบัฟ/สกิลรอง) · ปฏิกิริยาธาตุยังไม่มีตัวเลขดาเมจจากเกม จึงให้ใส่ % เอง แล้วระบบคิดเป็นดาเมจเพิ่มจากสกิลนี้</div>
+    </div>
+    <div class="lab-sim-sec">
+      <div class="lab-sim-t">บัฟชั่วคราว (สมมติว่ามีผลตลอดการต่อสู้)</div>
+      <div class="lab-calc-row lab-buff-grid">
+        <label>โจมตี +% <input id="lcBuffAtk" class="input lab-stat-num" type="number" min="0" max="300" value="${Number(lc.buffAtkPct) || 0}"></label>
+        <label>เวท +% <input id="lcBuffMatk" class="input lab-stat-num" type="number" min="0" max="300" value="${Number(lc.buffMatkPct) || 0}"></label>
+        <label>ร่ายเร็ว +% <input id="lcBuffCast" class="input lab-stat-num" type="number" min="0" max="60" value="${Number(lc.buffCastPct) || 0}"></label>
+        <label>คริ +% <input id="lcBuffCrit" class="input lab-stat-num" type="number" min="0" max="100" value="${Number(lc.buffCritPct) || 0}"></label>
+        <label>ดาเมจคริ +% <input id="lcBuffCritDmg" class="input lab-stat-num" type="number" min="0" max="200" value="${Number(lc.buffCritDmgPct) || 0}"></label>
+      </div>
+      <div class="muted lab-calc-note">ใส่ค่าจากบัฟตัวเอง เช่น พรศักดิ์สิทธิ์ (MATK +20%) หรือเพลงสวดศึก (ความเร็วโจมตี +30%) — ระบบคิดเป็นมีบัฟตลอด ไม่คิดเวลาที่ไม่มีบัฟ</div>
+    </div>
+    <div class="lab-calc-note muted">เคลือบอาวุธจะใช้ธาตุที่เลือกแทนธาตุสกิล และคูณตารางแพ้ชนะธาตุเมื่อระบุธาตุเป้าหมาย · โหมดฝูง 5 คูณจำนวนเป้าเฉพาะสกิลพื้นที่ (สกิลเดี่ยวคิด 1 เป้า) · บอร์ด/เรลิกตั้งได้ในแท็บ “บอร์ด &amp; ของบอส”</div>
+  </div>`;
+}
+
+// Step-by-step breakdown of how the current DPS number is built.
+function renderLabDetailTab() {
+  const LC = window.LabCalc;
+  const lc = state.labCalc || {};
+  const eff = labEffectiveBuild(LC, lc, labRawBuild(lc));
+  const stats = LC.calcStats(eff);
+  const res = LC.calcDps(eff, stats);
+  const k = (state.summary && state.summary.kpis) || {};
+  const actual = Number(k.dps5) || 0;
+  const line = (label, value, note = '') => `<div class="lab-detail-line"><span class="lab-k">${esc(label)}</span><b>${esc(value)}</b>${note ? `<small>${esc(note)}</small>` : ''}</div>`;
+  const notes = (res.modsNotes || []).map((n) => `<div class="lab-detail-note">${esc(n)}</div>`).join('');
+  const targetEl = res.targetEl ? (elName(res.targetEl) || res.targetEl) : 'ไม่ระบุ';
+  const attackEl = elName(res.attackEl) || res.attackEl;
+  const ARMOR_TH = { heavy: 'เกราะหนัก', spirit: 'วิญญาณ', hide: 'หนัง', flesh: 'เนื้อ' };
+  const TYPE_TH = { blunt: 'ทุบ', pierce: 'แทง/ยิง', slash: 'ฟัน', magic: 'เวท' };
+  const reactionTh = res.reactionId && REACTION_META[res.reactionId] ? REACTION_META[res.reactionId].name : '';
+  const liveSkills = Array.isArray(state.summary?.skills) ? state.summary.skills : [];
+  const liveSkill = liveSkills.find((x) => x && (x.id === res.skillId || x.name === res.skill)) || null;
+  const liveSkillDps = liveSkill ? Number(liveSkill.dps) || 0 : 0;
+  const dpsSmall = res.isTick
+    ? `${fmtNum(res.baseDmg)} ต่อติ๊ก × ${res.tickCount} ติ๊ก × ${res.targets} เป้า × ${res.elementMult} ธาตุ × ${res.dotMult.toFixed(2)} DoT × ${res.defMult.toFixed(2)} ป้องกัน × ${res.armorMult.toFixed(2)} เกราะ ÷ ${res.recastTime.toFixed(2)} วิ${res.dotDps > 0 ? ` + DoT รูน ${fmtNum(res.dotDps)}` : ''}`
+    : `${fmtNum(res.expectedHitDef)} (หลังป้องกัน) × ${res.hitsPerCast} ฮิต × ${res.targets} เป้า × ${res.elementMult} ธาตุ × ${res.boardRelicMult.toFixed(2)} บอร์ด/เรลิก${res.reactionMult !== 1 ? ` × ${res.reactionMult.toFixed(2)} ปฏิกิริยา` : ''} ÷ ${res.cycleTime.toFixed(2)} วิ${res.dotDps > 0 ? ` + DoT รูน ${fmtNum(res.dotDps)}` : ''}`;
+  const hasBuff = res.buffAtkPct || res.buffMatkPct || res.buffCastPct || res.buffCritPct || res.buffCritDmgPct;
+  const hasTargetDef = res.rawDef > 0 || res.targetArmor || res.targetLv > 0 || res.piercePct > 0;
+  return `<div class="card lab-detail">
+    <div class="card-hd"><span>คำนวณละเอียด</span><span class="muted">${esc(res.skill)} Lv ${res.skillLv} · ${res.usesMatk ? 'MATK' : 'ATK'}${res.isTick ? ' · สกิลต่อเนื่อง' : ''}</span></div>
+    <div class="lab-metrics lab-sheet">
+      <div class="lab-metric"><span class="lab-metric-k">DPS ประมาณ</span><b>${fmtNum(res.dps)}</b><small>${dpsSmall}</small></div>
+      <div class="lab-metric"><span class="lab-metric-k">${res.usesMatk ? 'MATK' : 'ATK'} ที่ใช้</span><b>${fmtNum(res.baseStat)}</b><small>${res.usesMatk ? 'MATK × (1 + %ของที่เวท)' : 'ATK × (1 + %ATK)'}</small></div>
+      <div class="lab-metric"><span class="lab-metric-k">ดาเมจ/${res.isTick ? 'ติ๊ก' : 'ฮิต'}</span><b>${fmtNum(res.isTick ? res.baseDmg : res.expectedHitDef)}</b><small>${res.isTick ? 'ติ๊กต่อเนื่องไม่คิดคริ' : `ค่าคาดหวังรวมคริหลังป้องกัน (ก่อน ${fmtNum(res.expectedHit)})`}</small></div>
+      <div class="lab-metric"><span class="lab-metric-k">คริติคอล</span><b>${res.critRate.toFixed(1)}% · ×${res.critMult.toFixed(2)}</b><small>ตัวคูณคาดหวัง ×${res.critFactor.toFixed(3)}</small></div>
+      <div class="lab-metric"><span class="lab-metric-k">รอบร่าย</span><b>${res.cycleTime.toFixed(2)} วิ</b><small>ร่าย ${res.castTime.toFixed(2)} วิ · คูลดาวน์ ${res.cooldown.toFixed(2)} วิ${res.otherDelaySec ? ` · ท่าอื่น ${res.otherDelaySec} วิ` : ''}${res.isTick ? ` · ติ๊กต่อ ${res.tickInterval} วิ` : ''}</small></div>
+      <div class="lab-metric"><span class="lab-metric-k">ตีปกติ</span><b>${fmtNum(res.normalDps)} DPS</b><small>${res.normalHitsPerCycle.toFixed(2)} ครั้ง/รอบ · ทุก ${res.attackInterval.toFixed(2)} วิ · คอมโบ ×${res.comboAvg.toFixed(2)} · แม่น ${res.accuracyPct.toFixed(1)}%</small></div>
+      <div class="lab-metric"><span class="lab-metric-k">ธาตุ</span><b>${esc(attackEl)} → ${esc(targetEl)}</b><small>×${res.elementMult}</small></div>
+      <div class="lab-metric"><span class="lab-metric-k">เป้าหมาย (ประมาณ)</span><b>${res.targetArmor ? esc(ARMOR_TH[res.targetArmor]) : 'ไม่ระบุเกราะ'}</b><small>${res.isMagicDef ? `MDEF ${res.rawDef}%` : `DEF ${res.rawDef}%`} · เจาะ ${res.piercePct.toFixed(0)}% → ลดเหลือ ${res.effDef.toFixed(1)}% · ${res.dmgType ? esc(TYPE_TH[res.dmgType] || res.dmgType) : 'ไม่รู้ชนิดดาเมจ'} ×${res.armorMult.toFixed(2)}${res.levelGapMult !== 1 ? ' · ต่าง 10Lv ขึ้นไป ×0.1' : ''}</small></div>
+    </div>
+    <div class="lab-sim-sec"><div class="lab-sim-t">แยกขั้นตอนการคำนวณ</div>
+      ${line('1. สเตตัสหลัก', `${res.usesMatk ? 'INT' : 'STR'} → ${fmtNum(res.usesMatk ? stats.effInt : stats.effStr)}`, `ATK ${fmtNum(stats.atk)} · MATK ${fmtNum(stats.matk)}`)}
+      ${line('2. ดาเมจสกิล', `${res.damagePct}%`, `สกิล Lv ${res.skillLv} (${skillNameShort(res.skillId)})${res.isTick ? ' ต่อติ๊ก' : ''}`)}
+      ${line('3. รูน', `×${res.runeBonus.toFixed(3)}`, res.runeText || 'ไม่ใส่รูน')}
+      ${line('4. % ดาเมจสกิลจากของ', `×${res.gearSkillMult.toFixed(3)}`, 'gear skill%')}
+      ${line('5. การ์ดธาตุ', `×${res.cardAmpMult.toFixed(3)}`, `ธาตุสกิล ${res.cardAmpPct}%`)}
+      ${line('6. คริติคอล', res.isTick ? 'ไม่คิดคริ' : `×${res.critFactor.toFixed(3)}`, res.isTick ? 'ติ๊กต่อเนื่อง' : `${res.critRate.toFixed(1)}% × (1 + ${res.critRate.toFixed(1)}% × (×${res.critMult.toFixed(2)} − 1))`)}
+      ${line('7. จำนวนฮิต/ติ๊ก', res.isTick ? `×${res.tickCount} ติ๊ก` : `×${res.hitsPerCast}`, res.isTick ? `ทุก ${res.tickInterval} วิ นาน ${res.tickDuration} วิ` : 'รูนหลายฮิต/ร่ายซ้ำ')}
+      ${line('8. ธาตุ', `×${res.elementMult}`, `${attackEl} → ${targetEl}`)}
+      ${line('9. จำนวนเป้า', `×${res.targets}`, res.isArea ? (lc.partyMode === 'multi' ? 'สกิลพื้นที่ โหมดฝูง 5' : 'สกิลพื้นที่ โหมดตัวเดียว') : 'สกิลเดี่ยว')}
+      ${line('10. บอร์ด/เรลิก', `ตรง ×${res.boardRelicMult.toFixed(3)} · DoT ×${res.dotMult.toFixed(3)} · คูลดาวน์ ×${res.cdMult.toFixed(2)}`, (lc.board && Object.values(lc.board).some((x) => Number(x) > 0)) || (lc.relics || []).length ? 'มีผลที่คิดแล้ว (บางผลเป็นค่าประมาณ)' : 'ยังไม่ได้เลือก')}
+      ${line('11. เป้าหมาย', `เกราะ ×${res.armorMult.toFixed(2)} · ป้องกัน ×${res.defMult.toFixed(3)}${res.armorCalib || res.calibDefScale !== 1 ? ' · ใช้ผลวัด' : ''}`, hasTargetDef ? `${res.targetArmor ? ARMOR_TH[res.targetArmor] : 'ไม่ระบุเกราะ'} · ${res.isMagicDef ? 'MDEF' : 'DEF'} ${res.rawDef}%${res.piercePct ? ` → หลังเจาะ ${res.effDef.toFixed(1)}%` : ''} · ${res.dmgType ? TYPE_TH[res.dmgType] || res.dmgType : 'ไม่รู้ชนิดดาเมจ'}${res.levelGapMult !== 1 ? ' · ต่างเลเวล 10+ ×0.1' : ''}${res.armorCalib ? ` · เกราะใช้ผลวัด ×${res.armorCalib.toFixed(2)} (ตาราง ×${res.baseArmorMult.toFixed(2)})` : ''}${res.calibDefScale !== 1 ? ` · สเกลป้องกันจากผลวัด ×${res.calibDefScale.toFixed(3)}` : ''} · ค่าประมาณ` : 'ยังไม่ระบุ DEF/MDEF/เกราะ' )}
+      ${labCalibHtml()}
+      ${line('12. เวลาร่าย + ท่าอื่น', `${(res.castTime + res.otherDelaySec).toFixed(2)} วิ`, `ร่าย ${res.castTime.toFixed(2)} วิ + ท่าอื่น ${res.otherDelaySec.toFixed(1)} วิ · ฐาน ${res.castBase} วิ × (1−${(res.castReduction * 100).toFixed(1)}% DEX) × ${res.runeCastMult.toFixed(2)} รูน × (1−${res.castRedPct}%) × ${res.gearSpeedMult.toFixed(2)} ของ${res.buffCastPct ? ` × (1−${res.buffCastPct}% บัฟ)` : ''}`)}
+      ${line('13. คูลดาวน์และรอบร่าย', `${res.cycleTime.toFixed(2)} วิ`, `คูลดาวน์ฐาน ${res.cdBase} วิ × ${res.runeCdMult.toFixed(2)} รูน × ${res.cdMult.toFixed(2)} บอร์ด/เรลิก × (1−${res.gearCdrPct}% ของ) · รอบ = max(ร่าย+ท่าอื่น, คูลดาวน์)${res.isTick ? ` · ใช้รอบที่ยาวกว่าอายุสกิล (${res.recastTime.toFixed(2)} วิ)` : ''}`)}
+      ${line('14. ความเร็วตี (AGI)', `×${res.attackSpeedMult.toFixed(3)}`, `AGI ${stats.effAgi.toFixed(1)} · ทุก ${res.attackInterval.toFixed(2)} วิ · +0.5%/แต้ม เพดาน ×1.5`)}
+      ${line('15. ความแม่น (DEX)', `${res.accuracyPct.toFixed(1)}%`, `DEX ${stats.effDex.toFixed(1)} · 88% + 0.15%/แต้ม เพดาน 100%`)}
+      ${line('16. ตีปกติ + คอมโบ', `${fmtNum(res.normalDps)} DPS`, `${res.normalHitsPerCycle.toFixed(2)} ครั้ง/รอบ × คอมโบเฉลี่ย ×${res.comboAvg.toFixed(3)} (×1, ×1.15, ×1.8) ในเวลาว่าง ${res.normalWindow.toFixed(2)} วิ ÷ รอบ ${res.cycleTime.toFixed(2)} วิ`)}
+      ${res.reactionMult !== 1 ? line('17. ปฏิกิริยาธาตุ', `×${res.reactionMult.toFixed(2)}`, `${reactionTh || res.reactionId} · ค่าประมาณจาก % ที่ตั้ง`) : ''}
+      ${res.dotDps > 0 ? line('18. DoT จากรูน', `${fmtNum(res.dotDps)} DPS`, `${res.dotText} × ${res.dotMult.toFixed(2)} บอร์ด/เรลิก × ${res.fangPoison.toFixed(2)} เขี้ยว` ) : ''}
+      ${line('19. DPS', fmtNum(res.dps), `ตีตรง ${fmtNum(res.directDps)} + ตีปกติ ${fmtNum(res.normalDps)}${res.dotDps > 0 ? ` + DoT ${fmtNum(res.dotDps)}` : ''}${res.farmFactor !== 1 ? ` × ตัวคูณฟาร์ม ${res.farmFactor.toFixed(2)}` : ''}`)}
+    </div>
+    ${notes ? `<div class="lab-sim-sec"><div class="lab-sim-t">ผลบอร์ด/เรลิกที่ใช้</div>${notes}</div>` : ''}
+    ${hasBuff ? `<div class="muted lab-calc-note">ใช้บัฟชั่วคราว: ${res.buffAtkPct ? `โจมตี +${res.buffAtkPct}% ` : ''}${res.buffMatkPct ? `เวท +${res.buffMatkPct}% ` : ''}${res.buffCastPct ? `ร่ายเร็ว +${res.buffCastPct}% ` : ''}${res.buffCritPct ? `คริ +${res.buffCritPct}% ` : ''}${res.buffCritDmgPct ? `ดาเมจคริ +${res.buffCritDmgPct}%` : ''}(คิดว่ามีบัฟตลอด)</div>` : ''}
+    ${actual > 0 ? `<div class="lab-build-line"><span class="lab-k">DPS จริง (5 วิ)</span><b>${fmtNum(actual)}</b><span class="muted">${res.dps > 0 ? `ต่างจากค่าประมาณ ${actual / res.dps >= 1 ? '+' : '−'}${Math.abs((actual / res.dps - 1) * 100).toFixed(1)}%` : ''}</span></div>${liveSkillDps > 0 ? `<div class="lab-build-line"><span class="lab-k">DPS จริงของสกิล ${esc(res.skill)}</span><b>${fmtNum(liveSkillDps)}</b><span class="muted">${res.dps > 0 ? `ต่างจากค่าประมาณ ${liveSkillDps / res.dps >= 1 ? '+' : '−'}${Math.abs((liveSkillDps / res.dps - 1) * 100).toFixed(1)}%` : ''} · ${liveSkill.sharePct != null ? `สัดส่วน ${Number(liveSkill.sharePct).toFixed(0)}% ของดาเมจทั้งหมด` : ''}</span></div>` : ''}<div class="muted lab-calc-note">ค่าจริงเป็นภาพรวมดาเมจที่ทำได้ในเกม (รวมหลายท่าที่ใช้จริง/บัฟ/ดีเลย์/ปฏิกิริยา) · ค่าประมาณคิดจากสกิลเดียวต่อเนื่อง — ส่วนที่เป็นค่าประมาณ: สูตรลดดาเมจจาก DEF/MDEF, ผลบอร์ด/เรลิกบางชนิด, ชนิดดาเมจจากอาวุธ, ปฏิกิริยาธาตุ (ใส่ % เอง) และท่าอื่น (ใส่เวลาเอง)${Math.abs(actual / res.dps - 1) > 0.25 ? ' · ถ้าต่างเกิน 25% ลองใส่ "ท่าอื่นใช้เวลา" และ "ดาเมจปฏิกิริยา +%" หรือเช็กว่าใช้สกิลเดียวกันกับที่เลือกไหม' : ''}</div>` : ''}
+  </div>`;
+}
+
+function skillNameShort(id) {
+  const m = SKILLS[id];
+  return (m && m.n) || id || '—';
+}
+
+// Measurement log: save real game numbers and apply them to the calculator settings.
+function labMeasureBaseCycle(LC) {
+  const lc = state.labCalc || {};
+  const eff = Object.assign({}, labEffectiveBuild(LC, lc, labRawBuild(lc)), { otherDelaySec: 0 });
+  const res = LC.calcDps(eff, LC.calcStats(eff));
+  return { res, baseCycle: res.isTick ? res.recastTime : res.cycleTime };
+}
+
+function labMeasureExpectedArmor(LC, armor) {
+  const lc = state.labCalc || {};
+  const eff = Object.assign({}, labEffectiveBuild(LC, lc, labRawBuild(lc)), { targetArmor: armor || '' });
+  return LC.calcDps(eff, LC.calcStats(eff));
+}
+
+function labMeasureCompute(draft) {
+  const LC = window.LabCalc;
+  if (!LC) return { ok: false };
+  const d = draft || {};
+  if (d.type === 'delay') {
+    const base = labMeasureBaseCycle(LC).baseCycle;
+    const r = LC.labMeasureDelay({ measuredSec: d.measuredSec, baseCycleSec: base });
+    return Object.assign({ type: 'delay' }, r);
+  }
+  if (d.type === 'reaction') {
+    const r = LC.labMeasureReaction(d);
+    return Object.assign({ type: 'reaction' }, r);
+  }
+  if (d.type === 'armor') {
+    const exp = labMeasureExpectedArmor(LC, d.armor);
+    const r = LC.labMeasureArmor({ before: d.before, after: d.after, expectedMult: exp.armorMult });
+    return Object.assign({ type: 'armor', dmgType: exp.dmgType || '', expectedMult: exp.armorMult }, r);
+  }
+  const r = LC.labMeasureDef(d);
+  return Object.assign({ type: 'def', defKind: d.defKind === 'magic' ? 'magic' : 'phys' }, r);
+}
+
+function labCalibAdd(type, label) {
+  const cal = state.labCalib || (state.labCalib = LabStore.defaultCalib());
+  cal.applied = [{ type, label, at: Date.now() }, ...(cal.applied || [])].slice(0, 8);
+}
+
+function applyLabFit(kind, key) {
+  const log = state.labMeasureLog || [];
+  const lc = state.labCalc || {};
+  const cal = state.labCalib || (state.labCalib = LabStore.defaultCalib());
+  let label = '';
+  let msg = '';
+  let appliedType = 'delay';
+  const rangeText = (f, d) => `${Number(f.range[0]).toFixed(d)}–${Number(f.range[1]).toFixed(d)}`;
+  if (kind === 'defPhys' || kind === 'defMagic') {
+    const defKind = kind === 'defMagic' ? 'magic' : 'phys';
+    const f = LabFit.fitDef(log, defKind);
+    if (!f) return { ok: false, msg: 'ยังไม่มีผลวัด DEF/MDEF ที่ใช้ได้' };
+    if (defKind === 'magic') cal.defMagicScale = f.value; else cal.defPhysScale = f.value;
+    label = `${defKind === 'magic' ? 'MDEF' : 'DEF'} ×${f.value.toFixed(3)} (${f.count} จุด ช่วง ${rangeText(f, 3)})`;
+    msg = `ใช้สเกล ${defKind === 'magic' ? 'MDEF' : 'DEF'} ×${f.value.toFixed(3)} จาก ${f.count} จุดวัดแล้ว`;
+    appliedType = 'def';
+  } else if (kind === 'delay') {
+    const f = LabFit.fitDelay(log);
+    if (!f) return { ok: false, msg: 'ยังไม่มีผลวัดดีเลย์ท่าอื่นที่ใช้ได้' };
+    lc.otherDelaySec = f.value;
+    label = `ท่าอื่น ${f.value.toFixed(2)} วิ (${f.count} จุด ช่วง ${rangeText(f, 2)})`;
+    msg = `ใช้ค่าท่าอื่น ${f.value.toFixed(2)} วิ จาก ${f.count} จุดวัดแล้ว`;
+  } else if (kind === 'reaction') {
+    const f = LabFit.fitReaction(log, key);
+    if (!f) return { ok: false, msg: 'ยังไม่มีผลวัดปฏิกิริยาที่ใช้ได้' };
+    lc.reactionId = f.reactionId;
+    lc.reactionPct = f.value;
+    const nm = f.reactionId && REACTION_META[f.reactionId] ? REACTION_META[f.reactionId].name : 'ไม่ระบุชนิด';
+    label = `ปฏิกิริยา ${nm} +${f.value.toFixed(1)}% (${f.count} จุด ช่วง ${rangeText(f, 1)})`;
+    msg = `ใช้ค่า ${nm} +${f.value.toFixed(1)}% จาก ${f.count} จุดวัดแล้ว`;
+    appliedType = 'reaction';
+  } else if (kind === 'armor') {
+    const [armor, dmgType] = String(key || '').split('|');
+    const f = LabFit.fitArmorKey(log, armor, dmgType);
+    if (!f) return { ok: false, msg: 'ยังไม่มีผลวัดเกราะที่ใช้ได้' };
+    cal.armorOverrides = cal.armorOverrides || {};
+    cal.armorOverrides[f.key] = f.value;
+    lc.targetArmor = f.armor;
+    label = `${LAB_ARMOR_NAMES[f.armor] || f.armor}/${LAB_DMG_TYPE_NAMES[f.dmgType] || f.dmgType} ×${f.value.toFixed(3)} (${f.count} จุด ช่วง ${rangeText(f, 3)})`;
+    msg = `ใช้ตัวคูณเกราะ ×${f.value.toFixed(3)} จาก ${f.count} จุดวัดแล้ว`;
+    appliedType = 'armor';
+  } else {
+    return { ok: false, msg: 'ประเภทคาลิเบรตไม่ถูกต้อง' };
+  }
+  state.labCalcEdited = true;
+  labCalibAdd(appliedType, label);
+  scheduleLabSave();
+  renderLab();
+  return { ok: true, msg };
+}
+
+function renderLabCalibFitCard() {
+  const log = Array.isArray(state.labMeasureLog) ? state.labMeasureLog : [];
+  const fit = LabFit.fitAllCalibration(log);
+  const cal = state.labCalib || LabStore.defaultCalib();
+  const lc = state.labCalc || {};
+  const row = (label, f, kind, key, valueText, curText) => `<div class="lab-build-line">
+      <span class="lab-k">${esc(label)}<small class="muted"> ${f.count} จุด${f.spreadPct ? ` · ผันผวน ±${f.spreadPct}%` : ''}${f.count === 1 ? ' · ยังไม่มีช่วงคลาด' : ''}${curText ? ` · ใช้อยู่ ${esc(curText)}` : ''}</small></span>
+      <span><b>${esc(valueText)}</b> · ช่วงคลาด ${Number(f.range[0]).toFixed(kind === 'defPhys' || kind === 'defMagic' || kind === 'armor' ? 3 : kind === 'delay' ? 2 : 1)}–${Number(f.range[1]).toFixed(kind === 'defPhys' || kind === 'defMagic' || kind === 'armor' ? 3 : kind === 'delay' ? 2 : 1)}</span>
+      <span><button class="btn small accent-btn" type="button" data-lab-action="labFitApply" data-kind="${kind}" data-key="${esc(key)}">ใช้ค่าที่เหมาะ (${f.count} จุด)</button></span>
+    </div>`;
+  const rows = [];
+  if (fit.def.phys) rows.push(row('DEF กายภาพ (สเกล)', fit.def.phys, 'defPhys', '', `×${fit.def.phys.value.toFixed(3)}`, cal.defPhysScale !== 1 ? `×${Number(cal.defPhysScale).toFixed(3)}` : ''));
+  if (fit.def.magic) rows.push(row('MDEF (สเกล)', fit.def.magic, 'defMagic', '', `×${fit.def.magic.value.toFixed(3)}`, cal.defMagicScale !== 1 ? `×${Number(cal.defMagicScale).toFixed(3)}` : ''));
+  if (fit.delay) rows.push(row('ดีเลย์ท่าอื่น', fit.delay, 'delay', '', `${fit.delay.value.toFixed(2)} วิ`, lc.otherDelaySec > 0 ? `${Number(lc.otherDelaySec).toFixed(2)} วิ` : ''));
+  for (const f of fit.reaction) {
+    const nm = f.reactionId && REACTION_META[f.reactionId] ? REACTION_META[f.reactionId].name : 'ไม่ระบุชนิด';
+    const cur = lc.reactionId === f.reactionId && Number(lc.reactionPct) > 0 ? `+${Number(lc.reactionPct).toFixed(1)}%` : '';
+    rows.push(row(`ปฏิกิริยา ${nm}`, f, 'reaction', f.reactionId, `+${f.value.toFixed(1)}%`, cur));
+  }
+  for (const f of fit.armor) {
+    const cur = cal.armorOverrides && cal.armorOverrides[f.key] != null ? `×${Number(cal.armorOverrides[f.key]).toFixed(3)}` : '';
+    rows.push(row(`${LAB_ARMOR_NAMES[f.armor] || f.armor}/${LAB_DMG_TYPE_NAMES[f.dmgType] || f.dmgType}`, f, 'armor', f.key, `×${f.value.toFixed(3)}`, cur));
+  }
+  return `<div class="card">
+    <div class="card-hd"><span>คาลิเบรตหลายจุด</span><span class="muted">หาค่าที่เหมาะจากผลวัดทั้งหมด</span></div>
+    <div class="muted lab-board-note">DEF/MDEF = เส้นตรงผ่านจุดกำเนิด (least squares) จากทุกจุดที่วัด (ไม่รวมจุดลดถึง 100% และจุดที่เจาะครบ 100%) · ดีเลย์/ปฏิกิริยา/เกราะ = ค่าเฉลี่ย ± ช่วงความคลาด 95% · “ใช้ค่าที่เหมาะ” จะใช้ผลวัดทุกจุดของประเภทนั้น ไม่ใช่จุดล่าสุดจุดเดียว</div>
+    ${rows.join('') || '<div class="muted">ยังไม่มีผลวัดที่นำมาหาค่าได้ · บันทึกผลวัดอย่างน้อย 1 จุดต่อประเภท แล้วกลับมาที่นี่</div>'}
+  </div>`;
+}
+
+function labCalibHtml() {
+  const cal = state.labCalib || LabStore.defaultCalib();
+  const parts = [];
+  if (cal.defPhysScale !== 1) parts.push(`DEF ×${cal.defPhysScale.toFixed(3)}`);
+  if (cal.defMagicScale !== 1) parts.push(`MDEF ×${cal.defMagicScale.toFixed(3)}`);
+  for (const key of Object.keys(cal.armorOverrides || {})) {
+    const [armor, dmg] = key.split('|');
+    parts.push(`${LAB_ARMOR_NAMES[armor] || armor}/${LAB_DMG_TYPE_NAMES[dmg] || dmg} ×${Number(cal.armorOverrides[key]).toFixed(2)}`);
+  }
+  for (const jobId of Object.keys(cal.farmByJob || {})) parts.push(`ตัวคูณฟาร์ม ${JOBS[jobId] || jobId} ×${Number(cal.farmByJob[jobId]).toFixed(2)}`);
+  for (const key of Object.keys(cal.farmByBuild || {})) parts.push(`ตัวคูณฟาร์มบิลด์ …${esc(key.slice(-6))} ×${Number(cal.farmByBuild[key]).toFixed(2)}`);
+  const applied = Array.isArray(cal.applied) ? cal.applied : [];
+  const active = parts.length > 0 || applied.length > 0;
+  return `<div class="lab-detail-note">${active ? `<b>ใช้ค่าที่วัดแล้ว:</b> ${parts.length ? esc(parts.join(' · ')) + ' · ' : ''}${applied.length ? esc(applied[0].label) : 'ยังไม่มีค่าที่ปรับสูตร'} <button class="btn small" type="button" data-lab-action="labCalibReset">ล้างค่าคาลิเบรต</button>` : '<span class="muted">ยังไม่ได้ใช้ค่าที่วัดปรับสูตร · กด “ใช้ค่านี้” ในหน้าผลวัดจริง</span>'}</div>`;
+}
+
+function labMeasureRecord() {
+  const d = Object.assign({}, state.labMeasureDraft || {});
+  const r = labMeasureCompute(d);
+  if (!r || !r.ok) return null;
+  const input = { type: d.type };
+  if (d.type === 'def') { input.defKind = r.defKind; input.rawDef = Number(d.rawDef) || 0; input.pierce = Number(d.pierce) || 0; input.before = Number(d.before) || 0; input.after = Number(d.after) || 0; }
+  else if (d.type === 'delay') { input.measuredSec = Number(d.measuredSec) || 0; input.baseCycleSec = r.baseCycleSec; }
+  else if (d.type === 'reaction') { input.before = Number(d.before) || 0; input.after = Number(d.after) || 0; input.reaction = d.reaction || ''; }
+  else if (d.type === 'armor') { input.before = Number(d.before) || 0; input.after = Number(d.after) || 0; input.armor = d.armor || ''; input.dmgType = r.dmgType; input.expectedMult = r.expectedMult; }
+  return { id: String(Date.now()) + Math.random().toString(36).slice(2, 6), at: Date.now(), type: d.type, input, result: r };
+}
+
+function updateLabMeasureDraft(el) {
+  const d = state.labMeasureDraft || (state.labMeasureDraft = {});
+  if (el.id === 'lmType') { d.type = LAB_MEASURE_TYPES.some((x) => x[0] === el.value) ? el.value : 'def'; return; }
+  if (el.id === 'lmDefKind') { d.defKind = el.value === 'magic' ? 'magic' : 'phys'; return; }
+  if (el.id === 'lmArmor') { d.armor = el.value || 'heavy'; return; }
+  if (el.id === 'lmReaction') { d.reaction = el.value || ''; return; }
+  const map = { lmRawDef: 'rawDef', lmPierce: 'pierce', lmBefore: 'before', lmAfter: 'after', lmMeasuredSec: 'measuredSec' };
+  if (!map[el.id]) return;
+  d[map[el.id]] = Math.max(0, Number(el.value) || 0);
+  const box = document.getElementById('lmPreview');
+  if (box) box.innerHTML = renderLabMeasurePreview();
+}
+
+function labMeasureResultText(r) {
+  if (!r || !r.ok) return '<span class="muted">กรอกค่าดาเมจก่อน > 0 และดาเมจหลัง ≥ 0</span>';
+  if (r.type === 'def') { const diff = Math.abs(r.diffPts) < 0.05 ? 0 : r.diffPts; return `ลดดาเมจจริง <b>${r.observedReductionPct.toFixed(1)}%</b> · สูตรเดิมทำนาย ${r.expectedReductionPct.toFixed(1)}% (ต่าง ${diff > 0 ? '+' : ''}${diff.toFixed(1)} จุด) · DEF ที่ควรใส่ <b>${r.impliedDefPct.toFixed(1)}%</b>`; }
+  if (r.type === 'delay') return `ท่าอื่นต่อรอบที่ควรใส่ <b>${r.otherDelaySec.toFixed(2)} วิ</b> (วัดได้ ${r.measuredSec.toFixed(2)} วิ − รอบฐาน ${r.baseCycleSec.toFixed(2)} วิ)`;
+  if (r.type === 'reaction') return `ดาเมจปฏิกิริยาเพิ่ม <b>${r.gainPct.toFixed(1)}%</b>${r.rawGainPct < 0 ? ' (วัดได้ลดลง ตั้งเป็น 0)' : ''}`;
+  if (r.type === 'armor') { const diff = Math.abs(r.diffPct) < 0.05 ? 0 : r.diffPct; return `ตัวคูณเกราะที่วัดได้ <b>×${r.measuredMult.toFixed(2)}</b> · ตาราง = ×${r.expectedMult.toFixed(2)} (ต่าง ${diff > 0 ? '+' : ''}${diff.toFixed(1)}%)`; }
+  return '';
+}
+
+function renderLabMeasurePreview() {
+  return labMeasureResultText(labMeasureCompute(state.labMeasureDraft));
+}
+
+function renderLabFarmCompareCard() {
+  const log = state.labFarmLog || { version: 1, samples: [] };
+  const sum = LabFarm.summarizeFarmLog(log);
+  const cal = state.labCalib || LabStore.defaultCalib();
+  const chip = (conf) => `<span class="lab-chip">ความเชื่อมั่น: ${esc(conf.label)} · ${conf.count} ตัวอย่าง · ผันผวน ±${Number(conf.spreadPct).toFixed(1)}%</span>`;
+  const row = (item, scope) => {
+    const applied = scope === 'job' ? (cal.farmByJob || {})[item.jobId] : ((cal.farmByBuild || {})[item.key] != null ? cal.farmByBuild[item.key] : (cal.farmByJob || {})[item.jobId]);
+    const factor = item.suggestedFactor;
+    const name = scope === 'job' ? (JOBS[item.jobId] || item.jobId) : item.label;
+    const isSame = Number.isFinite(Number(applied)) && Math.abs(Number(applied) - factor) < 0.005;
+    return `<div class="lab-build-line"><span class="lab-k">${esc(name)}<small class="muted"> ${item.count} ครั้ง · เกม ${fmtNum(item.avgActual)} · คำนวณ ${fmtNum(item.avgCalc)}</small></span><span>${chip(item.confidence)} <b>แนะนำ ×${factor.toFixed(2)}</b>${applied != null ? ` <span class="lab-chip">ใช้อยู่ ×${Number(applied).toFixed(2)}</span>` : ''}</span><span>${isSame ? '<span class="lab-chip is-current">ใช้แล้ว</span>' : `<button class="btn small accent-btn" type="button" data-lab-action="labFarmApply" data-scope="${scope}" data-key="${esc(scope === 'job' ? item.jobId : item.key)}" data-factor="${factor}">ใช้กับ${scope === 'job' ? 'อาชีพนี้' : 'บิลด์นี้'}</button>`}</span></div>`;
+  };
+  const buildRows = sum.byBuild.slice(0, 5).map((x) => row(x, 'build')).join('');
+  const jobRows = sum.byJob.slice(0, 5).map((x) => row(x, 'job')).join('');
+  return `<div class="card">
+    <div class="card-hd"><span>เทียบกับ DPS จริงจากเกม</span><span class="muted">${sum.total} ตัวอย่าง · เก็บในเครื่องนี้</span></div>
+    <div class="muted lab-board-note">ระบบเก็บ DPS 5 วิ ล่าสุดจากเทเลเมทรีเทียบค่าที่คำนวณไว้ให้อัตโนมัติ (ทุก ${Math.round(LAB_FARM_AUTO_MS / 1000)} วิ เมื่อบิลด์ตรงกับเกม) · ความเชื่อมั่น “สูง” = 10 ตัวอย่างขึ้นไปและผันผวน ≤15%, “กลาง” = 4 ตัวอย่างและ ≤35% · ค่าที่แนะนำคือมัธยฐานของอัตราส่วนเกม÷คำนวณ</div>
+    <div class="lab-detail-note">บิลด์ปัจจุบัน: <b>${esc(LabFarm.buildKey(state.labCalc || {}).label)}</b> · ตัวคูณฟาร์มที่ใช้อยู่ ×${labFarmFactorFor(state.labCalc || {}).toFixed(2)}</div>
+    <div class="lab-actions"><button class="btn accent-btn" type="button" data-lab-action="labFarmRecord">บันทึกผลเทียบตอนนี้</button><button class="btn small" type="button" data-lab-action="labFarmClear">ล้างประวัติเทียบ</button></div>
+    <div class="lab-sim-sec"><div class="lab-sim-t">ต่อบิลด์</div>${buildRows || '<div class="muted">ยังไม่มีตัวอย่าง · เปิดเก็บข้อมูลในเกมแล้วรอครบ 1 นาที หรือกด “บันทึกผลเทียบตอนนี้”</div>'}</div>
+    <div class="lab-sim-sec"><div class="lab-sim-t">ต่ออาชีพ</div>${jobRows || '<div class="muted">ยังไม่มีตัวอย่างต่ออาชีพ</div>'}</div>
+  </div>`;
+}
+
+function renderLabMeasureTab() {
+  const LC = window.LabCalc;
+  if (!LC) return '<div class="card"><div class="muted">ไม่พบโมดูลคำนวณ</div></div>';
+  const d = state.labMeasureDraft || {};
+  const type = LAB_MEASURE_TYPES.some((x) => x[0] === d.type) ? d.type : 'def';
+  const num = (id, label, val, step = '1') => `<label>${esc(label)} <input class="input" id="${id}" type="number" min="0" step="${step}" value="${esc(val ?? 0)}"></label>`;
+  const typeOpts = LAB_MEASURE_TYPES.map(([id, label]) => `<option value="${id}"${type === id ? ' selected' : ''}>${label}</option>`).join('');
+  let fields = '';
+  if (type === 'def') {
+    const isMagic = d.defKind === 'magic';
+    fields = `<div class="lab-calc-row">
+      <label>ชนิดป้องกัน <select id="lmDefKind" class="select"><option value="phys"${!isMagic ? ' selected' : ''}>DEF (กายภาพ)</option><option value="magic"${isMagic ? ' selected' : ''}>MDEF (เวท)</option></select></label>
+      ${num('lmRawDef', isMagic ? 'MDEF% ของมอน' : 'DEF% ของมอน', d.rawDef, '0.1')}
+      ${num('lmPierce', 'เจาะเกราะ/ต้านเวท %', d.pierce, '1')}
+    </div>
+    <div class="lab-calc-row">${num('lmBefore', 'ดาเมจก่อนลด', d.before, '1')}${num('lmAfter', 'ดาเมจหลังลด', d.after, '1')}</div>
+    <div class="lab-detail-note">วัดโดยตีมอนตัวเดียวกัน 1 ฮิต แล้วเทียบค่าดาเมจก่อน/หลังโดน DEF/MDEF (ค่าที่ได้จะเป็น DEF ที่ควรใส่ในแท็บตั้งค่า)</div>`;
+  } else if (type === 'delay') {
+    const base = labMeasureBaseCycle(LC).baseCycle;
+    fields = `<div class="lab-calc-row">${num('lmMeasuredSec', 'เวลาต่อครั้งที่วัดจริง (วิ)', d.measuredSec, '0.05')}</div>
+      <div class="lab-detail-note">รอบฐานของบิลด์นี้ (ไม่รวมท่าอื่น) = <b>${base.toFixed(2)} วิ</b> · วัดเวลาระหว่างกดสกิลเดิมซ้ำแล้วหารจำนวนครั้ง</div>`;
+  } else if (type === 'reaction') {
+    const rxOpts = ['', ...Object.keys(REACTION_META)].map((id) => `<option value="${esc(id)}"${(d.reaction || '') === id ? ' selected' : ''}>${id ? esc(REACTION_META[id].name) : 'ไม่ระบุชนิด'}</option>`).join('');
+    fields = `<div class="lab-calc-row"><label>ชนิดปฏิกิริยา <select id="lmReaction" class="select">${rxOpts}</select></label>${num('lmBefore', 'ดาเมจปกติ', d.before, '1')}${num('lmAfter', 'ดาเมจตอนเกิดปฏิกิริยา', d.after, '1')}</div>`;
+  } else {
+    const armOpts = ['heavy', 'spirit', 'hide', 'flesh'].map((id) => `<option value="${id}"${(d.armor || 'heavy') === id ? ' selected' : ''}>${LAB_ARMOR_NAMES[id]}</option>`).join('');
+    const exp = labMeasureExpectedArmor(LC, d.armor || 'heavy');
+    fields = `<div class="lab-calc-row"><label>เกราะเป้าหมาย <select id="lmArmor" class="select">${armOpts}</select></label>${num('lmBefore', 'ดาเมจก่อนคูณเกราะ', d.before, '1')}${num('lmAfter', 'ดาเมจหลังคูณเกราะ', d.after, '1')}</div>
+      <div class="lab-detail-note">ชนิดดาเมจของบิลด์นี้: <b>${exp.dmgType ? esc(LAB_DMG_TYPE_NAMES[exp.dmgType] || exp.dmgType) : 'ไม่ทราบ (เลือกอาวุธ/สกิลก่อน)'}</b> · ตารางได้ ×${exp.armorMult.toFixed(2)}</div>`;
+  }
+  const log = Array.isArray(state.labMeasureLog) ? state.labMeasureLog : [];
+  const rows = log.map((rec) => {
+    if (!rec || !rec.result) return '';
+    const label = (LAB_MEASURE_TYPES.find((x) => x[0] === rec.type) || [rec.type, rec.type])[1];
+    const when = rec.at ? new Date(rec.at).toLocaleString('th-TH') : '';
+    const inp = rec.input || {};
+    const kind = rec.type === 'def' ? ` · ${inp.defKind === 'magic' ? 'MDEF' : 'DEF'} ${inp.rawDef}% / เจาะ ${inp.pierce}%` : rec.type === 'reaction' && inp.reaction && REACTION_META[inp.reaction] ? ` · ${REACTION_META[inp.reaction].name}` : rec.type === 'armor' ? ` · ${LAB_ARMOR_NAMES[inp.armor] || inp.armor}` : '';
+    return `<div class="lab-build-line"><span class="lab-k">${esc(label)}${esc(kind)}<small class="muted"> ${esc(when)}</small></span><span>${labMeasureResultText(rec.result)}</span><span><button class="btn small accent-btn" type="button" data-lab-action="labMeasureApply" data-id="${esc(rec.id)}">ใช้ค่านี้</button><button class="btn small" type="button" data-lab-action="labMeasureDelete" data-id="${esc(rec.id)}">ลบ</button></span></div>`;
+  }).join('');
+  return `<div class="card lab-measure">
+    <div class="card-hd"><span>บันทึกผลวัดจริง</span><span class="muted">เก็บในเครื่องนี้ · ใช้ปรับสูตรในเครื่องคิด</span></div>
+    <div class="muted lab-board-note">ค่าที่วัดได้จากเกมจะถูกบันทึกไว้และใช้แทนค่าประมาณได้ เช่น DEF/MDEF จริง ดีเลย์ท่าอื่นจริง หรือ % ปฏิกิริยาจริง</div>
+    ${labCalibHtml()}
+    <div class="lab-calc-row"><label>ประเภทผลวัด <select id="lmType" class="select">${typeOpts}</select></label></div>
+    ${fields}
+    <div class="lab-detail-note">ผลที่คำนวณได้: <span id="lmPreview">${renderLabMeasurePreview()}</span></div>
+    <div class="lab-actions"><button class="btn accent-btn" type="button" data-lab-action="labMeasureSave">บันทึกผลวัด</button></div>
+  </div>
+  ${renderLabCalibFitCard()}
+  <div class="card">
+    <div class="card-hd"><span>ผลวัดที่บันทึกไว้</span><span class="muted">${log.length} รายการ</span></div>
+    ${rows || '<div class="muted">ยังไม่มีผลวัด · เลือกประเภท กรอกตัวเลข แล้วกดบันทึก</div>'}
+    <div class="lab-actions"><button class="btn small" type="button" data-lab-action="labBackupExport">ส่งออกข้อมูลแล็บ (JSON)</button><button class="btn small" type="button" data-lab-action="labBackupImport">นำเข้าข้อมูลแล็บ (JSON)</button></div>
+    <div class="lab-calc-note muted">ปุ่ม “ใช้ค่านี้” จะนำผลวัดไปปรับสูตรของเครื่องคิดโดยตรง: DEF/MDEF → สเกลตัวคูณค่าป้องกัน, เกราะ → ตัวคูณเกราะตามชนิดดาเมจ, ท่าอื่น/ปฏิกิริยา → ใส่ค่าที่วัดได้ · ผลวัดและการคาลิเบรตเก็บใน localStorage ของเครื่องนี้ · ไฟล์สำรองรวมบิลด์ ค่าคาลิเบรต A/B ผลวัด และประวัติเทียบกับเกมทั้งหมด</div>
+  </div>
+  ${renderLabFarmCompareCard()}`;
+}
+
+function updateLabConst(el) {
+  const key = el.dataset.lkKey || '';
+  const rec = LabConsts.records(state.labConsts)[key];
+  if (!rec) return;
+  const valEl = document.getElementById('lkVal_' + key);
+  const srcEl = document.getElementById('lkSrc_' + key);
+  const dateEl = document.getElementById('lkDate_' + key);
+  let patch;
+  if (el.id === 'lkVal_' + key) {
+    const raw = valEl ? valEl.value.trim() : '';
+    patch = { value: raw === '' ? NaN : Number(raw) };
+  } else if (el.id === 'lkSrc_' + key) {
+    patch = { source: srcEl ? srcEl.value : '' };
+  } else if (el.id === 'lkDate_' + key) {
+    patch = { date: dateEl ? dateEl.value : '' };
+  } else return;
+  const r = LabConsts.updateConst(state.labConsts, key, patch);
+  if (!r.ok) {
+    send({ cmd: 'toast:inline', message: r.error || 'ค่าคงที่ไม่ถูกต้อง' });
+    renderLab();
+    return;
+  }
+  state.labConsts = r.consts;
+  scheduleLabSave();
+  renderLab();
+  if (r.clamped) send({ cmd: 'toast:inline', message: 'ค่าถูกจำกัดช่วงที่ปลอดภัยของค่าคงที่นี้' });
+}
+
+function renderLabConstsEditor() {
+  const recs = LabConsts.records(state.labConsts);
+  const groups = [['stat', 'ค่าตัวละคร'], ['attack', 'ดาเมจ/ความเร็วตี']];
+  const item = (def) => {
+    const r = recs[def.key];
+    return `<div class="lab-calc-row">
+      <label title="${esc(def.note || '')}">${esc(def.label)} <input class="input" id="lkVal_${def.key}" data-lk-key="${def.key}" type="number" min="${def.min}" max="${def.max}" step="${def.step}" value="${r.value}"></label>
+      <label>ที่มา <input class="input" id="lkSrc_${def.key}" data-lk-key="${def.key}" type="text" maxlength="120" value="${esc(r.source)}"></label>
+      <label>วันที่ <input class="input" id="lkDate_${def.key}" data-lk-key="${def.key}" type="date" value="${esc(r.date)}"></label>
+      ${r.overridden ? `<button class="btn small" type="button" data-lab-action="labConstReset" data-key="${def.key}">คืนค่า</button>` : '<span class="lab-chip">ค่าเริ่มต้น</span>'}
+    </div>`;
+  };
+  const anyOver = Object.keys(recs).some((k) => recs[k].overridden);
+  return `<div class="card">
+    <div class="card-hd"><span>แก้ค่าคงที่ของสูตร</span><span class="muted">${anyOver ? 'มีการแก้ไข' : 'ใช้ค่าเริ่มต้นทั้งหมด'} · เก็บในเครื่องนี้</span></div>
+    <div class="muted lab-board-note">แก้ค่าเมื่อเกมปรับสูตร แล้วใส่ที่มาและวันที่ของค่า ทุกหน้าจะคำนวณใหม่ทันที · ค่าจะถูกจำกัดช่วงที่ปลอดภัยและไม่รับค่าว่าง/ไม่ใช่ตัวเลข · กด “คืนค่า” เพื่อกลับค่าเริ่มต้น</div>
+    <div class="lab-actions"><button class="btn small" type="button" data-lab-action="labConstResetAll"${anyOver ? '' : ' disabled'}>คืนค่าเริ่มต้นทั้งหมด</button></div>
+    ${groups.map(([g, title]) => `<div class="lab-sim-sec"><div class="lab-sim-t">${title}</div>${LabConsts.CONST_DEFS.filter((d) => d.group === g).map(item).join('')}</div>`).join('')}
+  </div>`;
+}
+
+// All formulas the lab uses, with the current build numbers filled in.
+function renderLabFormulaTab() {
+  const LC = window.LabCalc;
+  const lc = state.labCalc || {};
+  const K = LabConsts.resolveConsts(state.labConsts);
+  const eff = labEffectiveBuild(LC, lc, labRawBuild(lc));
+  const stats = LC.calcStats(eff);
+  const res = LC.calcDps(eff, stats);
+  const lv = Number(lc.level) || 50;
+  const row = (name, formula, now) => `<div class="lab-formula-row"><span class="lab-formula-name">${esc(name)}</span><code>${esc(formula)}</code>${now != null ? `<b>${esc(now)}</b>` : ''}</div>`;
+  return `<div class="card lab-formula">
+    <div class="card-hd"><span>สูตรที่ใช้ในแล็บ</span><span class="muted">ตัวเลขด้านขวาคือค่าของบิลด์ปัจจุบัน</span></div>
+    <div class="lab-formula-sec">
+      <div class="lab-sim-t">สเตตัส</div>
+      ${row('เพดานสเตตัส', `min(${K.statCapMax}, ${K.statCapBase} + ${K.statCapPerLevel} × Lv)`, `${Math.min(K.statCapMax, K.statCapBase + K.statCapPerLevel * lv).toFixed(1)}`)}
+      ${row('แต้มสเตตัสที่ได้', '48 + Σ Lv 2…L (floor((L−1)/5) + 3)', `${LC.statusPointsAt(lv)}`)}
+      ${row('ค่าอัปสเตตัส', 'floor((x − 1) / 10) + 2 ต่อ 1 แต้ม', `ใช้ ${LC.totalStatCost(labRawBuild(lc))} แต้ม`)}
+      ${row('สเตตัสเกินเพดาน', `ค่าเกินได้ผล ${Math.round(K.overCapEffect * 100)}%`, `STR ${stats.effStr.toFixed(1)} · INT ${stats.effInt.toFixed(1)}`)}
+      ${row('ATK', `${K.atkPerStat} × STR + ${K.atkPerLevel} × Lv + ATK อาวุธ`, fmtNum(stats.atk))}
+      ${row('MATK', `${K.matkPerStat} × INT + ${K.atkPerLevel} × Lv + MATK อาวุธ`, fmtNum(stats.matk))}
+      ${row('คริติคอล', `min(100, ${K.critRateBasePct} + ${K.critPctPerLuk} × LUK)%`, `${res.critRate.toFixed(1)}%`)}
+      ${row('ดาเมจคริ', `${K.critBase} + min(${K.critBonusCapPct / 100}, ${K.critBonusPerLukPct / 100} × LUK + CritDMG%)`, `×${res.critMult.toFixed(2)}`)}
+      ${row('คริคาดหวัง', '1 + คริ% × (ดาเมจคริ − 1)', `×${res.critFactor.toFixed(3)}`)}
+      ${row('ลดเวลาร่ายจาก DEX', `min(${K.castRedCapPct}, ${K.castRedPerDexPct} × DEX)%`, `${(stats.castReduction * 100).toFixed(1)}%`)}
+      ${row('HP', '(35 + Lv × HP อาชีพ + Lv² × 0.04) × (1 + VIT%)', fmtNum(stats.hp))}
+      ${row('ลดดาเมจ', `min(${K.dmgRedCapPct}, ${K.dmgRedPerVitPct} × VIT)%`, `${stats.dmgReduction.toFixed(1)}%`)}
+    </div>
+    <div class="lab-formula-sec">
+      <div class="lab-sim-t">ดาเมจ</div>
+      ${row('ดาเมจสกิล', 'pct[เลเวลสกิล] จากข้อมูลเกม', `${res.damagePct}% (Lv ${res.skillLv})`)}
+      ${row('รูน', 'ดาเมจ +x% · ลูกยิง +n · ร่ายซ้ำ · คูลดาวน์ −x%', `×${res.runeBonus.toFixed(3)} · ${res.hitsPerCast} ฮิต`)}
+      ${row('ของสวมใส่', 'ATK × (1 + %ATK) · ดาเมจสกิล × (1 + %สกิล) · ร่ายเร็วขึ้น', `ATK% ${res.gearAtkPct.toFixed(1)} · สกิล ×${res.gearSkillMult.toFixed(2)}`)}
+      ${row('บัฟชั่วคราว', 'ATK/MATK +x% · ร่ายเร็ว +x% · คริ +x% · ดาเมจคริ +x%', `${res.buffAtkPct || res.buffMatkPct}% / ${res.buffCastPct}% / ${res.buffCritPct}%`)}
+      ${row('การ์ดพาสซีฟ', 'ดาเมจธาตุตรงกับสกิล +x% · CritDMG · บอส', `ธาตุ +${res.cardAmpPct}%`)}
+      ${row('ธาตุ', 'ตารางแพ้ชนะธาตุ (โจมตี → เป้าหมาย)', `×${res.elementMult}`)}
+      ${row('โหมดฝูง 5', 'สกิลพื้นที่โจมตี 5 เป้า · สกิลเดี่ยว 1 เป้า', `×${res.targets}`)}
+      ${row('ดาเมจ/ฮิต', 'สเตตัสที่ใช้ × pct × รูน × ของ × การ์ด × คริคาดหวัง (ก่อนป้องกัน)', res.isTick ? `ติ๊ก ×${fmtNum(res.baseDmg)}` : fmtNum(res.expectedHit))}
+      ${row('เกราะเป้า', 'ตารางเกราะ × ชนิดดาเมจ (ทุบ/แทง/ฟัน/เวท ×1.25 หรือ ×0.85) · ถ้ามีผลวัดใช้ตัวคูณที่วัดได้', res.targetArmor ? `×${res.armorMult.toFixed(2)} (${res.targetArmor})${res.armorCalib ? ` · แทนตาราง ×${res.baseArmorMult.toFixed(2)}` : ''}` : 'ไม่ระบุ')}
+      ${row('ป้องกันเป้า (ประมาณ)', 'DEF% หรือ MDEF% × สเกลจากผลวัด × (1 − เจาะ%) ; คริลดผลป้องกันครึ่งหนึ่ง', `×${res.defMult.toFixed(3)} · คริ ×${res.critDefMult.toFixed(3)}${res.calibDefScale !== 1 ? ` · สเกลวัด ×${res.calibDefScale.toFixed(3)}` : ''}`)}
+      ${row('ต่างเลเวล 10+', 'มอนสูงกว่าผู้เล่น 10 Lv ขึ้นไป รับดาเมจ 1/10', res.levelGapMult === 0.1 ? '×0.1' : '—')}
+      ${row('ความเร็วตี (AGI)', `1 + ${K.attackSpeedPerAgiPct}% × AGI (เพดาน ×${K.attackSpeedMax}) · ช่วงตีฐาน ${K.attackIntervalBaseSec.toFixed(3)} วิ ÷ ตัวคูณ`, `×${res.attackSpeedMult.toFixed(2)} · ทุก ${res.attackInterval.toFixed(2)} วิ`)}
+      ${row('ความแม่น (DEX)', `${K.accuracyBasePct}% + ${K.accuracyPerDexPct}% × DEX (เพดาน 100%)`, `${res.accuracyPct.toFixed(1)}%`)}
+      ${row('ตีปกติ + คอมโบ', `ATK × คอมโบเฉลี่ย ${K.comboAvg.toFixed(3)} × คริ × ธาตุ × เกราะ/ป้องกัน × แม่น · เฉพาะเวลาว่างหลังร่าย/คูลดาวน์`, `${fmtNum(res.normalDps)} DPS (${res.normalHitsPerCycle.toFixed(2)} ครั้ง/รอบ)`)}
+      ${row('เวลาร่าย', 'เวลาฐาน × (1 − DEX%) × รูน × (1 − ลดร่าย%) × (1 − บัฟเร็ว%) × (1 − ของเร็ว%)', `${res.castTime.toFixed(2)} วิ`)}
+      ${row('คูลดาวน์', 'คูลดาวน์ฐาน × รูนเร็ว × บอร์ด/เรลิก × (1 − ของลดคูล)', `${res.cooldown.toFixed(2)} วิ`)}
+      ${row('ท่าอื่น', 'บวกเวลาท่าอื่นต่อรอบ (ค่าที่ผู้ใช้ตั้ง)', `${res.otherDelaySec} วิ`)}
+      ${row('รอบร่าย', 'max(เวลาร่าย + ท่าอื่น, คูลดาวน์) · สกิลต่อเนื่องใช้รอบที่ยาวกว่าอายุสกิล', `${res.isTick ? res.recastTime.toFixed(2) : res.cycleTime.toFixed(2)} วิ`)}
+      ${row('ปฏิกิริยาธาตุ', 'ดาเมจเพิ่ม % ที่ผู้ใช้ตั้ง (ยังไม่มีตัวเลขเกม)', res.reactionMult !== 1 ? `+${res.reactionPct}%` : '—')}
+      ${row('สกิลต่อเนื่อง/DoT', 'เป้าโดนทุก X วิ ตามคำอธิบายสกิล × บอร์ดพิษกัดลึก × เรลิกเขี้ยว', res.isTick ? `${res.tickCount} ติ๊ก ×${res.dotMult.toFixed(2)}` : (res.dotDps > 0 ? `${fmtNum(res.dotDps)} DPS` : '—'))}
+      ${row('DPS ประมาณ', '(ตีตรง × แม่น + ตีปกติ + DoT) × ตัวคูณฟาร์ม', `${fmtNum(res.dps)}${res.farmFactor !== 1 ? ` (ฟาร์ม ×${res.farmFactor.toFixed(2)})` : ''}`)}
+    </div>
+    <div class="lab-formula-sec">
+      <div class="lab-sim-t">คาลิเบรตจากผลวัดจริง</div>
+      ${labCalibHtml()}
+    </div>
+    <div class="lab-formula-sec">
+      <div class="lab-sim-t">บอร์ด / เรลิก (ตัวเลขชัดเจน = ตามข้อความ; อื่นๆ = ค่าประมาณ)</div>
+      <div class="lab-detail-note">บอร์ดทะลวง: เจาะเกราะ/ต้านเวท +5%/ขั้น (ครบ 3 ขั้น +30%, เพดาน 50% หรือ 60% เมื่อครบ 3 ขั้น) และแพ้มอนเกราะเนื้อ −10% · บอร์ดล้นรูน: ผลรูน ×1.05/ขั้น (ครบ 3 ขั้น ×1.3) · บอร์ดพิษกัดลึก: DoT +5%/ขั้น (ครบ 3 ขั้น +80%) และดาเมจตีตรง −30% · บอร์ดจังหวะดาบ 3 ขั้น: คูลดาวน์สกิล +20%</div>
+      <div class="lab-detail-note">เรลิก: กระดองเก่า −10% ดาเมจ · เขี้ยวแมงป่อง −10% ตีตรง + พิษ +30% · หัวใจพายุ −10% ตีตรง + รูนสายฟ้า +30% (ประมาณ) · แกนน้ำแข็ง −30% ดาเมจไฟ · คำสัญญาเลือด +12% ดาเมจ · เงาคู่ ×1.33 · ตาเหยี่ยว ×0.95 (ประมาณ) · ระฆังสุดท้าย คูลดาวน์ +25% · ผลที่เกี่ยวกับสถานะ/กับดัก/ไฟลามยังไม่คิด</div>
+    </div>
+    <div class="lab-calc-note muted">ข้อจำกัด: DPS เป็นค่าประมาณแบบร่ายสกิลเดียวต่อเนื่อง คิดรอบร่ายจากคูลดาวน์+ท่าอื่น บัฟชั่วคราวคิดว่ามีผลตลอด · ตีปกติคิดเฉพาะเวลาว่างหลังร่าย/ท่าอื่น/ติ๊กสกิล โดยใช้ช่วงตีฐาน ~0.47 วิ (จากค่าที่เกมแสดง) และคอมโบเฉลี่ย 3 จังหวะ · ความแม่น 88% + 0.15%/DEX ใช้เป็นโอกาสตีโดนโดยไม่คิดหลบของมอน · ค่าประมาณที่ยังไม่ตรงเกม 100%: สูตรลดดาเมจจาก DEF/MDEF, ชนิดดาเมจจากอาวุธ, ปฏิกิริยาธาตุ (ผู้ใช้ใส่ % เอง), ผลบอร์ด/เรลิกบางชนิด และรูปแบบการตีจริง · ใช้เทียบความแรงของบิลด์มากกว่าค่าจริง</div>
+  </div>
+  ${renderLabConstsEditor()}`;
+}
+
+function labCalcSnapshot(lc) {
+  try { return JSON.parse(JSON.stringify(lc || {})); } catch (_) { return Object.assign({}, lc || {}); }
+}
+
+// A/B compare for calculator builds: store two snapshots and diff their stats.
+function renderLabAbTab() {
+  const LC = window.LabCalc;
+  const lc = state.labCalc || {};
+  const ab = state.labAb || { a: null, b: null };
+  const curM = labCalcMetricsFor(LC, lc);
+  const am = ab.a ? labCalcMetricsFor(LC, ab.a) : null;
+  const bm = ab.b ? labCalcMetricsFor(LC, ab.b) : null;
+  const snapLabel = (snap) => snap
+    ? `${JOBS[snap.jobId] || snap.jobId} Lv${snap.level} · ${snap.weaponName || 'ไม่ใส่อาวุธ'} · ${labSkillLabel(snap.skillId)} · ${snap.runeId ? labRuneLabel(snap.runeId, snap.runeTier) : 'ไม่ใส่รูน'}`
+    : 'ยังไม่เก็บ';
+  const box = (slot, label, m, snap) => `<div class="lab-ab-slot${snap ? ' is-set' : ''}">
+      <div class="lab-ab-hd"><b>${label}</b><span class="lab-chip">${snap ? `DPS ${fmtNum(m.res.dps)}` : 'ว่าง'}</span></div>
+      <div class="muted lab-ab-desc">${esc(snapLabel(snap))}</div>
+      <div class="lab-ab-actions">
+        <button class="btn small" type="button" data-lab-action="abSet" data-slot="${slot}">${snap ? 'แทนด้วยบิลด์ปัจจุบัน' : 'เก็บบิลด์ปัจจุบัน'}</button>
+        ${snap ? `<button class="btn small" type="button" data-lab-action="abUse" data-slot="${slot}">ใช้บิลด์นี้</button>` : ''}
+      </div>
+    </div>`;
+  let cmpHtml = '<div class="muted lab-ab-hint">เก็บบิลด์ปัจจุบันเป็น A แล้วเปลี่ยนของ/สกิล/สเตตัสในหน้า “บิลด์ &amp; DPS” · จากนั้นเก็บเป็น B เพื่อดูว่าแรงขึ้นเท่าไร</div>';
+  if (ab.a && ab.b) {
+    const changes = [];
+    const push = (label, av, bv) => { if (String(av ?? '') !== String(bv ?? '')) changes.push([label, String(av || '—'), String(bv || '—')]); };
+    const statKeys = ['str', 'agi', 'vit', 'int', 'dex', 'luk'];
+    const statsChanged = statKeys.filter((key) => Number(ab.a[key]) !== Number(ab.b[key]));
+    if (statsChanged.length) push('สเตตัส', statsChanged.map((key) => `${key.toUpperCase()} ${ab.a[key]}`).join(' / '), statsChanged.map((key) => `${key.toUpperCase()} ${ab.b[key]}`).join(' / '));
+    if (Number(ab.a.level) !== Number(ab.b.level)) push('เลเวล', ab.a.level, ab.b.level);
+    if (ab.a.jobId !== ab.b.jobId) push('อาชีพ', JOBS[ab.a.jobId] || ab.a.jobId, JOBS[ab.b.jobId] || ab.b.jobId);
+    if (ab.a.weaponName !== ab.b.weaponName) push('อาวุธ', ab.a.weaponName || 'ไม่ใส่', ab.b.weaponName || 'ไม่ใส่');
+    const nameOf = (id) => { const it = id ? LC.findItemById(id) : null; return it ? it.n : 'ไม่ใส่'; };
+    const slots = new Set([...Object.keys(ab.a.gear || {}), ...Object.keys(ab.b.gear || {})]);
+    for (const sl of slots) {
+      const ia = (ab.a.gear || {})[sl];
+      const ib = (ab.b.gear || {})[sl];
+      if (ia !== ib) push(LC.SLOT_LABELS[sl] || sl, nameOf(ia), nameOf(ib));
+    }
+    if (ab.a.skillId !== ab.b.skillId) push('สกิลหลัก', labSkillLabel(ab.a.skillId), labSkillLabel(ab.b.skillId));
+    if (ab.a.runeId !== ab.b.runeId || (ab.a.runeId && Number(ab.a.runeTier) !== Number(ab.b.runeTier))) {
+      push('รูน', ab.a.runeId ? labRuneLabel(ab.a.runeId, ab.a.runeTier) : 'ไม่ใส่', ab.b.runeId ? labRuneLabel(ab.b.runeId, ab.b.runeTier) : 'ไม่ใส่');
+    }
+    const cardMap = labCardMap();
+    const names = (ids) => (ids || []).map((id) => (cardMap[id] && cardMap[id].n) || id).join(', ') || 'ไม่ใส่';
+    const ca = names(ab.a.cardIds);
+    const cb = names(ab.b.cardIds);
+    if (ca !== cb) push('การ์ด', ca, cb);
+    const fmt1 = (v) => Math.round((Number(v) || 0) * 10) / 10;
+    const row = (label, a2, b2, mode) => {
+      const na = Number(a2) || 0;
+      const nb = Number(b2) || 0;
+      const d = nb - na;
+      const dpct = na !== 0 ? (d / na) * 100 : 0;
+      const rcls = Math.abs(dpct) < 0.05 ? '' : (d > 0 ? 'is-up' : 'is-down');
+      const sign = d > 0 ? '+' : (d < 0 ? '−' : '');
+      let diffTxt = '—';
+      if (Math.abs(d) >= 0.05) {
+        if (mode === 'sec') diffTxt = `${sign}${Math.abs(d).toFixed(2)} วิ`;
+        else if (mode === 'x') diffTxt = `${sign}${Math.abs(d).toFixed(2)}`;
+        else if (mode === 'pp') diffTxt = `${sign}${Math.abs(d).toFixed(1)}%`;
+        else diffTxt = `${sign}${fmt1(Math.abs(d)).toLocaleString('en-US')}${na ? ` (${dpct > 0 ? '+' : '−'}${Math.abs(dpct).toFixed(1)}%)` : ''}`;
+      }
+      return `<tr><td>${esc(label)}</td><td>${esc(fmt1(na).toLocaleString('en-US'))}</td><td>${esc(fmt1(nb).toLocaleString('en-US'))}</td><td class="lab-sim-delta ${rcls}">${esc(diffTxt)}</td></tr>`;
+    };
+    const dpsPct = am.dps > 0 ? (bm.dps / am.dps - 1) * 100 : 0;
+    const cls = dpsPct > 0.05 ? 'is-up' : (dpsPct < -0.05 ? 'is-down' : '');
+    cmpHtml = `<div class="lab-cmp">
+      <div class="lab-cmp-top">
+        <div class="lab-cmp-box"><span class="lab-k">DPS ประมาณ A</span><b>${fmtNum(am.dps)}</b><span class="muted">บิลด์ A</span></div>
+        <span class="lab-cmp-arrow">→</span>
+        <div class="lab-cmp-box ${cls}"><span class="lab-k">DPS ประมาณ B</span><b>${fmtNum(bm.dps)}</b><span class="lab-cmp-pct ${cls}">${dpsPct >= 0 ? '+' : ''}${dpsPct.toFixed(1)}%</span></div>
+      </div>
+      <div class="lab-sim-sec"><div class="lab-sim-t">สิ่งที่ต่าง (${changes.length})</div>${changes.length ? changes.map((c) => `<div class="lab-sim-change"><span class="lab-k">${esc(c[0])}</span><span>${esc(c[1])} → <b>${esc(c[2])}</b></span></div>`).join('') : '<div class="muted">บิลด์เหมือนกันทุกค่า</div>'}</div>
+      <table class="lab-sim-table">
+        <thead><tr><th>ค่า</th><th>A</th><th>B</th><th>ต่าง</th></tr></thead>
+        <tbody>
+          ${row('ATK', am.stats.atk, bm.stats.atk)}
+          ${row('MATK', am.stats.matk, bm.stats.matk)}
+          ${row('Crit %', am.res.critRate, bm.res.critRate, 'pp')}
+          ${row('Crit แรง ×', am.res.critMult, bm.res.critMult, 'x')}
+          ${row('เวลาร่าย (วิ)', am.res.castTime, bm.res.castTime, 'sec')}
+          ${row('ดาเมจ/ฮิต', am.res.expectedHit, bm.res.expectedHit)}
+          ${row('DPS ประมาณ', am.dps, bm.dps)}
+        </tbody>
+      </table>
+    </div>`;
+  }
+  return `<div class="card">
+    <div class="card-hd"><span>เทียบ A / B</span><span class="muted">บิลด์ปัจจุบัน DPS ประมาณ ${fmtNum(curM.dps)}</span></div>
+    <div class="lab-ab-grid">${box('a', 'A', am, ab.a)}${box('b', 'B', bm, ab.b)}</div>
+    <div class="lab-calc-row lab-ab-tools">
+      <button class="btn small accent-btn" type="button" data-lab-action="abSet" data-slot="a">เก็บปัจจุบันเป็น A</button>
+      <button class="btn small accent-btn" type="button" data-lab-action="abSet" data-slot="b">เก็บปัจจุบันเป็น B</button>
+      <button class="btn small" type="button" data-lab-action="abSwap"${ab.a && ab.b ? '' : ' disabled'}>สลับ A ↔ B</button>
+      <button class="btn small" type="button" data-lab-action="abClear"${ab.a || ab.b ? '' : ' disabled'}>ล้าง A/B</button>
+    </div>
+    ${cmpHtml}
+  </div>`;
+}
+
+function labSkillId(sk) {
+  if (!sk) return '';
+  if (sk.id && SKILLS[sk.id]) return sk.id;
+  const name = String(sk.name || '');
+  if (!name) return '';
+  return Object.keys(SKILLS).find((id) => SKILLS[id] && SKILLS[id].n === name) || '';
+}
+
+function renderLabRuneTab() {
+  const LC = window.LabCalc;
+  const lc = state.labCalc || {};
+  const raw = labRawBuild(lc);
+  const build = labEffectiveBuild(LC, lc, raw);
+  const sumSkills = (state.summary && state.summary.skills) || [];
+  const eqSkills = sumSkills
+    .filter((sk) => sk && ((sk.equippedRunes || []).length || Number(sk.totalDmg) > 0))
+    .sort((a, b) => Number(b.sharePct || 0) - Number(a.sharePct || 0))
+    .slice(0, 8);
+  const nowHtml = eqSkills.filter((sk) => (sk.equippedRunes || []).length).map((sk) => `<div class="lab-rune-now">
+      <div class="lab-rune-now-skill">${skillIcon({ id: sk.id }, 20)} <b>${esc(sk.name || sk.id)}</b> <span class="muted">${Number(sk.sharePct || 0).toFixed(1)}% · ${fmtNum(Number(sk.dps) || 0)} DPS</span></div>
+      <div class="lab-rune-now-runes">${sk.equippedRunes.map((r) => `<span class="lab-rune-now-rune">${runeIcon(r, r.tier, 16)} ${esc(r.name || runeName(r))} <span class="lab-rune-tier">T${Math.max(1, Number(r.tier) || 1)}</span></span>`).join(' ')}</div>
+    </div>`).join('') || '<div class="muted">ยังไม่พบรูนในเทเลเมทรี — ตั้งรูนในแท็บ บิลด์ & DPS เพื่อเทียบ</div>';
+
+  const advHtml = eqSkills.map((sk) => {
+    const sid = labSkillId(sk);
+    const meta = sid ? SKILLS[sid] : null;
+    if (!meta || !meta.active || !/%/.test(meta.d || '')) return '';
+    const eq = (sk.equippedRunes || [])[0];
+    const advice = LC.runeAdviceForSkill(build, sid, eq);
+    if (!advice || !advice.best) return '';
+    const curKind = advice.currentRuneId;
+    const curTier = advice.currentTier;
+    const best = advice.best;
+    const isBest = curKind === best.runeId && curTier === best.tier;
+    const curLabel = eq ? `${runeName(eq)} T${curTier + 1}` : 'ไม่ใส่';
+    const action = isBest ? '<span class="lab-chip is-current">รูนนี้ดีที่สุดแล้ว</span>'
+      : `<span class="lab-chip">แนะนำ: ${esc(best.name)} T${best.tier + 1} <b class="${best.gainPct >= 0 ? 'up' : 'down'}">${best.gainPct >= 0 ? '+' : ''}${best.gainPct.toFixed(1)}%</b></span><button class="btn lab-rune-use" type="button" data-lab-action="useRune" data-skill="${esc(sid)}" data-rune="${esc(best.runeId)}" data-tier="${best.tier}">ใช้</button>`;
+    return `<div class="lab-rune-adv">
+      <div class="lab-rune-adv-hd">${esc(sk.name || sid)} <span class="muted">${Number(sk.sharePct || 0).toFixed(1)}% · ${fmtNum(Number(sk.dps) || 0)} DPS</span></div>
+      <div class="lab-rune-adv-body"><span class="lab-chip">ตอนนี้: ${esc(curLabel)}</span>${action}</div>
+      <div class="muted lab-rune-adv-text">${esc(best.text)}</div>
+    </div>`;
+  }).join('') || '<div class="muted">ไม่พบสกิลที่ใช้รูนได้ในเทเลเมทรี</div>';
+
+  const selSkillId = build.skillId;
+  const selSk = sumSkills.find((sk) => labSkillId(sk) === selSkillId);
+  const selEq = selSk && (selSk.equippedRunes || [])[0];
+  const eqRuneId = selEq && RUNES[selEq.kind] ? selEq.kind : '';
+  const eqTier = eqRuneId ? Math.max(0, Math.min(2, (Number(selEq.tier) || 1) - 1)) : 0;
+  const baseRuneId = eqRuneId || lc.runeId || '';
+  const baseTier = eqRuneId ? eqTier : Math.max(0, Number(lc.runeTier) || 0);
+  const bTable = Object.assign({}, build, { runeId: baseRuneId, runeTier: baseTier });
+  const runeList = LC.compareRunes(bTable, 8, selSkillId);
+  const curRune = baseRuneId ? RUNES[baseRuneId] : null;
+  const curRuneLabel = curRune ? `${curRune.n || baseRuneId} T${Math.min(2, baseTier) + 1}${eqRuneId ? ' (ในเกม)' : ' ( เครื่องคิด)'}` : 'ไม่ใส่';
+  const skillName = (SKILLS[selSkillId] && SKILLS[selSkillId].n) || selSkillId || '—';
+  const maxDps = runeList.length ? runeList[0].dps : 1;
+  const runeRows = runeList.map((r) => {
+    const isEq = eqRuneId === r.runeId && eqTier === r.tier;
+    const isCalc = lc.runeId === r.runeId && (Number(lc.runeTier) || 0) === r.tier;
+    return `<div class="lab-rune-row${isEq || isCalc ? ' is-current' : ''}">
+      <div class="lab-rune-main"><b>${esc(r.name)}</b> <span class="lab-rune-tier">T${r.tier + 1}</span>${isEq ? ' <span class="lab-rune-badge">ใช้อยู่</span>' : (isCalc ? ' <span class="lab-rune-badge">ในเครื่องคิด</span>' : '')}<div class="muted">${esc(r.text)}</div></div>
+      <div class="lab-rune-bar"><span style="width:${Math.max(4, Math.round((r.dps / maxDps) * 100))}%"></span></div>
+      <div class="lab-rune-val"><b>${fmtNum(r.dps)}</b><small class="${r.gainPct >= 0 ? 'up' : 'down'}">${isEq ? 'ปัจจุบัน' : `${r.gainPct >= 0 ? '+' : ''}${r.gainPct.toFixed(1)}%`}</small></div>
+    </div>`;
+  }).join('') || '<div class="muted">ไม่มีรูนที่เข้ากับสกิลนี้</div>';
+
+  return `
+    <div class="card lab-runes">
+      <div class="card-hd"><span>รูนที่ติดอยู่ตอนนี้</span><span class="muted">ตามสกิลจากเทเลเมทรีของจอนี้</span></div>
+      <div class="lab-rune-now-wrap">${nowHtml}</div>
+    </div>
+    <div class="card lab-runes">
+      <div class="card-hd"><span>แนะนำรูนต่อสกิล</span><span class="muted">เทียบกับรูนที่ติดอยู่ · % ต่อ DPS ของสกิลนั้น</span></div>
+      <div class="lab-rune-adv-wrap">${advHtml}</div>
+    </div>
+    <div class="card lab-runes">
+      <div class="card-hd"><span>เปลี่ยนรูนแล้วได้เท่าไหร่</span><span class="muted">สกิล ${esc(skillName)} · รูนในเกม ${esc(curRuneLabel)} · % เทียบกับรูนที่ติดอยู่จริง</span></div>
+      <div class="lab-rune-list">${runeRows}</div>
     </div>`;
 }
 

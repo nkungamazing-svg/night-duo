@@ -464,7 +464,7 @@ test('bossonly: ลบชุดครบทุกจอ ปิดโหมด �
   assert.equal(c.sent.filter(([ch]) => ch === 'telemetry:bossOnly').length, cAt, 'ลบชุดตอน capture เปิดอยู่แล้วโหลดใหม่ต้องไม่ส่งซ้ำค้าง');
 });
 
-test('telemetry panel: decluttered overview, compact empty states, clearer stop button and readable text', () => {
+test('telemetry panel: grouped navigation, build lab, compact empty states and readable text', () => {
   const read = (name) => fs.readFileSync(path.join(__dirname, '..', 'telemetry', name), 'utf8').replace(/\r\n/g, '\n');
   const html = read('panel.html');
   const js = read('panel.js');
@@ -472,10 +472,12 @@ test('telemetry panel: decluttered overview, compact empty states, clearer stop 
   // overview hides zero-only cards and empty charts; compact hint explains what to do next
   assert.match(html, /id="overviewHint" class="empty-card compact hidden"/);
   assert.match(html, /id="overviewSparkCard"/);
-  assert.match(html, /id="overviewCompCard"/);
-  assert.match(html, /id="overviewTopSkillsCard"/);
-  assert.match(js, /const kpiCards = \[/);
-  assert.match(js, /\.filter\(\(x\) => x\.show\)/);
+  assert.doesNotMatch(html, /id="overviewCompCard"/);
+  assert.match(html, /id="navPagesPlan"[^>]*data-nav-pages="plan"/);
+  assert.match(html, /id="tab-lab"[^>]*role="tabpanel"/);
+  assert.doesNotMatch(html, /id="overviewTopSkillsCard"/);
+  assert.match(js, /function renderOverview\(\)/);
+  assert.match(js, /const activity = hasCombatData\(s\)/);
   assert.match(js, /\$\('overviewHint'\)\?\.classList\.toggle\('hidden', activity\)/);
   // combat and party show one compact empty state instead of empty tables/filters
   assert.match(html, /id="combatEmpty" class="empty-card compact hidden"/);

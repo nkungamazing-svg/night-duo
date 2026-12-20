@@ -17,6 +17,7 @@ const LAB_HOOK_FILE = path.join(__dirname, 'lab-hook.js');
 const FARM_STATE_PATH = path.join(app.getPath('userData'), 'farm-state.json');
 const MAX_SAVED_RUNS = 20;
 const MAX_SAVED_RUN_BYTES = 5 * 1024 * 1024;
+const MAX_FARM_TEN_MIN_LAPS = 200;
 
 let hookSource = null;
 let labHookSource = null;
@@ -28,6 +29,7 @@ let openPopout = null;
 let onBossOnlyAlert = null;
 let openLab = null;
 let exportBuild = null;
+let grabBuild = null;
 
 const entries = new Map(); // slot index -> { engine, enabled, autoStopped, connected, lastSeen }
 const autoWanted = new Set(); // จอที่ควรเปิดเก็บอัตโนมัติ (Rich Presence)
@@ -81,6 +83,7 @@ function init(options = {}) {
   if (typeof options.openPopout === 'function') openPopout = options.openPopout;
   if (typeof options.openLab === 'function') openLab = options.openLab;
   if (typeof options.exportBuild === 'function') exportBuild = options.exportBuild;
+  if (typeof options.grabBuild === 'function') grabBuild = options.grabBuild;
   if (typeof options.onBossOnlyAlert === 'function') onBossOnlyAlert = options.onBossOnlyAlert;
   ensureFarmTicker();
 }
@@ -186,6 +189,7 @@ function ensureEntry(index) {
     // ฟาร์ม: โหลดสถานะเดิมจากไฟล์ (ถ้ามี) เพื่อให้ทำงานต่อได้หลังปิดแผง/โหมดหลับ
     const _farmFile = loadFarmFile();
     const _savedFarm = _farmFile && (_farmFile[String(index)] || _farmFile[index]);
+    const savedTenMin = _savedFarm?.tenMin && typeof _savedFarm.tenMin === 'object' ? _savedFarm.tenMin : null;
     entry.farm = _savedFarm ? {
       running: !!_savedFarm.running,
       lapNumber: Number(_savedFarm.lapNumber) || 0,
@@ -195,7 +199,10 @@ function ensureEntry(index) {
       prevDmg: Number(_savedFarm.prevDmg) || 0,
       prevCombat: Number(_savedFarm.prevCombat) || 0,
       pendingSell: _savedFarm.pendingSell || null,
-                tenMin: _savedFarm.tenMin || { lapNumber: 0, current: null, laps: [] },
+      tenMin: savedTenMin ? {
+        ...savedTenMin,
+        laps: Array.isArray(savedTenMin.laps) ? savedTenMin.laps.slice(-MAX_FARM_TEN_MIN_LAPS) : [],
+      } : { lapNumber: 0, current: null, laps: [] },
     } : { running: false, lapNumber: 0, current: null, laps: [], prev: null, prevDmg: 0, prevCombat: 0, pendingSell: null, tenMin: { lapNumber: 0, current: null, laps: [] } };
     entries.set(index, entry);
   }
@@ -892,6 +899,12 @@ async function handleCommand(sender, msg) {
     return;
   }
 
+  if (msg.cmd === 'grabBuild') {
+    const tabId = msg.tabId ?? panel.selectedTabId;
+    if (grabBuild) grabBuild(tabId === null || tabId === undefined ? null : Number(tabId), !!msg.auto);
+    return;
+  }
+
   if (msg.cmd === 'refreshTabs') {
     broadcastTabs();
     sendSummary(panel, true);
@@ -1122,7 +1135,19 @@ function loadFarmFile() {
   try {
     const raw = fs.readFileSync(FARM_STATE_PATH, 'utf8');
     const obj = JSON.parse(raw);
-    if (obj && typeof obj === 'object' && !Array.isArray(obj)) farmFileCache = obj;
+    if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+      farmFileCache = obj;
+      let pruned = false;
+      for (const farm of Object.values(farmFileCache)) {
+        const tenMin = farm?.tenMin;
+        if (!tenMin || !Array.isArray(tenMin.laps) || tenMin.laps.length <= MAX_FARM_TEN_MIN_LAPS) continue;
+        tenMin.laps = tenMin.laps.slice(-MAX_FARM_TEN_MIN_LAPS);
+        pruned = true;
+      }
+      if (pruned) {
+        try { writeJsonAtomic(FARM_STATE_PATH, farmFileCache); } catch { /* เขียนคืนตอนบันทึกรอบถัดไป */ }
+      }
+    }
   } catch { /* ยังไม่เคยบันทึก */ }
   return farmFileCache;
 }
@@ -1141,7 +1166,10 @@ function saveFarmFile() {
           prevDmg: Number(entry.farm.prevDmg) || 0,
           prevCombat: Number(entry.farm.prevCombat) || 0,
           pendingSell: entry.farm.pendingSell || null,
-          tenMin: entry.farm.tenMin || { lapNumber: 0, current: null, laps: [] },
+          tenMin: entry.farm.tenMin ? {
+            ...entry.farm.tenMin,
+            laps: Array.isArray(entry.farm.tenMin.laps) ? entry.farm.tenMin.laps.slice(-MAX_FARM_TEN_MIN_LAPS) : [],
+          } : { lapNumber: 0, current: null, laps: [] },
         };
       }
     }
@@ -1361,7 +1389,7 @@ function farmTickSlot(index, s) {
           farmed: loadPct - c.startWeight,
         });
         tm.laps.push(lap);
-        while (tm.laps.length > 10) tm.laps.shift();
+        if (tm.laps.length > MAX_FARM_TEN_MIN_LAPS) tm.laps.splice(0, tm.laps.length - MAX_FARM_TEN_MIN_LAPS);
         const nextNum = tm.laps.length ? (tm.laps[tm.laps.length - 1].lapNumber + 1) : (c.lapNumber + 1);
         tm.lapNumber = nextNum;
         tm.current = { lapNumber: nextNum, map, startWeight: loadPct, startCoinsDelta: coinsDelta, startNetProfit: netProfit, startTime: Date.now() };
