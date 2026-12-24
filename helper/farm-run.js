@@ -4,6 +4,11 @@
 // ตัวรันรอบเริ่ม/หยุด เริ่มใหม่เมื่อหยุด และตัวช่วยเช็กก่อนทดสอบ — แยกจาก farm.js ขั้น 6
 
 function startHelper(action, farmDestination) {
+  stopRestartCountdown();
+  if (startButton) {
+    startButton.disabled = false;
+    startButton.classList.remove('is-waiting');
+  }
   if (restartTimer) {
     clearTimeout(restartTimer);
     restartTimer = null;
@@ -145,21 +150,56 @@ async function runHelper(controller, action, farmDestination) {
   }
 }
 
-// แถบเตือนเริ่มใหม่อัตโนมัติซ้ำ ๆ: จำนวนครั้งติดกัน + สาเหตุ + ปุ่มหยุดเริ่มใหม่
+// แถบเตือนเริ่มใหม่อัตโนมัติ: ครั้งแรกสีสงบ บอกว่าจะเริ่มเอง · ครั้งที่ 2 ขึ้นไปสีส้มโชว์จำนวนและสาเหตุ
 function renderRestartAlert() {
   if (!restartAlert) return;
   const show = restartCount > 0 && Boolean(lastRestartReason);
   restartAlert.hidden = !show;
   if (!show) return;
+  restartAlert.classList.toggle('is-calm', restartCount === 1);
+  if (restartCount === 1) {
+    restartAlertTitle.textContent = 'กำลังเริ่มใหม่ให้เอง · ไม่ต้องตกใจ';
+    restartAlertReason.textContent = 'ระบบจะเริ่มฟาร์มใหม่เองใน ' + (farmRestartDelayMs / 1000) + ' วินาที · ไม่ต้องกดอะไร';
+    return;
+  }
   restartAlertTitle.textContent = 'เริ่มใหม่อัตโนมัติติดกัน ' + restartCount + ' ครั้ง';
   restartAlertReason.textContent = 'สาเหตุ: ' + lastRestartReason +
     (lastRestartReasonCount > 1 ? ' · ซ้ำ ' + lastRestartReasonCount + ' ครั้ง' : '');
 }
 function resetRestartStreak() {
+  stopRestartCountdown();
   restartCount = 0;
   lastRestartReason = '';
   lastRestartReasonCount = 0;
+  if (startButton && !run) {
+    const wasWaiting = startButton.classList.contains('is-waiting');
+    startButton.classList.remove('is-waiting');
+    startButton.disabled = false;
+    if (wasWaiting) startButton.textContent = 'เริ่ม';
+  }
   renderRestartAlert();
+}
+
+// นับถอยหลังก่อนเริ่มใหม่: อัปเดตเฉพาะแถบสถานะกับปุ่มหลัก ไม่เขียน log ซ้ำทุกวินาที
+function showRestartCountdown(seconds) {
+  const text = 'พักสักครู่ · จะเริ่มฟาร์มใหม่เองใน ' + seconds + ' วิ (ไม่ต้องกดอะไร)';
+  const valueEl = status.querySelector('[data-status-text-value]');
+  if (valueEl) valueEl.textContent = text;
+  else status.textContent = text;
+  status.dataset.statusState = 'running';
+  // ระหว่างรอ: ปุ่มหลักบอกว่ารอเริ่มใหม่ ไม่ใช่ชวนให้กดเริ่มเอง
+  if (startButton && !run) {
+    startButton.textContent = 'รอเริ่มใหม่… ' + seconds + ' วิ';
+    startButton.disabled = true;
+    startButton.classList.add('is-waiting');
+  }
+}
+
+function stopRestartCountdown() {
+  if (restartCountdown) {
+    clearInterval(restartCountdown);
+    restartCountdown = null;
+  }
 }
 
 // เริ่มใหม่เมื่อหยุด: เริ่มรอบฟาร์มอีกครั้งเมื่อบอทหยุดเองจากข้อผิดพลาด · ไม่จำกัดจำนวนครั้ง
@@ -178,10 +218,24 @@ function scheduleFarmRestart({ failed, aborted, stoppedByHelper, userStopped,
     console.log('__NIGHTCAMP_HELPER_RESTART__' + JSON.stringify({ at: Date.now(), count: restartCount, reason: reasonText }));
   } catch {}
   const plan = farmRun;
-  say('บอทหยุดเอง · เริ่มใหม่ใน ' + (farmRestartDelayMs / 1000) + ' วินาที');
+  say('พักสักครู่ · จะเริ่มฟาร์มใหม่เองใน ' + (farmRestartDelayMs / 1000) + ' วิ (ไม่ต้องกดอะไร)');
+  stopRestartCountdown();
+  restartAt = Date.now() + farmRestartDelayMs;
+  restartCountdown = setInterval(() => {
+    if (!restartTimer) { stopRestartCountdown(); return; }
+    const left = Math.max(0, Math.ceil((restartAt - Date.now()) / 1000));
+    showRestartCountdown(left);
+    if (left <= 0) stopRestartCountdown();
+  }, 250);
   restartTimer = setTimeout(() => {
+    stopRestartCountdown();
     restartTimer = null;
-    if (run || modeSelect.value !== 'farm' || !nightCampLicense.allowed()) return;
+    if (run) return;
+    // สลับโหมดหรือไลเซนส์หลุดระหว่างรอ: ยกเลิกการเริ่มใหม่และคืนปุ่ม/แถบเตือนให้ไม่ค้างสถานะรอ
+    if (modeSelect.value !== 'farm' || !nightCampLicense.allowed()) { resetRestartStreak(); return; }
+    if (restartCount === 1 && restartAlert && !restartAlert.hidden) {
+      restartAlertReason.textContent = 'เริ่มฟาร์มใหม่แล้ว · ระบบทำงานต่อเอง';
+    }
     say('เริ่มฟาร์มใหม่อัตโนมัติ');
     startHelper(plan.action, plan.destination);
   }, farmRestartDelayMs);

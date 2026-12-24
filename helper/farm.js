@@ -44,6 +44,8 @@
   let licenseStop;
   let autoHandoff;
   let restartTimer = null;
+  let restartCountdown = null; // setInterval นับถอยหลังก่อนเริ่มใหม่
+  let restartAt = 0; // เวลาที่จะเริ่มใหม่ (ms)
   let restartCount = 0;
   let lastRestartReason = ''; // ข้อความสาเหตุของรอบที่ล้มล่าสุด ใช้แสดงในแถบเตือนเริ่มใหม่
   let lastRestartReasonCount = 0; // สาเหตุเดิมซ้ำติดกันกี่ครั้ง
@@ -513,15 +515,19 @@
       .settings button[data-start].is-stop { background:var(--dash-red); border-color:var(--dash-red); color:#fff5f5; }
       .settings button[data-start].is-stop:hover { background:#ff7286; border-color:#ff7286; }
       .settings button[data-start]:disabled { background:#1a1d24; border-color:#262b36; color:#6b7385; }
+      .settings button[data-start].is-waiting { background:#143049; border-color:#2b5a72; color:#bfe6ff; opacity:1; }
       .settings .main-start { order:20; flex:none; padding:8px 12px 10px; border-top:1px solid var(--dash-line); background:rgba(16,20,28,.48); }
       .settings .main-start button[data-start] { width:100%; }
       .settings .restart-alert { display:flex; align-items:center; gap:8px; margin-bottom:8px; padding:7px 9px;
         border:1px solid #6e4a2a; border-radius:8px; background:rgba(255,171,94,.08); color:#ffcf9e; font-size:12px; line-height:1.45; }
-      .settings .restart-alert[hidden] { display:none; }
-      .settings .restart-alert-text { flex:1 1 auto; min-width:0; display:flex; flex-direction:column; gap:2px; }
+      .settings .restart-alert-text { flex:1 1 0; min-width:0; display:flex; flex-direction:column; gap:2px; overflow-wrap:anywhere; }
       .settings .restart-alert-text b { font-size:12.5px; font-weight:700; color:#ffab5e; }
-      .settings .restart-alert-text span { color:#e6b88f; overflow-wrap:anywhere; }
-      .settings .restart-alert button { flex:none; min-height:28px; padding:0 10px; font-size:12px; }
+      .settings .restart-alert-text span { color:#e6b88f; }
+      .settings .restart-alert button { flex:none; width:auto; margin:0; white-space:nowrap; min-height:28px; padding:0 10px; font-size:12px; }
+      .settings .restart-alert.is-calm { border-color:#2b5a72; background:rgba(86,190,255,.08); color:#cfe6f5; }
+      .settings .restart-alert.is-calm .restart-alert-text b { color:#8fdcff; }
+      .settings .restart-alert.is-calm .restart-alert-text span { color:#a9cfe2; }
+      .settings .auto-restart-hint { display:block; margin-top:6px; color:var(--dash-muted); font-size:11.5px; line-height:1.5; }
       .settings .shop-restock-row { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:6px; margin-top:6px; }
       .settings .shop-restock-row button { min-height:32px; }
       .settings .mode-head { display:flex; align-items:center; gap:8px; }
@@ -791,6 +797,7 @@
         <label class="cb-row" title="ใช้เหรียญตามราคาที่เกมแสดง ถ้าวาร์ปไม่ได้จะเดิน"><input type="checkbox" data-farm-warp> วาร์ปเมื่อทำได้</label>
         <label class="cb-row is-important" title="ถ้าบอทหยุดเองจากข้อผิดพลาด จะเริ่มฟาร์มใหม่อัตโนมัติ (ไม่จำกัดจำนวนครั้ง)"><input type="checkbox" data-auto-restart> เริ่มใหม่เมื่อหยุด</label>
       </div>
+      <small class="auto-restart-hint">ถ้าบอทหยุดเอง ระบบจะเริ่มฟาร์มใหม่ให้เองใน 30 วินาที ไม่จำกัดครั้ง กด “หยุดเริ่มใหม่” ได้ทุกเมื่อ</small>
       </div>
       <select aria-label="แผนที่ฟาร์ม" hidden></select>
       <small class="farm-spot-label" data-farm-spot-label hidden></small>
@@ -3124,6 +3131,7 @@
   });
 
   restartStopButton?.addEventListener('click', () => {
+    stopRestartCountdown();
     if (restartTimer) {
       clearTimeout(restartTimer);
       restartTimer = null;

@@ -75,13 +75,14 @@ test('night throttle opens only inside the game AUTO farm loop and closes on eve
   assert.match(main, /slot\$\{slot\.index \+ 1\} MR\.Camp debug/);
   assert.match(main, /slot\$\{slot\.index \+ 1\} throttle \$\{value \? 'on' : 'off'\}/);
   // โปรแกรมหลัก:
-  // หน้า Night Mode ต้องเห็น CPU ต่อจอคู่กับ RAM ในส่วน MR.Camp และบนป้ายจอ
+  // หน้า Night Mode: CPU/RAM ต่อจอแสดงบนป้ายจอด้านบนเท่านั้น ไม่ซ้ำในการ์ด MR.Camp
   assert.match(main, /cpu: slot\.cpu \|\| 0/);
   assert.match(main, /cpu \+= \(entry && entry\.cpu && Number\(entry\.cpu\.percentCPUUsage\)\) \|\| 0;/);
   assert.match(main, /slot\.cpu = Math\.round\(cpu \* 10\) \/ 10;/);
   assert.match(main, /cpu: slots\.map/);
-  assert.match(fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8'), /data-night-cpu/);
-  assert.match(fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8'), /data-night-helper-ram/);
+  assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8'), /data-night-cpu/);
+  assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8'), /data-night-helper-ram/);
+  assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', 'renderer.js'), 'utf8'), /data-night-helper-ram/);
   assert.match(fs.readFileSync(path.join(__dirname, '..', 'renderer.js'), 'utf8'), /slot\.cpu = Array\.isArray\(metrics\.cpu\)/);
   assert.match(fs.readFileSync(path.join(__dirname, '..', 'renderer.js'), 'utf8'), /CPU \$\{slot\.cpu \? formatCpu\(slot\.cpu\)/);
   assert.match(main, /slot\.helperDebug = logLine\.slice\(0, 500\);/);

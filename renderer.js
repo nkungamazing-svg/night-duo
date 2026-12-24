@@ -720,15 +720,11 @@ function renderHelper(index, slot) {
     status.textContent = slot.helperRunning ? 'กำลังทำงาน' : 'หยุด';
     status.classList.toggle('is-bad', !slot.helperRunning);
   }
-  const cpuEl = card.querySelector('[data-night-cpu]');
-  if (cpuEl) cpuEl.textContent = `CPU ${slot.cpu ? formatCpu(slot.cpu) : '–'}%`;
   const thrEl = card.querySelector('[data-night-throttle]');
   if (thrEl) {
     thrEl.textContent = slot.throttled ? 'throttle เปิด' : 'throttle ปิด';
     thrEl.classList.toggle('is-on', Boolean(slot.throttled));
   }
-  const ramEl = card.querySelector('[data-night-helper-ram]');
-  if (ramEl) ramEl.textContent = `RAM ${slot.ram ? formatMb(slot.ram) : '–'} MB`;
   const debugBlock = card.querySelector('[data-night-helper-debug]');
   const debugText = card.querySelector('[data-night-helper-debug-text]');
   const debugLine = slot.helperDebug || '';

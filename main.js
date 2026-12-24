@@ -2211,7 +2211,7 @@ function flushHelperRestartNotice(slot) {
   const at = new Date(batch.lastAt || Date.now()).toLocaleTimeString('th-TH', { hour12: false });
   const lines = batch.count > 1
     ? [`🔁 จอ #${slot.index + 1} — MR.Camp เริ่มใหม่ ${batch.count} ครั้งใน 15 นาที`, `สาเหตุ: ${reasonText}`]
-    : [`⚠️ จอ #${slot.index + 1} — MR.Camp หยุดเอง · เริ่มใหม่อัตโนมัติ`, `สาเหตุ: ${reasonText}`];
+    : [`⏸️ จอ #${slot.index + 1} — MR.Camp หยุดชั่วคราว · เริ่มใหม่เองอัตโนมัติ`, `สาเหตุ: ${reasonText}`];
   lines.push(...helperStopInfoLines(slot));
   lines.push('🤖 MR.Camp: เริ่มรอบใหม่อัตโนมัติ');
   lines.push(`เวลา: ${at}`);

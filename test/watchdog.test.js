@@ -81,6 +81,12 @@ test('repeated auto restarts show the count and reason with a stop button', () =
   assert.match(farm, /lastRestartReasonCount > 1 \? ' · ซ้ำ ' \+ lastRestartReasonCount \+ ' ครั้ง'/);
   assert.match(farm, /if \(reasonText === lastRestartReason\) lastRestartReasonCount \+= 1;/);
   assert.match(farm, /renderRestartAlert\(\);/);
+  // ครั้งแรกสีสงบ บอกว่าเริ่มเองไม่ต้องตกใจ · ครั้งที่ 2 ขึ้นไปค่อยขึ้นแถบส้มพร้อมจำนวนครั้ง
+  assert.match(farm, /restartAlert\.classList\.toggle\('is-calm', restartCount === 1\)/);
+  assert.match(farm, /restartAlertTitle\.textContent = 'กำลังเริ่มใหม่ให้เอง · ไม่ต้องตกใจ'/);
+  assert.match(farm, /\.settings \.restart-alert\.is-calm \{[^}]*border-color:#2b5a72/);
+  assert.match(farm, /data-auto-restart> เริ่มใหม่เมื่อหยุด<\/label>/);
+  assert.match(farm, /class="auto-restart-hint">ถ้าบอทหยุดเอง ระบบจะเริ่มฟาร์มใหม่ให้เองใน 30 วินาที/);
   assert.match(farm, /scheduleFarmRestart\(\{[\s\S]{0,300}?reason:/);
   const stopAt = farm.indexOf("restartStopButton?.addEventListener('click'");
   assert.ok(stopAt >= 0, 'expected restart stop button handler');
@@ -88,6 +94,33 @@ test('repeated auto restarts show the count and reason with a stop button', () =
   assert.match(stopBody, /clearTimeout\(restartTimer\)/);
   assert.match(stopBody, /run\.userStop = true/);
   assert.match(stopBody, /resetRestartStreak\(\)/);
+});
+
+test('restart countdown shows remaining seconds and stops cleanly', () => {
+  assert.match(farm, /function showRestartCountdown\(seconds\)/);
+  assert.match(farm, /function stopRestartCountdown\(\)/);
+  assert.match(farm, /clearInterval\(restartCountdown\)/);
+  assert.match(farm, /restartAt = Date\.now\(\) \+ farmRestartDelayMs;/);
+  assert.match(farm, /restartCountdown = setInterval\(\(\) => \{/);
+  assert.match(farm, /showRestartCountdown\(left\)/);
+  assert.match(farm, /'พักสักครู่ · จะเริ่มฟาร์มใหม่เองใน ' \+ seconds \+ ' วิ \(ไม่ต้องกดอะไร\)'/);
+  // ระหว่างรอ ปุ่มหลักบอกว่ารอเริ่มใหม่และกดไม่ได้ (ไม่ชวนให้เข้าใจว่าหยุดถาวร)
+  assert.match(farm, /startButton\.textContent = 'รอเริ่มใหม่… ' \+ seconds \+ ' วิ'/);
+  assert.match(farm, /startButton\.classList\.add\('is-waiting'\)/);
+  // startHelper, ปุ่มหยุดเริ่มใหม่ และเวลาที่ครบกำหนด ต้องล้าง interval
+  assert.match(farm, /function startHelper\(action, farmDestination\) \{\s*stopRestartCountdown\(\);/);
+  assert.match(farm, /function resetRestartStreak\(\) \{\s*stopRestartCountdown\(\);/);
+  const stopAt = farm.indexOf("restartStopButton?.addEventListener('click'");
+  const stopBody = farm.slice(stopAt, stopAt + 400);
+  assert.match(stopBody, /stopRestartCountdown\(\)/);
+  const timerAt = farm.indexOf('restartTimer = setTimeout(() => {');
+  const timerBody = farm.slice(timerAt, timerAt + 600);
+  assert.match(timerBody, /stopRestartCountdown\(\)/);
+  // สลับโหมด/ไลเซนส์หลุดระหว่างรอ: ต้องคืนปุ่มและแถบเตือน ไม่ให้ค้างสถานะ 'รอเริ่มใหม่'
+  assert.match(timerBody, /if \(run\) return;/);
+  assert.match(timerBody, /if \(modeSelect\.value !== 'farm' \|\| !nightCampLicense\.allowed\(\)\) \{ resetRestartStreak\(\); return; \}/);
+  // แถบเตือนครั้งแรกบอกเวลาเริ่มใหม่จากค่าหน่วงเดียวกับระบบ (ไม่ hardcode 30)
+  assert.match(farm, /restartAlertReason\.textContent = 'ระบบจะเริ่มฟาร์มใหม่เองใน ' \+ \(farmRestartDelayMs \/ 1000\) \+ ' วินาที · ไม่ต้องกดอะไร'/);
 });
 
 test('watchdog does not count normal standing-still steps as stuck farming', () => {
