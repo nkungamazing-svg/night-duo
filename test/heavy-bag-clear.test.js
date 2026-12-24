@@ -190,3 +190,15 @@ test('cash at or over the limit deposits materials instead of selling (death cos
   // เกณฑ์ปิด (0) หรืออ่านเงินไม่ได้ = ขายตามเดิม
   assert.match(source, /const cashNow = shopCoins\(\);/);
 });
+
+test('material sale confirm accepts both the new confirm window and the old repeat button', () => {
+  // เกมเวอร์ชันใหม่: หน้าต่าง [data-sq="confirm"] หัวข้อ "ขายวัสดุทั้งหมด" ปุ่ม "ยืนยันขาย" (data-a="yes")
+  assert.match(source, /const dialog = visible\('#sq \[data-sq="confirm"\]'\);/);
+  assert.match(source, /const title = dialog\.querySelector\('\[data-f="title"\]'\)\?\.textContent \|\| '';/);
+  assert.match(source, /\/ขายวัสดุทั้งหมด\|ยืนยันขาย\/\.test\(title\)/);
+  assert.match(source, /const button = visible\('button\[data-a="yes"\]', dialog\);/);
+  // แบบเดิมยังอยู่: ปุ่มขายเปลี่ยนข้อความเป็น "กดอีกครั้ง" พร้อมยอดเดิม
+  assert.match(source, /\/Press again\|กดอีกครั้ง\|กดซ้ำ\|กดยืนยัน\|ยืนยันอีกครั้ง\/i\.test\(button\.innerText\)/);
+  // หน้าต่างยืนยันไม่ใช่ข้อความหัวข้อ "ยืนยันการขาย" (ของจริงหัวข้อคือ "ขายวัสดุทั้งหมด")
+  assert.doesNotMatch(source, /ยืนยันการขาย\/\.test\(box\.innerText/);
+});

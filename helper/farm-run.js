@@ -94,13 +94,24 @@ async function runHelper(controller, action, farmDestination) {
     // คืนค่า AUTO เดิมชุดสกิลของเกมทุกทางออกของรอบฟาร์ม ไม่ว่าจบแบบไหน
     if (savedAutoSkillSet) restoreSkillModeAuto();
     startedAuto = false;
+    if (performance.now() - runStartedAt >= farmRestartNotifyResetMs) resetRestartStreak();
+    const stopAborted = signal.aborted && signal.reason !== farmWatchRecoverSignal;
+    const stopStoppedByHelper = !signal.aborted || Boolean(licenseStop) || signal.reason === farmWatchRecoverSignal;
+    const stopUserStopped = userStopped && signal.reason !== farmWatchRecoverSignal;
+    // รอบนี้จะเริ่มใหม่อัตโนมัติจริงไหม (เงื่อนไขเดียวกับ scheduleFarmRestart)
+    const willAutoRestart = Boolean(farmDestination && (failed || signal.reason === farmWatchRecoverSignal) &&
+      !stopAborted && stopStoppedByHelper && !stopUserStopped &&
+      (autoRestartToggle.checked || signal.reason === farmWatchRecoverSignal) && farmRun && !restartTimer);
+    // แจ้งเสียง/Discord เฉพาะเริ่มใหม่ช่วงแรก ครั้งถัด ๆ ไปเงียบ
+    const quietRestart = willAutoRestart && restartCount >= farmRestartNotifyLimit;
     // ปิดธง AUTO ก่อนส่ง stopped: ต่อให้ออกจากวง AUTO แบบไม่มี finally ใดเผลอข้าม
     reportGameAuto(false);
     run = null;
     summary.classList.remove('is-running');
     summary.title = 'MR.Camp — คลิกเพื่อเปิด · ลากเพื่อย้าย';
+    // เริ่มใหม่อัตโนมัติไม่ส่ง Discord แยกต่อครั้ง · main รวมเป็นข้อความเดียวจาก __NIGHTCAMP_HELPER_RESTART__
     reportHelperState('stopped', outcome || 'จบงาน', {
-      userStopped, noDiscordNotify: noDiscordNotify || signal.reason === farmWatchRecoverSignal });
+      userStopped, noDiscordNotify: noDiscordNotify || willAutoRestart });
     startButton.textContent = 'เริ่ม';
     startButton.classList.remove('is-stop');
     modeSelect.disabled = miningMaterials.disabled = oreSelect.disabled = mineMapSelect.disabled =
@@ -122,38 +133,56 @@ async function runHelper(controller, action, farmDestination) {
         : changingToShop ? 'หยุดฟาร์มเพื่อไปร้าน' : 'กดหยุดฟาร์ม · ' + status.textContent;
       recordFarmEvent(stopMessage);
       if (stoppedByHelper && !userStopped && signal.reason !== farmWatchRecoverSignal &&
-          stopVoiceToggle.checked) void playStopVoice();
+          stopVoiceToggle.checked && !quietRestart) void playStopVoice();
       const byWatchdog = signal.reason === farmWatchRecoverSignal;
       scheduleFarmRestart({
         failed: failed || byWatchdog,
         aborted: signal.aborted && !byWatchdog,
         stoppedByHelper, userStopped: userStopped && !byWatchdog,
-        allowRestart: byWatchdog });
+        allowRestart: byWatchdog,
+        reason: byWatchdog ? 'บอทนิ่งไม่ตอบสนอง (watchdog)' : (outcome || 'ไม่ทราบสาเหตุ') });
     }
   }
 }
 
-// เริ่มใหม่เมื่อหยุด: เริ่มรอบฟาร์มอีกครั้งเมื่อบอทหยุดเองจากข้อผิดพลาด
+// แถบเตือนเริ่มใหม่อัตโนมัติซ้ำ ๆ: จำนวนครั้งติดกัน + สาเหตุ + ปุ่มหยุดเริ่มใหม่
+function renderRestartAlert() {
+  if (!restartAlert) return;
+  const show = restartCount > 0 && Boolean(lastRestartReason);
+  restartAlert.hidden = !show;
+  if (!show) return;
+  restartAlertTitle.textContent = 'เริ่มใหม่อัตโนมัติติดกัน ' + restartCount + ' ครั้ง';
+  restartAlertReason.textContent = 'สาเหตุ: ' + lastRestartReason +
+    (lastRestartReasonCount > 1 ? ' · ซ้ำ ' + lastRestartReasonCount + ' ครั้ง' : '');
+}
+function resetRestartStreak() {
+  restartCount = 0;
+  lastRestartReason = '';
+  lastRestartReasonCount = 0;
+  renderRestartAlert();
+}
+
+// เริ่มใหม่เมื่อหยุด: เริ่มรอบฟาร์มอีกครั้งเมื่อบอทหยุดเองจากข้อผิดพลาด · ไม่จำกัดจำนวนครั้ง
 // ไม่เริ่มเมื่อผู้ใช้กดหยุด, สลับโหมด หรือไลเซนส์หลุด
 function scheduleFarmRestart({ failed, aborted, stoppedByHelper, userStopped,
-  allowRestart = false, restartCap = farmRestartLimit }) {
+  allowRestart = false, reason = '' }) {
   if (!failed || aborted || !stoppedByHelper || userStopped) return;
-  // เคส watchdog ขอเริ่มใหม่เองแม้ผู้ใช้ไม่ได้ติ๊กเริ่มใหม่อัตโนมัติไว้ แต่ยังใช้เพดานเดียวกัน
+  // เคส watchdog ขอเริ่มใหม่เองแม้ผู้ใช้ไม่ได้ติ๊กเริ่มใหม่อัตโนมัติไว้
   if ((!autoRestartToggle.checked && !allowRestart) || !farmRun || restartTimer) return;
-  if (performance.now() - runStartedAt >= farmRestartResetMs) restartCount = 0;
-  if (restartCount >= restartCap) {
-    restartCount = 0;
-    say('บอทหยุดเอง · เริ่มใหม่อัตโนมัติครบ ' + restartCap + ' ครั้งแล้ว · รอตรวจด้วยตัวเอง');
-    return;
-  }
+  const reasonText = String(reason || '').trim().slice(0, 160) || 'ไม่ทราบสาเหตุ';
+  if (reasonText === lastRestartReason) lastRestartReasonCount += 1;
+  else { lastRestartReason = reasonText; lastRestartReasonCount = 1; }
   restartCount += 1;
-  const attempt = restartCount;
+  renderRestartAlert();
+  try {
+    console.log('__NIGHTCAMP_HELPER_RESTART__' + JSON.stringify({ at: Date.now(), count: restartCount, reason: reasonText }));
+  } catch {}
   const plan = farmRun;
-  say('บอทหยุดเอง · เริ่มใหม่ใน ' + (farmRestartDelayMs / 1000) + ' วินาที (' + attempt + '/' + restartCap + ')');
+  say('บอทหยุดเอง · เริ่มใหม่ใน ' + (farmRestartDelayMs / 1000) + ' วินาที');
   restartTimer = setTimeout(() => {
     restartTimer = null;
     if (run || modeSelect.value !== 'farm' || !nightCampLicense.allowed()) return;
-    say('เริ่มฟาร์มใหม่อัตโนมัติ · ลอง ' + attempt + '/' + restartCap);
+    say('เริ่มฟาร์มใหม่อัตโนมัติ');
     startHelper(plan.action, plan.destination);
   }, farmRestartDelayMs);
 }

@@ -11,6 +11,42 @@ const root = path.join(__dirname, '..');
 const main = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
 const farm = readFarmSource();
 
+test('repeated auto restarts are grouped into one Discord summary per burst', () => {
+  assert.match(main, /const HELPER_RESTART_WINDOW_MS = 15 \* 60 \* 1000;/);
+  assert.match(main, /const HELPER_RESTART_IDLE_MS = 60000;/);
+  assert.match(main, /function noteHelperRestart\(slot, data\)/);
+  assert.match(main, /function flushHelperRestartNotice\(slot\)/);
+  assert.match(main, /MR\.Camp เริ่มใหม่ \$\{batch\.count\} ครั้งใน 15 นาที/);
+  assert.match(main, /สาเหตุ: \$\{reasonText\}/);
+  assert.match(main, /batch\.timer = setTimeout\(\(\) => flushHelperRestartNotice\(slot\), HELPER_RESTART_IDLE_MS\)/);
+  // helper ส่งเฉพาะเหตุการณ์เริ่มใหม่ ไม่ส่ง Discord แยกต่อครั้ง (กันข้อความซ้ำ)
+  assert.match(main, /message\.startsWith\('__NIGHTCAMP_HELPER_RESTART__'\)/);
+  assert.match(main, /noteHelperRestart\(slot, data\)/);
+  assert.match(farm, /__NIGHTCAMP_HELPER_RESTART__/);
+  assert.match(farm, /noDiscordNotify: noDiscordNotify \|\| willAutoRestart/);
+});
+
+test('MR.Camp Discord notices share one per-slot queue and restart summary timers are cleared', () => {
+  assert.match(main, /function sendHelperDiscord\(slot, lines, tag\)/);
+  assert.match(main, /slot\.helperDiscordQueue = next;/);
+  const flushAt = main.indexOf('function flushHelperRestartNotice');
+  const flushBody = main.slice(flushAt, main.indexOf('function noteHelperRestart', flushAt));
+  assert.match(flushBody, /sendHelperDiscord\(slot, lines, 'restart notify'\)/);
+  assert.doesNotMatch(flushBody, /sendDiscordDM\(/);
+  const stopAt = main.indexOf('function maybeNotifyHelperStop');
+  const stopBody = main.slice(stopAt, main.indexOf('function maybeNotifyPowerSave', stopAt));
+  assert.match(stopBody, /sendHelperDiscord\(slot, lines, 'stop notify'\)/);
+  assert.match(stopBody, /cancelHelperRestartNotice\(slot\)/);
+  assert.doesNotMatch(stopBody, /sendDiscordDM\(/);
+  // ล้าง timer ตอนปิดโปรแกรมและตอนผู้ใช้กดหยุดเอง
+  assert.match(main, /function cancelHelperRestartNotice\(slot\)/);
+  assert.match(main, /clearTimeout\(batch\.timer\)/);
+  const quitAt = main.indexOf("app.on('before-quit'");
+  assert.ok(quitAt >= 0, 'expected before-quit handler');
+  const quitBody = main.slice(quitAt, quitAt + 1800);
+  assert.match(quitBody, /for \(const slot of slots\) cancelHelperRestartNotice\(slot\);/);
+});
+
 test('gateway asks for direct message content so DM text commands can arrive', () => {
   assert.match(main, /intents:\s*4608,/);
   assert.match(main, /DIRECT_MESSAGES/);

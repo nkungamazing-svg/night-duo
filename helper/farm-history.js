@@ -342,8 +342,7 @@ setInterval(() => {
 
 // Watchdog เต็ม: จับอาการนิ่งเงียบที่ไม่มีข้อความผิดพลาด (โปรแกรมเดิมกู้เฉพาะขั้นที่พังให้เห็น)
 // ฝั่งฟาร์ม (AUTO เปิด ไม่มีหน้าต่างงาน): 90 วิ เตือน+ถ่ายภาพ · 180 วิ ปิด AUTO ให้เกมเปิดฟาร์มใหม่
-//   · 300 วิ ยกเลิกทั้งรอบแล้วเริ่มรอบฟาร์มใหม่ผ่าน scheduleFarmRestart เดิม (จำกัด 3 ครั้ง/10 นาทีเท่าเดิม
-//   ตันซ้ำกว่านั้นระบบเดิมจะหยุดรอคนตรวจเอง)
+//   · 300 วิ ยกเลิกทั้งรอบแล้วเริ่มรอบฟาร์มใหม่ผ่าน scheduleFarmRestart เดิม (ไม่จำกัดจำนวนครั้ง)
 // ฝั่งขั้นงานอื่น (ขาย/ฝาก/คราฟ/เดินทาง/ระหว่างขั้น): ไม่มีความคืบหน้า 240 วิ เตือน · 300 วิ ยกเลิกทั้งรอบเริ่มใหม่
 // ขั้นยืนนิ่งปกติไม่ฟ้องผิด: ขาย/ฝาก/คราฟ/ซ่อมมีหน้าต่างงานเปิดและ AUTO ปิดก่อนเข้า · เดินทางมีธงเดินหรือแผนที่เปิด
 //   · นั่งพักยาหมดหยุดนับ · ขั้นจริงทุกขั้นมีเวลารอสูงสุด 180 วิ จึงตั้งเส้นเตือน/กู้ไว้เกินนั้น
@@ -362,14 +361,12 @@ const farmWatchBlockingWindows = ['shop', 'shopbag', 'store', 'bulk', 'bag', 'eq
   'craft', 'life', 'map', 'chan', 'premstop', 'news', 'auto', 'status'];
 let farmWatch = null;
 let farmPhaseWatch = null;
-let watchRestartCount = 0; // เพดานเริ่มรอบใหม่ของ watchdog เอง แยกจาก restartCount ของระบบเดิม
-let watchdogGaveUp = false; // กันข้อความ/ภาพซ้ำทุก 5 วินาทีหลังครบเพดานกู้
+let watchRestartCount = 0; // นับครั้งที่ watchdog กู้รอบ (ใช้ในข้อความ/ล็อก) แยกจาก restartCount ของระบบเดิม
 function farmWatchReset() { farmWatch = null; }
 function farmPhaseReset() { farmPhaseWatch = null; }
 function farmWatchProgress() {
   if (farmWatch) { farmWatch.lastProgressAt = Date.now(); farmWatch.warned = false; farmWatch.stage = 0; }
 }
-function farmWatchResetCounts() { watchRestartCount = 0; watchdogGaveUp = false; }
 function farmWatchLog(stage, detail, extra = {}) {
   try {
     console.log('__NIGHTCAMP_HELPER_WATCHDOG__' + JSON.stringify({ at: Date.now(), stage, detail, ...extra }));
@@ -379,21 +376,11 @@ function farmWatchLog(stage, detail, extra = {}) {
 // แล้ว scheduleFarmRestart เดิมจะเริ่มรอบฟาร์มใหม่จากปลายทางเดิม (วาร์ป/เดินทาง/เปิด AUTO ตามทางปกติ)
 function farmWatchAbortRun(reason, detail, snapshotReason) {
   if (!run || run.signal.aborted || modeSelect.value !== 'farm') return false;
-  if (watchRestartCount >= farmRestartLimit) {
-    if (!watchdogGaveUp) {
-      watchdogGaveUp = true;
-      farmWatchLog('give-up', detail + ' · กู้ครบเพดานแล้ว รอตรวจเอง', { reason });
-      requestSnapshot(snapshotReason + '-giveup', detail);
-      say('นิ่งซ้ำหลังกู้ครบ ' + farmRestartLimit + ' ครั้ง · หยุดรอตรวจด้วยตัวเอง');
-    }
-    return false;
-  }
-  watchdogGaveUp = false;
   watchRestartCount += 1;
   farmWatchLog('abort-restart', detail + ' · กู้ครั้งที่ ' + watchRestartCount,
     { reason, watchdogRestarts: watchRestartCount });
   requestSnapshot(snapshotReason, detail);
-  say('นิ่งไม่หาย · ยกเลิกทั้งรอบแล้วเริ่มใหม่ผ่านระบบเดิม · ครั้งที่ ' + watchRestartCount);
+  say('นิ่งไม่หาย · ยกเลิกทั้งรอบแล้วเริ่มใหม่ผ่านระบบเดิม');
   run.abort(farmWatchRecoverSignal);
   return true;
 }
@@ -461,7 +448,6 @@ function farmWatchTick() {
       farmWatchMoved(snapshot.pos, farmWatch.pos);
     if (progressed) {
       farmWatch = { ...snapshot, firstAt: farmWatch.firstAt, lastProgressAt: now, warned: false, stage: 0 };
-      farmWatchResetCounts();
       return;
     }
     if (farmWatch.exp === null && snapshot.exp !== null) farmWatch.exp = snapshot.exp;
@@ -532,7 +518,6 @@ function farmPhaseTick(openWindows) {
     farmWatchMoved(snap.pos, watch.pos);
   if (progressed) {
     farmPhaseWatch = { ...snap, firstAt: watch.firstAt, lastProgressAt: now, warned: false };
-    farmWatchResetCounts();
     return;
   }
   if (snap.pos && !watch.pos) watch.pos = snap.pos;

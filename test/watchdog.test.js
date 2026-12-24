@@ -24,8 +24,8 @@ test('full watchdog warns at 90s, reopens AUTO at 180s, restarts the round at 30
   assert.doesNotMatch(tickBody, /startFarming\(|warpToForestCamp\(|dismissStuckWindowsForTest/);
 });
 
-test('watchdog restart goes through the existing round-restart path with its own cap', () => {
-  // ยกเลิกทั้งรอบด้วยสัญญาณเฉพาะ แล้ว scheduleFarmRestart เดิมเริ่มใหม่ (เพดาน 3 ครั้ง/รอบ 10 นาทีเท่าเดิม)
+test('watchdog restart goes through the existing round-restart path without a cap', () => {
+  // ยกเลิกทั้งรอบด้วยสัญญาณเฉพาะ แล้ว scheduleFarmRestart เดิมเริ่มใหม่ ไม่จำกัดจำนวนครั้ง
   assert.match(farm, /run\.abort\(farmWatchRecoverSignal\)/);
   assert.match(farm, /const byWatchdog = signal\.reason === farmWatchRecoverSignal/);
   assert.match(farm, /failed: failed \|\| byWatchdog/);
@@ -34,20 +34,60 @@ test('watchdog restart goes through the existing round-restart path with its own
   assert.match(farm, /scheduleFarmRestart\(/);
   // กดหยุดเอง/หมดไลเซนส์ต้องไม่หลุดไปเป็นเริ่มใหม่อัตโนมัติ
   assert.match(farm, /userStopped: userStopped && !byWatchdog/);
-  // เคส watchdog เริ่มรอบใหม่ได้แม้ไม่ได้ติ๊กเริ่มใหม่อัตโนมัติไว้ แต่ยังติดเพดานเดิม
+  // เคส watchdog เริ่มรอบใหม่ได้แม้ไม่ได้ติ๊กเริ่มใหม่อัตโนมัติไว้
   assert.match(farm, /!autoRestartToggle\.checked && !allowRestart/);
-  assert.match(farm, /restartCap = farmRestartLimit/);
-  // เพดานของ watchdog แยกจากตัวนับระบบเดิม ห้ามล้างตอนเริ่มรอบ (ไม่งั้นเพดานไม่เคยถึง)
+  // เริ่มใหม่ได้ไม่จำกัด: ไม่มีเพดานและไม่มีโค้ดตายของเพดานเก่า
   assert.match(farm, /let watchRestartCount = 0/);
-  assert.match(farm, /watchRestartCount >= farmRestartLimit/);
-  assert.match(farm, /farmWatchLog\('give-up'/);
+  assert.doesNotMatch(farm, /farmRestartLimit|restartCap|farmWatchResetCounts|watchdogGaveUp/);
+  assert.doesNotMatch(farm, /เริ่มใหม่อัตโนมัติครบ|farmWatchLog\('give-up'/);
+  // ตัวนับของ watchdog ไม่ถูกล้างตอนเริ่มรอบ
   assert.doesNotMatch(farm.slice(farm.indexOf('runStartedAt = performance.now()'), farm.indexOf('runStartedAt = performance.now()') + 200),
-    /farmWatchResetCounts/);
+    /watchRestartCount = 0/);
   // ไม่ส่งเสียงหยุดและไม่แจ้ง Discord ตอน watchdog จะเริ่มรอบใหม่เอง
   assert.match(farm, /signal\.reason !== farmWatchRecoverSignal &&\s+stopVoiceToggle\.checked/);
-  assert.match(farm, /noDiscordNotify: noDiscordNotify \|\| signal\.reason === farmWatchRecoverSignal/);
+  assert.match(farm, /noDiscordNotify: noDiscordNotify \|\| willAutoRestart/);
   // farmUntilHeavy กำลังกู้ AUTO ที่ดับอยู่ ห้าม watchdog นับซ้ำ
   assert.match(farm, /เกมหยุด AUTO · \/\.test\(message \|\| ''\)\) farmWatchReset\(\)/);
+});
+
+test('empty shortcut potions escape to camp then restart instead of stopping forever', () => {
+  assert.match(farm, /if \(error instanceof PotionsEmpty\) throw new Error\(await escapeToCamp\(signal, error\.message, revive\)\);/);
+  assert.doesNotMatch(farm, /if \(error instanceof PotionsEmpty\) return escapeToCamp/);
+});
+
+test('automatic restarts notify only in the early rounds and show no growing attempt number', () => {
+  assert.match(farm, /const farmRestartNotifyLimit = 3;/);
+  assert.match(farm, /const farmRestartNotifyResetMs = 10 \* 60 \* 1000;/);
+  assert.match(farm, /const quietRestart = willAutoRestart && restartCount >= farmRestartNotifyLimit;/);
+  assert.match(farm, /noDiscordNotify: noDiscordNotify \|\| willAutoRestart/);
+  // ส่งเหตุการณ์เริ่มใหม่ให้ main รวมเป็น Discord ข้อความเดียว
+  assert.match(farm, /__NIGHTCAMP_HELPER_RESTART__/);
+  assert.match(farm, /stopVoiceToggle\.checked && !quietRestart\) void playStopVoice\(\)/);
+  assert.match(farm, /if \(performance\.now\(\) - runStartedAt >= farmRestartNotifyResetMs\) resetRestartStreak\(\);/);
+  // ข้อความเริ่มใหม่ไม่มีเลขครั้งที่โตขึ้น
+  assert.doesNotMatch(farm, /วินาที \(/);
+  assert.doesNotMatch(farm, /เริ่มฟาร์มใหม่อัตโนมัติ · ลอง/);
+  assert.doesNotMatch(farm, /เริ่มใหม่ผ่านระบบเดิม · ครั้งที่/);
+});
+
+test('repeated auto restarts show the count and reason with a stop button', () => {
+  assert.match(farm, /data-restart-alert hidden/);
+  assert.match(farm, /data-restart-alert-title/);
+  assert.match(farm, /data-restart-alert-reason/);
+  assert.match(farm, /data-restart-stop>หยุดเริ่มใหม่<\/button>/);
+  assert.match(farm, /function renderRestartAlert\(\)/);
+  assert.match(farm, /function resetRestartStreak\(\)/);
+  assert.match(farm, /restartAlertTitle\.textContent = 'เริ่มใหม่อัตโนมัติติดกัน ' \+ restartCount \+ ' ครั้ง'/);
+  assert.match(farm, /lastRestartReasonCount > 1 \? ' · ซ้ำ ' \+ lastRestartReasonCount \+ ' ครั้ง'/);
+  assert.match(farm, /if \(reasonText === lastRestartReason\) lastRestartReasonCount \+= 1;/);
+  assert.match(farm, /renderRestartAlert\(\);/);
+  assert.match(farm, /scheduleFarmRestart\(\{[\s\S]{0,300}?reason:/);
+  const stopAt = farm.indexOf("restartStopButton?.addEventListener('click'");
+  assert.ok(stopAt >= 0, 'expected restart stop button handler');
+  const stopBody = farm.slice(stopAt, stopAt + 600);
+  assert.match(stopBody, /clearTimeout\(restartTimer\)/);
+  assert.match(stopBody, /run\.userStop = true/);
+  assert.match(stopBody, /resetRestartStreak\(\)/);
 });
 
 test('watchdog does not count normal standing-still steps as stuck farming', () => {

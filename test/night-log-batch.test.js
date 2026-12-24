@@ -105,6 +105,20 @@ test('review #6: main wires Night say/debug through the batch, not per-line sync
   assert.doesNotMatch(debugBlock, /appendLog\('slots\.log', logLine\)/);
 });
 
+test('send latest log button writes a manual dump to slots.log through the night batch logger', () => {
+  const farm = fs.readFileSync(path.join(root, 'helper', 'farm.js'), 'utf8');
+  assert.match(farm, /data-test-send-log/);
+  assert.match(farm, />ส่ง log ล่าสุด<\/button>/);
+  assert.match(farm, /__NIGHTCAMP_HELPER_LOG_DUMP__/);
+  assert.match(main, /message\.startsWith\('__NIGHTCAMP_HELPER_LOG_DUMP__'\)/);
+  const at = main.indexOf("__NIGHTCAMP_HELPER_LOG_DUMP__");
+  const block = main.slice(at, at + 1400);
+  assert.match(block, /nightLogBatch\.log\('slots\.log'/);
+  assert.match(block, /nightLogBatch\.flush\('slots\.log'\)/);
+  // จำกัดขนาดต่อครั้ง ไม่ให้ log บวม
+  assert.match(block, /slice\(0, 8000\)/);
+});
+
 test('review #6: debug filter keeps important stages and every failure, drops routine chatter', () => {
   // stage list must cover the camp/sell/deposit/repair chain used by debugStep
   for (const stage of ['camp-start', 'warp-camp', 'open-shop', 'open-storage', 'sell-materials',

@@ -2031,6 +2031,7 @@ body.helper-window {
   flex-direction: column;
   gap: 7px;
   align-items: center;
+  margin-top: 6px;
 }
 
 .empty-tools-label {
@@ -2043,14 +2044,6 @@ body.helper-window {
   gap: 5px;
   flex-wrap: wrap;
   justify-content: center;
-}
-
-.empty-hint {
-  font-size: 11px;
-  color: #8996ac;
-  text-align: center;
-  margin: 0 0 18px;
-  opacity: 0.85;
 }
 
 @media (max-width: 620px) {
@@ -2067,7 +2060,6 @@ body.helper-window {
   .empty-logo { width: 44px; height: 44px; margin-bottom: 9px; }
   .empty-subtitle { margin-bottom: 14px; }
   .empty-features { margin-bottom: 14px; }
-  .empty-hint { margin-bottom: 11px; }
 }
 
 @keyframes empty-in {

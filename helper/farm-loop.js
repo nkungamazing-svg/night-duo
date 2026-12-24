@@ -231,12 +231,13 @@ async function farm(signal, destination, shouldSell) {
           const stopped = buyingPotions
             ? await buyPotionsAtCamp(signal, error, sellToggle.checked, runStep)
             : await restockAtCamp(signal, error, potionShortage, runStep);
+          // ยายังไม่ถึงเกณฑ์/ช่องลัดยังว่างถูกโยนเป็น error จาก farm-potions.js แล้ว จึงเริ่มรอบใหม่ได้
           if (stopped) return stopped;
           if (buyingPotions) {
             salePending = restockedForSale = false;
             recheckShopOnReturn = true;
             const stillEmpty = potionShortage();
-            if (stillEmpty) return stillEmpty + 'ในช่องลัด · หยุดที่ค่าย';
+            if (stillEmpty) throw new Error(stillEmpty + 'ในช่องลัด · หยุดที่ค่าย');
           } else {
             restockedForSale = salePending;
           }
@@ -284,7 +285,8 @@ async function farm(signal, destination, shouldSell) {
         say('บอสหมดเวลาแล้ว · กลับไปฟาร์มที่จุดเดิม');
         continue;
       }
-      if (error instanceof PotionsEmpty) return escapeToCamp(signal, error.message, revive);
+      // ยาช่องลัดหมด: วาร์ปกลับค่ายแล้วโยนต่อเป็น error เพื่อให้เริ่มรอบใหม่ (ไม่หยุดถาวรที่ค่าย)
+      if (error instanceof PotionsEmpty) throw new Error(await escapeToCamp(signal, error.message, revive));
       if (error instanceof RepairRequested) {
         retryRepair = false;
         try {

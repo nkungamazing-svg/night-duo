@@ -2802,12 +2802,6 @@ document.addEventListener('keydown', (event) => {
   renderAll();
   renderNight();
   scheduleLayout();
-  // เปิดเทเลเมทรีเป็นหน้าเครื่องมือแรกทุกครั้งที่เปิดหน้าต่างหลัก
-  // หน้าต่าง helper ใช้ renderer ไฟล์เดียวกัน แต่ไม่ควรสั่งเปิดเครื่องมือเพิ่ม
-  if (!helperPanelMode) {
-    state.selectedTool = 'telemetry';
-    bridge.openTool('telemetry');
-  }
 })();
 
 // ข้อความสถานะที่ถูกตัดด้วย ... ให้ชี้เมาส์แล้วเห็นข้อความเต็ม

@@ -14,6 +14,14 @@ function fnBody(name) {
   return next > start ? renderer.slice(start, next) : renderer.slice(start);
 }
 
+test('startup does not open a tool window by itself', () => {
+  const bootAt = renderer.indexOf('(async function boot() {');
+  assert.ok(bootAt >= 0, 'expected boot()');
+  const bootBody = renderer.slice(bootAt, renderer.indexOf('})();', bootAt));
+  assert.doesNotMatch(bootBody, /bridge\.openTool\(/);
+  assert.doesNotMatch(renderer, /เปิดเทเลเมทรีเป็นหน้าเครื่องมือแรก/);
+});
+
 test('hiding a tool window keeps the tools tab and the selected tool', () => {
   const setToolOpen = fnBody('setToolOpen');
   assert.doesNotMatch(setToolOpen, /selectedTool\s*=\s*null/);

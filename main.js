@@ -2160,6 +2160,86 @@ function nightDebugWorthLogging(data) {
   return NIGHT_DEBUG_KEEP_STAGES.has(String(data.stage || ''));
 }
 
+// รวมการเริ่มใหม่อัตโนมัติที่เกิดถี่ ๆ เป็นข้อความ Discord เดียว
+// เริ่มหน้าต่างเมื่อเริ่มใหม่อัตโนมัติครั้งแรก · ส่งสรุปเมื่อเริ่มใหม่เงียบไป 60 วิ หรือครบหน้าต่าง 15 นาที
+const HELPER_RESTART_WINDOW_MS = 15 * 60 * 1000;
+const HELPER_RESTART_IDLE_MS = 60000;
+
+function helperStopInfoLines(slot) {
+  const lines = [];
+  const info = slot.powerSave;
+  if (info) {
+    if (info.name) lines.push(`${info.name}${info.level ? ` · Lv ${info.level}` : ''}`);
+    if (info.hp) lines.push(`HP ${info.hp.cur}/${info.hp.max}`);
+    if (info.stayText) lines.push(`อยู่ในโหมดนี้ ${info.stayText}`);
+  }
+  return lines;
+}
+
+// ล้าง timer สรุปการเริ่มใหม่ของจอนี้ (ตอนปิดโปรแกรมหรือผู้ใช้กดหยุดเอง)
+function cancelHelperRestartNotice(slot) {
+  const batch = slot?.helperRestartBatch;
+  if (!batch) return;
+  if (batch.timer) clearTimeout(batch.timer);
+  slot.helperRestartBatch = null;
+}
+
+// คิวส่ง Discord ของ MR.Camp ต่อจอ: แจ้งหยุดปกติและสรุปการเริ่มใหม่ใช้คิวเดียวกัน ส่งเรียงทีละข้อความ
+function sendHelperDiscord(slot, lines, tag) {
+  const next = (slot.helperDiscordQueue || Promise.resolve())
+    .catch(() => {})
+    .then(() => sendDiscordDM(lines.join('\n'), { slotIndex: slot.index, buttons: Boolean(slot.helperEnabled) }))
+    .then((result) => {
+      appendLog('slots.log', `slot${slot.index + 1} MR.Camp ${tag}: ${result.message}`);
+      if (!result.ok) notifyOnce('discord-dm', 'แจ้งเตือน Discord ไม่สำเร็จ', result.message);
+    })
+    .catch(() => {});
+  slot.helperDiscordQueue = next;
+  return next;
+}
+
+function flushHelperRestartNotice(slot) {
+  const batch = slot.helperRestartBatch;
+  if (!batch) return;
+  if (batch.timer) clearTimeout(batch.timer);
+  slot.helperRestartBatch = null;
+  if (!batch.count) return;
+  const reasons = [...batch.reasons.entries()].sort((a, b) => b[1] - a[1]);
+  const reasonText = reasons.length
+    ? reasons[0][0] + (reasons.length > 1 ? ` (+${reasons.length - 1} แบบ)` : '')
+    : 'ไม่ทราบสาเหตุ';
+  const at = new Date(batch.lastAt || Date.now()).toLocaleTimeString('th-TH', { hour12: false });
+  const lines = batch.count > 1
+    ? [`🔁 จอ #${slot.index + 1} — MR.Camp เริ่มใหม่ ${batch.count} ครั้งใน 15 นาที`, `สาเหตุ: ${reasonText}`]
+    : [`⚠️ จอ #${slot.index + 1} — MR.Camp หยุดเอง · เริ่มใหม่อัตโนมัติ`, `สาเหตุ: ${reasonText}`];
+  lines.push(...helperStopInfoLines(slot));
+  lines.push('🤖 MR.Camp: เริ่มรอบใหม่อัตโนมัติ');
+  lines.push(`เวลา: ${at}`);
+  if (slot.helperEnabled) lines.push(discordRemoteHint(slot.index));
+  sendHelperDiscord(slot, lines, 'restart notify');
+}
+
+function noteHelperRestart(slot, data) {
+  const config = loadNotifyConfig();
+  if (!config.enabled || !notifyTokenValue(config) || !config.userId) return;
+  const now = Date.now();
+  const reason = String(data?.reason || 'ไม่ทราบสาเหตุ').trim().slice(0, 200) || 'ไม่ทราบสาเหตุ';
+  let batch = slot.helperRestartBatch;
+  if (batch && now - batch.startedAt >= HELPER_RESTART_WINDOW_MS) {
+    flushHelperRestartNotice(slot);
+    batch = null;
+  }
+  if (!batch) {
+    batch = slot.helperRestartBatch = { startedAt: now, count: 0, reasons: new Map(), lastAt: now, timer: null };
+  }
+  batch.count += 1;
+  batch.lastAt = data?.at || now;
+  batch.reasons.set(reason, (batch.reasons.get(reason) || 0) + 1);
+  if (batch.timer) clearTimeout(batch.timer);
+  batch.timer = setTimeout(() => flushHelperRestartNotice(slot), HELPER_RESTART_IDLE_MS);
+  if (typeof batch.timer.unref === 'function') batch.timer.unref();
+}
+
 function pushHelperHistory(slot, message, at) {
   if (!slot) return;
   const text = String(message || '').trim().slice(0, 300);
@@ -2173,11 +2253,14 @@ function pushHelperHistory(slot, message, at) {
 }
 
 function maybeNotifyHelperStop(slot, data) {
+  if (!data || data.state !== 'stopped') return;
+  // ผู้ใช้กดหยุด/ไปร้านเองในโปรแกรม: ล้างสรุปการเริ่มใหม่ที่รอส่ง และไม่ต้องเตือนว่า MR.Camp หยุด
+  if (data.userStopped) {
+    cancelHelperRestartNotice(slot);
+    return;
+  }
   const config = loadNotifyConfig();
   if (!config.enabled || !notifyTokenValue(config) || !config.userId) return;
-  if (!data || data.state !== 'stopped') return;
-  // ผู้ใช้กดหยุด/ไปร้านเองในโปรแกรม: ไม่ต้องเตือนว่า MR.Camp หยุด
-  if (data.userStopped) return;
   if (data.noDiscordNotify) return;
   const previous = slot.helperNotify || { key: '', at: 0 };
   const now = Date.now();
@@ -2195,10 +2278,7 @@ function maybeNotifyHelperStop(slot, data) {
   const at = data.at ? new Date(data.at).toLocaleTimeString('th-TH', { hour12: false }) : '';
   lines.push(`เวลา: ${at || new Date(now).toLocaleTimeString('th-TH', { hour12: false })}`);
   if (slot.helperEnabled) lines.push(discordRemoteHint(slot.index));
-  sendDiscordDM(lines.join('\n'), { slotIndex: slot.index, buttons: Boolean(slot.helperEnabled) }).then((result) => {
-    appendLog('slots.log', `slot${slot.index + 1} MR.Camp stop notify: ${result.message}`);
-    if (!result.ok) notifyOnce('discord-dm', 'แจ้งเตือน Discord ไม่สำเร็จ', result.message);
-  });
+  sendHelperDiscord(slot, lines, 'stop notify');
 }
 
 function maybeNotifyPowerSave(slot, data) {
@@ -2406,6 +2486,32 @@ function wireSlotEvents(slot) {
       if (data && data.message) {
         pushHelperHistory(slot, data.message, data.at);
         broadcastSlots();
+      }
+      return;
+    }
+    // เริ่มใหม่อัตโนมัติ: นับรวมใน main แล้วส่ง Discord เป็นข้อความสรุปเดียว (ดู noteHelperRestart)
+    if (typeof message === 'string' && message.startsWith('__NIGHTCAMP_HELPER_RESTART__')) {
+      let data = null;
+      try { data = JSON.parse(message.slice('__NIGHTCAMP_HELPER_RESTART__'.length)); } catch { /* ignore */ }
+      if (data) {
+        noteHelperRestart(slot, data);
+        if (nightState.active) {
+          nightLogBatch.log('slots.log', `slot${slot.index + 1} MR.Camp restart auto count=${data.count || ''} reason=${String(data.reason || '').slice(0, 160)}`);
+        }
+      }
+      return;
+    }
+    // ปุ่ม "ส่ง log ล่าสุด": เขียนบันทึกที่ผู้ใช้ส่งลง slots.log ทันที ผ่าน batch เดียวกับโหมด Night
+    if (typeof message === 'string' && message.startsWith('__NIGHTCAMP_HELPER_LOG_DUMP__')) {
+      let data = null;
+      try { data = JSON.parse(message.slice('__NIGHTCAMP_HELPER_LOG_DUMP__'.length)); } catch { /* ignore */ }
+      const text = data && typeof data.text === 'string' ? data.text.slice(0, 8000) : '';
+      if (text) {
+        nightLogBatch.log('slots.log', `slot${slot.index + 1} MR.Camp log dump manual night=${Boolean(nightState.active)}`);
+        for (const line of text.split(/\r?\n/).slice(0, 120)) {
+          nightLogBatch.log('slots.log', `slot${slot.index + 1} MR.Camp log | ${String(line).slice(0, 300)}`);
+        }
+        nightLogBatch.flush('slots.log');
       }
       return;
     }
@@ -7371,6 +7477,7 @@ if (!hasSingleInstanceLock) {
       discordPresence = null;
     }
     try { discordRichPresence.stop(); } catch { /* ignore */ }
+    for (const slot of slots) cancelHelperRestartNotice(slot);
     try { nightLogBatch.flush(); } catch { /* เขียน log ค้างรอบสุดท้ายก่อนออก */ }
     clearInterval(watchdogTimer);
     watchdogTimer = null;

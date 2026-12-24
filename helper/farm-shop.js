@@ -1003,12 +1003,25 @@ async function sellMaterials(signal, runStep = runOnce, { forPurchase = false, w
   say('กำลังขายวัสดุทั้งหมด ' + amount + ' เหรียญ');
   const sellStartedAt = performance.now();
   press(signal, sale, 'เปิดยืนยันการขายไม่ได้');
+  // เกมเวอร์ชันใหม่: กดขายวัสดุทั้งหมดแล้วเปิดหน้าต่าง [data-sq="confirm"] หัวข้อ "ขายวัสดุทั้งหมด"
+  // พร้อมปุ่ม "ยืนยันขาย" (button[data-a="yes"]) แทนปุ่มขายเดิมที่เปลี่ยนข้อความเป็น "กดอีกครั้ง"
+  const saleDialogConfirm = () => {
+    const dialog = visible('#sq [data-sq="confirm"]');
+    if (!dialog) return null;
+    const title = dialog.querySelector('[data-f="title"]')?.textContent || '';
+    const button = visible('button[data-a="yes"]', dialog);
+    if (!/ขายวัสดุทั้งหมด|ยืนยันขาย/.test(title) || !button || button.disabled ||
+        button.getAttribute('aria-disabled') === 'true') return null;
+    return button;
+  };
   const confirm = await waitFor(signal, () => {
+    const dialogButton = saleDialogConfirm();
+    if (dialogButton) return dialogButton;
     const button = sellAll();
     return button && !button.disabled && /Press again|กดอีกครั้ง|กดซ้ำ|กดยืนยัน|ยืนยันอีกครั้ง/i.test(button.innerText) &&
       saleAmount(button) === amount &&
       button;
-  }, 1600, 'เกมไม่แสดงยอดยืนยันเดิม จึงหยุดรอบขาย', 60);
+  }, 3000, 'เกมไม่แสดงยอดยืนยันเดิม จึงหยุดรอบขาย', 60);
   debugLog({ stage: 'sell-materials-confirm', confirmMs: Math.round(performance.now() - sellStartedAt), amount, ...debugState() });
   press(signal, confirm, 'ยืนยันการขายไม่ได้');
   await verifyGameAction(signal, runStep, () => {

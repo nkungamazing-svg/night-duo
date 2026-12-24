@@ -74,7 +74,10 @@ const farmRecoveryDelayMs = 30000;
 // จำนวนรอบกู้ต่อ (รอ 30 วิ) หลังลองปกติครบ farmRetryLimit ครั้ง: ครบแล้วตัวรันโยนข้อผิดพลาดจบ ไม่วนไม่จบ
 const farmRecoveryLimit = 3;
 const farmRestartDelayMs = 30000;
-const farmRestartResetMs = 10 * 60 * 1000;
+// เริ่มใหม่อัตโนมัติไม่จำกัดครั้ง แต่แจ้งเสียง/Discord เฉพาะครั้งแรก ๆ (1–3) หลังจากนั้นเงียบ
+// รีเซ็ตโควต้าแจ้งเตือนเมื่อรอบก่อนหน้ายาว >= 10 นาที (ทำงานปกติต่อเนื่อง)
+const farmRestartNotifyLimit = 3;
+const farmRestartNotifyResetMs = 10 * 60 * 1000;
 
 const warpAttemptLimit = 3; // ลองวาร์ปซ้ำได้สูงสุด 3 รอบ ถ้าเกมยังไม่ย้ายแมพ (เซิร์ฟปิงเยอะ) แล้วค่อยเดิน
 
@@ -111,7 +114,6 @@ const forestCampZone = ThaiPatterns.forestCampZone;
 const farmDailyKey = 'nightcamp-farm-helper-daily-v1';
 const farmDailyLimit = 30;
 
-const farmRestartLimit = 3;
 const postReviveWarpSettleMs = 1500;
 const helperWarpCooldownMs = 1550; // The game ignores another warp within 1,500 ms.
 

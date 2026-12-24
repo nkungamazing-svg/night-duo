@@ -273,7 +273,7 @@ async function restockAtCamp(signal, request, potionShortage, runStep) {
     }
   }, runStep);
   const stillEmpty = potionShortage();
-  if (stillEmpty) return stillEmpty + 'ในช่องลัด · หยุดที่ค่าย';
+  if (stillEmpty) throw new Error(stillEmpty + 'ในช่องลัด · หยุดที่ค่าย');
   say('เติมยาแล้ว');
 }
 
@@ -544,7 +544,7 @@ async function buyPotionsViaCampBridge(signal, order, runStep) {
     const q = current.shop.potions.find(x => x.id === potion.key);
     return !q || q.have <= potion.threshold;
   });
-  if (low) return `ซื้อแล้วแต่${farmPotions[low.index]} ${low.size} ยังไม่เกินเกณฑ์ · หยุดที่ค่าย`;
+  if (low) throw new Error(`ซื้อแล้วแต่${farmPotions[low.index]} ${low.size} ยังไม่เกินเกณฑ์ · หยุดที่ค่าย`);
   if ((weight() ?? 0) >= activeSellAt()) return `ซื้อยาแล้ว · กระเป๋าถึง ${Math.round(activeSellAt() * 100)}% กรุณาจัดการของ`;
   say('ซื้อยาแล้ว');
   return undefined;
@@ -651,6 +651,6 @@ async function buyPotionsAtCamp(signal, { potions }, shouldSell, runStep) {
   }
   if ((weight() ?? 0) >= activeSellAt()) return `ซื้อยาแล้ว · กระเป๋าถึง ${Math.round(activeSellAt() * 100)}% กรุณาจัดการของ`;
   const low = potions.find(potion => (potionStock(potion) ?? -1) <= potion.threshold);
-  if (low) return `ซื้อแล้วแต่${farmPotions[low.index]} ${low.size} ยังไม่เกินเกณฑ์ · หยุดที่ค่าย`;
+  if (low) throw new Error(`ซื้อแล้วแต่${farmPotions[low.index]} ${low.size} ยังไม่เกินเกณฑ์ · หยุดที่ค่าย`);
   say('ซื้อยาแล้ว');
 }

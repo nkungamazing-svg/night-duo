@@ -45,6 +45,8 @@
   let autoHandoff;
   let restartTimer = null;
   let restartCount = 0;
+  let lastRestartReason = ''; // ข้อความสาเหตุของรอบที่ล้มล่าสุด ใช้แสดงในแถบเตือนเริ่มใหม่
+  let lastRestartReasonCount = 0; // สาเหตุเดิมซ้ำติดกันกี่ครั้ง
   let runStartedAt = 0;
   let farmRun = null; // รอบฟาร์มล่าสุด { action, destination } ไว้เริ่มใหม่เมื่อบอทหยุดเอง
   let shopTripPending = false;
@@ -513,6 +515,13 @@
       .settings button[data-start]:disabled { background:#1a1d24; border-color:#262b36; color:#6b7385; }
       .settings .main-start { order:20; flex:none; padding:8px 12px 10px; border-top:1px solid var(--dash-line); background:rgba(16,20,28,.48); }
       .settings .main-start button[data-start] { width:100%; }
+      .settings .restart-alert { display:flex; align-items:center; gap:8px; margin-bottom:8px; padding:7px 9px;
+        border:1px solid #6e4a2a; border-radius:8px; background:rgba(255,171,94,.08); color:#ffcf9e; font-size:12px; line-height:1.45; }
+      .settings .restart-alert[hidden] { display:none; }
+      .settings .restart-alert-text { flex:1 1 auto; min-width:0; display:flex; flex-direction:column; gap:2px; }
+      .settings .restart-alert-text b { font-size:12.5px; font-weight:700; color:#ffab5e; }
+      .settings .restart-alert-text span { color:#e6b88f; overflow-wrap:anywhere; }
+      .settings .restart-alert button { flex:none; min-height:28px; padding:0 10px; font-size:12px; }
       .settings .shop-restock-row { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:6px; margin-top:6px; }
       .settings .shop-restock-row button { min-height:32px; }
       .settings .mode-head { display:flex; align-items:center; gap:8px; }
@@ -780,7 +789,7 @@
       </div>
       <div class="cb-grid">
         <label class="cb-row" title="ใช้เหรียญตามราคาที่เกมแสดง ถ้าวาร์ปไม่ได้จะเดิน"><input type="checkbox" data-farm-warp> วาร์ปเมื่อทำได้</label>
-        <label class="cb-row is-important" title="ถ้าบอทหยุดเองจากข้อผิดพลาด จะเริ่มฟาร์มใหม่อัตโนมัติ สูงสุด 3 ครั้ง"><input type="checkbox" data-auto-restart> เริ่มใหม่เมื่อหยุด</label>
+        <label class="cb-row is-important" title="ถ้าบอทหยุดเองจากข้อผิดพลาด จะเริ่มฟาร์มใหม่อัตโนมัติ (ไม่จำกัดจำนวนครั้ง)"><input type="checkbox" data-auto-restart> เริ่มใหม่เมื่อหยุด</label>
       </div>
       </div>
       <select aria-label="แผนที่ฟาร์ม" hidden></select>
@@ -819,6 +828,10 @@
       <p class="main-tip" data-main-tip><strong>💡 ทิป:</strong> โปรแกรมสุ่มเกณฑ์ทุกอย่างนิดหน่อยในแต่ละรอบ (เช่น ขาย 85% อาจเริ่มที่ 80–90%) เพื่อให้จังหวะไม่ซ้ำเดิม ค่าที่ตั้งไว้ไม่เปลี่ยนครับ</p>
       </div>
       <div class="main-start">
+        <div class="restart-alert" data-restart-alert hidden>
+          <div class="restart-alert-text"><b data-restart-alert-title></b><span data-restart-alert-reason></span></div>
+          <button type="button" data-restart-stop>หยุดเริ่มใหม่</button>
+        </div>
         <button type="button" data-start>▶ เริ่มฟาร์ม</button>
       </div>
       <p role="status" data-status-text data-status-state="ready"><img data-status-monster-img alt="" width="18" height="18" hidden><span data-status-text-value>พร้อม</span></p>
@@ -1015,6 +1028,7 @@
           <div class="copy-row">
             <button type="button" data-test-copy title="คัดลอกสถานะและบันทึกทดสอบทั้งหมด">คัดลอกบันทึก</button>
             <button type="button" data-test-debug title="คัดลอกข้อมูลดีบัก (zone/weight/auto/level + log)">คัดลอกข้อมูลดีบัก</button>
+            <button type="button" data-test-send-log title="ส่งบันทึกเหตุการณ์ล่าสุดของ MR.Camp ลงไฟล์ logs/slots.log (ใช้ได้ในโหมด Night)">ส่ง log ล่าสุด</button>
           </div>
         </div>
       </div>
@@ -1603,10 +1617,15 @@
   }
   const loadButton = root.querySelector('[data-load-maps]');
   const status = root.querySelector('[role="status"]');
+  const restartAlert = root.querySelector('[data-restart-alert]');
+  const restartAlertTitle = root.querySelector('[data-restart-alert-title]');
+  const restartAlertReason = root.querySelector('[data-restart-alert-reason]');
+  const restartStopButton = root.querySelector('[data-restart-stop]');
   const testStatus = root.querySelector('[data-test-status]');
   const testLogList = root.querySelector('[data-test-log]');
   const testCopyButton = root.querySelector('[data-test-copy]');
   const testDebugButton = root.querySelector('[data-test-debug]');
+  const testSendLogButton = root.querySelector('[data-test-send-log]');
   const maps = new Map(starterMaps.map(entry => [entry.name, entry]));
   const cachedMaps = Array.isArray(preferences.catalog) ? preferences.catalog : [];
   for (const entry of cachedMaps) {
@@ -3092,14 +3111,30 @@
       run.userStop = true;
       run.abort();
       startButton.disabled = true;
+      resetRestartStreak();
       return;
     }
     if (shopTripPending) return;
+    resetRestartStreak();
     if (modeSelect.value === 'quest') return startHelper(followStoryQuests);
     if (modeSelect.value === 'mine') return startHelper(signal => mine(signal, miningMaterials.value === 'sell'));
     if (!mapSelect.value) return say('เลือกแมพฟาร์มหรือบันทึกจุดตรงนี้ก่อนเริ่ม');
     const destination = mapSelect.value;
     return startHelper(signal => farm(signal, destination, sellToggle.checked), destination);
+  });
+
+  restartStopButton?.addEventListener('click', () => {
+    if (restartTimer) {
+      clearTimeout(restartTimer);
+      restartTimer = null;
+    }
+    if (run) {
+      run.userStop = true;
+      run.abort();
+      startButton.disabled = true;
+    }
+    resetRestartStreak();
+    say('ปิดเริ่มใหม่อัตโนมัติแล้ว · หยุดรอตรวจด้วยตัวเอง');
   });
 
   testRepairButton.addEventListener('click', () => {
@@ -3331,8 +3366,7 @@
     });
   }
 
-  if (testDebugButton) {
-    testDebugButton.addEventListener('click', async () => {
+  function buildDebugInfoText() {
       const zone = currentZone() || '(ไม่ทราบ)';
       const w = weight();
       const weightText = w === null ? '(ไม่ทราบ)' : `${Math.round(w * 100)}%`;
@@ -3364,7 +3398,12 @@
         '--- Farm History (ล่าสุด 5) ---',
         ...farmHistory.slice(0, 5).map(e => `${new Date(e.at).toLocaleString('th-TH')} · ${e.message}`)
       ];
-      const text = lines.join('\n');
+      return lines.join('\n');
+  }
+
+  if (testDebugButton) {
+    testDebugButton.addEventListener('click', async () => {
+      const text = buildDebugInfoText();
       try {
         if (navigator.clipboard && navigator.clipboard.writeText) {
           await navigator.clipboard.writeText(text);
@@ -3375,6 +3414,19 @@
       } catch (err) {
         console.log('__NIGHTCAMP_HELPER_TEST_ERROR__' + JSON.stringify({ at: Date.now(), action: 'debug-copy', error: String(err && err.message || err) }));
         say('คัดลอกไม่สำเร็จ');
+      }
+    });
+  }
+
+  // ส่งบันทึกเหตุการณ์ล่าสุดของ MR.Camp ลงไฟล์ logs/slots.log (ใช้ได้ในโหมด Night) · main เขียนผ่าน nightLogBatch
+  if (testSendLogButton) {
+    testSendLogButton.addEventListener('click', () => {
+      try {
+        console.log('__NIGHTCAMP_HELPER_LOG_DUMP__' + JSON.stringify({ at: Date.now(), text: buildDebugInfoText() }));
+        say('ส่ง log ล่าสุดลงไฟล์แล้ว · ดูในโฟลเดอร์ logs');
+      } catch (err) {
+        console.log('__NIGHTCAMP_HELPER_TEST_ERROR__' + JSON.stringify({ at: Date.now(), action: 'send-log', error: String(err && err.message || err) }));
+        say('ส่ง log ล่าสุดไม่สำเร็จ');
       }
     });
   }
