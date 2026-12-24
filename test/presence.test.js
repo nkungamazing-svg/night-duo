@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { buildPresence, jobIcon, xpPctFor, expText, clipText } = require('../lib/presence');
+const { buildPresence, jobIcon, xpPctFor, expText, clipText, JOB_LINES } = require('../lib/presence');
 
 const slot = (index, sleeping = false) => ({ index, sleeping });
 
@@ -34,7 +34,7 @@ test('single screen shows hero, levels, EXP percentages and map', () => {
     screenCount: 1
   });
 
-  assert.equal(presence.details, 'กำลังเล่น · ⚔️ Lv.83');
+  assert.equal(presence.details, '⚔️ Lv.83');
   assert.equal(presence.state, '📍Marshmallow · EXP 42% · Job 85%');
   assert.equal(presence.largeImageText, 'Marshmallow');
   assert.equal(presence.smallImageKey, 'status_playing');
@@ -48,7 +48,7 @@ test('single screen falls back to levels when EXP data is unavailable', () => {
     screenCount: 1
   });
 
-  assert.equal(presence.details, 'กำลังเล่น · ⚔️ Lv.10');
+  assert.equal(presence.details, '⚔️ Lv.10');
   assert.equal(presence.state, '📍กำลังโหลดข้อมูลแมพ');
 });
 
@@ -84,7 +84,7 @@ test('night mode keeps the first hero and EXP even with two sleeping screens', (
     screenCount: 2
   });
 
-  assert.equal(presence.details, '🌙 Night Mode · 2 จอ · ⚔️ 83 | ⚔️ 41');
+  assert.equal(presence.details, '🌙 Night Mode · 2 จอ · ⚔️ Lv.83 | ⚔️ Lv.41');
   assert.equal(presence.state, '📍Marshmallow');
   assert.equal(presence.smallImageKey, 'status_nightmode');
 });
@@ -100,7 +100,7 @@ test('two screens show job icon and level joined with a bar', () => {
     screenCount: 3
   });
 
-  assert.equal(presence.details, 'กำลังเล่น · 2/3 จอ · 🛡️ 83 | 🏹 41');
+  assert.equal(presence.details, '2/3 จอ · 🛡️ Lv.83 | 🏹 Lv.41');
   assert.equal(presence.state, '📍กำลังโหลดข้อมูลแมพ');
 });
 
@@ -115,7 +115,7 @@ test('multiple screens on different maps keep the state line short', () => {
     screenCount: 2
   });
 
-  assert.equal(presence.details, 'กำลังเล่น · 2 จอ · 🔮 90 | ✨ 88');
+  assert.equal(presence.details, '2 จอ · 🔮 Lv.90 | ✨ Lv.88');
   assert.equal(presence.state, '📍ค่ายกลางป่า +อีก 1 แมพ');
   assert.equal(presence.largeImageText, 'ค่ายกลางป่า | ป่าดึกดำบรรพ์');
 });
@@ -149,4 +149,23 @@ test('job icons fall back through name rules and default', () => {
   assert.equal(jobIcon('some-mage'), '🔮');
   assert.equal(jobIcon('ไม่รู้จัก', 'นักบวช'), '✨');
   assert.equal(jobIcon('unknown'), '⚔️');
+});
+
+test('every job has its own distinct emoji', () => {
+  const ids = JOB_LINES.flatMap((line) => line.ids);
+  assert.equal(ids.length, 49, 'expected 49 jobs');
+  assert.equal(new Set(ids).size, 49, 'job ids must not repeat');
+  const icons = JOB_LINES.map((line) => line.icon);
+  assert.equal(new Set(icons).size, icons.length, 'each job needs a different emoji');
+  assert.equal(jobIcon('firemage'), '🔥');
+  assert.equal(jobIcon('bloodsamurai'), '🩸');
+  assert.equal(jobIcon('windsamurai'), '🌪️');
+  // 💨 แทน 🥷 เพราะอิโมจิ 🥷 ขึ้นเป็นช่องว่างบน Windows เก่า
+  assert.equal(jobIcon('shinobi'), '💨');
+  assert.equal(jobIcon('paladin'), '⚜️');
+  assert.equal(jobIcon('starshepherd'), '🌟');
+  // fallback rules also pick the specific emoji for variant names
+  assert.equal(jobIcon('some-firemage'), '🔥');
+  assert.equal(jobIcon('', 'Blood Samurai'), '🩸');
+  assert.equal(jobIcon('', 'นักบวช'), '✨');
 });

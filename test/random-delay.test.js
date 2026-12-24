@@ -35,6 +35,7 @@ function constSource(name) {
 function loadHelpers(sandbox) {
   const code = [
     fnSource('shift'),
+    fnSource('shiftPercent'),
     constSource('jitteredPotionOrder'),
     fnSource('rollRunThresholds'),
     'globalThis.__shift = shift;',
@@ -76,7 +77,8 @@ test('rolled thresholds stay within ±5 points of the user values', () => {
   for (let i = 0; i < 500; i++) {
     edge.__roll();
     const t = edge.runThresholds;
-    assert.ok(t.sellAt <= 0.9 && t.sellAt >= 0.8, 'sellAt edge ' + t.sellAt);
+    // 85% → สุ่ม 80–89% เท่านั้น ห้ามถึง 90% เพราะเกมจะหยุดทุกอย่าง
+    assert.ok(t.sellAt <= 0.89 && t.sellAt >= 0.8, 'sellAt edge ' + t.sellAt);
     assert.ok(t.repairAt <= 100 && t.repairAt >= 95, 'repairAt edge ' + t.repairAt);
     assert.ok(t.lowWarpAt >= 0.1 && t.lowWarpAt <= 0.15, 'lowWarpAt edge ' + t.lowWarpAt);
     assert.ok(t.hpPotion >= 0.95 && t.hpPotion <= 1, 'hpPotion edge ' + t.hpPotion);
@@ -123,8 +125,25 @@ test('default sell weight threshold is 85% and never above (game stops AUTO at 9
   assert.match(source, /sellAt = ratioPref\(sellAtSelect\.value, sellAt, 0\.4, 0\.85\);/);
   assert.match(source, /\[0\.4, 0\.45, 0\.5, 0\.55, 0\.6, 0\.65, 0\.7, 0\.75, 0\.8, 0\.85\]/);
   assert.doesNotMatch(source, /sellAtOptions[^\n]*0\.9/);
-  // ค่าสุ่มตอนเริ่มรอบยังตันที่ 0.9: 85% + 5% = 90% ไม่เกินกว่านั้น
-  assert.match(source, /sellAt: shift\(sellAt, 0\.05, 0\.4, 0\.9\),/);
+  // สุ่มจริง ±5 จุดเปอร์เซ็นต์ แต่อัดเพดานไว้ที่ 0.89: 85% → 80–89% ไม่มีทางถึง 90%
+  assert.match(source, /sellAt: shiftPercent\(sellAt, 5, 0\.4, 0\.89\),/);
+  assert.doesNotMatch(source, /sellAt: shift\(sellAt/);
+});
+
+test('every rolled sell threshold for 85% stays in 80–89% and varies per run', () => {
+  const sandbox = baseSandbox({ sellAt: 0.85 });
+  loadHelpers(sandbox);
+  const seen = new Set();
+  for (let i = 0; i < 4000; i++) {
+    sandbox.__roll();
+    const v = sandbox.runThresholds.sellAt;
+    assert.ok(v >= 0.8 && v <= 0.89, '85% rolled to ' + v);
+    seen.add(v);
+  }
+  assert.ok(seen.size > 3, 'expected varied thresholds, got ' + [...seen].join(','));
+  assert.equal(seen.has(0.9), false, 'must never reach 90%');
+  // percent thresholds are whole percentage points
+  for (const v of seen) assert.equal(Math.round(v * 100), v * 100, 'not a whole percent: ' + v);
 });
 
 test('buy and brew trips randomize before acting and pause between buys', () => {

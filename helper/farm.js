@@ -5,9 +5,15 @@
   const learnedFarmAreas = readFarmAreas();
   // สุ่ม ±5 ให้จังหวะและเกณฑ์ไม่ซ้ำเป๊ะทุกครั้ง (หน้าตั้งค่ายังโชว์ค่าที่ผู้ใช้ตั้งเสมอ)
   // shift(value, amount, min, max) = value + จำนวนเต็มสุ่มใน -amount..+amount แล้วจำกัดใน [min, max]
-  // หน่วยตามค่าที่ตั้ง: เกณฑ์ % ใช้ 0.05, คะแนนซ่อมและจำนวนขวดใช้ 5
+  // ใช้กับค่าที่เป็นจำนวนเต็ม (คะแนนซ่อมและจำนวนขวด = 5) · เกณฑ์ % ใช้ shiftPercent
   function shift(value, amount, min, max) {
     return Math.min(max, Math.max(min, value + Math.round((Math.random() * 2 - 1) * amount)));
+  }
+  // เกณฑ์ % (เก็บเป็นทศนิยม 0–1): สุ่มเป็นจำนวนเต็มจุดเปอร์เซ็นต์ ±points แล้วจำกัดใน [min, max]
+  // ห้ามใช้ shift() กับค่าทศนิยม เพราะ Math.round จะปัดทิ้งจนไม่มีการสุ่ม
+  function shiftPercent(value, points, min, max) {
+    const delta = Math.round((Math.random() * 2 - 1) * points);
+    return Math.min(max, Math.max(min, Math.round((value + delta / 100) * 100) / 100));
   }
   // จำนวนซื้อ/ต้มต่อชนิด: สุ่ม ±5 ขวด ไม่ต่ำกว่า 1 (ต้นฉบับตรวจเพดานร้านมาแล้วที่จุดซื้อ)
   const jitteredPotionOrder = potions =>
@@ -26,12 +32,13 @@
   let runThresholds = null;
   function rollRunThresholds() {
     runThresholds = {
-      sellAt: shift(sellAt, 0.05, 0.4, 0.9),
+      // น้ำหนักเก็บของ: เพดานสุ่ม 89% เพราะแตะ 90% เกมจะหยุดทุกอย่างทันที (85% → 80–89% เท่านั้น)
+      sellAt: shiftPercent(sellAt, 5, 0.4, 0.89),
       repairAt: shift(repairAt, 5, 10, 100),
-      travelHealAt: shift(travelHealAt, 0.05, 0.3, 0.7),
-      lowWarpAt: shift(lowWarpAt, 0.05, 0.1, 0.4),
-      hpPotion: shift(hpPotion, 0.05, 0, 1),
-      spPotion: shift(spPotion, 0.05, 0, 1),
+      travelHealAt: shiftPercent(travelHealAt, 5, 0.3, 0.7),
+      lowWarpAt: shiftPercent(lowWarpAt, 5, 0.1, 0.4),
+      hpPotion: shiftPercent(hpPotion, 5, 0, 1),
+      spPotion: shiftPercent(spPotion, 5, 0, 1),
     };
   }
   const activeSellAt = () => runThresholds ? runThresholds.sellAt : sellAt;
@@ -833,7 +840,7 @@
       </div>
         </div>
       </div>
-      <p class="main-tip" data-main-tip><strong>💡 ทิป:</strong> แต่ละรอบระบบจะสุ่มตัวเลขเงื่อนไขต่างกันเล็กน้อย (เช่น ตั้งขาย 85% อาจเริ่มที่ 80–90%) ค่าที่ตั้งไว้ไม่เปลี่ยนครับ</p>
+      <p class="main-tip" data-main-tip><strong>💡 ทิป:</strong> แต่ละรอบระบบจะสุ่มตัวเลขเงื่อนไขต่างกันเล็กน้อย (เช่น ตั้งขาย 85% อาจเริ่มที่ 80–89%) ค่าที่ตั้งไว้ไม่เปลี่ยนครับ</p>
       </div>
       <div class="main-start">
         <div class="restart-alert" data-restart-alert hidden>

@@ -126,7 +126,7 @@ const ratioPref = (value, fallback, min = 0, max = 1) => {
   return Math.min(max, Math.max(min, Math.round(number * 100) / 100));
 };
 
-// เพดาน 85%: สุ่ม ±5% สูงสุดถึง 90% ถึง 90% เกมบังคับหยุด AUTO อยู่แล้ว ต้องกลับค่ายก่อน
+// เพดาน 85%: สุ่ม ±5% แต่ค่าที่สุ่มได้ต้องไม่ถึง 90% เพราะเกมจะหยุดทุกอย่างทันที (85% → สูงสุด 89%)
 const sellAtOptions = [0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85]
   .map(value => `<option value="${value}">${Math.round(value * 100)}%</option>`).join('');
 
