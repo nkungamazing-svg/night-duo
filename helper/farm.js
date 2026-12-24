@@ -527,6 +527,7 @@
       .settings .restart-alert.is-calm { border-color:#2b5a72; background:rgba(86,190,255,.08); color:#cfe6f5; }
       .settings .restart-alert.is-calm .restart-alert-text b { color:#8fdcff; }
       .settings .restart-alert.is-calm .restart-alert-text span { color:#a9cfe2; }
+      .settings .restart-alert[hidden] { display:none; }
       .settings .auto-restart-hint { display:block; margin-top:6px; color:var(--dash-muted); font-size:11.5px; line-height:1.5; }
       .settings .shop-restock-row { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:6px; margin-top:6px; }
       .settings .shop-restock-row button { min-height:32px; }
@@ -791,13 +792,13 @@
       </div>
       <div class="mode-row">
         <button type="button" data-map-picker aria-expanded="false" aria-controls="nightcamp-map-picker" class="map-picker-btn">แมพ</button>
-        <button type="button" data-toggle-farm-spot class="save-spot-btn" title="จำตำแหน่งตัวละครตอนนี้เป็นจุดฟาร์ม">ปักหมุด</button>
+        <button type="button" data-toggle-farm-spot class="save-spot-btn" title="จำจุดนี้เป็นจุดฟาร์ม">ปักหมุด</button>
       </div>
       <div class="cb-grid">
-        <label class="cb-row" title="ใช้เหรียญตามราคาที่เกมแสดง ถ้าวาร์ปไม่ได้จะเดิน"><input type="checkbox" data-farm-warp> วาร์ปเมื่อทำได้</label>
-        <label class="cb-row is-important" title="ถ้าบอทหยุดเองจากข้อผิดพลาด จะเริ่มฟาร์มใหม่อัตโนมัติ (ไม่จำกัดจำนวนครั้ง)"><input type="checkbox" data-auto-restart> เริ่มใหม่เมื่อหยุด</label>
+        <label class="cb-row" title="วาร์ปด้วยเหรียญตามราคาในเกม ถ้าวาร์ปไม่ได้จะเดินไป"><input type="checkbox" data-farm-warp> วาร์ปเมื่อทำได้</label>
+        <label class="cb-row is-important" title="ถ้าบอทหยุดเอง ระบบจะเริ่มฟาร์มใหม่ให้อัตโนมัติ"><input type="checkbox" data-auto-restart> เริ่มใหม่เมื่อหยุด</label>
       </div>
-      <small class="auto-restart-hint">ถ้าบอทหยุดเอง ระบบจะเริ่มฟาร์มใหม่ให้เองใน 30 วินาที ไม่จำกัดครั้ง กด “หยุดเริ่มใหม่” ได้ทุกเมื่อ</small>
+      <small class="auto-restart-hint">ถ้าบอทหยุดเอง ระบบจะเริ่มฟาร์มใหม่ให้ใน 30 วินาที · กด “ไม่ต้องเริ่มใหม่” เพื่อยกเลิก</small>
       </div>
       <select aria-label="แผนที่ฟาร์ม" hidden></select>
       <small class="farm-spot-label" data-farm-spot-label hidden></small>
@@ -826,18 +827,18 @@
         <button type="button" class="more-toggle" data-more-toggle aria-expanded="false"><span>เพิ่มเติม · หนีบอส</span><span class="more-caret" aria-hidden="true">+</span></button>
         <div class="more-body">
       <div class="boss-escape-group">
-        <label class="cb-row boss-escape-toggle" title="เจอบอสเกิดตอนฟาร์ม: หยุด AUTO แล้ววาร์ปไปแมพสำรองที่เลือกไว้ในแชนแนลเดิม ฟาร์มต่อที่นั่น บอสหมดเวลาแล้วกลับจุดเดิม ไม่จอดค่าย"><input type="checkbox" data-boss-escape> <span>หนีบอสไปแมพสำรอง</span></label>
-        <label class="boss-escape-map" data-boss-escape-map-row hidden title="แมพสำรองตอนหนีบอส ต้องวาร์ปได้และไม่เป็นดัน เลือกจากแมพที่เหมาะกับเลเวล EXP ขึ้น เหมาะสมกับเวลา ใช้แมพเดียวกันทุกจอ (เก็บในไฟล์กลางของโปรแกรม)"><span>แมพสำรองหนีบอส</span><input type="search" data-boss-escape-search placeholder="ค้นหาแมพสำรอง…" autocomplete="off" aria-label="ค้นหาแมพสำรอง"><select data-boss-escape-map aria-describedby="nightcamp-boss-suitability" aria-label="แมพสำรองหนีบอส"></select></label>
+        <label class="cb-row boss-escape-toggle" title="เจอบอสระหว่างฟาร์ม: หยุด AUTO แล้ววาร์ปไปแมพสำรอง ฟาร์มต่อจนบอสหาย แล้วกลับจุดเดิม"><input type="checkbox" data-boss-escape> <span>หนีบอสไปแมพสำรอง</span></label>
+        <label class="boss-escape-map" data-boss-escape-map-row hidden title="แมพหนีบอส ต้องวาร์ปได้และไม่ใช่ดัน ใช้แมพเดียวกันทุกจอ"><span>แมพสำรองหนีบอส</span><input type="search" data-boss-escape-search placeholder="ค้นหาแมพสำรอง…" autocomplete="off" aria-label="ค้นหาแมพสำรอง"><select data-boss-escape-map aria-describedby="nightcamp-boss-suitability" aria-label="แมพสำรองหนีบอส"></select></label>
         <small class="boss-escape-suitability" id="nightcamp-boss-suitability" data-boss-suitability hidden></small>
       </div>
         </div>
       </div>
-      <p class="main-tip" data-main-tip><strong>💡 ทิป:</strong> โปรแกรมสุ่มเกณฑ์ทุกอย่างนิดหน่อยในแต่ละรอบ (เช่น ขาย 85% อาจเริ่มที่ 80–90%) เพื่อให้จังหวะไม่ซ้ำเดิม ค่าที่ตั้งไว้ไม่เปลี่ยนครับ</p>
+      <p class="main-tip" data-main-tip><strong>💡 ทิป:</strong> แต่ละรอบระบบจะสุ่มตัวเลขเงื่อนไขต่างกันเล็กน้อย (เช่น ตั้งขาย 85% อาจเริ่มที่ 80–90%) ค่าที่ตั้งไว้ไม่เปลี่ยนครับ</p>
       </div>
       <div class="main-start">
         <div class="restart-alert" data-restart-alert hidden>
           <div class="restart-alert-text"><b data-restart-alert-title></b><span data-restart-alert-reason></span></div>
-          <button type="button" data-restart-stop>หยุดเริ่มใหม่</button>
+          <button type="button" data-restart-stop>ไม่ต้องเริ่มใหม่</button>
         </div>
         <button type="button" data-start>▶ เริ่มฟาร์ม</button>
       </div>
@@ -861,7 +862,7 @@
             <label class="cb-row"><input type="checkbox" data-auto-rest> นั่งพักเมื่อยาหมด</label>
 
           </div>
-          <button type="button" class="more-toggle" data-more-toggle aria-expanded="false"><span>ยาเพิ่มเติม · ระหว่างทางและเติมยา</span><span class="more-caret" aria-hidden="true">+</span></button>
+          <button type="button" class="more-toggle" data-more-toggle aria-expanded="false"><span>ยาเพิ่มเติม · ระหว่างทาง/เติมยา</span><span class="more-caret" aria-hidden="true">+</span></button>
           <div class="more-body">
           <div class="cb-grid">
             <label class="cb-row cb-with-select grp-potion"><input type="checkbox" data-travel-heal> <span>ยาแดงระหว่างทาง</span> <select data-travel-heal-at>${travelHealAtOptions}</select></label>
@@ -871,7 +872,7 @@
           </div>
 
           <div class="shop-restock-row">
-            <button type="button" data-go-shop title="วาร์ปกลับค่ายกลางป่า 20 เหรียญ แล้วเดินไปร้านลุงโกโก้">ไปร้าน</button>
+            <button type="button" data-go-shop title="วาร์ปกลับค่าย (20 เหรียญ) แล้วเดินไปร้านลุงโกโก้">ไปร้าน</button>
             <button type="button" data-restock-edit hidden>ตั้งค่าเติมยา</button>
           </div>
           </div>
@@ -890,19 +891,19 @@
       </div>
       <div class="opt-group" data-settings-section="camp">
         <span class="section-title">ขาย & ซ่อม</span>
-          <p class="tab-hint">ลากทั้งแถบของขั้นเพื่อสลับลำดับ · กดปุ่ม + / − ด้านขวาเพื่อเปิดค่าข้างใน (ทีละขั้น) · ขั้นขายวัสดุล็อกไว้ ย้ายไม่ได้</p>
+          <p class="tab-hint">ลากแถวเพื่อสลับลำดับ · กด + เพื่อดูค่าข้างใน · ขายวัสดุล็อกไว้เป็นขั้นแรก</p>
           <div class="camp-flow" data-camp-flow><span class="camp-flow-arrow" data-camp-flow-arrow aria-hidden="true"></span>
             <div class="camp-endpoint camp-endpoint--start" aria-label="จุดเริ่ม">
-              <div class="camp-endpoint-head"><span>กลับค่าย</span><button type="button" data-camp-start-caret aria-expanded="false" title="ดูเหตุที่ทำให้กลับค่าย" aria-label="ดูเหตุที่ทำให้กลับค่าย">+</button><button type="button" data-camp-reset title="เรียงขั้นกลับค่ายเป็นลำดับแรก ขายวัสดุ → ขายอุปกรณ์ → ฝากอุปกรณ์ → ฝากวัสดุ → ซ่อม">ค่าเริ่มต้น</button></div>
+              <div class="camp-endpoint-head"><span>กลับค่าย</span><button type="button" data-camp-start-caret aria-expanded="false" title="ดูเหตุที่ทำให้กลับค่าย" aria-label="ดูเหตุที่ทำให้กลับค่าย">+</button><button type="button" data-camp-reset title="คืนลำดับขั้นกลับค่ายเป็นค่าเริ่มต้น">ค่าเริ่มต้น</button></div>
               <div class="camp-start-body"><ul class="camp-start-list">
                 <li>กระเป๋าหนักถึงเกณฑ์ขาย <b data-camp-start-sellat></b></li>
                 <li>ยาหมดหรือยาใกล้หมด</li>
-                <li>เลือดต่ำตอนเปิดวาร์ปหนีตาย <b data-camp-start-lowwarpat></b></li>
+                <li>เลือดต่ำตอนวาร์ปหนีตาย <b data-camp-start-lowwarpat></b></li>
                 <li>ความทนต่ำ ต้องซ่อม <b data-camp-start-repairat></b></li>
-                <li>เติมยาแบบคราฟ ต้องไปจุดคราฟ</li>
-                <li>เควสสั่งให้วาร์ปไปค่าย</li>
-                <li>ตัวละครล้ม ใช้ปุ่มกลับค่ายของเกม</li>
-                <li>กดปุ่มไปร้าน หรือปุ่มทดสอบเอง</li>
+                <li>ต้องไปคราฟยา</li>
+                <li>เควสบอกให้กลับค่าย</li>
+                <li>ตัวละครล้ม (ปุ่มกลับค่ายของเกม)</li>
+                <li>กดปุ่มไปร้านหรือทดสอบเอง</li>
               </ul></div>
             </div>
             <div class="camp-step camp-step--locked" data-camp-fixed="sellMaterials" data-camp-num="1">
@@ -910,44 +911,44 @@
                 <span class="camp-step-title">ขายวัสดุ</span><span class="camp-step-state">ล็อกขั้นแรก</span><button type="button" class="camp-step-caret" data-camp-caret aria-expanded="false" title="เปิด/ปิดรายละเอียด" aria-label="เปิดรายละเอียด ขายวัสดุ">+</button>
               </div>
               <div class="camp-step-body">
-                <span class="camp-step-note">ล็อกไว้เป็นขั้นแรก ย้ายลำดับไม่ได้ · ต้องเปิดร้านลุงโกโก้และอ่านยอดเงินก่อน จึงจะขายหรือฝากวัสดุแทนขายได้</span>
+                <span class="camp-step-note">ล็อกเป็นขั้นแรก ย้ายไม่ได้ · ต้องเปิดร้านลุงโกโก้ก่อน จึงจะขายหรือฝากวัสดุได้</span>
                 <label class="camp-step-main" title="ขายวัสดุเมื่อกระเป๋าถึงเกณฑ์ที่ตั้งไว้"><input type="checkbox" data-sell> <span>ขายวัสดุเมื่อกระเป๋าถึง</span> <select data-sell-at>${sellAtOptions}</select></label>
-                <label class="cb-row cb-with-select grp-shop" title="เงินสดในตัวถึงเกณฑ์นี้แล้วจะฝากวัสดุแทนขาย เพราะตายแล้วเสียเงินสด 1% ของเงินทั้งหมด · 0 หรือว่าง = ปิด ขายตามเดิม"><span>ฝากแทนขายเมื่อเงินสดถึง</span> <input type="number" data-sell-coin-limit min="0" step="1000" inputmode="numeric" placeholder="0 = ปิด"> <img class="head-coin" data-setting-coin src="${testIconUrl('head-coin.webp')}" width="15" height="15" alt="เหรียญ" title="เหรียญ" hidden onload="this.hidden=false" onerror="this.remove()"></label>
+                <label class="cb-row cb-with-select grp-shop" title="ถ้าเงินสดถึงจำนวนนี้ จะฝากวัสดุแทนขาย (ตายแล้วเสียเงินสด 1%) · 0 = ปิด กลับไปขายตามเดิม"><span>ฝากแทนขายเมื่อเงินสดถึง</span> <input type="number" data-sell-coin-limit min="0" step="1000" inputmode="numeric" placeholder="0 = ปิด"> <img class="head-coin" data-setting-coin src="${testIconUrl('head-coin.webp')}" width="15" height="15" alt="เหรียญ" title="เหรียญ" hidden onload="this.hidden=false" onerror="this.remove()"></label>
               </div>
             </div>
             <div class="camp-steps" data-camp-steps>
               <div class="camp-step" data-camp-step="sellEquip" draggable="true">
-                <div class="camp-step-head" title="ลากทั้งแถบเพื่อสลับลำดับ หรือกดปุ่มลูกศรขึ้น–ลง"><span class="camp-step-title">ขายอุปกรณ์</span><button type="button" class="camp-step-move" data-camp-move="-1" title="เลื่อนขึ้น" aria-label="เลื่อน ขายอุปกรณ์ ขึ้น">↑</button><button type="button" class="camp-step-move" data-camp-move="1" title="เลื่อนลง" aria-label="เลื่อน ขายอุปกรณ์ ลง">↓</button><button type="button" class="camp-step-caret" data-camp-caret aria-expanded="false" title="เปิด/ปิดรายละเอียด" aria-label="เปิดรายละเอียด ขายอุปกรณ์">+</button></div>
+                <div class="camp-step-head" title="ลากเพื่อสลับลำดับ หรือกดลูกศรขึ้น–ลง"><span class="camp-step-title">ขายอุปกรณ์</span><button type="button" class="camp-step-move" data-camp-move="-1" title="เลื่อนขึ้น" aria-label="เลื่อน ขายอุปกรณ์ ขึ้น">↑</button><button type="button" class="camp-step-move" data-camp-move="1" title="เลื่อนลง" aria-label="เลื่อน ขายอุปกรณ์ ลง">↓</button><button type="button" class="camp-step-caret" data-camp-caret aria-expanded="false" title="เปิด/ปิดรายละเอียด" aria-label="เปิดรายละเอียด ขายอุปกรณ์">+</button></div>
                 <div class="camp-step-body">
-                  <label class="camp-step-main" title="ทุกครั้งที่กลับค่ายไปขายของหรือซื้อยา ตอนอยู่ร้านลุงโกโก้และติ๊กช่องนี้ไว้ จะขายอุปกรณ์ตามเกรดที่ติ๊ก ไม่รอให้กระเป๋าหนักถึงเกณฑ์"><input type="checkbox" data-sell-equip> ขายอุปกรณ์ทุกครั้งที่กลับค่าย</label>
+                  <label class="camp-step-main" title="ขายอุปกรณ์ตามเกรดที่ติ๊กทุกครั้งที่ไปร้านลุงโกโก้ ไม่ต้องรอกระเป๋าเต็ม"><input type="checkbox" data-sell-equip> ขายอุปกรณ์ทุกครั้งที่กลับค่าย</label>
                   <div class="camp-step-detail">
                     <span data-sell-equip-grades></span>
-                    <label class="cb-row grp-sell-equip" title="เปิดปุ่มเก็บชิ้นดีสุดของแต่ละอย่างในจอขายหลายชิ้น"><input type="checkbox" data-sell-equip-keepbest checked> เก็บชิ้นดีสุดของแต่ละอย่าง</label>
-                    <label class="cb-row grp-sell-equip" title="เปิดปุ่มรวมชิ้นที่ตีบวกแล้วในจอขายหลายชิ้น"><input type="checkbox" data-sell-equip-enhanced> รวมชิ้นที่ตีบวกแล้ว</label>
+                    <label class="cb-row grp-sell-equip" title="เพิ่มปุ่มเก็บชิ้นดีสุดในจอขายหลายชิ้น"><input type="checkbox" data-sell-equip-keepbest checked> เก็บชิ้นดีสุดของแต่ละอย่าง</label>
+                    <label class="cb-row grp-sell-equip" title="เพิ่มปุ่มรวมชิ้นตีบวกในจอขายหลายชิ้น"><input type="checkbox" data-sell-equip-enhanced> รวมชิ้นที่ตีบวกแล้ว</label>
                   </div>
                 </div>
               </div>
               <div class="camp-step" data-camp-step="depositEquip" draggable="true">
-                <div class="camp-step-head" title="ลากทั้งแถบเพื่อสลับลำดับ หรือกดปุ่มลูกศรขึ้น–ลง"><span class="camp-step-title">ฝากอุปกรณ์</span><button type="button" class="camp-step-move" data-camp-move="-1" title="เลื่อนขึ้น" aria-label="เลื่อน ฝากอุปกรณ์ ขึ้น">↑</button><button type="button" class="camp-step-move" data-camp-move="1" title="เลื่อนลง" aria-label="เลื่อน ฝากอุปกรณ์ ลง">↓</button><button type="button" class="camp-step-caret" data-camp-caret aria-expanded="false" title="เปิด/ปิดรายละเอียด" aria-label="เปิดรายละเอียด ฝากอุปกรณ์">+</button></div>
+                <div class="camp-step-head" title="ลากเพื่อสลับลำดับ หรือกดลูกศรขึ้น–ลง"><span class="camp-step-title">ฝากอุปกรณ์</span><button type="button" class="camp-step-move" data-camp-move="-1" title="เลื่อนขึ้น" aria-label="เลื่อน ฝากอุปกรณ์ ขึ้น">↑</button><button type="button" class="camp-step-move" data-camp-move="1" title="เลื่อนลง" aria-label="เลื่อน ฝากอุปกรณ์ ลง">↓</button><button type="button" class="camp-step-caret" data-camp-caret aria-expanded="false" title="เปิด/ปิดรายละเอียด" aria-label="เปิดรายละเอียด ฝากอุปกรณ์">+</button></div>
                 <div class="camp-step-body">
-                  <label class="camp-step-main" title="ทุกครั้งที่กลับค่ายไปขายของหรือซื้อยา ตอนอยู่ร้านลุงโกโก้และติ๊กช่องนี้ไว้ จะฝากอุปกรณ์ในกระเป๋า (ไม่รวมที่สวมอยู่) เข้าคลัง ไม่รอให้กระเป๋าหนักถึงเกณฑ์"><input type="checkbox" data-deposit-equip> ฝากอุปกรณ์ไม่ได้สวมทุกครั้งที่กลับค่าย</label>
+                  <label class="camp-step-main" title="ฝากอุปกรณ์ในกระเป๋า (ไม่รวมที่สวมอยู่) ทุกครั้งที่ไปร้านลุงโกโก้ ไม่ต้องรอกระเป๋าเต็ม"><input type="checkbox" data-deposit-equip> ฝากอุปกรณ์ไม่ได้สวมทุกครั้งที่กลับค่าย</label>
                 </div>
               </div>
               <div class="camp-step" data-camp-step="depositMaterials" draggable="true">
-                <div class="camp-step-head" title="ลากทั้งแถบเพื่อสลับลำดับ หรือกดปุ่มลูกศรขึ้น–ลง"><span class="camp-step-title">ฝากวัสดุ</span><button type="button" class="camp-step-move" data-camp-move="-1" title="เลื่อนขึ้น" aria-label="เลื่อน ฝากวัสดุ ขึ้น">↑</button><button type="button" class="camp-step-move" data-camp-move="1" title="เลื่อนลง" aria-label="เลื่อน ฝากวัสดุ ลง">↓</button><button type="button" class="camp-step-caret" data-camp-caret aria-expanded="false" title="เปิด/ปิดรายละเอียด" aria-label="เปิดรายละเอียด ฝากวัสดุ">+</button></div>
+                <div class="camp-step-head" title="ลากเพื่อสลับลำดับ หรือกดลูกศรขึ้น–ลง"><span class="camp-step-title">ฝากวัสดุ</span><button type="button" class="camp-step-move" data-camp-move="-1" title="เลื่อนขึ้น" aria-label="เลื่อน ฝากวัสดุ ขึ้น">↑</button><button type="button" class="camp-step-move" data-camp-move="1" title="เลื่อนลง" aria-label="เลื่อน ฝากวัสดุ ลง">↓</button><button type="button" class="camp-step-caret" data-camp-caret aria-expanded="false" title="เปิด/ปิดรายละเอียด" aria-label="เปิดรายละเอียด ฝากวัสดุ">+</button></div>
                 <div class="camp-step-body">
-                  <label class="camp-step-main" title="ติ๊กไว้แล้ว ตอนอยู่ร้านลุงโกโก้จะฝากวัสดุเมื่อยังหนักถึงเกณฑ์ขาย หรือเงินสดถึงเกณฑ์ฝากแทนขาย · ไม่ติ๊กจะไม่ฝากวัสดุเลย"><input type="checkbox" data-deposit-materials> ฝากวัสดุเมื่อยังหนักถึงเกณฑ์</label>
+                  <label class="camp-step-main" title="ฝากวัสดุเมื่อไปร้านลุงโกโก้ ถ้ายังหนักถึงเกณฑ์ขายหรือเงินสดถึงเกณฑ์ฝากแทนขาย · ไม่ติ๊กจะไม่ฝากเลย"><input type="checkbox" data-deposit-materials> ฝากวัสดุเมื่อยังหนักถึงเกณฑ์</label>
                 </div>
               </div>
               <div class="camp-step" data-camp-step="repair" draggable="true">
-                <div class="camp-step-head" title="ลากทั้งแถบเพื่อสลับลำดับ หรือกดปุ่มลูกศรขึ้น–ลง"><span class="camp-step-title">ซ่อม</span><button type="button" class="camp-step-move" data-camp-move="-1" title="เลื่อนขึ้น" aria-label="เลื่อน ซ่อม ขึ้น">↑</button><button type="button" class="camp-step-move" data-camp-move="1" title="เลื่อนลง" aria-label="เลื่อน ซ่อม ลง">↓</button><button type="button" class="camp-step-caret" data-camp-caret aria-expanded="false" title="เปิด/ปิดรายละเอียด" aria-label="เปิดรายละเอียด ซ่อม">+</button></div>
+                <div class="camp-step-head" title="ลากเพื่อสลับลำดับ หรือกดลูกศรขึ้น–ลง"><span class="camp-step-title">ซ่อม</span><button type="button" class="camp-step-move" data-camp-move="-1" title="เลื่อนขึ้น" aria-label="เลื่อน ซ่อม ขึ้น">↑</button><button type="button" class="camp-step-move" data-camp-move="1" title="เลื่อนลง" aria-label="เลื่อน ซ่อม ลง">↓</button><button type="button" class="camp-step-caret" data-camp-caret aria-expanded="false" title="เปิด/ปิดรายละเอียด" aria-label="เปิดรายละเอียด ซ่อม">+</button></div>
                 <div class="camp-step-body">
-                  <label class="camp-step-main" title="ซ่อมเมื่อความทนของอาวุธเหลือถึงเปอร์เซ็นต์ที่ตั้งไว้"><input type="checkbox" data-auto-repair> ซ่อมเมื่ออาวุธเหลือ <select data-repair-at>${repairAtOptions}</select></label>
-                  <label class="camp-step-main" title="ติ๊กแล้วทุกครั้งที่กลับค่ายจะเดินไปซ่อมทันที ไม่รอความทนต่ำกว่าที่ตั้งไว้ · ไม่มีอะไรต้องซ่อมจะข้ามเอง"><input type="checkbox" data-repair-every> ซ่อมทุกครั้งที่กลับค่าย</label>
+                  <label class="camp-step-main" title="ซ่อมเมื่อความทนอาวุธเหลือเท่าที่ตั้งไว้"><input type="checkbox" data-auto-repair> ซ่อมเมื่ออาวุธเหลือ <select data-repair-at>${repairAtOptions}</select></label>
+                  <label class="camp-step-main" title="ซ่อมทุกครั้งที่ไปร้าน ไม่รอความทนต่ำ · ถ้าไม่มีอะไรต้องซ่อมจะข้ามเอง"><input type="checkbox" data-repair-every> ซ่อมทุกครั้งที่กลับค่าย</label>
                 </div>
               </div>
             </div>
-            <div class="camp-endpoint" aria-label="จุดจบ"><span>กลับไปฟาร์ม</span><button type="button" data-camp-test title="ลองรันงานกลับค่ายตามลำดับที่ลากเรียงไว้: ขายวัสดุขั้นแรก แล้วขั้นที่เหลือตามลำดับจิ๊กซอ">ทดสอบ</button></div>
+            <div class="camp-endpoint" aria-label="จุดจบ"><span>กลับไปฟาร์ม</span><button type="button" data-camp-test title="ลองทำขั้นกลับค่ายตามลำดับที่เรียงไว้ 1 รอบ">ทดสอบ</button></div>
             <div class="camp-path" data-camp-path>
               <span class="camp-path-label">เส้นทางปัจจุบัน</span>
               <span class="camp-path-chips" data-camp-path-chips></span>
@@ -959,7 +960,7 @@
       <div class="opt-group" data-settings-section="mine">
         <span class="section-title">ขุดแร่</span>
         <div class="cb-grid">
-          <label>แร่ที่ต้องการขุด <select data-ore></select></label>
+          <label>แร่ที่ขุด <select data-ore></select></label>
           <label>จุดขุด <select data-mine-map></select></label>
         </div>
         <div class="ore-info">
@@ -969,8 +970,8 @@
           </div>
         </div>
         <div class="cb-grid">
-          <label class="cb-row"><input type="checkbox" data-warp> ใช้วาร์ปด้วยเหรียญเกม</label>
-          <label class="cb-row"><input type="checkbox" data-hop> เปลี่ยนแชนแนลเมื่อหาแร่ไม่เจอ</label>
+          <label class="cb-row"><input type="checkbox" data-warp> วาร์ปด้วยเหรียญ</label>
+          <label class="cb-row"><input type="checkbox" data-hop> เปลี่ยนแชนแนลเมื่อไม่เจอแร่</label>
         </div>
         <label>เมื่อกระเป๋าถึง 70%
           <select data-mine-materials>
@@ -985,7 +986,7 @@
       <section data-quest-settings hidden>
       <div class="opt-group" data-settings-section="quest">
         <span class="section-title">เควส</span>
-        <p>ใช้ Quest AUTO ของเกม เมื่อเควสให้แจกแต้มจะรีเซ็ต แล้วลง STR ก่อน AGI</p>
+        <p>ใช้ Quest AUTO ของเกม · ตอนแจกแต้มจะรีเซ็ต แล้วลง STR ก่อน AGI</p>
       </div>
       </section>
       <div class="opt-group voice-alert-group" data-settings-section="voice">
@@ -2718,7 +2719,7 @@
     const spot = savedFarmSpot(mapSelect.value);
     if (toggleFarmSpotButton) {
       toggleFarmSpotButton.textContent = spot ? 'ลบหมุด' : 'ปักหมุด';
-      toggleFarmSpotButton.title = spot ? 'ลบจุดฟาร์มที่บันทึกไว้ของแมพนี้' : 'จำตำแหน่งตัวละครตอนนี้เป็นจุดฟาร์ม';
+      toggleFarmSpotButton.title = spot ? 'ลบจุดฟาร์มที่จำไว้ของแมพนี้' : 'จำจุดนี้เป็นจุดฟาร์ม';
     }
     if (farmSpotLabel) farmSpotLabel.hidden = !spot;
     if (farmSpotLabel) farmSpotLabel.textContent = spot ? 'จุดที่บันทึก · ' + mapLabel(spot.zone || spot.name) : '';
@@ -3142,7 +3143,7 @@
       startButton.disabled = true;
     }
     resetRestartStreak();
-    say('ปิดเริ่มใหม่อัตโนมัติแล้ว · หยุดรอตรวจด้วยตัวเอง');
+    say('ยกเลิกการเริ่มใหม่อัตโนมัติแล้ว');
   });
 
   testRepairButton.addEventListener('click', () => {

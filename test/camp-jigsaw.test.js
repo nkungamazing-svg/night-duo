@@ -14,7 +14,7 @@ assert.match(source, /campStartCaret\?\.addEventListener\('click'/);
 assert.match(source, /campStart\.classList\.toggle\('is-open'\)/);
 assert.match(source, /กระเป๋าหนักถึงเกณฑ์ขาย/);
 assert.match(source, /ยาหมดหรือยาใกล้หมด/);
-assert.match(source, /เลือดต่ำตอนเปิดวาร์ปหนีตาย/);
+assert.match(source, /เลือดต่ำตอนวาร์ปหนีตาย/);
 assert.match(source, /ความทนต่ำ ต้องซ่อม/);
 // ตัวเลขที่ผู้เล่นตั้งต้องโผล่ในรายการกลับค่าย และเปลี่ยนตามทันทีที่เปลี่ยน % ขาย/ซ่อม/เลือดต่ำ
 assert.match(source, /data-camp-start-sellat/);
@@ -43,8 +43,8 @@ assert.match(source, /lowWarpAtSelect\.addEventListener\('change'[\s\S]{0,160}?r
   assert.match(source, /data-camp-fixed="sellMaterials"/);
   assert.doesNotMatch(source, /data-camp-step="sellMaterials"/);
   assert.doesNotMatch(source, /data-camp-fixed="sellMaterials"[^>]*draggable/);
-  assert.match(source, /ล็อกไว้เป็นขั้นแรก ย้ายลำดับไม่ได้/);
-  assert.match(source, /ต้องเปิดร้านลุงโกโก้และอ่านยอดเงินก่อน/);
+  assert.match(source, /ล็อกเป็นขั้นแรก ย้ายไม่ได้/);
+  assert.match(source, /ต้องเปิดร้านลุงโกโก้ก่อน จึงจะขายหรือฝากวัสดุได้/);
   assert.match(source, /camp-step--locked/);
   for (const id of ['sellEquip', 'depositEquip', 'depositMaterials', 'repair']) {
     assert.match(source, new RegExp(`data-camp-step="${id}" draggable="true"`), id + ' must be a draggable step');
@@ -173,8 +173,8 @@ test('each step shows only its heading first and expands one at a time', () => {
   // ลากได้ทั้งแถบหัวข้อของขั้น ไม่มีจุดจับ ⋮⋮ แล้ว · ยกเว้นปุ่ม + / − และช่องตั้งค่าข้างใน
   assert.doesNotMatch(source, /data-camp-grip/);
   assert.doesNotMatch(source, /camp-step-grip/);
-  assert.match(source, /ลากทั้งแถบของขั้นเพื่อสลับลำดับ/);
-  assert.match(source, /ลากทั้งแถบเพื่อสลับลำดับ/);
+  assert.match(source, /ลากแถวเพื่อสลับลำดับ/);
+  assert.match(source, /ลากเพื่อสลับลำดับ หรือกดลูกศรขึ้น–ลง/);
   assert.match(source, /closest\('input, select, textarea, label, button'\)/);
   assert.match(source, /el\.draggable = !event\.target\.closest/);
   // ส่วนเกินรอบลากทั้งแถบ: gate ต้องยังใช้ได้หลังตัดตัวซ้ำออก

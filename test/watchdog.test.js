@@ -74,19 +74,23 @@ test('repeated auto restarts show the count and reason with a stop button', () =
   assert.match(farm, /data-restart-alert hidden/);
   assert.match(farm, /data-restart-alert-title/);
   assert.match(farm, /data-restart-alert-reason/);
-  assert.match(farm, /data-restart-stop>หยุดเริ่มใหม่<\/button>/);
+  assert.match(farm, /data-restart-stop>ไม่ต้องเริ่มใหม่<\/button>/);
   assert.match(farm, /function renderRestartAlert\(\)/);
   assert.match(farm, /function resetRestartStreak\(\)/);
-  assert.match(farm, /restartAlertTitle\.textContent = 'เริ่มใหม่อัตโนมัติติดกัน ' \+ restartCount \+ ' ครั้ง'/);
+  assert.match(farm, /restartAlertTitle\.textContent = 'เริ่มใหม่ให้เองติดกัน ' \+ restartCount \+ ' ครั้ง'/);
   assert.match(farm, /lastRestartReasonCount > 1 \? ' · ซ้ำ ' \+ lastRestartReasonCount \+ ' ครั้ง'/);
   assert.match(farm, /if \(reasonText === lastRestartReason\) lastRestartReasonCount \+= 1;/);
   assert.match(farm, /renderRestartAlert\(\);/);
-  // ครั้งแรกสีสงบ บอกว่าเริ่มเองไม่ต้องตกใจ · ครั้งที่ 2 ขึ้นไปค่อยขึ้นแถบส้มพร้อมจำนวนครั้ง
+  // ครั้งแรกสีสงบ บอกว่าจะเริ่มใหม่ให้เอง · ครั้งที่ 2 ขึ้นไปค่อยขึ้นแถบส้มพร้อมจำนวนครั้ง
   assert.match(farm, /restartAlert\.classList\.toggle\('is-calm', restartCount === 1\)/);
-  assert.match(farm, /restartAlertTitle\.textContent = 'กำลังเริ่มใหม่ให้เอง · ไม่ต้องตกใจ'/);
+  assert.match(farm, /restartAlertTitle\.textContent = 'เดี๋ยวเริ่มฟาร์มใหม่ให้เอง'/);
   assert.match(farm, /\.settings \.restart-alert\.is-calm \{[^}]*border-color:#2b5a72/);
+  // แถบเตือนต้องซ่อนได้จริง (กฎ display:flex อยู่หลัง [hidden] ต้องมีกฎซ่อนเฉพาะตามหลัง)
+  assert.match(farm, /\.settings \.restart-alert\[hidden\] \{ display:none; \}/);
+  assert.ok(farm.indexOf('.settings .restart-alert[hidden]') > farm.indexOf('.settings .restart-alert {'),
+    'hidden rule must come after the restart alert display rule');
   assert.match(farm, /data-auto-restart> เริ่มใหม่เมื่อหยุด<\/label>/);
-  assert.match(farm, /class="auto-restart-hint">ถ้าบอทหยุดเอง ระบบจะเริ่มฟาร์มใหม่ให้เองใน 30 วินาที/);
+  assert.match(farm, /class="auto-restart-hint">ถ้าบอทหยุดเอง ระบบจะเริ่มฟาร์มใหม่ให้ใน 30 วินาที · กด “ไม่ต้องเริ่มใหม่” เพื่อยกเลิก/);
   assert.match(farm, /scheduleFarmRestart\(\{[\s\S]{0,300}?reason:/);
   const stopAt = farm.indexOf("restartStopButton?.addEventListener('click'");
   assert.ok(stopAt >= 0, 'expected restart stop button handler');
@@ -103,7 +107,7 @@ test('restart countdown shows remaining seconds and stops cleanly', () => {
   assert.match(farm, /restartAt = Date\.now\(\) \+ farmRestartDelayMs;/);
   assert.match(farm, /restartCountdown = setInterval\(\(\) => \{/);
   assert.match(farm, /showRestartCountdown\(left\)/);
-  assert.match(farm, /'พักสักครู่ · จะเริ่มฟาร์มใหม่เองใน ' \+ seconds \+ ' วิ \(ไม่ต้องกดอะไร\)'/);
+  assert.match(farm, /'จะเริ่มฟาร์มใหม่เองใน ' \+ seconds \+ ' วิ · ไม่ต้องกดอะไร'/);
   // ระหว่างรอ ปุ่มหลักบอกว่ารอเริ่มใหม่และกดไม่ได้ (ไม่ชวนให้เข้าใจว่าหยุดถาวร)
   assert.match(farm, /startButton\.textContent = 'รอเริ่มใหม่… ' \+ seconds \+ ' วิ'/);
   assert.match(farm, /startButton\.classList\.add\('is-waiting'\)/);
@@ -120,7 +124,8 @@ test('restart countdown shows remaining seconds and stops cleanly', () => {
   assert.match(timerBody, /if \(run\) return;/);
   assert.match(timerBody, /if \(modeSelect\.value !== 'farm' \|\| !nightCampLicense\.allowed\(\)\) \{ resetRestartStreak\(\); return; \}/);
   // แถบเตือนครั้งแรกบอกเวลาเริ่มใหม่จากค่าหน่วงเดียวกับระบบ (ไม่ hardcode 30)
-  assert.match(farm, /restartAlertReason\.textContent = 'ระบบจะเริ่มฟาร์มใหม่เองใน ' \+ \(farmRestartDelayMs \/ 1000\) \+ ' วินาที · ไม่ต้องกดอะไร'/);
+  assert.match(farm, /restartAlertReason\.textContent = 'จะเริ่มใน ' \+ \(farmRestartDelayMs \/ 1000\) \+ ' วินาที · ไม่ต้องกดอะไร'/);
+  assert.match(farm, /restartAlertReason\.textContent = 'เริ่มฟาร์มใหม่แล้ว · ไม่ต้องกดอะไร'/);
 });
 
 test('watchdog does not count normal standing-still steps as stuck farming', () => {

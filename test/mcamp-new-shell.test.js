@@ -223,8 +223,8 @@ test('dashboard: main has a single heading and pinned-spot help', () => {
   const main = source.slice(source.indexOf('data-helper-panel="main"'), source.indexOf('data-helper-panel="settings"'));
   assert.doesNotMatch(main, /<span class="section-title">เริ่มฟาร์ม<\/span>/);
   assert.match(main, /<div class="mode-head">\s*<span class="section-title">โหมดการทำงาน<\/span>/);
-  assert.match(main, /data-toggle-farm-spot[^>]*title="จำตำแหน่งตัวละครตอนนี้เป็นจุดฟาร์ม"/);
-  assert.match(source, /toggleFarmSpotButton\.title = spot \? 'ลบจุดฟาร์มที่บันทึกไว้ของแมพนี้' : 'จำตำแหน่งตัวละครตอนนี้เป็นจุดฟาร์ม';/);
+  assert.match(main, /data-toggle-farm-spot[^>]*title="จำจุดนี้เป็นจุดฟาร์ม"/);
+  assert.match(source, /toggleFarmSpotButton\.title = spot \? 'ลบจุดฟาร์มที่จำไว้ของแมพนี้' : 'จำจุดนี้เป็นจุดฟาร์ม';/);
   assert.match(source, /\.settings \.farm-spot-label \{ display:block;[^}]*color:var\(--dash-gold\)/);
   assert.match(source, /class="farm-spot-label" data-farm-spot-label hidden/);
 });
@@ -308,7 +308,7 @@ test('dashboard: jitter explained once as a short tip at the bottom of main', ()
   assert.match(source, /\.settings \.main-tip \{[^}]*border: 1px solid var\(--dash-line\);[^}]*background: var\(--dash-panel-2\);[^}]*color: var\(--dash-muted\);/);
   assert.match(source, /\.settings \.main-tip strong \{ color: var\(--dash-gold\);/);
   assert.doesNotMatch(source, /(?<!\.settings )\.main-tip strong \{ color: #ffd184/);
-  assert.match(source, /โปรแกรมสุ่มเกณฑ์ทุกอย่างนิดหน่อยในแต่ละรอบ/);
+  assert.match(source, /แต่ละรอบระบบจะสุ่มตัวเลขเงื่อนไขต่างกันเล็กน้อย/);
   // the long ±5 paragraphs stay out of the restock dialog
   assert.doesNotMatch(source, /ตอนซื้อจริงสุ่มบวก/);
   assert.doesNotMatch(source, /เกณฑ์ % ทุกตัว/);

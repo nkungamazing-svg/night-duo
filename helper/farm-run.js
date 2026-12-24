@@ -158,11 +158,11 @@ function renderRestartAlert() {
   if (!show) return;
   restartAlert.classList.toggle('is-calm', restartCount === 1);
   if (restartCount === 1) {
-    restartAlertTitle.textContent = 'กำลังเริ่มใหม่ให้เอง · ไม่ต้องตกใจ';
-    restartAlertReason.textContent = 'ระบบจะเริ่มฟาร์มใหม่เองใน ' + (farmRestartDelayMs / 1000) + ' วินาที · ไม่ต้องกดอะไร';
+    restartAlertTitle.textContent = 'เดี๋ยวเริ่มฟาร์มใหม่ให้เอง';
+    restartAlertReason.textContent = 'จะเริ่มใน ' + (farmRestartDelayMs / 1000) + ' วินาที · ไม่ต้องกดอะไร';
     return;
   }
-  restartAlertTitle.textContent = 'เริ่มใหม่อัตโนมัติติดกัน ' + restartCount + ' ครั้ง';
+  restartAlertTitle.textContent = 'เริ่มใหม่ให้เองติดกัน ' + restartCount + ' ครั้ง';
   restartAlertReason.textContent = 'สาเหตุ: ' + lastRestartReason +
     (lastRestartReasonCount > 1 ? ' · ซ้ำ ' + lastRestartReasonCount + ' ครั้ง' : '');
 }
@@ -182,7 +182,7 @@ function resetRestartStreak() {
 
 // นับถอยหลังก่อนเริ่มใหม่: อัปเดตเฉพาะแถบสถานะกับปุ่มหลัก ไม่เขียน log ซ้ำทุกวินาที
 function showRestartCountdown(seconds) {
-  const text = 'พักสักครู่ · จะเริ่มฟาร์มใหม่เองใน ' + seconds + ' วิ (ไม่ต้องกดอะไร)';
+  const text = 'จะเริ่มฟาร์มใหม่เองใน ' + seconds + ' วิ · ไม่ต้องกดอะไร';
   const valueEl = status.querySelector('[data-status-text-value]');
   if (valueEl) valueEl.textContent = text;
   else status.textContent = text;
@@ -218,7 +218,7 @@ function scheduleFarmRestart({ failed, aborted, stoppedByHelper, userStopped,
     console.log('__NIGHTCAMP_HELPER_RESTART__' + JSON.stringify({ at: Date.now(), count: restartCount, reason: reasonText }));
   } catch {}
   const plan = farmRun;
-  say('พักสักครู่ · จะเริ่มฟาร์มใหม่เองใน ' + (farmRestartDelayMs / 1000) + ' วิ (ไม่ต้องกดอะไร)');
+  say('จะเริ่มฟาร์มใหม่เองใน ' + (farmRestartDelayMs / 1000) + ' วิ · ไม่ต้องกดอะไร');
   stopRestartCountdown();
   restartAt = Date.now() + farmRestartDelayMs;
   restartCountdown = setInterval(() => {
@@ -234,9 +234,9 @@ function scheduleFarmRestart({ failed, aborted, stoppedByHelper, userStopped,
     // สลับโหมดหรือไลเซนส์หลุดระหว่างรอ: ยกเลิกการเริ่มใหม่และคืนปุ่ม/แถบเตือนให้ไม่ค้างสถานะรอ
     if (modeSelect.value !== 'farm' || !nightCampLicense.allowed()) { resetRestartStreak(); return; }
     if (restartCount === 1 && restartAlert && !restartAlert.hidden) {
-      restartAlertReason.textContent = 'เริ่มฟาร์มใหม่แล้ว · ระบบทำงานต่อเอง';
+      restartAlertReason.textContent = 'เริ่มฟาร์มใหม่แล้ว · ไม่ต้องกดอะไร';
     }
-    say('เริ่มฟาร์มใหม่อัตโนมัติ');
+    say('เริ่มฟาร์มใหม่ให้เองแล้ว');
     startHelper(plan.action, plan.destination);
   }, farmRestartDelayMs);
 }

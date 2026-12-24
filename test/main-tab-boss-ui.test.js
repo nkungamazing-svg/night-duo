@@ -35,7 +35,7 @@ test('boss escape toggle and spare map live on the main tab, not settings', () =
   // เริ่มใหม่เมื่อหยุดอยู่หน้าหลักคนละครึ่งกับวาร์ปไปแมพฟาร์ม ไม่ค้างในหน้าตั้งค่า
   assert.match(main, /<input type="checkbox" data-auto-restart> เริ่มใหม่เมื่อหยุด/);
   assert.doesNotMatch(settings, /data-auto-restart/);
-  assert.match(main, /class="cb-grid">\s*<label class="cb-row" title="ใช้เหรียญตามราคาที่เกมแสดง/);
+  assert.match(main, /class="cb-grid">\s*<label class="cb-row" title="วาร์ปด้วยเหรียญตามราคาในเกม/);
 });
 
 test('mode select shares the โหมดการทำงาน heading row on main', () => {
